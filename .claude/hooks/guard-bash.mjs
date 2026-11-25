@@ -5,17 +5,27 @@ const d = readInput();
 const cmd = d?.tool_input?.command || '';
 // Push — белым списком (решение Илиана 25.11: обычный push сам, после зелёных проверок). Чёрный список флагов
 // не годится: git понимает сокращения (`--forc`, `--del`), кластеры (`-uf`), `+ref`, `:ref`, URL вместо remote.
-// Подкоманду ищем по токенам сегмента, а не по тексту: `git commit -m "push -f"` — не push.
+// Закрыто по умолчанию: сегмент со словом push и git пропускается, только если это простой `git push` из белого
+// списка или обычная git-команда (commit/log/…), где push — лишь слово в тексте. Кавычки и `\` снимаем до разбора
+// (`"git" push`, `g\it push`). Переменные (`$G push`) хук не видит — он страховка, не граница; граница — защита
+// веток на remote (см. open-questions).
 const PUSH_OK = /^(-u )?(origin( [A-Za-z0-9_][\w.\/-]*(:[A-Za-z0-9_][\w.\/-]*)?)?)?$/;
-for (const seg of cmd.split(/[;&|\n()`]/)) {
+const SAFE_SUB = new Set(['commit', 'log', 'show', 'tag', 'status', 'diff', 'add', 'grep']);
+const isGit = (x) => x === 'git' || x.endsWith('/git');
+for (const seg of cmd.replace(/['"\\]/g, '').split(/[;&|\n()`]/)) {
+  if (!/\bpush\b/.test(seg)) continue;
   const t = seg.trim().split(/\s+/);
-  let i = t.findIndex((x) => x === 'git' || x.endsWith('/git'));
-  if (i < 0) continue;
-  let globals = 0;
-  for (i++; i < t.length && t[i].startsWith('-'); i++) { globals++; if (t[i] === '-C' || t[i] === '-c') i++; }
-  if (t[i] !== 'push') continue;
-  if (globals || !PUSH_OK.test(t.slice(i + 1).join(' '))) {
-    console.error(`guard-bash: разрешён только git push [-u] [origin [ветка]]; force, удаление, URL и прочие флаги — спроси Илиана: ${cmd}`);
+  if (!t.some(isGit)) continue;
+  let ok = false;
+  if (isGit(t[0])) {
+    let i = 1, globals = 0;
+    for (; i < t.length && t[i].startsWith('-'); i++) { globals++; if (t[i] === '-C' || t[i] === '-c') i++; }
+    const rest = t.slice(i + 1);
+    if (t[i] === 'push') ok = !globals && PUSH_OK.test(rest.join(' '));
+    else ok = SAFE_SUB.has(t[i] ?? '') && !rest.some(isGit);
+  }
+  if (!ok) {
+    console.error(`guard-bash: разрешён только git push [-u] [origin [ветка]]; force, удаление, URL, флаги и обёртки — спроси Илиана: ${cmd}`);
     process.exit(2);
   }
 }
