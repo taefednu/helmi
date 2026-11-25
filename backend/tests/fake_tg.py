@@ -57,6 +57,7 @@ class FakeTg:
         self.history_calls: list[tuple[str, int, int]] = []  # (chat_id, limit, scan)
         self.lookups: list[str] = []  # every chat_id any method was asked about
         self.media_downloads = 0
+        self.photo_hangs = False  # download_photo never returns
         self.photos: dict[tuple[str, int], bytes] = {}  # (chat id, msg id) -> photo bytes
         self.photo_calls: list[tuple[str, int, int]] = []  # (chat_id, msg_id, max_bytes)
         self.history: dict[str, list[RecentMessage]] = {}  # chat id -> messages, oldest first
@@ -136,6 +137,8 @@ class FakeTg:
 
     async def download_photo(self, chat_id: str, msg_id: int, max_bytes: int) -> bytes:
         self.photo_calls.append((chat_id, msg_id, max_bytes))
+        if self.photo_hangs:
+            await asyncio.Event().wait()
         data = self.photos.get((chat_id, msg_id))
         if data is None or len(data) > max_bytes:
             raise PhotoUnavailable

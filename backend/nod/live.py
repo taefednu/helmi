@@ -51,6 +51,8 @@ FROM_MAX, GIST_MAX, PREVIEW_MAX = 24, 90, 140  # Card budgets
 ERROR_MAX = 40  # card.failed error budget
 AGENT_FAILED = "Agent: {code}"  # code is short and never carries chat text
 Triage = Callable[[InboxInput], Awaitable[TriageResult]]
+VOICE_LOST = "[voice message, not transcribed]"  # the agent learns a voice came in
+NOT_DRAFTED = "New message, not drafted"  # the pending card of a chat whose new series failed
 PHOTO_CARDS_KEEP = 50  # cards whose photo can still be looked at; the oldest are forgotten
 PHOTO_MEDIA_TYPE = "image/jpeg"  # Telegram always re-encodes photos to JPEG
 
@@ -153,8 +155,6 @@ class LiveIngest:
                 self.hub.settings,
                 self.hub.now,
             )
-            if self._run_loop:
-                self._loop_task = asyncio.create_task(self._loop())
         self._attached = client
 
     # ── cards ────────────────────────────────────────────────────────────
@@ -188,19 +188,24 @@ class LiveIngest:
         await self._card("incoming", from_, gist, REPLY_PROPOSAL, REPLY_TEXT, [send])
 
     # ── Telegram ─────────────────────────────────────────────────────────
+    def _voice_over_limit(self, m: IncomingMessage) -> bool:
+        cfg = self.hub.settings
+        return (m.voice_seconds or 0) > cfg.voice_max_seconds or m.voice_bytes > cfg.voice_max_bytes
+
     def _voice_allowed(self, m: IncomingMessage) -> bool:
         if self.stt is None:
             log.info("voice message %s skipped: STT not configured", m.msg_id)
             return False
-        cfg = self.hub.settings
-        if (m.voice_seconds or 0) > cfg.voice_max_seconds or m.voice_bytes > cfg.voice_max_bytes:
+        if self._voice_over_limit(m):
             log.info("voice message %s skipped: over the size limit", m.msg_id)
             return False  # not downloaded, no card
         return True
 
     async def _transcribe_voice(self, m: IncomingMessage) -> str:
         assert self.stt is not None
-        return await self.stt.transcribe(await m.download_voice(), "voice.ogg")
+        async with asyncio.timeout(self.hub.settings.download_timeout_seconds):
+            audio = await m.download_voice()
+        return await self.stt.transcribe(audio, "voice.ogg")
 
     async def on_message(self, m: IncomingMessage) -> None:
         t0 = time.monotonic()
@@ -240,7 +245,10 @@ class LiveIngest:
         s = self._open.get(chat_id)
         if s is None:
             s = self._open[chat_id] = _Series(chat_id, title, sender, now, now)
+        s.sender = sender  # the last writer
         s.last, s.last_msg_id = now, msg_id if msg_id is not None else s.last_msg_id
+        if self._run_loop and self._loop_task is None:  # also without Telegram (dev inject)
+            self._loop_task = asyncio.create_task(self._loop())
         self._wake.set()
         return s
 
@@ -250,7 +258,8 @@ class LiveIngest:
         make no item (and open no series)."""
         chat_id = str(m.chat.marked_id)
         if m.voice_seconds is not None:
-            if not self._voice_allowed(m):
+            if self.stt is None:
+                log.info("voice message %s skipped: STT not configured", m.msg_id)
                 return
             s = self._series(chat_id, m.chat_title, m.sender_name, m.msg_id)
             slot = len(s.items)
@@ -258,21 +267,30 @@ class LiveIngest:
             s.busy += 1
             await self.hub.push_status()
             try:
-                text = await self._transcribe_voice(m)
-                s.items[slot] = SeriesItem("voice", text, m.voice_seconds)
+                text = VOICE_LOST
+                if self._voice_over_limit(m):
+                    log.info("voice message %s not transcribed: over the size limit", m.msg_id)
+                else:
+                    try:
+                        text = await self._transcribe_voice(m)
+                    except Exception as e:  # STT down, timeout, download error: say so, not silence
+                        log.error("voice %s not transcribed: %s", m.msg_id, type(e).__name__)
+                s.items[slot] = SeriesItem("voice", text, m.voice_seconds, m.sender_name)
             finally:
                 s.busy -= 1
                 s.last = self._clock()
                 self._wake.set()
             return
         if m.photo:
-            item = SeriesItem("photo", m.text)
-            self._series(chat_id, m.chat_title, m.sender_name, m.msg_id).photo_msg = m.msg_id
+            item = SeriesItem("photo", m.text, sender=m.sender_name)
         elif m.text.strip():
-            item = SeriesItem("text", m.text)
+            item = SeriesItem("text", m.text, sender=m.sender_name)
         else:
             return
-        self._series(chat_id, m.chat_title, m.sender_name, m.msg_id).items.append(item)
+        s = self._series(chat_id, m.chat_title, m.sender_name, m.msg_id)
+        if m.photo:
+            s.photo_msg = m.msg_id
+        s.items.append(item)
         await self.hub.push_status()
 
     def _deadline(self, s: _Series) -> float:
@@ -349,7 +367,10 @@ class LiveIngest:
 
     async def _handle(self, s: _Series) -> None:
         items = [i for i in s.items if i is not None]
-        if not items or self.runtime is None or self._agent is None:
+        if not items or self.runtime is None:
+            return
+        if self._agent is None:  # dev inject without Telegram: nothing can read the chat
+            log.info("series chat=%s dropped: no Telegram", s.chat_id)
             return
         t0 = self._clock()
         log.info("series closed chat=%s items=%d in %.1f s", s.chat_id, len(items), t0 - s.first)
@@ -363,8 +384,7 @@ class LiveIngest:
                 log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
         existing = await self._pending_card(s.chat_id)
         cid = existing.id if existing else str(ULID())
-        self._keep_photo(cid, s, inp)
-
+        published = False
         try:
             draft = await self._agent.run(inp)  # no step hook: the glasses stay quiet
             if draft is None or not draft.actions:
@@ -384,12 +404,13 @@ class LiveIngest:
             if existing is not None:
                 new = await self.hub.queue.update_content(existing.id, actions=actions, **fields)
                 if new is not None:
+                    published = True
+                    self._keep_photo(new.id, s, inp)
                     if new.version != existing.version:
                         await self.hub.card_update(new)
                     log.info("series chat=%s -> card %s updated", s.chat_id, new.id)
                     return
                 cid = str(ULID())  # it was decided meanwhile: a new card
-                self._keep_photo(cid, s, inp)
             now = self.hub.now()
             card = Card.model_validate(
                 {
@@ -398,32 +419,56 @@ class LiveIngest:
                     "actions": [a.model_dump() for a in actions],
                 }
             )  # fmt: skip
-            await self.hub.card_new(await self.hub.queue.create(card, now))
+            created = await self.hub.queue.create(card, now)
+            published = True
+            self._keep_photo(cid, s, inp)  # before the publish, so the card carries has_photo
+            await self.hub.card_new(created)
             log.info("message -> card in %.2f s", self._clock() - t0)
         except Exception as e:  # AgentError, a bad draft, a DB error: never leave thinking open
             code = e.code if isinstance(e, AgentError) else type(e).__name__
             log.error("series %s -> no card: %s", s.chat_id, code)
+            if published:
+                return
             if existing is None:  # the user must learn that something came in and was not read
                 await self.hub.card_thinking(cid, display.from_(s.sender))
                 msg = AGENT_FAILED.format(code=e.code) if isinstance(e, AgentError) else "Failed"
                 await self.hub.card_failed(cid, msg[:ERROR_MAX])
+            else:  # the old draft answers the old message: it must not stay tappable
+                await self._drop_stale(existing.id)
 
-    async def look(self, card_id: str) -> bool:
+    async def _drop_stale(self, card_id: str) -> None:
+        cur = await self.hub.queue.get(card_id)
+        if cur is None or cur.status != "pending":
+            return
+        res = await self.hub.queue.decide(card_id, "skip", cur.version, self.hub.now())
+        if res.outcome == "applied" and res.card is not None:
+            await self.hub.card_update(res.card)
+        await self.hub.card_failed(card_id, NOT_DRAFTED)
+
+    async def look(self, card_id: str, version: int) -> bool:
         """ "Look at photo": the ONLY place a photo is downloaded. The card goes ``thinking``, the
         photo is fetched into memory, the agent redraws the draft with the image, the card is
         ``pending`` again (``card.update``). On any failure the card is put back unchanged and the
-        error is raised. False: the card is not pending any more. The bytes live in this frame."""
-        ref = self._photos.get(card_id)
-        if ref is None or self._agent is None or self._attached is None:
+        error is raised. False: the card is not pending any more or changed since ``version``.
+        The bytes live in this frame."""
+        first = self._photos.get(card_id)
+        if first is None or self._agent is None or self._attached is None:
             raise PhotoUnavailable
-        async with self._locks.setdefault(ref.chat_id, asyncio.Lock()):
-            if (card := await self.hub.queue.begin_edit(card_id)) is None:
+        async with self._locks.setdefault(first.chat_id, asyncio.Lock()):
+            ref = self._photos.get(card_id)  # a series may have replaced it while we waited
+            if ref is None:
+                raise PhotoUnavailable
+            if (card := await self.hub.queue.begin_edit(card_id, version)) is None:
                 return False
             await self.hub.card_update(card)
             try:
-                data = await self._attached.download_photo(
-                    ref.chat_id, ref.msg_id, self.hub.settings.photo_max_bytes
-                )
+                try:
+                    async with asyncio.timeout(self.hub.settings.download_timeout_seconds):
+                        data = await self._attached.download_photo(
+                            ref.chat_id, ref.msg_id, self.hub.settings.photo_max_bytes
+                        )
+                except TimeoutError:
+                    raise PhotoUnavailable from None
                 draft = await self._agent.run(ref.inp, images=[Image(PHOTO_MEDIA_TYPE, data)])
                 del data
                 if draft is None or not draft.actions:
@@ -447,6 +492,11 @@ class LiveIngest:
                 await self.hub.card_update(new)
             return True
 
+    async def close(self) -> None:
+        if (t := self._loop_task) is not None:
+            t.cancel()
+            await asyncio.gather(t, return_exceptions=True)
+
     # ── Ingest protocol ──────────────────────────────────────────────────
     async def inject(self, chat: str, text: str | None, voice_fixture: str | None) -> None:
         """Dev only: the same flow without Telegram (a fixture name is used as text); with an
@@ -455,7 +505,7 @@ class LiveIngest:
         if self.runtime is None:
             await self._reply_card(chat, body, chat, chat, None)
             return
-        self._series(chat, chat, chat, None).items.append(SeriesItem("text", body))
+        self._series(chat, chat, chat, None).items.append(SeriesItem("text", body, sender=chat))
         await self.hub.push_status()
 
     async def command(self, text: str) -> None:

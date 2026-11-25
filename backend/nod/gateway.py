@@ -139,7 +139,7 @@ class Hub:
         # live: "Look at photo". has_photo(card_id) marks cards; look(card_id) runs it and returns
         # False when the card could not be taken (no longer pending).
         self.has_photo: Callable[[str], bool] | None = None
-        self.photo_look: Callable[[str], Awaitable[bool]] | None = None
+        self.photo_look: Callable[[str, int], Awaitable[bool]] | None = None
         self.agent: Literal["live", "paused"] = "live"
         self._clients: set[Conn] = set()
         self._lock = asyncio.Lock()
@@ -190,7 +190,7 @@ class Hub:
 
     def view(self, card: Card) -> dict[str, Any]:
         """The card as the client sees it: ``has_photo`` is not stored, so it is added here."""
-        if self.has_photo is not None and self.has_photo(card.id):
+        if card.status == "pending" and self.has_photo is not None and self.has_photo(card.id):
             card = card.model_copy(update={"has_photo": True})
         return dump(card)
 
@@ -273,12 +273,14 @@ class Hub:
             return "not_pending", card
         if self.has_photo is None or self.photo_look is None or not self.has_photo(card_id):
             return "unavailable", card
-        self.spawn(self._look(card_id, self.photo_look))
+        self.spawn(self._look(card_id, card.version, self.photo_look))
         return "started", card
 
-    async def _look(self, card_id: str, run: Callable[[str], Awaitable[bool]]) -> None:
+    async def _look(
+        self, card_id: str, version: int, run: Callable[[str, int], Awaitable[bool]]
+    ) -> None:
         try:
-            if await run(card_id):
+            if await run(card_id, version):
                 return
             err = ("bad_request", "cannot look")
         except Exception as e:  # the run already put the card back to pending

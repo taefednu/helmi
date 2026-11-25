@@ -1,6 +1,7 @@
 """Series = one thought: buffer per chat, triage, Inbox agent, one card per chat (CP1 1.4-1.6).
 Time is a fake clock and ``close_due`` is called by hand: nothing here sleeps."""
 
+import asyncio
 import base64
 import logging
 import time
@@ -16,7 +17,7 @@ from nod.agent.runtime import AgentError, Draft, Image, Limits, StepHook, Tool
 from nod.agent.triage import TriageResult
 from nod.app import create_app
 from nod.chat_policy import ChatInfo
-from nod.live import LiveIngest
+from nod.live import NOT_DRAFTED, VOICE_LOST, LiveIngest
 from nod.settings import Settings
 from tests.fake_tg import FakeTg
 from tests.test_live import Env, FakeStt, frames_until, msg
@@ -80,7 +81,9 @@ def make_series(
     stack: list[TestClient] = []
     monkeypatch.chdir(tmp_path)
 
-    def make(stt: FakeStt | None = None, run_loop: bool = False, **kw: Any) -> Series:
+    def make(
+        stt: FakeStt | None = None, run_loop: bool = False, no_tg: bool = False, **kw: Any
+    ) -> Series:
         s = Settings(
             _env_file=None,  # pyright: ignore[reportCallIssue]
             mode="live", db_path=":memory:", expiry_check_seconds=3600,
@@ -105,7 +108,7 @@ def make_series(
         app = create_app(
             s,
             ingest_factory=lambda hub: LiveIngest(hub, stt, rt, triage_fn, clock, run_loop),
-            tg_client=tg,
+            tg_client=None if no_tg else tg,
         )
         c = TestClient(app, base_url="http://localhost:8787", client=("127.0.0.1", 50000))
         c.__enter__()
@@ -302,6 +305,46 @@ def test_agent_error_fails_the_card_and_sends_nothing(
     assert "series closed chat=7 items=1" in caplog.text
 
 
+def test_failed_agent_drops_the_old_pending_card(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        env.deliver(msg(msg_id=1, text="first"))
+        env.clock.t = 25
+        env.close()
+        old = frames_until(ws, "card.new")[-1]["payload"]
+        env.rt.fail = True
+        env.deliver(msg(msg_id=9, text="second"))
+        env.clock.t = 60
+        env.close()
+        got = frames_until(ws, "card.failed")
+        assert got[-1]["payload"] == {"card_id": old["id"], "error": NOT_DRAFTED}
+        assert len(NOT_DRAFTED) <= 40 and "second" not in NOT_DRAFTED
+        env.client.post(  # too late: the card is no longer pending
+            f"/api/cards/{old['id']}/approve?token={env.token}", json={"version": old["version"]}
+        )
+    assert env.queue() == [] and env.tg.sent == []
+
+
+def test_failed_agent_with_a_photo_does_not_remember_it(
+    make_series: Callable[..., Series],
+) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        env.deliver(msg(msg_id=1, text="first"))
+        env.clock.t = 25
+        env.close()
+        frames_until(ws, "card.new")
+        env.rt.fail = True
+        env.tg.photos[("7", 42)] = PHOTO
+        env.deliver(msg(msg_id=42, text=CAPTION, photo=True))
+        env.clock.t = 60
+        env.close()
+        frames_until(ws, "card.failed")
+    assert not env.ingest._photos  # pyright: ignore[reportPrivateUsage]
+
+
 def quiet(ws: Any) -> list[str]:
     """Types of every frame the server sent so far (a ping is answered after them)."""
     ws.send_json({"type": "ping", "payload": {}})
@@ -363,6 +406,92 @@ def test_background_loop_closes_a_series_by_itself(make_series: Callable[..., Se
     assert len(env.queue()) == 1
 
 
+def test_voice_that_fails_stt_still_reaches_the_agent(make_series: Callable[..., Series]) -> None:
+    env = make_series(FakeStt(fail=True))
+    env.deliver(msg(msg_id=1, text="", voice_seconds=5))
+    env.clock.t = 25
+    env.close()
+    (inp,) = env.triaged
+    assert [(i.kind, i.text) for i in inp.items] == [("voice", VOICE_LOST)]
+    assert VOICE_LOST in env.rt.users[0] and len(env.queue()) == 1
+
+
+def test_voice_over_the_limit_is_not_downloaded_but_reaches_the_agent(
+    make_series: Callable[..., Series],
+) -> None:
+    env = make_series(FakeStt(), voice_max_seconds=60)
+    downloaded: list[int] = []
+
+    async def audio() -> bytes:
+        downloaded.append(1)
+        return b"ogg"
+
+    env.deliver(msg(msg_id=1, text="", voice_seconds=61, download_voice=audio))
+    env.deliver(msg(msg_id=2, text="call me"))
+    env.clock.t = 25
+    env.close()
+    (inp,) = env.triaged
+    assert [i.text for i in inp.items] == [VOICE_LOST, "call me"]
+    assert downloaded == [] and env.stt is not None and env.stt.calls == []
+
+
+def test_voice_download_that_hangs_times_out(make_series: Callable[..., Series]) -> None:
+    env = make_series(FakeStt(), download_timeout_seconds=0.05)
+
+    async def hang() -> bytes:
+        await asyncio.Event().wait()
+        return b""
+
+    env.deliver(msg(msg_id=1, text="", voice_seconds=5, download_voice=hang))
+    env.clock.t = 25
+    env.close()
+    (inp,) = env.triaged
+    assert [i.text for i in inp.items] == [VOICE_LOST]
+
+
+def test_group_series_names_every_sender(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    env.tg.infos["7"] = ChatInfo("private", 7, 7, ("amal",))
+    env.deliver(msg(msg_id=1, text="one", sender_name="Amal Karimov"))
+    env.deliver(msg(msg_id=2, text="two", sender_name="Rustam"))
+    st = env.status()
+    assert (st["incoming"], st["incoming_from"]) == (1, "Rustam")
+    env.clock.t = 25
+    env.close()
+    (inp,) = env.triaged
+    assert [i.sender for i in inp.items] == ["Amal Karimov", "Rustam"]
+    assert 'sender="Amal Karimov" type="text">one' in env.rt.users[0]
+    assert 'sender="Rustam" type="text">two' in env.rt.users[0]
+
+
+def test_inject_without_telegram_still_closes_the_series(
+    make_series: Callable[..., Series],
+) -> None:
+    env = make_series(run_loop=True, no_tg=True, series_silence_seconds=0.1)
+    assert (
+        env.client.post(
+            f"/api/dev/inject?token={env.token}", json={"chat": "7", "text": "hey"}
+        ).status_code
+        == 202
+    )
+    assert env.status()["incoming"] == 1
+    env.clock.t = 1
+    for _ in range(100):
+        if env.status()["incoming"] == 0:
+            break
+        time.sleep(0.05)
+    assert env.status()["incoming"] == 0
+
+
+def test_shutdown_cancels_the_loop(make_series: Callable[..., Series]) -> None:
+    env = make_series(run_loop=True)
+    env.deliver(msg())
+    task = env.ingest._loop_task  # pyright: ignore[reportPrivateUsage]
+    assert task is not None and not task.done()
+    env.client.__exit__(None, None, None)
+    assert task.done()
+
+
 # ── CP1 1.6: "Look at photo" ──────────────────────────────────────────────────
 PHOTO = b"\xff\xd8\xff\xe0JPEG-MARKER-9f3a" + bytes(range(40))
 CAPTION = "what do you think of this"
@@ -394,6 +523,50 @@ def test_no_action_no_download_but_the_card_offers_it(make_series: Callable[...,
     assert card["has_photo"] is True
     assert env.tg.photo_calls == [] and env.tg.media_downloads == 0
     assert env.rt.images == [()]  # the series run saw no image
+
+
+def test_flag_only_while_pending(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        look(ws, card)
+        thinking = frames_until(ws, "card.update")[-1]["payload"]
+    assert thinking["status"] == "thinking" and "has_photo" not in thinking
+
+
+def test_look_after_the_card_changed_is_refused(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        env.deliver(msg(msg_id=50, text="and one more"))
+        env.clock.t = 60
+        env.close()  # the series updates the card: its version moves on
+        frames_until(ws, "card.update")
+        ok = env.client.portal.call(  # pyright: ignore[reportOptionalMemberAccess]
+            env.ingest.look, card["id"], card["version"]
+        )
+    assert ok is False and env.tg.photo_calls == []
+    (now,) = env.queue()
+    assert now["status"] == "pending"
+
+
+def test_photo_download_that_hangs_puts_the_card_back(make_series: Callable[..., Series]) -> None:
+    env = make_series(download_timeout_seconds=0.05)
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        env.tg.photo_hangs = True
+        look(ws, card)
+        got = frames_until(ws, "error")
+        assert got[-1]["payload"]["message"] == "Photo unavailable"
+        (now,) = env.queue()
+        assert now["status"] == "pending"
+        env.tg.photo_hangs = False  # the chat lock was released: the next look goes through
+        look(ws, card, version=now["version"])
+        frames_until(ws, "card.update")
+        assert frames_until(ws, "card.update")[-1]["payload"]["status"] == "pending"
 
 
 def test_text_only_card_has_no_flag(make_series: Callable[..., Series]) -> None:

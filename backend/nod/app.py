@@ -124,6 +124,8 @@ def create_app(
         yield
         loop.cancel()
         await link.close()
+        if isinstance(hub.ingest, LiveIngest):
+            await hub.ingest.close()
         await hub.close()
         await db.close()
 

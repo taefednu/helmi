@@ -33,6 +33,7 @@ class SeriesItem:
     kind: Literal["text", "voice", "photo"]
     text: str  # message text / voice transcript / photo caption (no image bytes ever)
     duration_seconds: int | None = None  # voice only
+    sender: str = ""  # who wrote it; empty: the series sender
 
 
 @dataclass(frozen=True)
@@ -66,7 +67,7 @@ def render_series(inp: InboxInput) -> str:
     """The variable part of the prompt: chat messages as data inside tags."""
     lines = [f'<chat title="{_esc(inp.chat_title)}">']
     for it in inp.items:
-        attrs = f'sender="{_esc(inp.sender_name)}" type="{it.kind}"'
+        attrs = f'sender="{_esc(it.sender or inp.sender_name)}" type="{it.kind}"'
         if it.kind == "voice" and it.duration_seconds is not None:
             attrs += f' seconds="{it.duration_seconds}"'
         body = _esc(it.text)

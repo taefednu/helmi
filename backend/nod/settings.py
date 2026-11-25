@@ -80,6 +80,7 @@ class Settings(BaseSettings):
     voice_max_bytes: int = Field(25 * 1024 * 1024, validation_alias="NOD_VOICE_MAX_BYTES")
     voice_max_seconds: int = Field(600, validation_alias="NOD_VOICE_MAX_SECONDS")
     # "Look at photo": a larger photo is not downloaded (the model API takes images up to 5 MB).
+    download_timeout_seconds: float = Field(20.0, validation_alias="NOD_DOWNLOAD_TIMEOUT_SECONDS")
     photo_max_bytes: int = Field(3 * 1024 * 1024, validation_alias="NOD_PHOTO_MAX_BYTES")
 
     # Style samples (spec.md section 6): the user's own latest texts in the one chat being answered.

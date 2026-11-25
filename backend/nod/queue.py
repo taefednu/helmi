@@ -197,8 +197,17 @@ class Queue:
         sets = self._content_sets(cur, new) | {"status": "pending", "pending_at": _ts(now)}
         return await self._change(card_id, ("thinking",), sets, bump=True)
 
-    async def begin_edit(self, card_id: str) -> Card | None:
-        """pending -> thinking (audio.start edit), version+1."""
+    async def begin_edit(self, card_id: str, version: int | None = None) -> Card | None:
+        """pending -> thinking (audio.start edit), version+1. ``version``: only if it is still
+        this one (the card was not updated since the caller looked at it)."""
+        if version is not None:
+            cur = await self._db.execute(
+                "UPDATE cards SET status='thinking', version=version+1 "
+                "WHERE id=? AND status='pending' AND version=?",
+                (card_id, version),
+            )
+            await self._db.commit()
+            return await self._need(card_id) if cur.rowcount == 1 else None
         return await self._change(card_id, ("pending",), {"status": "thinking"}, bump=True)
 
     async def cancel_edit(self, card_id: str, now: datetime) -> Card | None:
