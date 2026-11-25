@@ -49,7 +49,7 @@ Clock = Callable[[], datetime]
 Decision = Literal["approve", "skip"]
 
 
-# ── token redaction in uvicorn access log ────────────────────────────────────
+# ── token redaction in uvicorn logs ────────────────────────────────────
 _TOKEN_RE = re.compile(r"(token=)[^&\s\"]*")
 
 
@@ -67,9 +67,11 @@ class RedactTokenFilter(logging.Filter):
 
 
 def install_log_redaction() -> None:
-    lg = logging.getLogger("uvicorn.access")
-    if not any(isinstance(f, RedactTokenFilter) for f in lg.filters):
-        lg.addFilter(RedactTokenFilter())
+    # uvicorn.error carries the WebSocket "[accepted]" line with the full path and query.
+    for name in ("uvicorn.access", "uvicorn.error"):
+        lg = logging.getLogger(name)
+        if not any(isinstance(f, RedactTokenFilter) for f in lg.filters):
+            lg.addFilter(RedactTokenFilter())
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
