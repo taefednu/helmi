@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Card, ServerEvent, Status } from '../api/types'
 import type { AppEvent, Effect, MenuAction } from './events'
+import { TIMERS } from '../config'
 import {
   type AppState,
-  TIMERS,
   currentCard,
   initialState,
   reduce,
