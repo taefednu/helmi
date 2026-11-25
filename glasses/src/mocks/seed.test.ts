@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { Card, Item, Status } from '../api/types'
 import { edgeCases, seed, seedItems } from './seed'
@@ -20,6 +21,23 @@ describe('seed', () => {
     expect(s.queue.some((c) => /^\p{Extended_Pictographic}+$/u.test(c.preview))).toBe(true)
     expect(s.queue.some((c) => c.gist.includes("so'ramoqda"))).toBe(true)
     expect(s.queue.some((c) => c.actions.length === 2)).toBe(true)
+  })
+  it('INV-8: a single tg.send_link card previews exactly what the executor sends (text\\nurl, or url alone)', () => {
+    const replay = readFileSync(
+      new URL('../../../tools/replay/demo.jsonl', import.meta.url),
+      'utf8',
+    )
+      .split('\n')
+      .filter(Boolean)
+      .flatMap((l) => (JSON.parse(l) as { cards?: unknown[] }).cards ?? []) as Card[]
+    const links = [...all, ...replay].filter(
+      (c) => c.actions.length === 1 && c.actions[0]?.kind === 'tg.send_link',
+    )
+    expect(links.length).toBeGreaterThanOrEqual(3)
+    for (const c of links) {
+      const a = c.actions[0]
+      if (a?.kind === 'tg.send_link') expect(c.preview).toBe(a.text ? `${a.text}\n${a.url}` : a.url)
+    }
   })
   it('is relative to the given now', () => {
     const t = Date.parse(s.queue[0]?.created_at ?? '')

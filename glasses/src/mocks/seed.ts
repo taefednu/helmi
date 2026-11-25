@@ -80,7 +80,7 @@ export function seed(now: Date = clockNow()) {
       from: 'Farrukhbek Ismoilkhujaev',
       gist: 'Asks for the October invoice and the new bank details',
       proposal: 'Send invoice link',
-      preview: 'Here is the October invoice: https://example.com/invoices/2026-10',
+      preview: 'Here is the October invoice\nhttps://example.com/invoices/2026-10',
       actions: [
         {
           kind: 'tg.send_link',
@@ -222,7 +222,7 @@ export function seed(now: Date = clockNow()) {
       from: 'Amal',
       gist: 'You asked: send Amal the repo link',
       proposal: 'Send repo link to Amal',
-      preview: 'Here is the repo: https://example.com/nod',
+      preview: 'Here is the repo\nhttps://example.com/nod',
       actions: [
         {
           kind: 'tg.send_link',
