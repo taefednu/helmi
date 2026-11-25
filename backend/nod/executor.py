@@ -6,12 +6,12 @@ messages: privacy rule, spec.md section 6).
 
 import logging
 import time
-import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from nod.adapters.ports import CalendarPort, TelegramPort
+from nod.display import graphemes
 from nod.schemas import Action, Card, TgSendLink, TgSendMessage
 from nod.settings import get_settings
 
@@ -38,32 +38,9 @@ class ExecResult:
     )  # failed: kinds of actions already done
 
 
-def _graphemes(s: str) -> list[str]:
-    # ponytail: stdlib approximation of UAX #29 (marks, ZWJ, variation selectors, skin tones,
-    # flag pairs); swap for the `regex` package (\X) if it ever mis-cuts.
-    out: list[str] = []
-    join = False
-    for ch in s:
-        o = ord(ch)
-        extends = (
-            unicodedata.category(ch) in ("Mn", "Me", "Mc")
-            or 0x1F3FB <= o <= 0x1F3FF
-            or o in (0x200D, 0xFE0F)
-        )
-        flag = 0x1F1E6 <= o <= 0x1F1FF
-        if out and (
-            extends or join or (flag and len(out[-1]) == 1 and 0x1F1E6 <= ord(out[-1]) <= 0x1F1FF)
-        ):
-            out[-1] += ch
-        else:
-            out.append(ch)
-        join = o == 0x200D
-    return out
-
-
 def _fit(s: str) -> str:
     s = " ".join(s.split())
-    g = _graphemes(s)
+    g = graphemes(s)
     return s if len(g) <= SUMMARY_WIDTH else "".join(g[: SUMMARY_WIDTH - 1]) + "…"
 
 
