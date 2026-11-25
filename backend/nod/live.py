@@ -473,7 +473,7 @@ class LiveIngest:
 
     def _incoming_text(self, card_id: str) -> str | None:
         got = self._parts.get(card_id)
-        return "\n".join(i.text for i, _ in got[1] if i.text) if got else None
+        return ("\n".join(i.text for i, _ in got[1] if i.text) or None) if got else None
 
     def split(self, card_id: str) -> None:
         """Split (decision 26.11): every message of the card's series becomes a series of its own

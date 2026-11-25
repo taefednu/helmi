@@ -43,3 +43,12 @@ def test_card_has_voice_only_when_series_had_a_voice(make_series: Callable[..., 
     env2.close()
     (plain,) = env2.queue()
     assert "has_voice" not in plain
+
+
+def test_photo_without_caption_has_no_incoming(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    env.deliver(msg(msg_id=1, text="", photo=True))
+    env.clock.t += env.ingest.hub.settings.series_silence_seconds
+    env.close()
+    (card,) = env.queue()
+    assert "incoming" not in card
