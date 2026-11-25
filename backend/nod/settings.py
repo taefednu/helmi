@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     tg_send_delay_min_ms: int = Field(500, validation_alias="NOD_TG_SEND_DELAY_MIN_MS")
     tg_send_delay_max_ms: int = Field(1500, validation_alias="NOD_TG_SEND_DELAY_MAX_MS")
     tg_floodwait_max_seconds: int = Field(30, validation_alias="NOD_TG_FLOODWAIT_MAX_SECONDS")
+    # Voice messages above these are not downloaded (STT providers cap uploads at 25 MB).
+    voice_max_bytes: int = Field(25 * 1024 * 1024, validation_alias="NOD_VOICE_MAX_BYTES")
+    voice_max_seconds: int = Field(600, validation_alias="NOD_VOICE_MAX_SECONDS")
 
     # STT: STT_PROVIDER picks the live one; both keys may be set to compare providers.
     stt_provider: Literal["", "groq", "openai"] = Field("", validation_alias="STT_PROVIDER")
