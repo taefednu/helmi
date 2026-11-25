@@ -178,7 +178,8 @@ export function visibleCards(s: AppState): CardT[] {
   return s.queue.filter((c) => c.status === 'pending' || (c.id === s.cardId && isHeld(c)))
 }
 
-const replyKeyOf = (c: CardT): string => JSON.stringify([c.id, c.version, c.preview, c.incoming ?? null, c.actions])
+const replyKeyOf = (c: CardT): string =>
+  JSON.stringify([c.id, c.version, c.preview, c.incoming ?? null, c.actions])
 
 /** Страница ответа текущей карточки (0 у новой версии/текста). */
 export function replyPageOf(s: AppState): number {
@@ -241,7 +242,9 @@ const isKept = (c: CardT): boolean =>
 /** Что main.ts кладёт в localStorage по эффекту persist. */
 export function snapshotOf(s: AppState): { queue: CardT[]; status: StatusT; token: string | null } {
   // approved/executing тоже: после рестарта hello.recent покажет их итог только для карточек из очереди.
-  return { queue: s.queue.filter(isKept), status: s.status, token: s.token }
+  // incoming — сырой текст переписки: на диск не пишем (приватность, INV-5).
+  const queue = s.queue.filter(isKept).map((c) => ({ ...c, incoming: undefined }))
+  return { queue, status: s.status, token: s.token }
 }
 
 // --- очередь ---

@@ -668,6 +668,16 @@ describe('snapshot', () => {
     }
     expect(snapshotOf(done).queue.map((c) => c.id)).toEqual(['2', '3'])
   })
+  it('snapshotOf never persists raw incoming text (INV-5)', () => {
+    const s = run(
+      initialState(),
+      srv({
+        type: 'hello',
+        payload: { ...HELLO, status: status(), queue: [card('1', { incoming: 'secret text' })] },
+      }),
+    ).s
+    expect(JSON.stringify(snapshotOf(s))).not.toContain('secret text')
+  })
   const restored = (): AppState =>
     run(initialState(), { kind: 'restored', snapshot: snapshotOf(withQueue(2)) }).s
   it('restored cards are display-only: no decide on tap or double tap, no voice edit', () => {
@@ -1178,10 +1188,7 @@ describe('long incoming pages before the reply (F2-8)', () => {
     for (let i = 0; i < 3; i++) s = run(s, g('tap')).s
     expect(replyPageOf(s)).toBe(3)
     const bare = card('1')
-    s = run(
-      s,
-      srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [bare] } }),
-    ).s
+    s = run(s, srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [bare] } })).s
     expect(replyPageOf(s)).toBe(0)
     expect(readAt(bare, replyPageOf(s)).reply).toBeLessThan(replyPages(bare).length)
   })
