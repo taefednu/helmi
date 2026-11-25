@@ -5,7 +5,7 @@ import { createMockApi } from './api/mock'
 import { createMic } from './audio/mic'
 import { TICK_MS, config } from './config'
 import { now } from './lib/clock'
-import { previewEvents, previewMic, previewStart } from './mocks/preview'
+import { lenientMic, previewEvents, previewMic, previewStart } from './mocks/preview'
 import { toAppEvent } from './input/normalize'
 import { createStore, onLifecycle } from './storage/store'
 import { createRenderer } from './ui/render'
@@ -43,13 +43,12 @@ const renderer = createRenderer({
   textContainerUpgrade: (c) => bridge.textContainerUpgrade(c),
 })
 
-const mic = preview
-  ? previewMic
-  : createMic(
-      bridge,
-      (pcm) => api.audioFrame(pcm),
-      (level) => void app.dispatch({ kind: 'audio_level', level }),
-    )
+const realMic = createMic(
+  bridge,
+  (pcm) => api.audioFrame(pcm),
+  (level) => void app.dispatch({ kind: 'audio_level', level }),
+)
+const mic = preview ? previewMic : mock ? lenientMic(realMic) : realMic
 
 const app = createApp({
   api,
