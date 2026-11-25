@@ -230,10 +230,24 @@ export function seed(now: Date = clockNow()) {
     integrations: { telegram: 'ok', calendar: 'ok', stt: 'ok' },
   }
 
+  /** Resume после паузы (решение 26.11): карточка «Пока был на паузе…», без действий. */
+  const catchUp: Card = {
+    ...base,
+    source: 'catch_up',
+    id: 'seed-catch-up',
+    created_at: ago(0),
+    from: 'Nod',
+    gist: 'While paused: 7 messages',
+    proposal: 'Go through them?',
+    preview: 'Tap: read and sort them. Double tap: skip, nothing is read.',
+    actions: [],
+  }
+
   return {
     incoming,
     queue,
     commands,
+    catchUp,
     status,
     incomingSteps: ['reading chat', 'checking calendar', 'drafting reply'],
     commandFrom: 'Voice command',

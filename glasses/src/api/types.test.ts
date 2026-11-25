@@ -25,6 +25,10 @@ describe('contract fixtures', () => {
     const c = Card.parse(fixture('card-thinking.json'))
     expect(c).toMatchObject({ status: 'thinking', gist: '', actions: [] })
   })
+  it('card-catch-up.json is a catch_up Card without actions', () => {
+    const c = Card.parse(fixture('card-catch-up.json'))
+    expect(c).toMatchObject({ source: 'catch_up', status: 'pending', actions: [] })
+  })
   it('rest.json bodies validate', () => {
     const r = fixture('rest.json') as Record<string, unknown>
     PairStart.parse(r['pair_start'])

@@ -133,6 +133,24 @@ describe('card screen', () => {
     expect(currentCard(a.s)?.status).toBe('approved')
     expect(a.s.screen).toBe('sending')
   })
+  it('tap on the catch-up card decides approve but never opens SENDING', () => {
+    const base = run(
+      initialState(),
+      srv({
+        type: 'hello',
+        payload: {
+          ...HELLO,
+          status: status(),
+          queue: [card('1', { source: 'catch_up' }), card('2')],
+        },
+      }),
+      g('tap'),
+    ).s
+    const a = run(base, g('tap'))
+    expect(a.fx[0]).toEqual({ kind: 'decide', cardId: '1', decision: 'approve', version: 1 })
+    expect(a.s.screen).toBe('card')
+    expect(a.s.cardId).toBe('2')
+  })
   it('does not double decide on executing', () => {
     const s = run(
       open(1),

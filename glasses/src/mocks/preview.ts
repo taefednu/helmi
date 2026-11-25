@@ -69,6 +69,11 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
           payload: { ...s.status, incoming: 1, incoming_from: s.incoming.from },
         }),
       ]
+    case 'catch_up':
+      return [
+        { kind: 'queue', queue: [s.catchUp] },
+        { kind: 'gesture', gesture: 'tap' }, // открыть карточку
+      ]
     case 'offline':
       return [{ kind: 'connection', up: false }]
     case 'pairing':

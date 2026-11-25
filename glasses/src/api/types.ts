@@ -42,7 +42,7 @@ export const Card = z.object({
   status: CardStatus,
   created_at: z.string(),
   pending_at: z.string().optional(),
-  source: z.enum(['incoming', 'command', 'proactive']),
+  source: z.enum(['incoming', 'command', 'proactive', 'catch_up']),
   from: z.string().max(24),
   gist: z.string().max(90),
   proposal: z.string().max(40),

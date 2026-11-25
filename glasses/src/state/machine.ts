@@ -297,6 +297,9 @@ function gesture(
       if (g === 'tap') {
         if (card?.status !== 'pending' || s.guardMs < APPROVE_GUARD_MS) return s
         fx.push({ kind: 'decide', cardId: card.id, decision: 'approve', version: card.version })
+        // «Пока был на паузе»: ничего не отправляется, окна отмены нет — карточка просто уходит.
+        if (card.source === 'catch_up')
+          return dropCurrent({ ...s, queue: setStatus(s.queue, card.id, 'skipped') })
         return {
           ...go(s, 'sending'),
           queue: setStatus(s.queue, card.id, 'approved'),

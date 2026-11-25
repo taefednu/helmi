@@ -11,6 +11,7 @@ export const PREVIEW_SCREENS = [
   'offline',
   'incoming',
   'undoing',
+  'catch_up',
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
 

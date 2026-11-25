@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PREVIEW_SCREENS } from '../config'
 import { copy } from '../copy'
+import { pageFor } from '../ui/screens'
 import { initialState, reduce, type AppState } from '../state/machine'
 import { lenientMic, previewEvents, previewMic, previewStart } from './preview'
 
@@ -13,15 +14,23 @@ const run = (screen: (typeof PREVIEW_SCREENS)[number]): AppState =>
 
 describe('preview', () => {
   it.each(PREVIEW_SCREENS)('%s reaches its own screen', (screen) => {
-    const own = { incoming: 'idle', undoing: 'sending' } as const
+    const own = { incoming: 'idle', undoing: 'sending', catch_up: 'card' } as const
     expect(run(screen).screen).toBe(
-      screen === 'incoming' || screen === 'undoing' ? own[screen] : screen,
+      screen === 'incoming' || screen === 'undoing' || screen === 'catch_up' ? own[screen] : screen,
     )
   })
   it('incoming is the home screen with the series counter', () => {
     const s = run('incoming')
     expect(s.status.incoming).toBe(1)
     expect(s.status.incoming_from).toBeTruthy()
+  })
+  it('catch_up is the CARD screen: no recipient line, no actions', () => {
+    const s = run('catch_up')
+    expect(s.screen).toBe('card')
+    const page = pageFor(s)
+    const text = page.containers.map((c) => c.content).join('\n')
+    expect(text).toContain('While paused')
+    expect(text).not.toContain('To:')
   })
   it('undoing is SENDING with the undo already sent', () => {
     expect(run('undoing').undoing).toBe(true)
