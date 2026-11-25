@@ -5,9 +5,11 @@ const d = readInput();
 const cmd = d?.tool_input?.command || '';
 const rules = [
   // [^;&|\n]* — флаг ищем в той же команде: `git push … ; pkill -f x` не должен считаться force push.
-  [/git\s+push\b[^;&|\n]*(--force|\s-f\b|\s\+\S)/, 'force push запрещён'],
+  // `git\b.*\bpush` — допускает глобальные опции (`git -C x push`); `-\w*f` — кластеры (`-uf`); ['"]? — кавычки вокруг refspec.
+  [/\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(--force|\s-\w*f|\s['"]?\+\S)/, 'force push запрещён'],
   // Обычный push разрешён (решение Илиана 25.11) — только после зелёных проверок; удаление веток на remote — нет.
-  [/git\s+push\b[^;&|\n]*(\s--delete\b|\s-d\b|\s:\S|--mirror|--prune)/, 'push с удалением на remote — спроси Илиана'],
+  // Push по URL/пути вместо имени remote — тоже спросить: уводит код в чужой репозиторий.
+  [/\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(\s--delete\b|\s-\w*d|\s['"]?:\S|--mirror|--prune|\s['"]?(https?:|git@|ssh:|file:|\.{0,2}\/))/, 'push с удалением на remote или по URL — спроси Илиана'],
   [/git\s+reset\s+--hard/, 'reset --hard уничтожает работу — спроси Илиана'],
   [/git\s+clean\s+-[a-z]*f/, 'git clean -f удаляет файлы — спроси Илиана'],
   [/rm\s+-[a-z]*r[a-z]*\s+(\/|~|\.\s*$|\*|docs\b|\.claude\b)/, 'удаление корня, docs или .claude запрещено'],
