@@ -127,6 +127,8 @@ def test_hello_first_with_queue(make_env: Callable[..., Env]) -> None:
         assert m["type"] == "hello"
         assert [c["id"] for c in m["payload"]["queue"]] == [card.id]
         assert m["payload"]["status"]["waiting"] == 1
+        assert m["payload"]["recent"] == []
+        assert m["payload"]["now"].startswith("2026-11-25T10:00:00")
         ws.send_json({"type": "ping", "payload": {}})
         assert recv(ws)["type"] == "pong"
         ws.send_text("garbage")
@@ -343,3 +345,23 @@ def test_pair_confirm_only_from_backend_host(make_env: Callable[..., Env]) -> No
     assert c.get(f"/api/pair/{st['pair_id']}").json() == {"status": "waiting"}
     same = {"origin": "http://localhost:8787"}
     assert c.post("/api/pair/confirm", json=evil, headers=same).status_code == 204
+
+
+def test_hello_recent_after_reconnect(make_env: Callable[..., Env]) -> None:
+    env = make_env("mock")
+    card = env.call(env.add)
+    with env.client.websocket_connect("/ws") as ws:
+        recv(ws, "hello")
+        decide(ws, card.id, "approve", card.version)
+        recv(ws, "card.done")
+    env.clock.t = T0 + timedelta(minutes=9)
+    with env.client.websocket_connect("/ws") as ws:
+        h = recv(ws, "hello")["payload"]
+    assert h["queue"] == []
+    assert h["recent"] == [
+        {"card_id": card.id, "ok": True, "summary": ["Sent to Amal"], "error": ""}
+    ]
+    assert h["now"].startswith("2026-11-25T10:09:00")
+    env.clock.t = T0 + timedelta(minutes=11)  # past NOD_RECENT_RESULT_MINUTES
+    with env.client.websocket_connect("/ws") as ws:
+        assert recv(ws, "hello")["payload"]["recent"] == []

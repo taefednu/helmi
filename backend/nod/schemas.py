@@ -91,9 +91,20 @@ class Empty(_Model):
     pass
 
 
+class RecentResult(_Model):
+    """A card that finished (done/failed) within NOD_RECENT_RESULT_MINUTES; sent in hello."""
+
+    card_id: str
+    ok: bool
+    summary: list[str]  # ok: lines for the DONE screen; failed: []
+    error: str = Field(max_length=40)  # failed: short reason; ok: ''
+
+
 class HelloPayload(_Model):
     status: Status
     queue: list[Card]
+    recent: list[RecentResult]
+    now: datetime  # server clock; the replay client runs its clock from it
 
 
 class CardThinkingPayload(_Model):

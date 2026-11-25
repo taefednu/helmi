@@ -12,7 +12,7 @@ from typing import Any, Literal
 import aiosqlite
 from pydantic import TypeAdapter
 
-from nod.schemas import Action, Card, CardStatus
+from nod.schemas import Action, Card, CardStatus, RecentResult
 
 ACTIVE: tuple[CardStatus, ...] = ("thinking", "pending", "approved", "executing")
 _ACTIONS = TypeAdapter(list[Action])
@@ -198,11 +198,31 @@ class Queue:
     async def mark_executing(self, card_id: str) -> Card | None:
         return await self._change(card_id, ("approved",), {"status": "executing"}, bump=False)
 
-    async def mark_done(self, card_id: str) -> Card | None:
-        return await self._change(card_id, ("executing",), {"status": "done"}, bump=False)
+    async def mark_done(self, card_id: str, now: datetime, summary: list[str]) -> Card | None:
+        sets = {"status": "done", "finished_at": _ts(now), "summary": json.dumps(summary)}
+        return await self._change(card_id, ("executing",), sets, bump=False)
 
-    async def mark_failed(self, card_id: str) -> Card | None:
-        return await self._change(card_id, ("executing",), {"status": "failed"}, bump=False)
+    async def mark_failed(self, card_id: str, now: datetime, error: str) -> Card | None:
+        sets = {"status": "failed", "finished_at": _ts(now), "error": error}
+        return await self._change(card_id, ("executing",), sets, bump=False)
+
+    async def recent(self, now: datetime, minutes: int) -> list[RecentResult]:
+        """done/failed cards finished within ``minutes`` (for hello after a reconnect)."""
+        sql = (
+            "SELECT id, status, summary, error FROM cards "
+            "WHERE status IN ('done','failed') AND finished_at >= ? ORDER BY finished_at, id"
+        )
+        async with self._db.execute(sql, (_ts(now - timedelta(minutes=minutes)),)) as cur:
+            rows = await cur.fetchall()
+        return [
+            RecentResult(
+                card_id=r["id"],
+                ok=r["status"] == "done",
+                summary=json.loads(r["summary"] or "[]"),
+                error=r["error"] or "",
+            )
+            for r in rows
+        ]
 
     def _is_due(self, card: Card, now: datetime) -> bool:
         return card.pending_at is not None and card.pending_at + self._ttl <= now

@@ -69,7 +69,25 @@
           "version": 1,
           "pending_at": "2026-11-26T15:04:12+05:00"
         }
-      ]
+      ],
+      "recent": [
+        {
+          "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0AA",
+          "ok": true,
+          "summary": [
+            "Sent to Amal",
+            "Added Thu 15:00"
+          ],
+          "error": ""
+        },
+        {
+          "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0AB",
+          "ok": false,
+          "summary": [],
+          "error": "Calendar failed"
+        }
+      ],
+      "now": "2026-11-26T15:05:00+05:00"
     }
   },
   {

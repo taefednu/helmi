@@ -16,7 +16,10 @@ CREATE TABLE IF NOT EXISTS cards (
     gist        TEXT NOT NULL,
     proposal    TEXT NOT NULL,
     preview     TEXT NOT NULL,
-    actions     TEXT NOT NULL
+    actions     TEXT NOT NULL,
+    finished_at TEXT,
+    summary     TEXT,
+    error       TEXT
 );
 CREATE INDEX IF NOT EXISTS cards_status_created ON cards (status, created_at);
 CREATE TABLE IF NOT EXISTS pairs (
@@ -33,6 +36,10 @@ CREATE TABLE IF NOT EXISTS tokens (
 """
 
 
+# Columns added after the first schema: an existing database gets them via ALTER TABLE.
+_LATE_COLUMNS = ("finished_at", "summary", "error")
+
+
 async def open_db(path: Path | str) -> aiosqlite.Connection:
     """Open the database (``:memory:`` allowed) and ensure the schema exists."""
     if str(path) != ":memory:":
@@ -40,5 +47,10 @@ async def open_db(path: Path | str) -> aiosqlite.Connection:
     db = await aiosqlite.connect(path)
     db.row_factory = aiosqlite.Row
     await db.executescript(SCHEMA)
+    async with db.execute("PRAGMA table_info(cards)") as cur:
+        have = {r["name"] for r in await cur.fetchall()}
+    for col in _LATE_COLUMNS:
+        if col not in have:
+            await db.execute(f"ALTER TABLE cards ADD COLUMN {col} TEXT")
     await db.commit()
     return db

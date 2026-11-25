@@ -1,10 +1,12 @@
 import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
+import aiosqlite
 import pytest
 
-from nod.db import open_db
+from nod.db import SCHEMA, open_db
 from nod.queue import Queue
 from nod.schemas import Card, TgSendMessage
 
@@ -114,7 +116,7 @@ async def test_transitions_guard_status(q: Queue) -> None:
     await q.decide("a", "approve", 1, T0)
     ex = await q.mark_executing("a")
     assert ex is not None and ex.status == "executing"
-    done = await q.mark_done("a")
+    done = await q.mark_done("a", T0, [])
     assert done is not None and (done.status, done.version, done.queue_pos) == ("done", 1, None)
 
 
@@ -122,7 +124,7 @@ async def test_mark_failed(q: Queue) -> None:
     await q.create(mk("a"), T0)
     await q.decide("a", "approve", 1, T0)
     await q.mark_executing("a")
-    f = await q.mark_failed("a")
+    f = await q.mark_failed("a", T0, "x")
     assert f is not None and f.status == "failed"
 
 
@@ -147,7 +149,7 @@ async def test_active_filters_and_orders_with_positions(q: Queue) -> None:
     await q.decide("a", "skip", 1, T0)  # skipped
     await q.decide("b", "approve", 1, T0)
     await q.mark_executing("b")
-    await q.mark_done("b")  # done
+    await q.mark_done("b", T0, [])  # done
     await q.decide("d", "approve", 1, T0)  # approved: still active
     out = await q.active()
     got = [(c.id, c.queue_pos, c.queue_total) for c in out]
@@ -164,3 +166,34 @@ async def test_clear_skips_pending_only(q: Queue) -> None:
     out = await q.clear()
     assert [(c.id, c.status) for c in out] == [("p", "skipped")]
     assert [c.id for c in await q.active()] == ["t", "x"]
+
+
+async def test_recent_window_and_payload(q: Queue) -> None:
+    for cid in "abc":
+        await q.create(mk(cid), T0)
+        await q.decide(cid, "approve", 1, T0)
+        await q.mark_executing(cid)
+    await q.mark_done("a", T0, ["Sent to Amal"])
+    await q.mark_failed("b", T0 + timedelta(minutes=5), "Send failed")
+    await q.mark_done("c", T0 - timedelta(minutes=30), ["old"])  # outside the window
+    got = await q.recent(T0 + timedelta(minutes=9), 10)
+    assert [(r.card_id, r.ok, r.summary, r.error) for r in got] == [
+        ("a", True, ["Sent to Amal"], ""),
+        ("b", False, [], "Send failed"),
+    ]
+    assert [r.card_id for r in await q.recent(T0 + timedelta(minutes=11), 10)] == ["b"]
+
+
+async def test_open_db_adds_late_columns_to_old_database(tmp_path: Path) -> None:
+    path = tmp_path / "old.sqlite"
+    old = await aiosqlite.connect(path)
+    await old.executescript(
+        SCHEMA.replace(",\n    finished_at TEXT,\n    summary     TEXT,\n    error       TEXT", "")
+    )
+    await old.commit()
+    await old.close()
+    db = await open_db(path)
+    async with db.execute("PRAGMA table_info(cards)") as cur:
+        cols = {r["name"] for r in await cur.fetchall()}
+    await db.close()
+    assert {"finished_at", "summary", "error"} <= cols
