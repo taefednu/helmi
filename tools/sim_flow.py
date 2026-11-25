@@ -4,6 +4,8 @@ Needs the dev server (`pnpm dev`). The automation API only knows up / down /
 click / double_click: long press (LISTENING, THINKING after a voice command) and the
 context menu cannot be driven, those steps are reported as SKIP, not as passed.
 Frames go to glasses/e2e/__screens__/<nn>_<screen>.png (lit pixels on black).
+Console errors and warnings fail the run (except ALLOWED_WARN).
+Preview frames: `?preview=<screen>` (mock only) -> 60..65_preview_<screen>.png.
 Exit 0 = every step ok, 1 = a step failed.
 """
 
@@ -13,7 +15,7 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -22,9 +24,17 @@ from PIL import Image
 
 from sim_smoke import READY_MARK, stop, wait_ready
 
+Scenario = Callable[["Flow", subprocess.Popen[bytes]], None]
 SCREENS = Path(__file__).resolve().parent.parent / "glasses" / "e2e" / "__screens__"
 SEED_CARDS = 8  # seed().queue (7) + the incoming card at ~3 s; keep in sync with mocks/seed.ts
 SETTLE_S = 0.5  # time for the plugin to react to an input
+PREVIEW_BASE = 60  # preview frames are 60..65: 6N_preview_<screen>.png
+PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "offline"]  # = config.ts
+# Console warnings that are known and harmless; anything else at level warn fails the run.
+LIVE_WARN = "[nod] mode live: live client is not implemented, starting OFFLINE"
+ALLOWED_WARN = {
+    LIVE_WARN: "live client arrives in phase 2; the OFFLINE scenario runs the plugin in live mode",
+}
 
 
 class Flow:
@@ -48,19 +58,28 @@ class Flow:
     def skip(self, name: str, why: str) -> None:
         print(f"SKIP {name}: {why}")
 
-    def frame(self, screen: str, expect_change: bool = True, need_lit: bool = True) -> bytes:
-        """Take a screenshot, save it, check it is lit and differs from the previous frame."""
-        im, raw = self.shot()
-        self.n += 1
+    def frame(
+        self,
+        screen: str,
+        expect_change: bool = True,
+        need_lit: bool = True,
+        taken: tuple[Image.Image, bytes] | None = None,
+        label: str | None = None,
+    ) -> bytes:
+        """Save a screenshot (fresh or `taken`); check it is lit and differs from the previous."""
+        im, raw = taken or self.shot()
+        if label is None:
+            self.n += 1
+            label = f"{self.n:02d}"
         SCREENS.mkdir(parents=True, exist_ok=True)
         black = Image.new("RGBA", im.size, (0, 0, 0, 255))
         black.alpha_composite(im)
-        black.save(SCREENS / f"{self.n:02d}_{screen}.png")
+        black.save(SCREENS / f"{label}_{screen}.png")
         lit = sum(1 for a in im.getchannel("A").tobytes() if a)
         changed = raw != self.prev
         ok = (lit > 0 or not need_lit) and (changed or not expect_change)
         note = f"{lit} px lit" + ("" if changed else ", unchanged")
-        self.report(f"{self.n:02d}_{screen}", ok, note)
+        self.report(f"{label}_{screen}", ok, note)
         self.prev = raw
         return raw
 
@@ -76,15 +95,18 @@ class Flow:
             time.sleep(0.15)
         return False
 
-    def settle(self, quiet_s: float = 2.0) -> None:
-        """Wait until the screen has not changed for quiet_s (THINKING steps, then the card)."""
-        last, since = self.shot()[1], time.monotonic()
+    def settle(self, quiet_s: float = 2.0) -> list[tuple[Image.Image, bytes]]:
+        """Wait until the screen has not changed for quiet_s; return every distinct frame seen."""
+        seen = [self.shot()]
+        since = time.monotonic()
         while time.monotonic() - since < quiet_s:
-            time.sleep(0.2)
-            raw = self.shot()[1]
-            if raw != last:
-                last, since = raw, time.monotonic()
-        self.prev = last
+            time.sleep(0.1)
+            shot = self.shot()
+            if shot[1] != seen[-1][1]:
+                seen.append(shot)
+                since = time.monotonic()
+        self.prev = seen[-1][1]
+        return seen
 
 
 @contextmanager
@@ -110,16 +132,28 @@ def simulator(
         stop(proc)
 
 
-def console_errors(f: Flow) -> list[str]:
+def console_problems(f: Flow, allowed: dict[str, str]) -> list[str]:
+    """Errors and non-allowlisted warnings; allowlisted ones are printed with the reason."""
     entries = f.client.get("/api/console").json().get("entries", [])
-    return [e["message"][:120] for e in entries if e.get("level") == "error"]
+    bad: list[str] = []
+    for e in entries:
+        level, msg = e.get("level"), str(e.get("message", ""))
+        if level == "warn" and msg in allowed:
+            print(f"ALLOW warn {msg!r}: {allowed[msg]}")
+        elif level in ("error", "warn"):
+            bad.append(f"{level}: {msg[:120]}")
+    return bad
 
 
 def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.frame("idle")
     if f.wait_change(15):
-        f.frame("incoming")  # THINKING (card.thinking + steps) or the card itself
-        f.settle()
+        f.frame("incoming")  # THINKING, first frame (card.thinking)
+        seen = f.settle()  # thinking, step 1..3, then the card itself
+        if len(seen) >= 4:
+            f.frame("thinking_steps", taken=seen[-2], label="02b")  # last frame before the card
+        else:
+            f.report("THINKING shows agent steps", False, f"only {len(seen)} distinct frames")
         f.frame("card_incoming", expect_change=False)  # the card opens by itself
     else:
         f.report("incoming card within 15 s", False)
@@ -156,18 +190,31 @@ def offline(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.report("simulator alive", proc.poll() is None)
 
 
+def preview(index: int, screen: str) -> Scenario:
+    def scenario(f: Flow, proc: subprocess.Popen[bytes]) -> None:
+        f.n = PREVIEW_BASE + index - 1
+        f.frame(f"preview_{screen}", expect_change=False)
+        f.report("simulator alive", proc.poll() is None)
+
+    return scenario
+
+
 def run(args: argparse.Namespace) -> int:
     exe = shutil.which("evenhub-simulator")
     if exe is None:
         print("FAIL evenhub-simulator not found on PATH")
         return 1
-    for old in SCREENS.glob("[0-9][0-9]_*.png"):
+    for old in SCREENS.glob("[0-9][0-9]*_*.png"):
         old.unlink()  # frames of a previous run
     failed = False
-    for url, port, scenario in [
-        (args.url, args.port, demo),
-        (args.offline_url, args.port + 1, offline),
-    ]:
+    scenarios: list[tuple[str, str, int, Scenario, dict[str, str]]] = [
+        ("demo", args.url, args.port, demo, {}),
+        ("offline", args.offline_url, args.port + 1, offline, ALLOWED_WARN),
+    ]
+    for i, screen in enumerate(PREVIEW_SCREENS):
+        url = f"{args.url}?preview={screen}"
+        scenarios.append((f"preview_{screen}", url, args.port + 2 + i, preview(i, screen), {}))
+    for name, url, port, scenario, allowed in scenarios:
         if not url:
             print("SKIP offline screen: pass --offline-url (dev server with VITE_NOD_MODE=live)")
             continue
@@ -181,10 +228,8 @@ def run(args: argparse.Namespace) -> int:
                 return 1
             try:
                 scenario(f, proc)
-                errors = console_errors(f)
-                f.report(
-                    f"console has no errors ({scenario.__name__})", not errors, "; ".join(errors)
-                )
+                bad = console_problems(f, allowed)
+                f.report(f"console has no errors or warnings ({name})", not bad, "; ".join(bad))
             except httpx.HTTPError as e:
                 f.report("automation API", False, str(e))
             failed |= f.failed
