@@ -96,7 +96,7 @@ export function seed(now: Date = clockNow()) {
       id: 'seed-emoji',
       created_at: ago(15),
       from: 'Dilnoza',
-      gist: 'Sent only emoji: 🔥🔥🙌',
+      gist: 'Reacted with fire and clapping emoji',
       proposal: 'Reply with 🙏',
       preview: '🙏',
       actions: [{ kind: 'tg.send_message', chat_id: '200400', chat_title: 'Dilnoza', text: '🙏' }],
@@ -219,6 +219,8 @@ export function seed(now: Date = clockNow()) {
     commandFrom: 'Voice command',
     commandSteps: ['transcribing', 'finding contacts'],
     editSteps: ['applying your edit'],
+    failedReason: 'Telegram is unreachable',
+    doneSummary: ['Reply sent to Madina'],
     editedReply: 'Works for me, but can we make it 30 minutes?',
   }
 }
