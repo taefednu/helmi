@@ -53,6 +53,13 @@
 
 `bridge.audioControl(true, AudioInputSource.Glasses)` — старт (только после `createStartUpPageContainer`), `audioControl(false)` — стоп. Данные: `event.audioEvent.audioPcm` (Uint8Array), PCM 16 кГц, s16le, моно, 100 мс = 3200 байт на событие. Разрешение в `app.json`: `g2-microphone` (для телефона — `phone-microphone`).
 
+## Картинки
+
+- Контейнер: `ImageContainerProperty`, ширина 20–288, высота 20–144 (`index.d.ts:444-455`); на странице до 4 (`index.d.ts:799-812`); пустой при создании, данные кладёт `updateImageRawData` (`index.d.ts:1410`).
+- Данные: `ImageRawDataUpdate.imageData` — `number[] | string(base64) | Uint8Array | ArrayBuffer`, лучше `number[]` (`index.d.ts:493-506`). Хост сам переводит картинку в 4-bit серый; не вышло — `imageToGray4Failed` (`index.d.ts:745-756`); размер вне диапазона — `imageSizeInvalid`.
+- Яркость = уровень серого (16 уровней, 0 = выключен/чёрный, 15 = ярко-зелёный) — skill `everything-evenhub/glasses-ui` (раздел ImageContainerProperty). Линейная графика без дизеринга рендерится нормально; контейнер картинки не берёт `isEventCapture`.
+- Наши иконки: PNG в градациях серого, чёрный фон (`tools/icons/make_icons.py`); bright = 255, dim ≈ 115 (45 %). Минимум контейнера 20×20 совпадает с иконкой заголовка.
+
 ## Прочее устройство
 
 `getDeviceInfo` / `onDeviceStatusChanged` (батарея, надето ли), `getUserInfo`, `setLocalStorage` / `getLocalStorage`, IMU, геолокация, фото с телефона. Звука на очках нет, анимаций нет, выравнивания нет.
