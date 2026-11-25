@@ -68,7 +68,10 @@ def stop(proc: subprocess.Popen[bytes]) -> None:
             ["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False
         )
     else:
-        os.killpg(proc.pid, signal.SIGKILL)
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass  # simulator already exited (the liveness check reports it)
     proc.wait()
 
 
