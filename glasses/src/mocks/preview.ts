@@ -46,3 +46,9 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
       return []
   }
 }
+
+/** Микрофон для preview: скриншот LISTENING не должен открывать настоящий микрофон очков. */
+export const previewMic = {
+  start: (): Promise<boolean> => Promise.resolve(true),
+  stop: (): Promise<void> => Promise.resolve(),
+}
