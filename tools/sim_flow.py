@@ -27,7 +27,8 @@ from sim_smoke import READY_MARK, stop, wait_ready
 
 Scenario = Callable[["Flow", subprocess.Popen[bytes]], None]
 SCREENS = Path(__file__).resolve().parent.parent / "glasses" / "e2e" / "__screens__"
-SEED_CARDS = 8  # seed().queue (7) + the incoming card at ~3 s; keep in sync with mocks/seed.ts
+LONG_REPLY_PAGES = 8  # the long-reply seed card (8/8 pages); a swipe down pages it before moving on
+SEED_CARDS = 10  # seed().queue (9) + the incoming card at ~3 s; keep in sync with mocks/seed.ts
 UNDO_S = 5.0  # TIMERS.mockUndoMs (glasses/src/config.ts)
 IDLE_PEEK_S = 4.5  # TIMERS.idlePeekMs (glasses/src/config.ts) + margin
 HOLD_S = 1.0  # a release right after the press is ignored by the plugin (observed, 0.5 s)
@@ -232,8 +233,8 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.frame("menu_photo_card")  # first row: "Show photo to AI"
     f.send("double_click")  # close it without picking
     f.frame("card_first_after_menu", expect_change=True)
-    for _ in range(SEED_CARDS - 1):
-        f.send("down")  # back to the incoming card
+    for _ in range(SEED_CARDS - 1 + LONG_REPLY_PAGES):
+        f.send("down")  # back to the incoming card (clamped; the long-reply card eats page swipes)
     f.frame("card_incoming_again", expect_change=True)
     f.send("click")  # approve -> SENDING (undo window)
     f.frame("sending")
