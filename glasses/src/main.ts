@@ -3,15 +3,13 @@ import { createApp } from './app'
 import type { NodApi } from './api/client'
 import { createMockApi } from './api/mock'
 import { createMic } from './audio/mic'
-import { config } from './config'
+import { TICK_MS, config } from './config'
 import { now } from './lib/clock'
 import { previewEvents, previewStart } from './mocks/preview'
 import { toAppEvent } from './input/normalize'
 import { createStore, onLifecycle } from './storage/store'
 import { createRenderer } from './ui/render'
 import { menuIds } from './ui/menu'
-
-const TICK_MS = 200
 
 const bridge = await waitForEvenAppBridge()
 

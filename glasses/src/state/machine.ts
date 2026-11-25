@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Card, Status } from '../api/types'
 import type { Card as CardT, Status as StatusT } from '../api/types'
+import { TIMERS } from '../config'
 import type { AppEvent, Effect, MenuAction } from './events'
 
 /**
@@ -18,13 +19,6 @@ import type { AppEvent, Effect, MenuAction } from './events'
  *   LISTENING, OFFLINE и PAIRING события лишь обновляют данные.
  */
 
-// ponytail: таймеры тут, потому что config.ts не в зоне T2; перенести в config.ts одним шагом.
-export const TIMERS = {
-  recordMs: 20_000,
-  thinkingSlowMs: 15_000,
-  doneMs: 1_000,
-  failedMs: 2_000,
-} as const
 const STEPS_SHOWN = 3
 
 export type Screen =

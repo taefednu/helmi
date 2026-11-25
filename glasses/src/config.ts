@@ -11,6 +11,20 @@ export const PREVIEW_SCREENS = [
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
 
+/** Таймеры плагина (мс). Не из env: их значения часть поведения, а не окружения. */
+export const TIMERS = {
+  recordMs: 20_000,
+  thinkingSlowMs: 15_000,
+  /** THINKING дольше этого → FAILED: экран не должен висеть вечно. */
+  thinkingTimeoutMs: 45_000,
+  doneMs: 1_000,
+  failedMs: 2_000,
+} as const
+/** Шаг tick-таймера в main.ts. */
+export const TICK_MS = 200
+/** Тап одобряет карточку, только если она стоит на экране без изменений столько мс. */
+export const APPROVE_GUARD_MS = 800
+
 const schema = z.object({
   VITE_NOD_MODE: z.enum(['mock', 'live', 'replay']).default('mock'),
   VITE_NOD_API_URL: z.string().url().default('http://localhost:8787'),
