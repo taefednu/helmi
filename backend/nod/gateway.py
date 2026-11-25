@@ -28,6 +28,7 @@ from ulid import ULID
 
 from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
+from nod.pages import page_head
 from nod.queue import DecideResult, Queue
 from nod.schemas import (
     AgentSetPayload,
@@ -535,26 +536,27 @@ def _err(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"code": code, "message": message}, status_code=status)
 
 
-PAIR_PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Nod pairing</title>
-<style>body{font-family:sans-serif;max-width:22rem;margin:4rem auto;text-align:center}
-input{font-size:2rem;width:9rem;text-align:center;letter-spacing:.3rem}
-button{font-size:1.2rem;margin-top:1rem}</style></head><body>
-<h1>Nod</h1><p>Enter the 6-digit code shown on your glasses.</p>
-<form id="f"><input id="c" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus>
-<br><button>Pair</button></form><p id="m"></p>
+PAIR_PAGE = (
+    page_head("Nod: pair glasses")
+    + """<p id="m">Pair your glasses with this backend.</p>
+<ol><li>Put on the glasses and open Nod.</li><li>Read the 6-digit code on the display.</li>
+<li>Type it here.</li></ol>
+<form id="f"><input id="c" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"
+required autofocus><button>Pair</button></form><p id="e"></p>
 <script>
 document.getElementById("f").onsubmit = async (e) => {
   e.preventDefault();
   const r = await fetch("/api/pair/confirm", {method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({code: document.getElementById("c").value})});
-  document.getElementById("m").textContent =
-    r.status === 204 ? "Paired." : "Wrong or expired code.";
+  if (r.status === 204) {
+    document.getElementById("f").hidden = true;
+    document.getElementById("e").innerHTML = '<span class="big">Paired \u2713</span>';
+  } else document.getElementById("e").textContent = "Wrong or expired code.";
 };
 </script></body></html>
 """
+)
 
 
 def build_router() -> tuple[APIRouter, APIRouter]:

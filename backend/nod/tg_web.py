@@ -13,27 +13,28 @@ from pydantic import BaseModel, SecretStr
 
 from nod.adapters.telegram import TelegramLink
 from nod.gateway import require_local
+from nod.pages import page_head
 
-TG_PAGE = """<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Nod: connect Telegram</title>
-<style>body{font-family:sans-serif;max-width:24rem;margin:3rem auto;text-align:center}
-#qr svg{display:block;width:300px;height:300px;margin:1rem auto;background:#fff}
-input{font-size:1.2rem}button{font-size:1.2rem;margin-top:1rem}
-</style></head><body><h1>Nod</h1><p id="m">Loading...</p><div id="qr"></div><p id="t"></p>
+TG_PAGE = (
+    page_head("Nod: connect Telegram")
+    + """<p id="m">Loading...</p>
+<div id="steps"><ol><li>Open Telegram on your phone.</li>
+<li>Settings, Devices, Link Desktop Device.</li><li>Scan this code.</li></ol></div>
+<div id="qr"></div><p id="t" class="dim"></p>
 <p><a href="#" id="alt">Use phone number instead</a></p>
 <form id="ph" hidden><p>Phone number, with country code:</p>
-<input id="n" type="tel" autocomplete="off" required><br><button>Send code</button></form>
+<input id="n" type="tel" autocomplete="off" required><button>Send code</button></form>
 <form id="cd" hidden><p>Enter the code Telegram sent you:</p>
-<input id="c" inputmode="numeric" autocomplete="off" required><br><button>Sign in</button></form>
+<input id="c" inputmode="numeric" autocomplete="off" required><button>Sign in</button></form>
 <p id="e"></p>
 <form id="f" hidden><p>Your account has a cloud password. Enter it:</p>
-<input id="p" type="password" autocomplete="off" required><br><button>Sign in</button></form>
+<input id="p" type="password" autocomplete="off" required><button>Sign in</button></form>
+<p id="big" class="big" hidden>Connected \u2713</p>
 <script>
 const T = {
   not_configured: "Telegram is not configured. Set the Telegram app keys in the backend settings.",
-  login: "In Telegram open Settings, Devices, Link Desktop Device, and scan this code.",
-  password: "Almost done.", connected: "Telegram is connected. You can close this page.",
+  login: "Connect your Telegram account.",
+  password: "Almost done.", connected: "You can close this page.",
   error: "Could not connect to Telegram. Reload this page to try again."};
 const E = {
   bad_phone: "That phone number is not valid. Check it and try again.",
@@ -80,6 +81,8 @@ async function tick() {
   $("f").hidden = s.state !== "password";
   if (s.state !== "login") { step = "qr"; show(); }
   $("alt").hidden = s.state !== "login" || step !== "qr";
+  $("steps").hidden = s.state !== "login" || step !== "qr";
+  $("big").hidden = s.state !== "connected";
   if (s.state === "login" || s.state === "password") setTimeout(tick, 1000);
 }
 $("f").onsubmit = async (e) => {
@@ -92,6 +95,7 @@ $("f").onsubmit = async (e) => {
 show(); tick();
 </script></body></html>
 """
+)
 
 
 def qr_svg(url: str) -> str:
