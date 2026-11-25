@@ -1,6 +1,7 @@
 """FastAPI application."""
 
 import asyncio
+import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
@@ -16,6 +17,8 @@ from nod.ingest import Ingest
 from nod.queue import Queue
 from nod.replay import ReplayIngest, load_scenario
 from nod.settings import Settings, get_settings
+
+log = logging.getLogger(__name__)
 
 
 def build_ports(settings: Settings) -> Ports:
@@ -48,6 +51,8 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         db = await open_db(settings.db_path)
         hub = Hub(db, Queue(db, settings.card_ttl_minutes), build_ports(settings), settings, clock)
+        if n := await hub.queue.recover(hub.now()):
+            log.warning("recovered %d interrupted cards", n)
         if ingest_factory is not None:
             hub.ingest = ingest_factory(hub)
         app.state.hub = hub
