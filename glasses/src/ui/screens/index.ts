@@ -1,0 +1,34 @@
+import type { AppState } from '../../state/machine'
+import { cardScreen } from './card'
+import { doneScreen } from './done'
+import { failedScreen } from './failed'
+import { idleScreen } from './idle'
+import { listeningScreen } from './listening'
+import { offlineScreen } from './offline'
+import type { PageSpec } from './page'
+import { pairingScreen } from './pairing'
+import { thinkingScreen } from './thinking'
+
+export type { ContainerSpec, PageSpec } from './page'
+
+/** Экран по состоянию: единственная точка входа для render.ts. */
+export function pageFor(s: AppState): PageSpec {
+  switch (s.screen) {
+    case 'idle':
+      return idleScreen(s)
+    case 'card':
+      return cardScreen(s)
+    case 'listening':
+      return listeningScreen(s)
+    case 'thinking':
+      return thinkingScreen(s)
+    case 'done':
+      return doneScreen(s)
+    case 'failed':
+      return failedScreen(s)
+    case 'offline':
+      return offlineScreen()
+    case 'pairing':
+      return pairingScreen(s)
+  }
+}
