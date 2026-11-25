@@ -27,7 +27,10 @@ class Settings(BaseSettings):
     group_allowlist: CsvList = Field(default_factory=list, validation_alias="NOD_GROUP_ALLOWLIST")
     chat_blocklist: CsvList = Field(default_factory=list, validation_alias="NOD_CHAT_BLOCKLIST")
     card_ttl_minutes: int = Field(120, validation_alias="NOD_CARD_TTL_MINUTES")
-    pairing_code: str = Field("4821", validation_alias="NOD_PAIRING_CODE")
+    expiry_check_seconds: float = Field(30, validation_alias="NOD_EXPIRY_CHECK_SECONDS")
+    pair_code_ttl_minutes: int = Field(10, validation_alias="NOD_PAIR_CODE_TTL_MINUTES")
+    pair_max_fails: int = Field(5, validation_alias="NOD_PAIR_MAX_FAILS")
+    audio_max_bytes: int = Field(1_920_000, validation_alias="NOD_AUDIO_MAX_BYTES")  # 60 s PCM
     replay_scenario: Path = Field(
         Path("../tools/replay/demo.jsonl"), validation_alias="NOD_REPLAY_SCENARIO"
     )

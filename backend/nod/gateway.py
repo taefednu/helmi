@@ -1,1 +1,587 @@
-"""WebSocket gateway: pairing, event push, client decisions."""
+"""Gateway: WS hub, REST per contract v1, pairing, decisions -> executor.
+
+The gateway never writes to the outside world itself: approved cards go through
+``executor.execute`` only. Logs carry ids, message types and durations only: no card or chat text,
+no tokens, no query strings.
+"""
+
+import asyncio
+import hmac
+import json
+import logging
+import re
+import secrets
+import time
+from collections.abc import Callable, Coroutine
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Any, Literal
+
+import aiosqlite
+from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+from pydantic import BaseModel, ValidationError
+from starlette.datastructures import Headers
+from starlette.middleware.cors import CORSMiddleware
+from ulid import ULID
+
+from nod.executor import ExecResult, Ports, execute
+from nod.ingest import Ingest, Purpose
+from nod.queue import DecideResult, Queue
+from nod.schemas import (
+    AgentSetPayload,
+    AgentStep,
+    AudioStartPayload,
+    Card,
+    CardDecidePayload,
+    DecideRequest,
+    Integrations,
+    PairConfirmRequest,
+    Status,
+    client_event_adapter,
+)
+from nod.settings import Settings
+
+log = logging.getLogger(__name__)
+
+Clock = Callable[[], datetime]
+Decision = Literal["approve", "skip"]
+
+
+# ── token redaction in uvicorn access log ────────────────────────────────────
+_TOKEN_RE = re.compile(r"(token=)[^&\s\"]*")
+
+
+class RedactTokenFilter(logging.Filter):
+    """The plugin passes the pair token as ``/ws?token=``; keep it out of access logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = _TOKEN_RE.sub(r"\1***", record.msg)
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                _TOKEN_RE.sub(r"\1***", a) if isinstance(a, str) else a for a in record.args
+            )
+        return True
+
+
+def install_log_redaction() -> None:
+    lg = logging.getLogger("uvicorn.access")
+    if not any(isinstance(f, RedactTokenFilter) for f in lg.filters):
+        lg.addFilter(RedactTokenFilter())
+
+
+# ── helpers ──────────────────────────────────────────────────────────────────
+def dump(m: BaseModel) -> dict[str, Any]:
+    return m.model_dump(mode="json", by_alias=True, exclude_none=True)
+
+
+def _frame(type_: str, payload: dict[str, Any]) -> str:
+    return json.dumps({"type": type_, "payload": payload})
+
+
+def _ts(dt: datetime) -> str:
+    return dt.astimezone(UTC).isoformat()
+
+
+@dataclass
+class _Audio:
+    purpose: Purpose
+    card_id: str | None
+    buf: bytearray
+
+
+class Conn:
+    def __init__(self, ws: WebSocket) -> None:
+        self.ws = ws
+        self.audio: _Audio | None = None
+
+    async def send(self, type_: str, payload: dict[str, Any]) -> None:
+        try:
+            await self.ws.send_text(_frame(type_, payload))
+        except Exception:  # client gone; cleanup happens in the receive loop
+            pass
+
+    async def error(self, code: str, message: str) -> None:
+        await self.send("error", {"code": code, "message": message})
+
+
+class Hub:
+    def __init__(
+        self,
+        db: aiosqlite.Connection,
+        queue: Queue,
+        ports: Ports,
+        settings: Settings,
+        now: Clock,
+    ) -> None:
+        self.db = db
+        self.queue = queue
+        self.ports = ports
+        self.settings = settings
+        self.now = now
+        self.ingest: Ingest | None = None
+        self.agent: Literal["live", "paused"] = "live"
+        self._clients: set[Conn] = set()
+        self._lock = asyncio.Lock()
+        self._last_status: dict[str, Any] = {}
+        self._tasks: set[asyncio.Task[None]] = set()
+        self._done_day: date | None = None
+        self._done_n = 0  # ponytail: in memory, resets on restart; persist if it matters
+
+    # ── publishing (used by Ingest) ──────────────────────────────────────
+    async def _send_all(self, type_: str, payload: dict[str, Any]) -> None:
+        msg = _frame(type_, payload)
+        for c in list(self._clients):
+            try:
+                await c.ws.send_text(msg)
+            except Exception:
+                self._clients.discard(c)
+
+    async def _publish(self, type_: str, payload: dict[str, Any]) -> None:
+        async with self._lock:
+            await self._send_all(type_, payload)
+
+    async def status(self) -> Status:
+        waiting = sum(c.status == "pending" for c in await self.queue.active())
+        today = self.now().date()
+        done = self._done_n if self._done_day == today else 0
+        # Phase 2: all ports are fake, so integrations are reported ok in every mode.
+        ok = Integrations(telegram="ok", calendar="ok", stt="ok")
+        return Status(
+            agent=self.agent, mode=self.settings.mode, waiting=waiting, done_today=done,
+            integrations=ok,
+        )  # fmt: skip
+
+    async def push_status(self) -> None:
+        """Broadcast ``status`` if it changed since the last one sent."""
+        async with self._lock:
+            st = dump(await self.status())
+            if st != self._last_status:
+                self._last_status = st
+                await self._send_all("status", st)
+
+    async def card_thinking(self, card_id: str, from_: str) -> None:
+        await self._publish("card.thinking", {"card_id": card_id, "from": from_})
+
+    async def agent_step(self, card_id: str, text: str) -> None:
+        await self._publish("agent.step", dump(AgentStep(card_id=card_id, text=text)))
+
+    async def card_new(self, card: Card) -> None:
+        await self._publish("card.new", dump(card))
+        await self.push_status()
+
+    async def card_update(self, card: Card) -> None:
+        await self._publish("card.update", dump(card))
+        await self.push_status()
+
+    async def card_done(self, card_id: str, summary: list[str]) -> None:
+        today = self.now().date()
+        self._done_n = self._done_n + 1 if self._done_day == today else 1
+        self._done_day = today
+        await self._publish("card.done", {"card_id": card_id, "summary": summary})
+        await self.push_status()
+
+    async def card_failed(self, card_id: str, error: str) -> None:
+        await self._publish("card.failed", {"card_id": card_id, "error": error})
+        await self.push_status()
+
+    # ── background work ──────────────────────────────────────────────────
+    def spawn(self, coro: Coroutine[Any, Any, None]) -> None:
+        t = asyncio.create_task(coro)
+        self._tasks.add(t)
+        t.add_done_callback(self._tasks.discard)
+
+    async def close(self) -> None:
+        await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    async def expire_once(self) -> None:
+        for c in await self.queue.expire_due(self.now()):
+            log.info("card %s expired", c.id)
+            await self.card_update(c)
+
+    async def expiry_loop(self) -> None:
+        while True:
+            await asyncio.sleep(self.settings.expiry_check_seconds)
+            try:
+                await self.expire_once()
+            except Exception as e:  # keep the loop alive
+                log.error("expiry check failed: %s", type(e).__name__)
+
+    # ── decisions (WS card.decide and REST approve/skip) ─────────────────
+    async def decide(self, card_id: str, decision: Decision, version: int) -> DecideResult:
+        res = await self.queue.decide(card_id, decision, version, self.now())
+        log.info("decide %s %s -> %s", card_id, decision, res.outcome)
+        if res.card is not None and res.outcome in ("applied", "expired"):
+            await self.card_update(res.card)
+            if res.outcome == "applied" and decision == "approve":
+                self.spawn(self._execute(res.card))
+        return res
+
+    async def _execute(self, approved: Card) -> None:
+        cid = approved.id
+        try:
+            running = await self.queue.mark_executing(cid)
+            if running is None:  # someone else claimed it
+                return
+            await self.card_update(running)
+            t0 = time.monotonic()
+            try:
+                # executor checks the approved snapshot; mark_executing above is the claim
+                res = await execute(approved, self.ports)
+            except Exception as e:
+                log.error("card %s executor crashed: %s", cid, type(e).__name__)
+                res = ExecResult(ok=False, error="Internal error")
+            log.info(
+                "card %s executed ok=%s in %.0f ms", cid, res.ok, (time.monotonic() - t0) * 1e3
+            )
+            if res.ok:
+                if await self.queue.mark_done(cid) is not None:
+                    await self.card_done(cid, res.summary)
+            elif await self.queue.mark_failed(cid) is not None:
+                await self.card_failed(cid, res.error)
+        except Exception as e:
+            log.error("card %s execution task failed: %s", cid, type(e).__name__)
+
+    # ── pairing ──────────────────────────────────────────────────────────
+    async def pair_start(self) -> dict[str, str]:
+        async with self.db.execute("SELECT code FROM pairs WHERE token IS NULL") as cur:
+            taken = {r["code"] for r in await cur.fetchall()}
+        code = f"{secrets.randbelow(10**6):06d}"
+        while code in taken:
+            code = f"{secrets.randbelow(10**6):06d}"
+        pid = str(ULID())
+        exp = self.now() + timedelta(minutes=self.settings.pair_code_ttl_minutes)
+        await self.db.execute(
+            "INSERT INTO pairs (id, code, expires_at) VALUES (?,?,?)", (pid, code, _ts(exp))
+        )
+        await self.db.commit()
+        return {"pair_id": pid, "code": code}
+
+    async def _live_pairs(self) -> list[aiosqlite.Row]:
+        async with self.db.execute("SELECT * FROM pairs WHERE token IS NULL") as cur:
+            rows = await cur.fetchall()
+        now = self.now()
+        return [r for r in rows if datetime.fromisoformat(r["expires_at"]) > now]
+
+    async def pair_confirm(self, code: str) -> bool:
+        """Wrong guesses count against every live code; a code dies after ``pair_max_fails``."""
+        live = await self._live_pairs()
+        hit = next(
+            (
+                r
+                for r in live
+                if r["fails"] < self.settings.pair_max_fails
+                and hmac.compare_digest(r["code"], code)
+            ),
+            None,
+        )
+        if hit is None:
+            for r in live:
+                await self.db.execute("UPDATE pairs SET fails=fails+1 WHERE id=?", (r["id"],))
+            await self.db.commit()
+            return False
+        token = secrets.token_urlsafe(32)
+        await self.db.execute("UPDATE pairs SET token=? WHERE id=?", (token, hit["id"]))
+        await self.db.execute(
+            "INSERT INTO tokens (token, created_at) VALUES (?,?)", (token, _ts(self.now()))
+        )
+        await self.db.commit()
+        return True
+
+    async def pair_status(self, pair_id: str) -> dict[str, str] | None:
+        async with self.db.execute("SELECT * FROM pairs WHERE id=?", (pair_id,)) as cur:
+            row = await cur.fetchone()
+        if row is None:
+            return None
+        if row["token"] is not None:
+            return {"status": "paired", "token": row["token"]}
+        if datetime.fromisoformat(row["expires_at"]) <= self.now():
+            return None
+        return {"status": "waiting"}
+
+    async def token_ok(self, token: str | None) -> bool:
+        if self.settings.mode != "live":
+            return True
+        if not token:
+            return False
+        async with self.db.execute("SELECT token FROM tokens WHERE token=?", (token,)) as cur:
+            row = await cur.fetchone()
+        return row is not None and hmac.compare_digest(row["token"], token)
+
+    # ── WebSocket ────────────────────────────────────────────────────────
+    async def serve_ws(self, ws: WebSocket) -> None:
+        await ws.accept()
+        token = ws.query_params.get("token") or _bearer(ws.headers.get("authorization"))
+        conn = Conn(ws)
+        if not await self.token_ok(token):
+            await conn.error("unauthorized", "unauthorized")
+            await ws.close(code=4401)
+            return
+        async with self._lock:
+            st = await self.status()
+            self._last_status = dump(st)
+            queue = await self.queue.active()
+            await conn.send("hello", {"status": dump(st), "queue": [dump(c) for c in queue]})
+            self._clients.add(conn)
+        try:
+            while True:
+                msg = await ws.receive()
+                if msg["type"] == "websocket.disconnect":
+                    break
+                if (pcm := msg.get("bytes")) is not None:
+                    await self._pcm(conn, pcm)
+                    continue
+                try:
+                    ev = client_event_adapter.validate_json(msg.get("text") or "")
+                except ValidationError:
+                    await conn.error("bad_request", "invalid message")
+                    continue
+                log.info("ws %s", ev.type)
+                await self._handle(conn, ev.type, ev.payload)
+        finally:
+            self._clients.discard(conn)
+            await self._audio_abort(conn)
+
+    async def _handle(self, conn: Conn, type_: str, p: BaseModel) -> None:
+        if type_ == "ping":
+            await conn.send("pong", {})
+        elif isinstance(p, CardDecidePayload):
+            await self._ws_decide(conn, p)
+        elif isinstance(p, AgentSetPayload):
+            self.agent = p.state
+            await self.push_status()
+        elif type_ == "queue.clear":
+            for c in await self.queue.clear():
+                await self.card_update(c)
+            await self.push_status()
+        elif isinstance(p, AudioStartPayload):
+            await self._audio_start(conn, p)
+        elif type_ == "audio.end":
+            await self._audio_end(conn)
+        elif type_ == "audio.cancel":
+            await self._audio_abort(conn)
+
+    async def _ws_decide(self, conn: Conn, p: CardDecidePayload) -> None:
+        res = await self.decide(p.card_id, p.decision, p.version)
+        if res.outcome == "unknown":
+            await conn.error("unknown_card", "unknown card")
+        elif res.outcome == "stale":
+            await conn.error("stale_card", "stale card")
+        if res.card is not None and res.outcome in ("stale", "already"):
+            await conn.send("card.update", dump(res.card))
+
+    # ── audio ────────────────────────────────────────────────────────────
+    async def _audio_start(self, conn: Conn, p: AudioStartPayload) -> None:
+        if self.ingest is None:
+            await conn.error("internal", "audio not available")
+            return
+        await self._audio_abort(conn)
+        if p.purpose == "edit":
+            if p.card_id is None:
+                await conn.error("bad_request", "card_id required")
+                return
+            card = await self.queue.begin_edit(p.card_id)
+            if card is None:
+                unknown = await self.queue.get(p.card_id) is None
+                await conn.error("unknown_card" if unknown else "bad_request", "cannot edit card")
+                return
+            await self.card_update(card)
+        conn.audio = _Audio(p.purpose, p.card_id, bytearray())
+
+    async def _pcm(self, conn: Conn, pcm: bytes) -> None:
+        a = conn.audio
+        if a is None:  # stray frame after cancel/end
+            return
+        a.buf += pcm
+        if len(a.buf) > self.settings.audio_max_bytes:
+            await conn.error("bad_request", "audio too long")
+            await self._audio_abort(conn)
+
+    async def _audio_abort(self, conn: Conn) -> None:
+        a, conn.audio = conn.audio, None
+        if a is None:
+            return
+        if a.purpose == "edit" and a.card_id is not None:
+            if card := await self.queue.cancel_edit(a.card_id, self.now()):
+                await self.card_update(card)
+        if self.ingest is not None:
+            await self.ingest.cancel_voice(a.purpose, a.card_id)
+
+    async def _audio_end(self, conn: Conn) -> None:
+        a, conn.audio = conn.audio, None
+        if a is None:
+            await conn.error("bad_request", "no audio in progress")
+            return
+        self.spawn(self._voice(conn, a))
+
+    async def _voice(self, conn: Conn, a: _Audio) -> None:
+        try:
+            assert self.ingest is not None
+            await self.ingest.voice(a.purpose, a.card_id, bytes(a.buf))
+        except Exception as e:
+            log.error("voice failed: %s", type(e).__name__)
+            if a.purpose == "edit" and a.card_id is not None:
+                if card := await self.queue.cancel_edit(a.card_id, self.now()):
+                    await self.card_update(card)
+            await conn.error("internal", "voice failed")
+
+
+def _bearer(header: str | None) -> str | None:
+    if header and header.lower().startswith("bearer "):
+        return header[7:].strip()
+    return None
+
+
+# ── CORS: preflight 204 per contract ─────────────────────────────────────────
+class Cors204(CORSMiddleware):
+    def preflight_response(self, request_headers: Headers) -> Response:
+        r = super().preflight_response(request_headers)
+        if r.status_code != 200:
+            return r
+        keep = {k: v for k, v in r.headers.items() if k not in ("content-length", "content-type")}
+        return Response(status_code=204, headers=keep)
+
+
+# ── REST ─────────────────────────────────────────────────────────────────────
+def get_hub(request: Request) -> Hub:
+    return request.app.state.hub
+
+
+HubDep = Annotated[Hub, Depends(get_hub)]
+
+
+async def require_auth(request: Request, hub: HubDep) -> None:
+    token = request.query_params.get("token") or _bearer(request.headers.get("authorization"))
+    if not await hub.token_ok(token):
+        raise _Unauthorized
+
+
+class _Unauthorized(Exception):
+    pass
+
+
+class CommandRequest(BaseModel):
+    text: str
+
+
+class InjectRequest(BaseModel):
+    chat: str
+    text: str | None = None
+    voice_fixture: str | None = None
+
+
+def _err(status: int, code: str, message: str) -> JSONResponse:
+    return JSONResponse({"code": code, "message": message}, status_code=status)
+
+
+PAIR_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Nod pairing</title>
+<style>body{font-family:sans-serif;max-width:22rem;margin:4rem auto;text-align:center}
+input{font-size:2rem;width:9rem;text-align:center;letter-spacing:.3rem}
+button{font-size:1.2rem;margin-top:1rem}</style></head><body>
+<h1>Nod</h1><p>Enter the 6-digit code shown on your glasses.</p>
+<form id="f"><input id="c" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autofocus>
+<br><button>Pair</button></form><p id="m"></p>
+<script>
+document.getElementById("f").onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await fetch("/api/pair/confirm", {method: "POST",
+    headers: {"Content-Type": "application/json"},
+    body: JSON.stringify({code: document.getElementById("c").value})});
+  document.getElementById("m").textContent =
+    r.status === 204 ? "Paired." : "Wrong or expired code.";
+};
+</script></body></html>
+"""
+
+
+def build_router() -> tuple[APIRouter, APIRouter]:
+    public = APIRouter()
+    private = APIRouter(dependencies=[Depends(require_auth)])
+
+    @public.get("/api/health")
+    async def health(request: Request) -> dict[str, bool | str]:  # pyright: ignore[reportUnusedFunction]
+        return {"ok": True, "mode": request.app.state.settings.mode}
+
+    @public.get("/pair")
+    async def pair_page() -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(PAIR_PAGE)
+
+    @public.post("/api/pair/start")
+    async def pair_start(hub: HubDep) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        return await hub.pair_start()
+
+    @public.post("/api/pair/confirm")
+    async def pair_confirm(  # pyright: ignore[reportUnusedFunction]
+        body: PairConfirmRequest, hub: HubDep
+    ) -> Response:
+        if not await hub.pair_confirm(body.code):
+            return _err(404, "bad_request", "wrong or expired code")
+        return Response(status_code=204)
+
+    @public.get("/api/pair/{pair_id}")
+    async def pair_poll(pair_id: str, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        st = await hub.pair_status(pair_id)
+        return _err(404, "bad_request", "unknown pair") if st is None else JSONResponse(st)
+
+    @private.get("/api/status")
+    async def status(hub: HubDep) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
+        return dump(await hub.status())
+
+    @private.get("/api/queue")
+    async def queue(hub: HubDep) -> list[dict[str, Any]]:  # pyright: ignore[reportUnusedFunction]
+        return [dump(c) for c in await hub.queue.active()]
+
+    async def rest_decide(hub: Hub, card_id: str, decision: Decision, version: int) -> Response:
+        res = await hub.decide(card_id, decision, version)
+        if res.card is None:
+            return _err(404, "unknown_card", "unknown card")
+        body = dump(res.card)
+        if res.outcome in ("stale", "expired") or res.card.status == "expired":
+            return JSONResponse(body, status_code=409)
+        fresh = res.outcome == "applied" and decision == "approve"
+        return JSONResponse(body, status_code=202 if fresh else 200)
+
+    @private.post("/api/cards/{card_id}/approve")
+    async def approve(card_id: str, body: DecideRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        return await rest_decide(hub, card_id, "approve", body.version)
+
+    @private.post("/api/cards/{card_id}/skip")
+    async def skip(card_id: str, body: DecideRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        return await rest_decide(hub, card_id, "skip", body.version)
+
+    @private.post("/api/command")
+    async def command(body: CommandRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        if hub.ingest is None:
+            return _err(503, "internal", "ingest not configured")
+        await hub.ingest.command(body.text)
+        return Response(status_code=202)
+
+    @private.post("/api/dev/inject")
+    async def inject(body: InjectRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        if hub.settings.mode == "mock":
+            return _err(404, "bad_request", "not found")
+        if (body.text is None) == (body.voice_fixture is None):
+            return _err(400, "bad_request", "give exactly one of text, voice_fixture")
+        if hub.ingest is None:
+            return _err(503, "internal", "ingest not configured")
+        await hub.ingest.inject(body.chat, body.text, body.voice_fixture)
+        return Response(status_code=202)
+
+    return public, private
+
+
+def register(app: FastAPI) -> None:
+    public, private = build_router()
+    app.include_router(public)
+    app.include_router(private)
+
+    @app.exception_handler(_Unauthorized)
+    async def _unauth(request: Request, exc: _Unauthorized) -> JSONResponse:  # pyright: ignore[reportUnusedFunction]
+        return _err(401, "unauthorized", "unauthorized")
+
+    @app.websocket("/ws")
+    async def ws(websocket: WebSocket) -> None:  # pyright: ignore[reportUnusedFunction]
+        await app.state.hub.serve_ws(websocket)
