@@ -232,7 +232,13 @@ class Hub:
         for c in await self.queue.expire_due(self.now()):
             log.info("card %s expired", c.id)
             await self.card_update(c)
+            await self._forget_missed(c)
         await self.run_due()  # safety net if a window timer was lost
+
+    async def _forget_missed(self, c: Card) -> None:
+        """A catch-up card that ended without a tap (expired, cleared) = skip what was missed."""
+        if c.source == "catch_up" and self.catch_up is not None:
+            await self.catch_up(False)
 
     async def expiry_loop(self) -> None:
         while True:
@@ -253,12 +259,16 @@ class Hub:
         card = await self.queue.get(card_id)
         if card is not None and card.source == "catch_up" and decision != "undo":
             # not a write to the outside: no undo window, no executor; the card just ends
+            if decision == "approve" and card.status == "pending" and self.agent == "paused":
+                return DecideResult(
+                    "stale", card
+                )  # paused again: the AI reads nothing, the card stays
             res = await self.queue.decide(card_id, "skip", version, now)
             log.info("decide %s %s -> %s", card_id, decision, res.outcome)
             if res.card is not None and res.outcome in ("applied", "expired"):
                 await self.card_update(res.card)
-                if res.outcome == "applied" and self.catch_up is not None:
-                    self.spawn(self.catch_up(decision == "approve"))
+                if self.catch_up is not None:  # tap reads, anything else (or expiry) forgets
+                    self.spawn(self.catch_up(res.outcome == "applied" and decision == "approve"))
             return res
         if decision == "undo":
             res = await self.queue.undo(card_id, version, now)
@@ -494,6 +504,7 @@ class Hub:
         elif type_ == "queue.clear":
             for c in await self.queue.clear():
                 await self.card_update(c)
+                await self._forget_missed(c)
             await self.push_status()
         elif isinstance(p, AudioStartPayload):
             await self._audio_start(conn, p)

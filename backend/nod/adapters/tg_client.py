@@ -83,6 +83,7 @@ class RecentMessage:
     sender: str  # "" when Telegram gave no name
     text: str  # text with a [voice] / [photo] mark; media bytes are never fetched
     from_me: bool
+    msg_id: int = 0
 
 
 class QrSession(Protocol):
@@ -134,6 +135,13 @@ class TgClient(Protocol):
     async def recent_messages(self, chat_id: str, limit: int) -> list[RecentMessage]:
         """The last ``limit`` messages of this one chat, oldest first: text and [voice] /
         [photo] marks only. Never downloads media."""
+        ...
+
+    async def messages_between(
+        self, chat_id: str, first_id: int, last_id: int, limit: int
+    ) -> list[RecentMessage]:
+        """Messages of this one chat with ``first_id <= id <= last_id`` (both ends included),
+        the newest ``limit`` of them, oldest first. Same text rules as ``recent_messages``."""
         ...
 
     async def download_photo(self, chat_id: str, msg_id: int, max_bytes: int) -> bytes:
@@ -330,8 +338,21 @@ class TelethonClient:
         return data
 
     async def recent_messages(self, chat_id: str, limit: int) -> list[RecentMessage]:
+        return await self._read(chat_id, limit)
+
+    async def messages_between(
+        self, chat_id: str, first_id: int, last_id: int, limit: int
+    ) -> list[RecentMessage]:
+        # Telethon's min_id / max_id are exclusive: widen by one to keep both ends
+        return await self._read(chat_id, limit, first_id - 1, last_id + 1)
+
+    async def _read(
+        self, chat_id: str, limit: int, min_id: int = 0, max_id: int = 0
+    ) -> list[RecentMessage]:
         out: list[RecentMessage] = []
-        async for m in self._c.iter_messages(_peer(chat_id), limit=limit):
+        async for m in self._c.iter_messages(
+            _peer(chat_id), limit=limit, min_id=min_id, max_id=max_id
+        ):
             if m.action is not None:
                 continue
             text = m.raw_text or ""
@@ -342,5 +363,5 @@ class TelethonClient:
             if not text:
                 continue  # sticker, file without caption, ...
             name = utils.get_display_name(m.sender) if m.sender else ""
-            out.append(RecentMessage(name, text, bool(m.out)))
+            out.append(RecentMessage(name, text, bool(m.out), m.id))
         return out[::-1]

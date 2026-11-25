@@ -2,6 +2,7 @@
 card is retired when the whole thought no longer needs it (CP1 1.12). Nothing here sleeps."""
 
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -9,7 +10,8 @@ import pytest
 from nod.adapters.tg_client import RecentMessage
 from nod.agent.inbox import InboxInput
 from nod.agent.runtime import Draft, StepHook
-from nod.live import CATCH_UP_FROM, THOUGHT_KEEP
+from nod.live import CATCH_UP_FROM, CATCH_UP_READ_MAX, THOUGHT_KEEP
+from nod.queue import DecideResult
 from tests.test_live import FakeStt, frames_until, msg
 from tests.test_series import Series, quiet
 from tests.test_series import make_series as make_series  # fixture re-export
@@ -105,15 +107,16 @@ def test_tap_reads_the_missed_messages_and_runs_them_as_series(
     monkeypatch.setattr("nod.gateway.execute", boom)
     env = make_series()
     env.tg.history["7"] = [
-        RecentMessage("Amal", "older", False),
-        RecentMessage("Amal", "first", False),
-        RecentMessage("Me", "mine", True),
-        RecentMessage("Amal", "second", False),
+        RecentMessage("Amal", "older", False, 10),
+        RecentMessage("Amal", "first", False, 11),
+        RecentMessage("Me", "mine", True, 12),
+        RecentMessage("Amal", "second", False, 13),
+        RecentMessage("Amal", "after resume", False, 14),  # not missed: came after Resume
     ]
     with env.ws() as ws:
         ws.receive_json()
         set_agent(ws, "paused")
-        for i in (1, 2, 3):
+        for i in (11, 12, 13):
             env.deliver(msg(msg_id=i))
         (new,) = [f for f in set_agent(ws, "live") if f["type"] == "card.new"]
         assert env.tg.lookups == []  # nothing read until the tap
@@ -123,8 +126,10 @@ def test_tap_reads_the_missed_messages_and_runs_them_as_series(
         assert reply["source"] == "incoming" and reply["actions"][0]["kind"] == "tg.send_message"
         assert [u["payload"]["status"] for u in got if u["type"] == "card.update"] == ["skipped"]
     (inp,) = env.triaged
-    # the last 3 messages only ("older" is cut), my own one is not an item
+    # exactly the missed ids 11..13 ("older" and "after resume" are outside), mine is not an item
     assert [i.text for i in inp.items] == ["first", "second"]
+    assert env.tg.range_calls == [("7", 11, 13, CATCH_UP_READ_MAX)]
+    assert reply["actions"][0]["reply_to"] == 13  # the last read message, not the last in chat
     assert [c["id"] for c in env.queue()] == [reply["id"]]
     assert env.tg.sent == []
 
@@ -141,12 +146,56 @@ def test_double_tap_reads_nothing(make_series: Callable[..., Series]) -> None:
         assert quiet(ws) == ["card.update"]
     assert env.tg.lookups == [] and env.rt.users == [] and env.triaged == []
     assert env.queue() == [] and env.ingest._missed == {}  # pyright: ignore[reportPrivateUsage]
+    assert env.ingest._span == {}  # pyright: ignore[reportPrivateUsage]
+
+
+def test_tap_while_paused_again_reads_nothing(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    env.tg.history["7"] = [RecentMessage("Amal", "x", False, 1)]
+    with env.ws() as ws:
+        ws.receive_json()
+        set_agent(ws, "paused")
+        env.deliver(msg(msg_id=1))
+        (new,) = [f for f in set_agent(ws, "live") if f["type"] == "card.new"]
+        set_agent(ws, "paused")
+        assert decide(env, new["payload"], "approve") == 409
+    assert env.tg.lookups == [] and env.tg.range_calls == [] and env.triaged == []
+    (card,) = env.queue()
+    assert card["status"] == "pending" and env.ingest._missed == {"7": 1}  # pyright: ignore[reportPrivateUsage]
+
+
+def test_clear_queue_forgets_what_was_missed(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        set_agent(ws, "paused")
+        env.deliver(msg(msg_id=1))
+        set_agent(ws, "live")
+        ws.send_json({"type": "queue.clear", "payload": {}})
+        ws.send_json({"type": "ping", "payload": {}})
+        frames_until(ws, "pong")
+    assert env.queue() == []
+    assert env.ingest._missed == {} and env.ingest._span == {}  # pyright: ignore[reportPrivateUsage]
+
+
+def test_expired_catch_up_card_forgets_what_was_missed(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        set_agent(ws, "paused")
+        env.deliver(msg(msg_id=1))
+        set_agent(ws, "live")
+        hub = env.ingest.hub
+        hub.now = lambda: datetime.now(UTC) + timedelta(days=1)  # type: ignore[method-assign]
+        env.client.portal.call(hub.expire_once)  # pyright: ignore[reportOptionalMemberAccess]
+    assert env.ingest._missed == {} and env.ingest._span == {}  # pyright: ignore[reportPrivateUsage]
 
 
 def test_blocked_chat_is_not_read_on_catch_up(make_series: Callable[..., Series]) -> None:
     env = make_series(chat_blocklist=["7"])
-    env.tg.history["7"] = [RecentMessage("Amal", "x", False)]
+    env.tg.history["7"] = [RecentMessage("Amal", "x", False, 1)]
     env.ingest._missed = {"7": 1}  # pyright: ignore[reportPrivateUsage]
+    env.ingest._span = {"7": (1, 1)}  # pyright: ignore[reportPrivateUsage]
     with env.ws() as ws:
         ws.receive_json()
         env.client.portal.call(env.ingest.catch_up, True)  # pyright: ignore[reportOptionalMemberAccess]
@@ -218,3 +267,26 @@ def test_thought_is_capped(make_series: Callable[..., Series]) -> None:
         env.close()
     assert len(env.triaged[-1].items) == THOUGHT_KEEP
     assert env.triaged[-1].items[-1].text == f"t{THOUGHT_KEEP + 4}"
+
+
+def test_lost_race_on_retire_sends_nothing(
+    make_series: Callable[..., Series], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        env.deliver(msg(msg_id=1, text="can you come at 5?"))
+        env.clock.t = 25
+        env.close()
+        old = frames_until(ws, "card.new")[-1]["payload"]
+        env.verdict.append(False)
+        queue = env.ingest.hub.queue
+
+        async def lost(*_: Any, **__: Any) -> DecideResult:  # somebody else ended it first
+            return DecideResult("already", await queue.get(old["id"]))
+
+        monkeypatch.setattr(queue, "decide", lost)
+        env.deliver(msg(msg_id=2, text="never mind"))
+        env.clock.t = 60
+        env.close()
+        assert quiet(ws) == []  # no card.update, no card.failed

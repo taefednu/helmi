@@ -61,6 +61,7 @@ class FakeTg:
         self.photos: dict[tuple[str, int], bytes] = {}  # (chat id, msg id) -> photo bytes
         self.photo_calls: list[tuple[str, int, int]] = []  # (chat_id, msg_id, max_bytes)
         self.history: dict[str, list[RecentMessage]] = {}  # chat id -> messages, oldest first
+        self.range_calls: list[tuple[str, int, int, int]] = []  # (chat_id, first, last, limit)
         self.typing_handlers: list[Callable[[str], Awaitable[None]]] = []
         # like Telethon: every add_event_handler call adds one more handler
         self.handlers: list[Callable[[IncomingMessage], Awaitable[None]]] = []
@@ -134,6 +135,14 @@ class FakeTg:
     async def recent_messages(self, chat_id: str, limit: int) -> list[RecentMessage]:
         self.lookups.append(chat_id)
         return self.history.get(chat_id, [])[-limit:]
+
+    async def messages_between(
+        self, chat_id: str, first_id: int, last_id: int, limit: int
+    ) -> list[RecentMessage]:
+        self.lookups.append(chat_id)
+        self.range_calls.append((chat_id, first_id, last_id, limit))
+        got = [m for m in self.history.get(chat_id, []) if first_id <= m.msg_id <= last_id]
+        return got[-limit:]
 
     async def download_photo(self, chat_id: str, msg_id: int, max_bytes: int) -> bytes:
         self.photo_calls.append((chat_id, msg_id, max_bytes))

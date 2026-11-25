@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from ulid import ULID
 
 from nod import display
-from nod.adapters.tg_client import IncomingMessage, PhotoUnavailable, TgClient
+from nod.adapters.tg_client import IncomingMessage, PhotoUnavailable, RecentMessage, TgClient
 from nod.agent.inbox import (
     READ_CHAT_MAX,
     ChatMessage,
@@ -57,6 +57,7 @@ PHOTO_CARDS_KEEP = 50  # cards whose photo can still be looked at; the oldest ar
 PHOTO_MEDIA_TYPE = "image/jpeg"  # Telegram always re-encodes photos to JPEG
 THOUGHT_KEEP = 20  # items of one thought (earlier series of a chat + the new one) the agent sees
 # Catch-up card after Resume (decision 26.11): shown on the glasses as any card, no actions.
+CATCH_UP_READ_MAX = 50  # messages read per chat on a catch-up tap
 CATCH_UP_FROM = "Nod"
 CATCH_UP_GIST = "While paused: {n} messages"
 CATCH_UP_GIST_ONE = "While paused: 1 message"
@@ -92,6 +93,13 @@ class TelegramChatReader:
         got = await self._c.recent_messages(chat_id, min(limit, READ_CHAT_MAX))
         return [ChatMessage(m.sender, m.text, m.from_me) for m in got]
 
+    async def messages_between(
+        self, chat_id: str, first_id: int, last_id: int
+    ) -> list[RecentMessage]:
+        if not await self._readable(chat_id):
+            return []
+        return await self._c.messages_between(chat_id, first_id, last_id, CATCH_UP_READ_MAX)
+
     async def my_style(self, chat_id: str) -> list[str]:
         return await style_samples(self._c, chat_id, self._s)
 
@@ -105,6 +113,7 @@ class _Series:
     last: float
     items: list[SeriesItem | None] = field(default_factory=lambda: list[SeriesItem | None]())
     last_msg_id: int | None = None
+    first_msg_id: int | None = None  # for the pause: which ids this series covers
     busy: int = 0  # voice messages still being transcribed
     photo_msg: int | None = None  # the last photo message of the series (id only, no bytes)
 
@@ -145,6 +154,7 @@ class LiveIngest:
         self._missed: dict[
             str, int
         ] = {}  # chat id -> messages that came while paused (counts only)
+        self._span: dict[str, tuple[int, int]] = {}  # chat id -> lowest, highest missed msg id
         self._wake = asyncio.Event()
         self._loop_task: asyncio.Task[None] | None = None
         hub.incoming = self._incoming
@@ -229,8 +239,7 @@ class LiveIngest:
                 if self.runtime is not None and (
                     m.voice_seconds is not None or m.photo or m.text.strip()
                 ):
-                    chat_id = str(m.chat.marked_id)
-                    self._missed[chat_id] = self._missed.get(chat_id, 0) + 1
+                    self._miss(str(m.chat.marked_id), 1, m.msg_id, m.msg_id)
                 return
             if self.runtime is not None:
                 await self._add(m)
@@ -253,6 +262,13 @@ class LiveIngest:
         except Exception as e:  # a handler error must not kill the Telethon update loop
             log.error("incoming message %s failed: %s", m.msg_id, type(e).__name__)
 
+    def _miss(self, chat_id: str, n: int, lo: int | None, hi: int | None) -> None:
+        """Paused: remember only how many came and the id range, never the text."""
+        self._missed[chat_id] = self._missed.get(chat_id, 0) + n
+        if lo is not None and hi is not None:
+            a, b = self._span.get(chat_id, (lo, hi))
+            self._span[chat_id] = (min(a, lo), max(b, hi))
+
     async def on_typing(self, chat_id: str) -> None:
         """Typing or recording in a chat extends the wait of its open series (never past max)."""
         if s := self._open.get(chat_id):
@@ -267,6 +283,8 @@ class LiveIngest:
             s = self._open[chat_id] = _Series(chat_id, title, sender, now, now)
         s.sender = sender  # the last writer
         s.last, s.last_msg_id = now, msg_id if msg_id is not None else s.last_msg_id
+        if s.first_msg_id is None:
+            s.first_msg_id = msg_id
         if self._run_loop and self._loop_task is None:  # also without Telegram (dev inject)
             self._loop_task = asyncio.create_task(self._loop())
         self._wake.set()
@@ -390,7 +408,8 @@ class LiveIngest:
         if not items or self.runtime is None:
             return
         if self.hub.agent == "paused":  # paused while the series was open: only the count is kept
-            self._missed[s.chat_id] = self._missed.get(s.chat_id, 0) + len(items)
+            lo, hi = s.first_msg_id, s.last_msg_id
+            self._miss(s.chat_id, len(items), lo, hi)
             return
         if self._agent is None:  # dev inject without Telegram: nothing can read the chat
             log.info("series chat=%s dropped: no Telegram", s.chat_id)
@@ -482,7 +501,9 @@ class LiveIngest:
         if cur is None or cur.status != "pending":
             return False
         res = await self.hub.queue.decide(card_id, "skip", cur.version, self.hub.now())
-        if res.outcome == "applied" and res.card is not None:
+        if res.outcome != "applied":  # lost a race: someone else ended it
+            return False
+        if res.card is not None:
             await self.hub.card_update(res.card)
         return True
 
@@ -524,13 +545,18 @@ class LiveIngest:
         """The decision on the catch-up card. ``go``: read the last messages of the chats that
         wrote while paused (at most the missed number each, chat policy applies) and run them as
         ordinary series. Not ``go``: forget the counts, read nothing. No write to the outside."""
-        missed, self._missed = self._missed, {}
+        spans = self._span
+        self._missed, self._span = {}, {}
         if not go or self._agent is None or self._attached is None:
             return
         reader = TelegramChatReader(self._attached, self.hub.settings)
-        for chat_id, n in missed.items():
+        for chat_id in spans:  # a chat counted without ids has no range: nothing to read
             try:
-                got = [m for m in await reader.recent_messages(chat_id, n) if not m.from_me]
+                got = [
+                    m
+                    for m in await reader.messages_between(chat_id, *spans[chat_id])
+                    if not m.from_me
+                ]
                 if not got:
                     continue
                 title = await self._attached.title(chat_id)
@@ -539,7 +565,7 @@ class LiveIngest:
                 continue
             now = self._clock()
             items = [SeriesItem("text", m.text, sender=m.sender) for m in got]
-            s = _Series(chat_id, title, got[-1].sender, now, now, list(items))  # pyright: ignore[reportArgumentType]
+            s = _Series(chat_id, title, got[-1].sender, now, now, list(items), got[-1].msg_id)  # pyright: ignore[reportArgumentType]
             self._closing.append(s)
             self.hub.spawn(self._process(s))
         await self.hub.push_status()
