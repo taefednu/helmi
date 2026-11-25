@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Card, ServerEvent, Status } from '../api/types'
 import type { AppEvent, Effect, MenuAction } from './events'
-import { APPROVE_GUARD_MS, TIMERS } from '../config'
+import { APPROVE_GUARD_MS, MENU_BACKGROUND_GRACE_MS, TIMERS } from '../config'
 import { copy } from '../copy'
 import {
   type AppState,
@@ -337,6 +337,14 @@ describe('background and closing', () => {
     expect(a.s.screen).toBe('idle')
     const b = run(open(1), g('long_press'), { kind: 'background' })
     expect(b.s.screen).toBe('card')
+    expect(b.fx).toContainEqual({ kind: 'mic_cancel' })
+  })
+  it('menu click then FOREGROUND_EXIT (4, click, 5) keeps LISTENING alive; later exit cancels', () => {
+    const a = run(initialState(), menu('command'), { kind: 'background' })
+    expect(a.s.screen).toBe('listening')
+    expect(a.fx.some((f) => f.kind === 'mic_cancel')).toBe(false)
+    const b = run(a.s, tick(MENU_BACKGROUND_GRACE_MS), { kind: 'background' })
+    expect(b.s.screen).toBe('idle')
     expect(b.fx).toContainEqual({ kind: 'mic_cancel' })
   })
   it('background elsewhere changes nothing', () => {
