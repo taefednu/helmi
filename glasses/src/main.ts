@@ -56,7 +56,8 @@ const realMic = createMic(
   (pcm) => api.audioFrame(pcm),
   (level) => void app.dispatch({ kind: 'audio_level', level }),
 )
-const mic = preview ? previewMic : mock ? lenientMic(realMic) : realMic
+// replay: бэкенд игнорирует PCM, так что демо без микрофона (симулятор) проходит как в mock
+const mic = preview ? previewMic : mock || config.mode === 'replay' ? lenientMic(realMic) : realMic
 
 const app = createApp({
   api,
