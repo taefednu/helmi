@@ -9,7 +9,7 @@ import {
   UNDO_RESERVE_MS,
 } from '../config'
 import { copy } from '../copy'
-import { replyPages } from '../ui/reply'
+import { msgPages, replyPages } from '../ui/reply'
 import { pageFor } from '../ui/screens'
 import {
   type AppState,
@@ -1139,5 +1139,32 @@ describe('long reply pages (F2-7)', () => {
       srv({ type: 'card.update', payload: card('1', { preview: longText, version: 2 }) }),
     ).s
     expect(page(u)).toBe(0)
+  })
+})
+
+describe('long incoming pages before the reply (F2-8)', () => {
+  const incoming = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n')
+  const open = (): AppState =>
+    run(
+      initialState(),
+      srv({
+        type: 'hello',
+        payload: { ...HELLO, status: status(), queue: [card('1', { incoming })] },
+      }),
+      g('tap'),
+      tick(APPROVE_GUARD_MS),
+    ).s
+  const approves = (r: { fx: Effect[] }): boolean =>
+    r.fx.some((f) => f.kind === 'decide' && f.decision === 'approve')
+
+  it('tap reads the incoming to the end first, then approves', () => {
+    let s = open()
+    const steps = msgPages(card('1', { incoming })).length - 1
+    for (let i = 0; i < steps; i++) {
+      const r = run(s, g('tap'))
+      expect(approves(r)).toBe(false)
+      s = r.s
+    }
+    expect(approves(run(s, g('tap')))).toBe(true)
   })
 })

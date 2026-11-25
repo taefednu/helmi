@@ -3,6 +3,13 @@ import type { Card, Status } from '../api/types'
 
 const MIN = 60_000
 
+/** Длинное входящее (10+ строк очков): S2 показывает начало и «… ещё N строк», свайп листает. */
+const LONG_INCOMING =
+  'Привет! Нужен подробный статус по пилоту до пятницы.\n' +
+  'Что уже работает, чего не хватает и какие риски?\n' +
+  'Ещё нужна дата, когда можно показать это клиенту.\n' +
+  'Пришли одним сообщением, я перешлю команде. Спасибо!'
+
 /** 600 символов (кириллица + латиница): ответ, который не влезает на один экран очков и листается. */
 const LONG_REPLY =
   'Алина, привет! Коротко по пилоту: интеграцию с Telegram закончили, голосовые команды работают, ' +
@@ -24,6 +31,7 @@ export function seed(now: Date = clockNow()) {
     id: 'seed-amal-meeting',
     created_at: ago(0),
     from: 'Amal',
+    incoming: 'Давай в четверг созвонимся по пилоту?\nУдобно в 15:00.',
     gist: 'Asks to meet Thursday at 3 pm to go over the pitch deck',
     proposal: 'Reply + add to calendar',
     preview: 'Yes, Thursday 15:00 works. Sent you an invite.',
@@ -105,6 +113,7 @@ export function seed(now: Date = clockNow()) {
       id: 'seed-long-reply',
       created_at: ago(7),
       from: 'Alina',
+      incoming: LONG_INCOMING,
       gist: 'Asks for a detailed status of the pilot and the next steps',
       proposal: 'Reply: full status',
       preview: LONG_REPLY,

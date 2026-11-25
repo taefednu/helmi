@@ -6,6 +6,10 @@ import {
   showPage,
   wrapLines,
   replyPages,
+  msgPages,
+  readAt,
+  readPages,
+  MSG_LINES,
   REPLY_LINE,
   REPLY_LINES,
 } from './reply'
@@ -57,5 +61,45 @@ describe('replyPages', () => {
     const c = { ...card(10), preview: 'Ok 👍 да\nнет' }
     expect(replyPages(c).join('')).toBe('Ok  да\nнет')
     expect(c.preview).toBe('Ok 👍 да\nнет')
+  })
+})
+
+describe('msgPages / readAt', () => {
+  const card = (incoming: string | undefined, preview = 'Sure'): Card =>
+    ({
+      id: 'a',
+      version: 1,
+      status: 'pending',
+      created_at: 'x',
+      source: 'incoming',
+      from: 'A',
+      gist: 'the gist',
+      proposal: 'p',
+      preview,
+      incoming,
+      actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'A', text: preview }],
+    }) as Card
+  const lines = (n: number) => Array.from({ length: n }, (_, i) => `l${i + 1}`).join('\n')
+
+  it('up to MSG_LINES lines: one page, whole', () => {
+    expect(msgPages(card(lines(MSG_LINES)))).toEqual([lines(MSG_LINES)])
+  })
+  it('longer: no line is lost between pages, the last visible line is the counter', () => {
+    const pages = msgPages(card(lines(10)))
+    expect(pages.length).toBe(5)
+    const shown = pages.flatMap((p) => p.split('\n').filter((l) => !l.startsWith('…')))
+    expect(shown).toEqual(lines(10).split('\n'))
+  })
+  it('no incoming: the gist', () => {
+    expect(msgPages(card(undefined))).toEqual(['the gist'])
+  })
+  it('reading steps: msg pages first, then the reply pages', () => {
+    const c = card(lines(10), 'x'.repeat(300))
+    const m = msgPages(c).length
+    const r = replyPages(c).length
+    expect(readPages(c)).toBe(m + r - 1)
+    expect(readAt(c, 0)).toEqual({ msg: 0, reply: 0 })
+    expect(readAt(c, m - 1)).toEqual({ msg: m - 1, reply: 0 })
+    expect(readAt(c, m)).toEqual({ msg: m - 1, reply: 1 })
   })
 })

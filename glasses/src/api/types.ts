@@ -53,6 +53,7 @@ export const Card = z.object({
   undo_ms: z.number().int().min(0).optional(),
   has_photo: z.literal(true).optional(),
   parts: z.number().int().min(1).optional(), // сообщений в серии; нет = 1; Split при ≥ 2
+  incoming: z.string().optional(), // сырой текст входящей серии (только память бэкенда); нет → очки показывают gist
 })
 
 export const AgentStep = z.object({ card_id: z.string(), text: z.string().max(32) })

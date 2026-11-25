@@ -10,7 +10,7 @@ import {
   config,
 } from '../config'
 import { copy } from '../copy'
-import { replyPages } from '../ui/reply'
+import { readPages } from '../ui/reply'
 import type { AppEvent, Effect, MenuAction } from './events'
 
 /**
@@ -147,7 +147,7 @@ export function replyPageOf(s: AppState): number {
 /** Ответ показан до конца (последняя страница): только тогда тап отправляет. */
 export function replyDone(s: AppState): boolean {
   const c = currentCard(s)
-  return !c || replyPageOf(s) >= replyPages(c).length - 1
+  return !c || replyPageOf(s) >= readPages(c) - 1
 }
 
 const turn = (s: AppState, card: CardT, page: number): AppState => ({

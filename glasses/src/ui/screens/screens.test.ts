@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { validateEvenHubPageContainer, TextContainerProperty } from '@evenrealities/even_hub_sdk'
 import type { Card } from '../../api/types'
-import { copy } from '../../copy'
 import { BUDGET } from '../../lib/budget'
 import { seed } from '../../mocks/seed'
 import { initialState, type AppState, type Screen } from '../../state/machine'
@@ -97,13 +96,13 @@ function stateOf(screen: Screen, queue: Card[], paused: boolean): AppState {
 
 /** Бюджеты по имени контейнера (графемы): строка + запас на служебные знаки шаблонов. */
 const LIMITS: Record<string, number> = {
-  hdr: 20,
+  hdr: BUDGET.header,
+  pos: 12,
+  who: BUDGET.line,
+  msg: 3 * BUDGET.line,
+  reply: 3 * BUDGET.line,
   clock: 5,
   ftr: 60,
-  meta: BUDGET.line,
-  gist: BUDGET.gist,
-  prop: BUDGET.proposal + 2,
-  prev: BUDGET.preview,
   hint: 40,
   main: BUDGET.screen,
 }
@@ -216,42 +215,64 @@ describe('screens', () => {
     expect(ftr('ok', 'ok')).toContain('Telegram ● · Calendar ●')
   })
 
-  it('composite card: one preview line per action, kinds in proposal', () => {
+  it('composite card: one reply line per action, no proposal line', () => {
     const p = cardScreen(stateOf('card', [composite], false), NOW)
     const get = (n: string) => p.containers.find((c) => c.name === n)?.content
-    expect(get('prop')).toBe('▶ 2 actions: reply, event')
-    expect(get('prev')).toBe('reply: Yes, Thursday works\nevent: Pitch review')
-    expect(get('meta')).toBe('1/1 · To: Amal · just now')
+    expect(get('reply')).toBe('reply: Yes, Thursday works\nevent: Pitch review')
+    expect(get('pos')).toBe('1 of 1')
+    expect(p.containers.some((c) => c.name === 'prop')).toBe(false)
   })
 
-  it('card age and held hint', () => {
+  it('card age in the header and held hint', () => {
     const c = mk(1, {
       status: 'executing',
       created_at: new Date(NOW.getTime() - 125 * 60_000).toISOString(),
     })
     const p = cardScreen(stateOf('card', [c], false), NOW)
-    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe(
-      '1/1 · To: Amal · 2 hours ago',
-    )
+    expect(p.containers.find((x) => x.name === 'hdr')?.content).toBe('Inbox · 2 hours ago')
     expect(p.containers.find((x) => x.name === 'hint')?.content).toContain('Sending…')
   })
 
-  it('card without a chat action shows the sender, not a recipient', () => {
-    const c = mk(1, {
+  it('who: sender; recipient only when it differs; photo mark', () => {
+    const who = (c: Card) =>
+      cardScreen(stateOf('card', [c], false), NOW).containers.find((x) => x.name === 'who')?.content
+    expect(who(mk(1))).toBe('Amal')
+    expect(who(mk(1, { from: 'Igor' }))).toBe('Igor · To: Amal')
+    expect(who(mk(1, { has_photo: true }))).toBe('Amal · photo')
+    const cal = mk(1, {
       actions: [{ kind: 'cal.create_event', title: 'Sync', start: 'x', end: 'y' }],
     })
-    const p = cardScreen(stateOf('card', [c], false), NOW)
-    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe('1/1 · Amal · 1 minute ago')
+    expect(who(cal)).toBe('Amal')
   })
 
-  it('card with a photo marks it at the start of the gist within the budget', () => {
-    const gist = (c: Card) =>
-      cardScreen(stateOf('card', [c], false), NOW).containers.find((x) => x.name === 'gist')
-        ?.content
-    expect(gist(mk(1, { has_photo: true }))).toBe(`${copy.card.photo}Asks to meet`)
-    expect(gist(mk(1))).toBe('Asks to meet')
-    const long = gist(mk(1, { has_photo: true, gist: 'x'.repeat(300) })) ?? ''
-    expect([...long].length).toBeLessThanOrEqual(BUDGET.gist)
+  it('msg: incoming text whole when it fits, gist when the text is gone', () => {
+    const msg = (c: Card) =>
+      cardScreen(stateOf('card', [c], false), NOW).containers.find((x) => x.name === 'msg')?.content
+    expect(msg(mk(1, { incoming: 'Can we meet?\nThursday 3 pm' }))).toBe(
+      'Can we meet?\nThursday 3 pm',
+    )
+    expect(msg(mk(1))).toBe('Asks to meet')
+  })
+
+  it('msg: long incoming shows the start and «… N more lines», swipe reads on', () => {
+    const text = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n')
+    const c = mk(1, { incoming: text })
+    const at = (step: number) => {
+      const st = {
+        ...stateOf('card', [c], false),
+        replyKey: JSON.stringify([c.id, c.version, c.preview]),
+        replyPage: step,
+      }
+      const p = cardScreen(st, NOW)
+      const get = (n: string) => p.containers.find((x) => x.name === n)?.content
+      return { msg: get('msg'), hint: get('hint') }
+    }
+    expect(at(0).msg).toBe('line 1\nline 2\n… 8 more lines')
+    expect(at(0).hint).toBe('Swipe — read on · 1/5')
+    expect(at(1).msg).toBe('line 3\nline 4\n… 6 more lines')
+    expect(at(3).msg).toBe('line 7\nline 8\n… 2 more lines')
+    expect(at(4).msg).toBe('line 9\nline 10')
+    expect(at(4).hint).toBe('Tap — send · Swipe — next')
   })
 
   it('sending: recipient, exact text and the countdown', () => {

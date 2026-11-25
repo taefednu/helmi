@@ -1,9 +1,8 @@
 import type { Card } from '../../api/types'
 import { copy } from '../../copy'
-import { BUDGET, fit } from '../../lib/budget'
 import { now as clockNow } from '../../lib/clock'
 import { currentCard, replyPageOf, visibleCards, type AppState } from '../../state/machine'
-import { renderText, replyPages, showPage } from '../reply'
+import { msgPages, readAt, readPages, renderText, replyPages, showPage } from '../reply'
 import type { PageSpec } from './page'
 
 function age(createdAt: string, now: Date): string {
@@ -26,96 +25,96 @@ export function recipientOf(c: Card): string | null {
 /** Полный текст, который уйдёт (не обрезается: spec-v2 §0.3). */
 export const cardPreview = renderText
 
-function proposalOf(c: Card): string {
-  return c.actions.length < 2
-    ? c.proposal
-    : copy.card.composite(c.actions.map((a) => copy.card.kind[a.kind]))
-}
-
-/** `1/3 · To: Amal · 2m`; карточка без отправки в чат (календарь) показывает отправителя. */
-function meta(s: AppState, card: Card, now: Date): string {
-  const pos = s.index + 1
-  const total = visibleCards(s).length
-  const to = recipientOf(card)
-  return to === null
-    ? copy.card.meta(pos, total, card.from, age(card.created_at, now))
-    : copy.card.metaTo(pos, total, to, age(card.created_at, now))
-}
-
-/** Суть; у карточки с фото в начале `[photo]`, общий бюджет `BUDGET.gist` сохраняется. */
-function gistLine(card: Card): string {
-  const mark = card.has_photo === true ? copy.card.photo : ''
-  return mark + fit(card.gist, BUDGET.gist - mark.length)
-}
-
 type Held = keyof typeof copy.card.held
 
+/** Строка `who`: отправитель, получатель (если другой) и пометка фото. */
+const whoLine = (c: Card): string => copy.card.who(c.from, recipientOf(c), c.has_photo === true)
+
+/**
+ * S2 (glasses-ux-v2): hdr, pos, who, msg, reply, hint. Иконки Входящих (icon) нет до CP2 (нужен
+ * image-контейнер), поэтому hdr начинается с x=0. Строки `prop` нет: у составной карточки
+ * глаголы стоят в строках ответа («reply: …»), у календарной — в подсказке «Tap — do».
+ * Чтение идёт шагами: сначала листается `msg`, потом `reply`; тап отправляет после последнего.
+ */
 export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
   const card = currentCard(s)
   const pages = card ? replyPages(card) : ['']
-  const page = card ? replyPageOf(s) : 0
+  const total = card ? readPages(card) : 1
+  const at = card ? readAt(card, replyPageOf(s)) : { msg: 0, reply: 0 }
   const hint =
     card && card.status !== 'pending' && card.status in copy.card.held
       ? copy.card.held[card.status as Held]
-      : page < pages.length - 1
-        ? copy.card.hintMore(page + 1, pages.length)
+      : at.msg + at.reply < total - 1
+        ? copy.card.hintMore(at.msg + at.reply + 1, total)
         : card && recipientOf(card) === null
           ? copy.card.hintDo
           : copy.card.hint
-  const box = { padding: 4, capture: false } as const
+  // Строка шрифта ≈ 27 px: при padding 4 в 30-px (или 3 строки в 84-px) контейнере симулятор рисует полосу прокрутки.
+  const box = { padding: 1, capture: false } as const
   return {
     menu: true,
     containers: [
       {
         ...box,
         id: 1,
-        name: 'meta',
+        name: 'hdr',
         x: 0,
         y: 0,
-        w: 576,
-        h: 36,
-        content: card ? meta(s, card, now) : '',
+        w: 446,
+        h: 30,
+        content: card ? copy.card.header(age(card.created_at, now)) : '',
         brightness: 2,
       },
       {
         ...box,
         id: 2,
-        name: 'gist',
-        x: 0,
-        y: 36,
-        w: 576,
-        h: 64,
-        content: card ? gistLine(card) : '',
-        brightness: 3,
+        name: 'pos',
+        x: 448,
+        y: 0,
+        w: 128,
+        h: 30,
+        content: card ? copy.card.pos(s.index + 1, visibleCards(s).length) : '',
+        brightness: 1,
       },
       {
         ...box,
         id: 3,
-        name: 'prop',
+        name: 'who',
         x: 0,
-        y: 104,
+        y: 32,
         w: 576,
-        h: 36,
-        content: card ? copy.card.proposal(proposalOf(card)) : '',
+        h: 30,
+        content: card ? whoLine(card) : '',
         brightness: 4,
       },
       {
         ...box,
         id: 4,
-        name: 'prev',
+        name: 'msg',
         x: 0,
-        y: 140,
+        y: 62,
         w: 576,
-        h: 104,
-        content: showPage(pages[page] ?? ''),
+        h: 84,
+        content: card ? (msgPages(card)[at.msg] ?? '') : '',
+        brightness: 3,
+      },
+      {
+        ...box,
+        id: 5,
+        name: 'reply',
+        x: 0,
+        y: 150,
+        w: 576,
+        h: 96,
+        content: showPage(pages[at.reply] ?? ''),
         brightness: 4,
-        padding: 8,
+        padding: 4,
         borderWidth: 1,
         borderRadius: 6,
       },
       {
         ...box,
-        id: 5,
+        id: 6,
         name: 'hint',
         x: 0,
         y: 252,

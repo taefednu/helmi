@@ -10,6 +10,9 @@ const plural = (n: number, one: string, few: string, many: string): string => {
   return m10 >= 2 && m10 <= 4 ? few : many
 }
 
+/** Имя в строке `who` (отправитель и получатель + метки укладываются в BUDGET.line). */
+const WHO_NAME = 14
+
 /** Строка `meta` карточки: имя сжимается так, чтобы вся строка влезла в BUDGET.line. */
 const metaLine = (pos: number, total: number, prefix: string, who: string, age: string): string => {
   const head = `${pos}/${total} · ${prefix}`
@@ -50,6 +53,18 @@ const en = {
     /** Пометка в начале `gist`: у карточки есть фото, а ИИ его не видел (до «Show photo to AI»). */
     photo: '[photo] ',
     proposal: (text: string): string => `▶ ${fit(text, BUDGET.proposal)}`,
+    title: 'Inbox',
+    /** Шапка S2: заголовок и возраст карточки. */
+    header: (age: string): string => `Inbox · ${age}`,
+    pos: (pos: number, total: number): string => `${pos} of ${total}`,
+    /** Строка `who`: отправитель, получатель (если это не он) и пометка фото. */
+    who: (from: string, to: string | null, photo: boolean): string =>
+      [fit(from, WHO_NAME), to !== null && to !== from ? `To: ${fit(to, WHO_NAME)}` : '']
+        .filter(Boolean)
+        .concat(photo ? ['photo'] : [])
+        .join(' · '),
+    /** Последняя видимая строка длинного входящего. */
+    moreLines: (n: number): string => `… ${n} more ${n === 1 ? 'line' : 'lines'}`,
     hint: 'Tap — send · Swipe — next',
     /** Подсказки длинного ответа и карточки без отправки (календарь). */
     hintMore: (page: number, total: number): string => `Swipe — read on · ${page}/${total}`,
@@ -161,6 +176,15 @@ const ru: Copy = {
     metaTo: (pos, total, chat, age) => metaLine(pos, total, 'Кому: ', chat, age),
     photo: '[фото] ',
     proposal: en.card.proposal,
+    title: 'Входящие',
+    header: (age) => `Входящие · ${age}`,
+    pos: (pos, total) => `${pos} из ${total}`,
+    who: (from, to, photo) =>
+      [fit(from, WHO_NAME), to !== null && to !== from ? `Кому: ${fit(to, WHO_NAME)}` : '']
+        .filter(Boolean)
+        .concat(photo ? ['фото'] : [])
+        .join(' · '),
+    moreLines: (n) => `… ещё ${n} ${plural(n, 'строка', 'строки', 'строк')}`,
     hint: 'Тап — отправить · Свайп — дальше',
     hintMore: (page, total) => `Свайп — дочитать · ${page}/${total}`,
     hintDo: 'Тап — сделать · Свайп — дальше',
