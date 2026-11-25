@@ -280,8 +280,12 @@ function gesture(
     case 'done':
     case 'failed':
       return g === 'double_tap' ? leaveTransient(s) : s
-    default:
-      return s // offline, pairing: жесты не обрабатываются
+    case 'pairing':
+    case 'offline':
+      // Плагин должен закрываться всегда. На OFFLINE закрываем при любом возврате:
+      // иначе в live без бэкенда выхода нет (ценой случайного выхода при ожидании сети).
+      if (g === 'double_tap') fx.push({ kind: 'shutdown' })
+      return s
   }
 }
 
@@ -477,6 +481,12 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
         return { ...go(s, 'offline'), offlinePrev: s.screen }
       }
       return s.screen === 'offline' ? { ...go(s, s.offlinePrev ?? 'idle'), offlinePrev: null } : s
+    }
+    case 'background': {
+      // Приватность: фоновый плагин не пишет микрофон.
+      if (s.screen !== 'listening') return s
+      fx.push({ kind: 'mic_cancel' })
+      return go(s, s.listening?.returnTo ?? 'idle')
     }
     case 'decide_failed': {
       const c = s.queue.find((x) => x.id === e.cardId)

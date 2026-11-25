@@ -71,6 +71,7 @@ bridge.onEvenHubEvent((event) => {
 })
 onLifecycle(bridge, (fg) => {
   if (fg) app.refresh()
+  else void app.dispatch({ kind: 'background' })
 })
 
 // Таймеры экранов идут по реальному времени, не по clock.now() (в mock оно заморожено).
