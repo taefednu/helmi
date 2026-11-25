@@ -1,0 +1,29 @@
+import type { Card, ServerEvent } from '../api/types'
+
+/** Пункты контекстного меню (glasses-ux.md §Контекстное меню). ID для SDK — в описании меню в ui/. */
+export type MenuAction = 'command' | 'pause' | 'resume' | 'clear' | 'refresh'
+
+/** Всё, что меняет состояние очков. Жесты уже нормализованы из событий SDK (input/). */
+export type AppEvent =
+  | {
+      kind: 'gesture'
+      gesture: 'tap' | 'double_tap' | 'swipe_up' | 'swipe_down' | 'long_press' | 'long_release'
+    }
+  | { kind: 'menu'; action: MenuAction }
+  | { kind: 'server'; event: ServerEvent }
+  | { kind: 'connection'; up: boolean }
+  | { kind: 'queue'; queue: Card[] }
+  | { kind: 'audio_level'; level: number } // 0..1, для индикатора в LISTENING
+  | { kind: 'tick'; elapsedMs: number } // таймеры экранов: DONE ~1 с, THINKING 15 с, запись 20 с
+  | { kind: 'restored'; snapshot: unknown } // снимок из localStorage при старте
+
+/** Побочные эффекты: машина состояний их только возвращает, исполняет main.ts. */
+export type Effect =
+  | { kind: 'decide'; cardId: string; decision: 'approve' | 'skip' }
+  | { kind: 'agent'; state: 'live' | 'paused' }
+  | { kind: 'clear_queue' }
+  | { kind: 'fetch_queue' }
+  | { kind: 'mic'; on: boolean; purpose?: 'command' | 'edit'; cardId?: string }
+  | { kind: 'mic_cancel' }
+  | { kind: 'shutdown' } // shutDownPageContainer(1), только на IDLE
+  | { kind: 'persist' }
