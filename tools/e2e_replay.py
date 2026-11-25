@@ -7,6 +7,8 @@ cp-1 = roadmap CP1: series -> card -> send -> undo -> send, photo card, counter 
 Run: `uv run --directory tools python e2e_replay.py --scenario cp-1` (outside the sandbox: the
 simulator and vite need ports and a display). demo ends with the backend killed (OFFLINE) and
 restarted (IDLE again). Everything it started is killed at the end, also on failure.
+`--restart` (any scenario file): F2-10, reloads the plugin page twice, frames in
+glasses/e2e/__screens__/F2-10-*.png.
 Exit 0 = every step ok, 1 = a step failed.
 """
 
@@ -25,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from PIL import Image
 
 from sim_flow import Flow, console_problems, simulator
 from sim_smoke import stop
@@ -242,6 +245,74 @@ def walk_cp1(r: Run) -> None:
 
 
 SCENARIOS = ("demo", "cp-1")
+BRIDGE_MARK = "Bridge initialized"  # SDK log on every page load; "[nod] ready" only on the first
+SCREENS = ROOT / "glasses" / "e2e" / "__screens__"
+
+
+def save_shot(f: Flow, name: str) -> bytes:
+    """Lit pixels on black, like Flow.frame, but under an exact file name (no frame counter)."""
+    im, raw = f.shot()
+    SCREENS.mkdir(parents=True, exist_ok=True)
+    black = Image.new("RGBA", im.size, (0, 0, 0, 255))
+    black.alpha_composite(im)
+    black.save(SCREENS / name)
+    return raw
+
+
+def reload_plugin(f: Flow) -> bool:
+    """Reload the plugin page: JS state dies, the simulator keeps the bridge storage.
+
+    The automation API has no reload; touching main.ts makes vite send a full page reload (the
+    module does not accept HMR). A new simulator process is no use: its storage starts empty.
+    """
+    f.client.delete("/api/console")
+    (ROOT / "glasses" / "src" / "main.ts").touch()
+    deadline = time.monotonic() + 30
+    while time.monotonic() < deadline:
+        entries = f.client.get("/api/console").json().get("entries", [])
+        if any(BRIDGE_MARK in str(e.get("message", "")) for e in entries):
+            time.sleep(3)  # input before the capture container exists is dropped
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def walk_restart(r: Run) -> None:
+    """F2-10: reload the plugin page twice, the cards come back.
+
+    1. A card waits and is open; after the reload the same card is there (hello + snapshot).
+    2. The card is approved and the page reloads inside the undo window; the result (DONE)
+       must still reach the screen. Not a red/green test of the snapshot fix: hello carries the
+       approved card itself. A reload cannot keep the page dead while the server sends; that
+       path (hello.recent for a card finished during the downtime) is the unit test in app.test.ts.
+    """
+    f = r.f
+    time.sleep(2)
+    idle0 = f.shot()[1]  # IDLE, 0 waiting
+    r.inject("100200300", text="встретимся в четверг в 3?")  # Amal
+    f.wait_change(10)
+    r.inject_done()
+    r.until("Amal card pending", lambda st, q: st["waiting"] == 1)
+    f.settle(quiet_s=1.0)  # the new card opens by itself
+    before = save_shot(f, "F2-10-before.png")
+    f.report("page reloaded", reload_plugin(f))
+    f.settle(quiet_s=1.0)
+    f.send("click")  # IDLE after the reload: open the card
+    f.settle(quiet_s=1.0)
+    after = save_shot(f, "F2-10-after.png")
+    f.report("1: the same card screen after the reload", after == before)
+    r.until("1: the card is still pending", lambda st, q: st["waiting"] == 1)
+    f.send("click")  # approve → SENDING
+    r.until(
+        "2: approved with undo_ms",
+        lambda st, q: any(c["status"] == "approved" and c["undo_ms"] > 0 for c in q),
+    )
+    f.report("page reloaded in the undo window", reload_plugin(f))
+    f.prev = idle0
+    changed = f.wait_change(15)  # hello or card.done → DONE (summary)
+    raw = save_shot(f, "F2-10-result.png")
+    f.report("2: DONE (not empty IDLE) after the reload", changed and raw != idle0)
+    r.until("2: sent", lambda st, q: st["done_today"] == 1, 15)
 
 
 def run(args: argparse.Namespace) -> int:
@@ -302,7 +373,9 @@ def run(args: argparse.Namespace) -> int:
                 return 1
             f.out = OUT
             try:
-                if scen.stem == "demo":
+                if args.restart:
+                    walk_restart(Run(f, args.time_scale))
+                elif scen.stem == "demo":
                     walk(Run(f, args.time_scale), start_backend, kill_backend)
                 else:
                     walk_cp1(Run(f, args.time_scale))
@@ -326,6 +399,7 @@ def main() -> None:
         "--scenario", help="demo | cp-1 | path to .jsonl (default: $NOD_REPLAY_SCENARIO)"
     )
     p.add_argument("--time-scale", type=float, default=1.0, help="NOD_REPLAY_TIME_SCALE")
+    p.add_argument("--restart", action="store_true", help="F2-10: kill the plugin, cards remain")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # run the finally blocks
     sys.exit(run(p.parse_args()))
 

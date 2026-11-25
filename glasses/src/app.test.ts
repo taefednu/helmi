@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createApp, type AppDeps } from './app'
 import type { NodApi } from './api/client'
-import { EXIT_GUARD_MS } from './config'
+import { APPROVE_GUARD_MS, EXIT_GUARD_MS } from './config'
+import type { AppEvent } from './state/events'
+import type { Snapshot } from './storage/store'
 import { seed } from './mocks/seed'
 
 function fakes() {
@@ -82,6 +84,71 @@ describe('createApp effects', () => {
     await createApp(d).start()
     expect(d.api.connect).toHaveBeenCalledTimes(1)
     expect(d.render).toHaveBeenCalled()
+  })
+})
+
+describe('restart (F2-10)', () => {
+  /** Одно «хранилище» на два запуска: второй createApp читает то, что записал первый. */
+  function shared() {
+    let saved: Snapshot | null = null
+    return (): AppDeps => ({
+      ...fakes(),
+      store: {
+        load: () => Promise.resolve(saved),
+        loadToken: () => Promise.resolve(null),
+        save: (snap) => {
+          saved = snap
+          return Promise.resolve()
+        },
+      },
+    })
+  }
+  const hello = (queue: ReturnType<typeof seed>['queue'], recent: object[] = []) =>
+    ({
+      kind: 'server',
+      event: {
+        type: 'hello',
+        payload: { status: seed().status, queue, recent, now: '2026-11-26T10:00:00Z' },
+      },
+    }) as unknown as AppEvent
+
+  async function approveAndRestart(mk: () => AppDeps) {
+    const d1 = mk()
+    const a1 = createApp(d1)
+    await a1.start()
+    await a1.dispatch({ kind: 'queue', queue: seed().queue })
+    await a1.dispatch(tap) // CARD
+    await a1.dispatch({ kind: 'tick', elapsedMs: APPROVE_GUARD_MS })
+    await a1.dispatch(tap) // approve → approved
+    const id = a1.state().cardId
+    expect(a1.state().queue.find((c) => c.id === id)?.status).toBe('approved')
+    const a2 = createApp(mk()) // WebView убит, плагин открыт заново
+    await a2.start()
+    return { a1, a2, id }
+  }
+
+  it('a card approved before the crash is still stored offline', async () => {
+    const { a1, a2 } = await approveAndRestart(shared())
+    expect(
+      a2
+        .state()
+        .queue.map((c) => c.id)
+        .sort(),
+    ).toEqual(
+      a1
+        .state()
+        .queue.map((c) => c.id)
+        .sort(),
+    )
+  })
+
+  it('hello after restart brings the result of a card approved before the crash', async () => {
+    const { a1, a2, id } = await approveAndRestart(shared())
+    const rest = a1.state().queue.filter((c) => c.id !== id)
+    await a2.dispatch(
+      hello(rest, [{ card_id: id, ok: true, summary: ['Sent to Sender'], error: '' }]),
+    )
+    expect(a2.state().screen).toBe('done')
   })
 })
 
