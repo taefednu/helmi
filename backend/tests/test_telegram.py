@@ -169,3 +169,30 @@ def test_telethon_entities_map_to_chat_kinds() -> None:
         id=4, title="o", photo=types.ChatPhotoEmpty(), participants_count=2, date=None, version=1
     )
     assert chat_info_of(old).kind == "group" and chat_info_of(old).marked_id == -4
+
+
+def test_session_files_are_private(tmp_path: Any) -> None:
+    import stat
+
+    from nod.adapters.tg_client import lock_session
+
+    d = tmp_path / "secrets"
+    d.mkdir(mode=0o755)
+    f = d / "nod.session"
+    f.write_bytes(b"x")
+    f.chmod(0o644)
+    j = d / "nod.session-journal"
+    j.write_bytes(b"x")
+    j.chmod(0o644)
+    lock_session(f)
+
+    def mode(p: Any) -> int:
+        return stat.S_IMODE(p.stat().st_mode)
+
+    assert (mode(d), mode(f), mode(j)) == (0o700, 0o600, 0o600)
+    fresh = tmp_path / "new" / "deep" / "a.session"
+    lock_session(fresh)
+    assert (mode(fresh.parent), mode(fresh)) == (0o700, 0o600)
+    bare = tmp_path / "bare"  # Telethon appends the suffix itself
+    lock_session(bare)
+    assert mode(tmp_path / "bare.session") == 0o600

@@ -5,8 +5,10 @@ the small ``TgClient`` protocol; tests swap in a fake and never touch the networ
 Logs: error type names only (never message text, urls, tokens or passwords).
 """
 
+import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol
 
 from telethon import TelegramClient, errors, events, functions, types, utils
@@ -16,6 +18,18 @@ from nod.settings import Settings
 
 TELEGRAM_SERVICE_USER_ID = 777000  # "Telegram" account that sends login codes and notices
 ARCHIVE_FOLDER_ID = 1
+
+
+def lock_session(path: Path) -> None:
+    """The session file is full access to the account: folder 0700, session and journal 0600.
+    The empty file is created first so SQLite never makes it with the default 0644."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.parent.chmod(0o700)
+    file = path if path.suffix == ".session" else path.with_name(path.name + ".session")
+    os.close(os.open(file, os.O_CREAT | os.O_WRONLY, 0o600))
+    for f in (file, file.with_name(file.name + "-journal")):
+        if f.exists():
+            f.chmod(0o600)
 
 
 class TgFloodWait(Exception):
@@ -43,6 +57,7 @@ class IncomingMessage:
     service: bool  # joins, calls, pins, ...
     is_archived: IsArchived
     download_voice: Callable[[], Awaitable[bytes]]  # into memory, never to disk
+    voice_bytes: int = 0  # size announced by Telegram, checked before downloading
 
 
 class QrSession(Protocol):
@@ -102,8 +117,8 @@ def chat_info_of(entity: Any) -> ChatInfo:
 
 
 class _Qr:
-    def __init__(self, qr: Any) -> None:
-        self._qr = qr
+    def __init__(self, qr: Any, after_login: Callable[[], None]) -> None:
+        self._qr, self._after = qr, after_login
 
     @property
     def url(self) -> str:
@@ -112,6 +127,7 @@ class _Qr:
     async def wait(self) -> None:
         try:
             await self._qr.wait()
+            self._after()  # the session is saved now: re-check its permissions
         except errors.SessionPasswordNeededError:
             raise PasswordNeeded from None
 
@@ -121,8 +137,8 @@ class _Qr:
 
 class TelethonClient:
     def __init__(self, settings: Settings) -> None:
-        path = settings.telegram_session_path
-        path.parent.mkdir(parents=True, exist_ok=True)
+        path = self._path = settings.telegram_session_path
+        lock_session(path)
         # flood_sleep_threshold=0: Telethon would otherwise sleep through any FloodWait up to 60 s
         # by itself, hiding it from tg_floodwait_max_seconds (telegrambaseclient.py, default 60).
         self._c = TelegramClient(
@@ -134,19 +150,23 @@ class TelethonClient:
 
     async def connect(self) -> None:
         await self._c.connect()
+        lock_session(self._path)
 
     async def disconnect(self) -> None:
         await self._c.disconnect()  # pyright: ignore[reportGeneralTypeIssues]
 
     async def is_authorized(self) -> bool:
-        return await self._c.is_user_authorized()
+        ok = await self._c.is_user_authorized()
+        lock_session(self._path)
+        return ok
 
     async def qr_login(self) -> QrSession:
-        return _Qr(await self._c.qr_login())
+        return _Qr(await self._c.qr_login(), lambda: lock_session(self._path))
 
     async def sign_in_password(self, password: str) -> None:
         try:
             await self._c.sign_in(password=password)
+            lock_session(self._path)
         except errors.PasswordHashInvalidError:
             raise WrongPassword from None
 
@@ -166,6 +186,7 @@ class TelethonClient:
                     msg_id=msg.id,
                     text=msg.raw_text or "",
                     voice_seconds=(msg.file.duration or 0) if msg.voice else None,
+                    voice_bytes=(msg.file.size or 0) if msg.voice else 0,
                     service=msg.action is not None,
                     is_archived=lambda: self.is_archived(str(peer)),
                     download_voice=lambda: msg.download_media(file=bytes),
