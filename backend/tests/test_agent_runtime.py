@@ -1,0 +1,148 @@
+import logging
+from typing import Any
+
+import pytest
+
+from nod.agent.claude import ClaudeRuntime
+from nod.agent.runtime import AgentError, Limits, Tool, ToolOutput
+from nod.schemas import TgSendMessage
+from tests.test_agent_support import FakeClient, conn_error, reply, text, use
+
+LIMITS = Limits(max_iterations=3, timeout_seconds=5)
+SECRET = "SECRET-BODY-42"
+
+
+def _action() -> TgSendMessage:
+    return TgSendMessage(kind="tg.send_message", chat_id="1", chat_title="A", text="hi")
+
+
+async def _peek(args: dict[str, Any]) -> ToolOutput:
+    return ToolOutput(f"peeked {SECRET}")
+
+
+async def _propose(args: dict[str, Any]) -> ToolOutput:
+    if args.get("text") == "bad":
+        return ToolOutput("rejected")
+    return ToolOutput("ok", _action())
+
+
+PEEK = Tool("peek", "read", "d", {"type": "object"}, _peek)
+PROPOSE = Tool("propose", "propose", "d", {"type": "object"}, _propose)
+
+
+def rt(client: FakeClient) -> ClaudeRuntime:
+    return ClaudeRuntime(client, "m")
+
+
+async def run(client: FakeClient, limits: Limits = LIMITS) -> Any:
+    return await rt(client).run(system="S", user="U", tools=[PEEK, PROPOSE], limits=limits)
+
+
+def test_tool_kinds_are_read_or_propose_only() -> None:
+    with pytest.raises(ValueError):
+        Tool("send", "write", "d", {}, _peek)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        Tool("finish", "read", "d", {}, _peek)
+
+
+async def test_loop_collects_action_and_finishes() -> None:
+    c = FakeClient(
+        reply(use("peek", "a"), use("propose", "b", text="yo")),
+        reply(use("finish", "c", gist="g", proposal="p")),
+    )
+    d = await run(c)
+    assert d is not None and (d.gist, d.proposal, d.preview) == ("g", "p", "hi")
+    # second call carries tool results for both tool_use ids, assistant content kept
+    msgs = c.messages.calls[1]["messages"]
+    assert [r["tool_use_id"] for r in msgs[2]["content"]] == ["a", "b"]
+    # static prefix is cached, variable part only in messages
+    assert c.messages.calls[0]["system"][0]["cache_control"] == {"type": "ephemeral"}
+    assert c.messages.calls[0]["messages"][0]["content"] == "U"
+
+
+async def test_finish_without_actions_is_nothing_to_propose() -> None:
+    assert await run(FakeClient(reply(use("finish", gist="g", proposal="p")))) is None
+
+
+async def test_finish_after_rejected_propose_is_not_accepted() -> None:
+    c = FakeClient(
+        reply(use("propose", "b", text="bad"), use("finish", "c", gist="g", proposal="p")),
+        reply(use("propose", "d", text="ok"), use("finish", "e", gist="g", proposal="p")),
+    )
+    d = await run(c)
+    assert d is not None and len(d.actions) == 1
+    results = c.messages.calls[1]["messages"][2]["content"]
+    assert results[1]["is_error"] and "not accepted" in results[1]["content"]
+
+
+async def test_unknown_tool_and_tool_crash_are_reported_to_model() -> None:
+    async def boom(args: dict[str, Any]) -> ToolOutput:
+        raise RuntimeError(SECRET)
+
+    c = FakeClient(
+        reply(use("nope", "a"), use("boom", "b")), reply(use("finish", "c", gist="g", proposal="p"))
+    )
+    t = Tool("boom", "read", "d", {}, boom)
+    assert await rt(c).run(system="S", user="U", tools=[t], limits=LIMITS) is None
+    res = c.messages.calls[1]["messages"][2]["content"]
+    assert [r["tool_use_id"] for r in res] == ["a", "b"]
+    assert SECRET not in str(res)
+
+
+@pytest.mark.parametrize(
+    ("script", "code"),
+    [
+        ([reply(use("peek"))] * 3, "iteration_limit"),
+        ([reply(text("hm"), stop="end_turn")], "no_finish"),
+        ([reply(text("no"), stop="refusal")], "refusal"),
+        ([reply(text("..."), stop="max_tokens")], "truncated"),
+        ([conn_error(), conn_error()], "model_unavailable"),
+    ],
+)
+async def test_failures_are_typed(script: list[Any], code: str) -> None:
+    with pytest.raises(AgentError) as e:
+        await run(FakeClient(*script))
+    assert e.value.code == code
+
+
+async def test_one_retry_on_network_error() -> None:
+    c = FakeClient(conn_error(), reply(use("finish", gist="g", proposal="p")))
+    assert await run(c) is None
+    assert len(c.messages.calls) == 2
+
+
+async def test_timeout_covers_whole_loop() -> None:
+    import asyncio
+
+    async def slow(args: dict[str, Any]) -> ToolOutput:
+        await asyncio.sleep(1)
+        return ToolOutput("late")
+
+    c = FakeClient(reply(use("slow")), reply(use("finish", gist="g", proposal="p")))
+    with pytest.raises(AgentError) as e:
+        await rt(c).run(
+            system="S",
+            user="U",
+            tools=[Tool("slow", "read", "d", {}, slow)],
+            limits=Limits(3, 0.05),
+        )
+    assert e.value.code == "timeout"
+
+
+async def test_logs_have_no_chat_text(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    c = FakeClient(reply(use("peek")), reply(use("finish", gist=SECRET, proposal=SECRET)))
+    await run(c)
+    assert "peek" in caplog.text and SECRET not in caplog.text
+
+
+async def test_step_hook_gets_tool_step() -> None:
+    steps: list[str] = []
+
+    async def hook(s: str) -> None:
+        steps.append(s)
+
+    t = Tool("peek", "read", "d", {}, _peek, step="looking")
+    c = FakeClient(reply(use("peek")), reply(use("finish", gist="g", proposal="p")))
+    await rt(c).run(system="S", user="U", tools=[t], limits=LIMITS, on_step=hook)
+    assert steps == ["looking"]
