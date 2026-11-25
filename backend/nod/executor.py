@@ -12,7 +12,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from nod.adapters.ports import CalendarPort, TelegramPort
-from nod.schemas import Action, Card
+from nod.schemas import Action, Card, TgSendLink, TgSendMessage
 from nod.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -83,8 +83,6 @@ async def _run(action: Action, ports: Ports) -> str:
     if action.kind == "cal.create_event":
         await ports.calendar.create_event(action.title, action.start, action.end, action.attendees)
         return f"Event: {_fmt_time(action.start)}"
-    if not await ports.telegram.is_chat_allowed(action.chat_id):
-        raise _Fail("Chat not allowed")
     if action.kind == "tg.send_message":
         await ports.telegram.send_message(action.chat_id, action.text, action.reply_to)
         return f"Sent to {action.chat_title}"
@@ -96,6 +94,12 @@ async def execute(card: Card, ports: Ports) -> ExecResult:
     if card.status != "approved":
         log.warning("card %s refused: status %s", card.id, card.status)
         return ExecResult(ok=False, error="Not approved")
+    for a in card.actions:  # policy for ALL chats before the first send: no half-sent cards
+        if isinstance(a, TgSendMessage | TgSendLink) and not (
+            await ports.telegram.is_chat_allowed(a.chat_id)
+        ):
+            log.warning("card %s refused: chat not allowed for %s", card.id, a.kind)
+            return ExecResult(ok=False, error="Chat not allowed")
     lines: list[str] = []
     done: list[str] = []
     for action in card.actions:
@@ -114,5 +118,7 @@ async def execute(card: Card, ports: Ports) -> ExecResult:
             )
             continue
         log.warning("card %s stopped at %s, done=%s", card.id, action.kind, done)
+        if done:
+            err = f"Sent part; {err[:1].lower()}{err[1:]}"
         return ExecResult(ok=False, error=err[:ERROR_MAX], partial=done)
     return ExecResult(ok=True, summary=lines[:SUMMARY_LINES])

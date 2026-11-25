@@ -71,15 +71,16 @@ async def test_failure_on_second_action_no_retry() -> None:
     p, tg, cal = ports()
     cal.fail_on = {"create_event"}
     r = await execute(make([REPLY, EVENT]), p)
-    assert not r.ok and r.partial == ["tg.send_message"] and len(r.error) <= 40
+    assert not r.ok and r.partial == ["tg.send_message"]
+    assert r.error == "Sent part; calendar failed"
     assert sent(tg) == ["send_message"] and len(cal.calls) == 1
 
 
 async def test_chat_not_allowed_fails_before_send() -> None:
-    p, tg, _ = ports(allowed=False)
+    p, tg, cal = ports(allowed=False)
     r = await execute(make([EVENT, REPLY]), p)
-    assert not r.ok and r.error == "Chat not allowed" and r.partial == ["cal.create_event"]
-    assert sent(tg) == []
+    assert not r.ok and r.error == "Chat not allowed" and r.partial == []
+    assert sent(tg) == [] and cal.calls == []  # the event BEFORE the denied chat is not made either
 
 
 async def test_reminder_not_supported() -> None:
@@ -103,3 +104,9 @@ async def test_summary_grapheme_budget() -> None:
     r = await execute(make([{**REPLY, "chat_title": title}]), p)
     line = r.summary[0]
     assert line.endswith("…") and line == "Sent to " + "👨‍👩‍👧‍👦" * 23 + "…"  # 8 + 23 + 1 = 32
+
+
+async def test_policy_checked_for_all_chats_before_first_send() -> None:
+    p, tg, _ = ports(allowed={"1"})  # chat 1 allowed, chat 2 denied
+    r = await execute(make([REPLY, {**REPLY, "chat_id": "2"}]), p)
+    assert not r.ok and r.error == "Chat not allowed" and sent(tg) == []
