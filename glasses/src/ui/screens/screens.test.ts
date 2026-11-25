@@ -110,6 +110,8 @@ const LIMITS: Record<string, number> = {
 
 function check(p: PageSpec, label: string) {
   const cs = p.containers
+  // Окно отмены показывает ответ целиком (spec-v2 §0.3): бюджет 400 к нему не применяется.
+  const full = label.startsWith('sending')
   expect(cs.length, label).toBeLessThanOrEqual(8)
   expect(cs.filter((c) => c.capture).length, label).toBe(1)
   expect(new Set(cs.map((c) => c.id)).size, label).toBe(cs.length)
@@ -121,7 +123,9 @@ function check(p: PageSpec, label: string) {
     ).toBe(true)
     expect(c.name.length).toBeLessThanOrEqual(16)
     expect(c.content, `${label} ${c.name}`).not.toMatch(banned)
-    expect(len(c.content), `${label} ${c.name} budget`).toBeLessThanOrEqual(LIMITS[c.name] ?? 0)
+    expect(len(c.content), `${label} ${c.name} budget`).toBeLessThanOrEqual(
+      full ? Infinity : (LIMITS[c.name] ?? 0),
+    )
   }
   for (const [i, a] of cs.entries())
     for (const b of cs.slice(i + 1))
@@ -130,7 +134,7 @@ function check(p: PageSpec, label: string) {
         `${label} ${a.name}/${b.name} overlap`,
       ).toBe(false)
   expect(len(cs.map((c) => c.content).join('\n')), `${label} page`).toBeLessThanOrEqual(
-    BUDGET.screen,
+    full ? Infinity : BUDGET.screen,
   )
   const sdk = validateEvenHubPageContainer({
     textObject: cs.map(

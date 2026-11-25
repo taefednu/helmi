@@ -3,6 +3,15 @@ import type { Card, Status } from '../api/types'
 
 const MIN = 60_000
 
+/** 600 символов (кириллица + латиница): ответ, который не влезает на один экран очков и листается. */
+const LONG_REPLY =
+  'Алина, привет! Коротко по пилоту: интеграцию с Telegram закончили, голосовые команды работают, ' +
+  'карточки подтверждаются тапом в очках. Осталось три вещи: календарь (Google Calendar OAuth), ' +
+  'проверка на живом аккаунте и запись демо. Pilot status: the backend is green, the glasses plugin ' +
+  'passes all tests, the simulator shows every screen. Risks: Telegram rate limits and the ' +
+  'microphone permission on the phone. Next step is the dry run on Friday at 15:00, I will send ' +
+  'the agenda and the link to the build in the morning. Если что-то изменится, напишу сразу.'
+
 /** Сид режима mock: время относительно config.demoNow (через lib/clock), тексты карточек — данные, не UI-копирайт. */
 export function seed(now: Date = clockNow()) {
   const ago = (min: number) => new Date(now.getTime() - min * MIN).toISOString()
@@ -89,6 +98,18 @@ export function seed(now: Date = clockNow()) {
           text: 'I can deploy tonight after 21:00.',
           reply_to: 977,
         },
+      ],
+    },
+    {
+      ...base,
+      id: 'seed-long-reply',
+      created_at: ago(7),
+      from: 'Alina',
+      gist: 'Asks for a detailed status of the pilot and the next steps',
+      proposal: 'Reply: full status',
+      preview: LONG_REPLY,
+      actions: [
+        { kind: 'tg.send_message', chat_id: '200300', chat_title: 'Alina', text: LONG_REPLY },
       ],
     },
     {

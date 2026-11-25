@@ -46,7 +46,7 @@ export const Card = z.object({
   from: z.string().max(24),
   gist: z.string().max(90),
   proposal: z.string().max(40),
-  preview: z.string().max(140),
+  preview: z.string().max(4096), // v2: целиком (лимит Telegram), очки листают
   actions: z.array(Action),
   queue_pos: z.number().int().optional(),
   queue_total: z.number().int().optional(),

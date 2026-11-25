@@ -15,6 +15,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'idle.incoming': [1, 'Alina'],
   'idle.footer': [99, true, false],
   'card.meta': [9, 9, 'Alina', '59 minutes ago'],
+  'card.hintMore': [2, 3],
   'card.metaTo': [9, 9, 'Alina', '59 minutes ago'],
   'card.proposal': ['Reply'],
   'card.age.min': [59],

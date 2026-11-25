@@ -10,6 +10,7 @@ import {
   config,
 } from '../config'
 import { copy } from '../copy'
+import { replyPages } from '../ui/reply'
 import type { AppEvent, Effect, MenuAction } from './events'
 
 /**
@@ -56,6 +57,9 @@ export interface AppState {
   /** Текущая карточка и её позиция среди visibleCards(state). */
   cardId: string | null
   index: number
+  /** Страница длинного ответа: `replyPage` действует, пока `replyKey` совпадает с replyKeyOf(карточки). */
+  replyKey: string
+  replyPage: number
   /** Последние шаги агента (до 3) и флаг «Still working». */
   steps: string[]
   thinkingFor: string | null
@@ -101,6 +105,8 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     token: null,
     cardId: null,
     index: 0,
+    replyKey: '',
+    replyPage: 0,
     steps: [],
     thinkingFor: null,
     thinkingEdit: false,
@@ -129,6 +135,26 @@ const isHeld = (c: CardT): boolean =>
 export function visibleCards(s: AppState): CardT[] {
   return s.queue.filter((c) => c.status === 'pending' || (c.id === s.cardId && isHeld(c)))
 }
+
+const replyKeyOf = (c: CardT): string => JSON.stringify([c.id, c.version, c.preview])
+
+/** Страница ответа текущей карточки (0 у новой версии/текста). */
+export function replyPageOf(s: AppState): number {
+  const c = currentCard(s)
+  return c && s.replyKey === replyKeyOf(c) ? s.replyPage : 0
+}
+
+/** Ответ показан до конца (последняя страница): только тогда тап отправляет. */
+export function replyDone(s: AppState): boolean {
+  const c = currentCard(s)
+  return !c || replyPageOf(s) >= replyPages(c).length - 1
+}
+
+const turn = (s: AppState, card: CardT, page: number): AppState => ({
+  ...s,
+  replyKey: replyKeyOf(card),
+  replyPage: page,
+})
 
 /** «Show photo to AI» есть в меню только на CARD у ожидающей карточки с фото из подтверждённой очереди. */
 export function canLook(s: AppState): boolean {
@@ -316,6 +342,8 @@ function gesture(
       }
       if (g === 'tap') {
         if (card?.status !== 'pending' || s.guardMs < APPROVE_GUARD_MS) return s
+        // Ответ не показан до конца: тап листает, а не отправляет (spec-v2 §0.3).
+        if (!replyDone(s)) return turn(s, card, replyPageOf(s) + 1)
         fx.push({ kind: 'decide', cardId: card.id, decision: 'approve', version: card.version })
         // «Пока был на паузе»: ничего не отправляется, окна отмены нет — карточка просто уходит.
         if (card.source === 'catch_up')
@@ -334,6 +362,10 @@ function gesture(
         return dropCurrent(s)
       }
       if (g === 'swipe_up' || g === 'swipe_down') {
+        // Сначала листаем ответ; на краю страниц свайп — к соседней карточке, как раньше.
+        const at = replyPageOf(s)
+        if (card && g === 'swipe_down' && !replyDone(s)) return turn(s, card, at + 1)
+        if (card && g === 'swipe_up' && at > 0) return turn(s, card, at - 1)
         const v = visibleCards(s)
         const to = Math.max(0, Math.min(v.length - 1, s.index + (g === 'swipe_up' ? -1 : 1)))
         const next = v[to]

@@ -1,0 +1,65 @@
+import type { Action, Card } from '../api/types'
+import { copy } from '../copy'
+import { graphemes, renderable } from '../lib/budget'
+
+/** Символов в строке `prev` (ширина 576 px, шрифт не моноширинный: запас) и строк на странице (высота 104 px). */
+export const REPLY_LINE = 46
+export const REPLY_LINES = 3
+
+const bodyOf = (a: Action): string => {
+  switch (a.kind) {
+    case 'tg.send_message':
+    case 'reminder.create':
+      return a.text
+    case 'tg.send_link':
+      return a.url
+    case 'cal.create_event':
+      return a.title
+  }
+}
+
+/** Строки-срезы оригинала (склейка = текст): перенос по \n и пробелу, иначе по ширине. */
+export function wrapLines(text: string, perLine = REPLY_LINE): string[] {
+  const g = graphemes(text)
+  const lines: string[] = []
+  for (let i = 0; i < g.length;) {
+    const win = g.slice(i, i + perLine)
+    let n = win.indexOf('\n') + 1
+    if (n === 0) {
+      n = win.length
+      if (i + n < g.length) {
+        const sp = win.lastIndexOf(' ')
+        if (sp > 0) n = sp + 1
+      }
+    }
+    lines.push(g.slice(i, i + n).join(''))
+    i += n
+  }
+  return lines
+}
+
+/** Страницы текста: срезы оригинала, склейка = исходный текст. */
+export function paginate(text: string, perPage = REPLY_LINES): string[] {
+  const lines = wrapLines(text)
+  const pages: string[] = []
+  for (let i = 0; i < lines.length; i += perPage) pages.push(lines.slice(i, i + perPage).join(''))
+  return pages.length > 0 ? pages : ['']
+}
+
+/** Полный текст, который уйдёт: preview; у составной — по строке на действие. */
+export function replyText(c: Card): string {
+  return c.actions.length < 2
+    ? c.preview
+    : c.actions.map((a) => copy.card.actionLine(copy.card.kind[a.kind], bodyOf(a))).join('\n')
+}
+
+/** Что рисуем: replyText без глифов, которых нет в шрифте (данные карточки не трогаем). */
+export const renderText = (c: Card): string => renderable(replyText(c))
+
+export const replyPages = (c: Card): string[] => paginate(renderText(c))
+
+/** Страница для контейнера: явные переносы по строкам (контейнер сам по ширине не режет). */
+export const showPage = (page: string): string =>
+  wrapLines(page)
+    .map((l) => l.trimEnd())
+    .join('\n')

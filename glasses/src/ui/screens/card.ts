@@ -1,13 +1,10 @@
-import type { Action, Card } from '../../api/types'
+import type { Card } from '../../api/types'
 import { copy } from '../../copy'
-import { BUDGET, fit, lines } from '../../lib/budget'
+import { BUDGET, fit } from '../../lib/budget'
 import { now as clockNow } from '../../lib/clock'
-import { currentCard, visibleCards, type AppState } from '../../state/machine'
+import { currentCard, replyPageOf, visibleCards, type AppState } from '../../state/machine'
+import { renderText, replyPages, showPage } from '../reply'
 import type { PageSpec } from './page'
-
-/** Символов в строке `prev` (ширина 576 px, шрифт не моноширинный: запас). */
-const PREVIEW_LINE = 46
-const PREVIEW_LINES = 3
 
 function age(createdAt: string, now: Date): string {
   const t = Date.parse(createdAt)
@@ -19,18 +16,6 @@ function age(createdAt: string, now: Date): string {
   return copy.card.age.day(Math.floor(min / 1440))
 }
 
-const bodyOf = (a: Action): string => {
-  switch (a.kind) {
-    case 'tg.send_message':
-    case 'reminder.create':
-      return a.text
-    case 'tg.send_link':
-      return a.url
-    case 'cal.create_event':
-      return a.title
-  }
-}
-
 /** Получатель: чат первого действия tg.send_*; без него (календарь) null. */
 export function recipientOf(c: Card): string | null {
   for (const a of c.actions)
@@ -38,19 +23,13 @@ export function recipientOf(c: Card): string | null {
   return null
 }
 
-/** Точный текст, который уйдёт (preview, у составной — по строке на действие). */
-export const cardPreview = (c: Card): string => proposalAndPreview(c).preview
+/** Полный текст, который уйдёт (не обрезается: spec-v2 §0.3). */
+export const cardPreview = renderText
 
-function proposalAndPreview(c: Card): { proposal: string; preview: string } {
-  if (c.actions.length < 2) return { proposal: c.proposal, preview: fit(c.preview, BUDGET.preview) }
-  return {
-    proposal: copy.card.composite(c.actions.map((a) => copy.card.kind[a.kind])),
-    preview: lines(
-      c.actions.map((a) => copy.card.actionLine(copy.card.kind[a.kind], bodyOf(a))).join('\n'),
-      PREVIEW_LINES,
-      PREVIEW_LINE,
-    ),
-  }
+function proposalOf(c: Card): string {
+  return c.actions.length < 2
+    ? c.proposal
+    : copy.card.composite(c.actions.map((a) => copy.card.kind[a.kind]))
 }
 
 /** `1/3 · To: Amal · 2m`; карточка без отправки в чат (календарь) показывает отправителя. */
@@ -73,11 +52,16 @@ type Held = keyof typeof copy.card.held
 
 export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
   const card = currentCard(s)
-  const shown = card ? proposalAndPreview(card) : { proposal: '', preview: '' }
+  const pages = card ? replyPages(card) : ['']
+  const page = card ? replyPageOf(s) : 0
   const hint =
     card && card.status !== 'pending' && card.status in copy.card.held
       ? copy.card.held[card.status as Held]
-      : copy.card.hint
+      : page < pages.length - 1
+        ? copy.card.hintMore(page + 1, pages.length)
+        : card && recipientOf(card) === null
+          ? copy.card.hintDo
+          : copy.card.hint
   const box = { padding: 4, capture: false } as const
   return {
     menu: true,
@@ -112,7 +96,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 104,
         w: 576,
         h: 36,
-        content: card ? copy.card.proposal(shown.proposal) : '',
+        content: card ? copy.card.proposal(proposalOf(card)) : '',
         brightness: 4,
       },
       {
@@ -123,7 +107,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 140,
         w: 576,
         h: 104,
-        content: shown.preview,
+        content: showPage(pages[page] ?? ''),
         brightness: 4,
         padding: 8,
         borderWidth: 1,

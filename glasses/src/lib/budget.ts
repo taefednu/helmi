@@ -18,7 +18,7 @@ export const BUDGET = {
 } as const
 
 const segmenter = new Intl.Segmenter()
-const graphemes = (s: string): string[] => Array.from(segmenter.segment(s), (x) => x.segment)
+export const graphemes = (s: string): string[] => Array.from(segmenter.segment(s), (x) => x.segment)
 
 // Эмодзи (с ZWJ, тонами, VS16, флагами, кейкапами, тегами) и ✓ ✕: в шрифте очков их нет, показывали бы пустую рамку.
 // ▶ — наш знак в copy.ts (Extended_Pictographic, но шрифт его рисует), оставляем.
@@ -38,6 +38,13 @@ function display(text: string): string {
   const c = clean(text, false).trim()
   const r = c.replace(MISSING, '').replace(/ {2,}/g, ' ').trim()
   return r === '' && c !== '' ? copy.common.emojiOnly : r
+}
+
+/** Текст для показа целиком (с переносами): без эмодзи и ✓ ✕. Только вывод: данные карточки не меняем. */
+export function renderable(text: string): string {
+  const c = clean(text, true)
+  const r = c.replace(MISSING, '')
+  return r.trim() === '' && c.trim() !== '' ? copy.common.emojiOnly : r
 }
 
 /** Обрезать до max графем (не режет эмодзи и составные символы); `…` входит в бюджет. */

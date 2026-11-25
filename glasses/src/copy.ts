@@ -51,6 +51,9 @@ const en = {
     photo: '[photo] ',
     proposal: (text: string): string => `▶ ${fit(text, BUDGET.proposal)}`,
     hint: 'Tap — send · Swipe — next',
+    /** Подсказки длинного ответа и карточки без отправки (календарь). */
+    hintMore: (page: number, total: number): string => `Swipe — read on · ${page}/${total}`,
+    hintDo: 'Tap — do · Swipe — next',
     /** Карточка уже не ждёт тапа (approved/executing/expired): подсказка вместо `hint`. */
     held: {
       approved: 'Approved · Double tap — close',
@@ -159,6 +162,8 @@ const ru: Copy = {
     photo: '[фото] ',
     proposal: en.card.proposal,
     hint: 'Тап — отправить · Свайп — дальше',
+    hintMore: (page, total) => `Свайп — дочитать · ${page}/${total}`,
+    hintDo: 'Тап — сделать · Свайп — дальше',
     held: {
       approved: 'Принято · Двойной тап — закрыть',
       executing: 'Отправляю… · Двойной тап — закрыть',
