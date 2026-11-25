@@ -197,3 +197,25 @@ async def test_open_db_adds_late_columns_to_old_database(tmp_path: Path) -> None
         cols = {r["name"] for r in await cur.fetchall()}
     await db.close()
     assert {"finished_at", "summary", "error"} <= cols
+
+
+async def test_recover_after_restart(q: Queue) -> None:
+    for cid in ("ap", "ex", "ed"):
+        await q.create(mk(cid), T0)
+    await q.decide("ap", "approve", 1, T0)  # approved
+    await q.decide("ex", "approve", 1, T0)
+    await q.mark_executing("ex")
+    await q.begin_edit("ed")  # a voice edit in flight, content kept
+    await q.create(mk("em", "thinking").model_copy(update={"proposal": ""}), T0)
+    later = T0 + timedelta(hours=1)
+    assert await q.recover(later) == 4
+    got = {c.id: await q.get(c.id) for c in [mk(i) for i in ("ap", "ex", "ed", "em")]}
+    assert [(c.status, c.version) for c in got.values() if c] == [
+        ("failed", 1), ("failed", 1), ("pending", 3), ("failed", 1),
+    ]  # fmt: skip
+    ed = got["ed"]
+    assert ed is not None and ed.pending_at == later
+    assert [(r.card_id, r.error) for r in await q.recent(later, 10)] == [
+        ("ap", "Unknown result"), ("em", "Interrupted"), ("ex", "Unknown result"),
+    ]  # fmt: skip
+    assert await q.recover(later) == 0

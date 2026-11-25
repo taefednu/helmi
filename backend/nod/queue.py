@@ -224,6 +224,31 @@ class Queue:
             for r in rows
         ]
 
+    async def recover(self, now: datetime) -> int:
+        """After a restart: approved/executing -> failed (a send is not idempotent, never retry);
+        thinking with content (a voice edit) -> pending; empty thinking -> failed. Returns count."""
+        t, n = _ts(now), 0
+        for sql, args in (
+            (
+                "UPDATE cards SET status='failed', finished_at=?, error='Unknown result' "
+                "WHERE status IN ('approved','executing')",
+                (t,),
+            ),
+            (
+                "UPDATE cards SET status='pending', pending_at=?, version=version+1 "
+                "WHERE status='thinking' AND proposal<>''",
+                (t,),
+            ),
+            (
+                "UPDATE cards SET status='failed', finished_at=?, error='Interrupted' "
+                "WHERE status='thinking'",
+                (t,),
+            ),
+        ):
+            n += (await self._db.execute(sql, args)).rowcount
+        await self._db.commit()
+        return n
+
     def _is_due(self, card: Card, now: datetime) -> bool:
         return card.pending_at is not None and card.pending_at + self._ttl <= now
 

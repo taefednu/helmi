@@ -246,8 +246,13 @@ class Hub:
                     await self.card_done(cid, res.summary)
             elif await self.queue.mark_failed(cid, self.now(), res.error) is not None:
                 await self.card_failed(cid, res.error)
-        except Exception as e:
+        except Exception as e:  # never leave the card in executing
             log.error("card %s execution task failed: %s", cid, type(e).__name__)
+            try:
+                if await self.queue.mark_failed(cid, self.now(), "Internal error") is not None:
+                    await self.card_failed(cid, "Internal error")
+            except Exception as e2:
+                log.error("card %s could not be failed: %s", cid, type(e2).__name__)
 
     # ── pairing ──────────────────────────────────────────────────────────
     async def pair_start(self) -> dict[str, str] | None:

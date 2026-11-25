@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Callable, Generator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any, cast
 
 import aiosqlite
@@ -418,3 +419,45 @@ def test_pair_start_caps_live_codes_and_prunes_expired(make_env: Callable[..., E
     env.clock.t += timedelta(minutes=env.hub.settings.pair_code_ttl_minutes + 1)
     assert c.post("/api/pair/start").status_code == 200  # expired rows are pruned
     assert env.call(lambda: _count(env)) == 1
+
+
+def test_outer_execute_error_fails_the_card(
+    make_env: Callable[..., Env], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env = make_env("mock")
+    card = env.call(env.add)
+
+    async def boom(*_a: Any) -> None:
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(env.hub.queue, "mark_done", boom)
+    with env.client.websocket_connect("/ws") as ws:
+        recv(ws, "hello")
+        decide(ws, card.id, "approve", card.version)
+        assert recv(ws, "card.failed")["payload"] == {"card_id": card.id, "error": "Internal error"}
+    assert env.call(lambda: env.hub.queue.get(card.id)).status == "failed"
+
+
+def test_restart_fails_interrupted_cards_without_resending(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOD_MODE", "mock")
+    monkeypatch.setenv("NOD_DB_PATH", str(tmp_path / "n.sqlite"))
+    monkeypatch.setenv("NOD_EXPIRY_CHECK_SECONDS", "3600")
+    settings = Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    clock = Clock()
+    app1 = create_app(settings, clock)
+    with TestClient(app1) as c1:
+        env = Env(c1, app1.state.hub, clock, FakeIngest())
+        card = env.call(env.add)
+        env.call(lambda: env.hub.queue.decide(card.id, "approve", card.version, clock()))
+    app2 = create_app(settings, clock)  # second start on the same database
+    with TestClient(app2) as c2:
+        tg = cast(FakeTelegram, app2.state.hub.ports.telegram)
+        with c2.websocket_connect("/ws") as ws:
+            h = recv(ws, "hello")["payload"]
+    assert h["queue"] == []
+    assert h["recent"] == [
+        {"card_id": card.id, "ok": False, "summary": [], "error": "Unknown result"}
+    ]
+    assert tg.calls == []
