@@ -1,0 +1,104 @@
+import type { NodApi } from './api/client'
+import type { ServerEvent } from './api/types'
+import type { Snapshot } from './storage/store'
+import type { AppEvent, Effect } from './state/events'
+import { initialState, reduce, snapshotOf, type AppState } from './state/machine'
+
+export interface AppDeps {
+  api: NodApi
+  store: {
+    load(): Promise<Snapshot | null>
+    loadToken(): Promise<string | null>
+    save(snapshot: Snapshot): Promise<void>
+  }
+  mic: { start(): Promise<boolean>; stop(): Promise<void> }
+  render(state: AppState): Promise<void>
+  shutdown(): void
+  now(): Date
+}
+
+// Логируем только имя ошибки: в сообщениях могут быть тексты переписки.
+const logFail = (op: string, e: unknown): void =>
+  console.error('[nod]', op, e instanceof Error ? e.name : typeof e)
+
+/** Склейка машины состояний с миром: dispatch → reduce → эффекты → render. */
+export function createApp(deps: AppDeps) {
+  const { api } = deps
+  let state = initialState()
+
+  function run(fx: Effect): void {
+    switch (fx.kind) {
+      case 'decide':
+        api.decide(fx.cardId, fx.decision).catch((e: unknown) => logFail('decide failed', e))
+        break
+      case 'agent':
+        api.setAgent(fx.state).catch((e: unknown) => logFail('agent failed', e))
+        break
+      case 'clear_queue':
+        api.clearQueue().catch((e: unknown) => logFail('clear failed', e))
+        break
+      case 'fetch_queue':
+        refresh()
+        break
+      case 'mic':
+        if (fx.on) {
+          api.audioStart(fx.purpose ?? 'command', fx.cardId)
+          void deps.mic.start()
+        } else {
+          void deps.mic.stop()
+          api.audioEnd()
+        }
+        break
+      case 'mic_cancel':
+        void deps.mic.stop()
+        api.audioCancel()
+        break
+      case 'shutdown':
+        deps.shutdown()
+        break
+      case 'persist': {
+        const s = snapshotOf(state)
+        void deps.store.save({
+          version: 1,
+          savedAt: deps.now().toISOString(),
+          queue: s.queue,
+          status: s.status,
+        })
+        break
+      }
+    }
+  }
+
+  function dispatch(event: AppEvent): Promise<void> {
+    const r = reduce(state, event)
+    state = r.state
+    r.effects.forEach(run)
+    return deps.render(state)
+  }
+
+  function refresh(): void {
+    api
+      .fetchQueue()
+      .then((queue) => dispatch({ kind: 'queue', queue }))
+      .catch((e: unknown) => logFail('fetch failed', e))
+  }
+
+  return {
+    dispatch,
+    /** Возврат плагина на передний план: перечитать очередь. */
+    refresh,
+    state: (): AppState => state,
+    /** Снимок → restored → connect; возвращается после первого render. */
+    async start(): Promise<void> {
+      const [snap, token] = await Promise.all([deps.store.load(), deps.store.loadToken()])
+      await dispatch({
+        kind: 'restored',
+        snapshot: { queue: snap?.queue ?? [], status: snap?.status ?? undefined, token },
+      })
+      api.connect(
+        (event: ServerEvent) => void dispatch({ kind: 'server', event }),
+        (up) => void dispatch({ kind: 'connection', up }),
+      )
+    },
+  }
+}

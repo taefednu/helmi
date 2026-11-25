@@ -2,10 +2,6 @@ import { BUDGET, fit } from './lib/budget'
 
 /** Все строки очков. Бюджеты длины — docs/product/glasses-ux.md. Знаки ✓ ✕ ʻ в шрифте очков не рисуются. */
 export const copy = {
-  root: {
-    title: 'Nod',
-    hint: 'Your agent does the work.\nYou just nod.',
-  },
   idle: {
     header: (paused: boolean) => (paused ? 'NOD  ○ paused' : 'NOD  ● live'),
     waiting: (n: number) => `${n} waiting`,
