@@ -8,7 +8,7 @@
 | 2 | **Второй номер Telegram** для разработки и демо (не основной: риск бана за автоматизацию) | любая SIM / eSIM | фаза 3 |
 | 3 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` для второго номера | https://my.telegram.org → API development tools | фаза 3 |
 | 4 | Вход в Telegram: `cd backend && uv run python -m nod.tg_login`, ввести код из Telegram | терминал | фаза 3 |
-| 5 | Ключ STT-провайдера (выбор — в фазе 3, `decisions.md`) | сайт провайдера | фаза 3 |
+| 5 | Ключ STT-провайдера (выбор — в фазе 3; пока открыт, `kb/open-questions.md` #3) | сайт провайдера | фаза 3 |
 | 6 | Google Calendar: проект в Google Cloud Console → включить Calendar API → OAuth consent screen (External, тестовый пользователь — твой Gmail) → Credentials → OAuth client ID → тип **Desktop app** → скачать JSON в `backend/secrets/google_client.json` | https://console.cloud.google.com | фаза 4 |
 | 7 | Первый вход в Google: `uv run python -m nod.google_login` → откроется браузер → разрешить | ноутбук | фаза 4 |
 | 8 | Allowlist чатов: в `backend/.env` → `NOD_CHAT_ALLOWLIST` (username или id через запятую) | `.env` | фаза 3 |

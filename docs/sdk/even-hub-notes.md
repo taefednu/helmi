@@ -1,6 +1,6 @@
 # Even Hub SDK — выжимка для Nod
 
-Своими словами по официальной документации https://hub.evenrealities.com/docs (прочитана 25.11.2026). Версии на эту дату: SDK `@evenrealities/even_hub_sdk` 0.0.14 (нужен Even App ≥ 2.2.9), симулятор 0.9.3, CLI 0.2.0. **Авторитетный источник сигнатур — `*.d.ts` в `node_modules/@evenrealities/even_hub_sdk`.** Перед кодом сверяйся с ними и со скиллами плагина `everything-evenhub`. Если документация и `.d.ts` расходятся — прав `.d.ts`, запиши расхождение в `docs/kb/open-questions.md`.
+Своими словами по официальной документации https://hub.evenrealities.com/docs (прочитана 25.11.2026). Версии на эту дату: SDK `@evenrealities/even_hub_sdk` 0.0.14 (нужен Even App ≥ 2.2.9), симулятор 0.9.3, CLI 0.2.0. ⚠️ ПОПРАВКА (25.11.2026): установлены SDK 0.0.16 и симулятор 0.9.5; при расхождении прав `.d.ts` установленной версии. **Авторитетный источник сигнатур — `*.d.ts` в `node_modules/@evenrealities/even_hub_sdk`.** Перед кодом сверяйся с ними и со скиллами плагина `everything-evenhub`. Если документация и `.d.ts` расходятся — прав `.d.ts`, запиши расхождение в `docs/kb/open-questions.md`.
 
 Разделы документации, которые стоит открыть при работе (агент `scout` может их скачать через WebFetch): `build/display`, `build/page-lifecycle`, `build/device-apis`, `build/contextual-menu`, `build/networking`, `build/background-lifecycle`, `test/simulator`, `ship/packaging`, `learn/claude-code`.
 
@@ -87,7 +87,7 @@ iOS: WebView живёт. Android: может быть выгружен — па�
 
 ## Симулятор
 
-- Не эмулятор железа: шрифт, уровни серого, тайминги BLE отличаются. Для раскладки и логики — да, для финальной визуальной приёмки — нет.
+- Не эмулятор железа: шрифт, уровни серого, тайминги BLE отличаются. Для раскладки и логики — да, для финальной визуальной приёмки — нет. У Nod очков нет, поэтому приёмка и съёмка демо — в симуляторе (`product/decisions.md` 25.11), а отличия от железа — риск, записанный в README.
 - В окне: вверх, вниз, клик, двойной клик, удержание (long press). Скриншот кнопкой — RGBA PNG.
 - Отладка: `RUST_LOG=debug evenhub-simulator …` (что дошло до симулятора), правый клик по webview → Inspect (консоль приложения).
 - **Automation API** (`--automation-port 9898`, база `http://127.0.0.1:9898`): `GET /api/ping`, `GET /api/screenshot/glasses` (576×288 RGBA; «горит» = alpha > 0; яркость — в альфе), `GET /api/screenshot/webview`, `GET /api/console?since_id=N`, `DELETE /api/console`, `POST /api/input {"action": "up|down|click|double_click|long_press|long_press_release|context_menu"}`. Ввод до появления захватывающего контейнера молча теряется — ждать метку готовности в консоли (≥ 4 с). Выключение — убить процесс. Этим пользуется `verifier`.

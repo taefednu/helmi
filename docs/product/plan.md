@@ -22,7 +22,7 @@
 - `glasses/src/config.ts` — единственное чтение `import.meta.env` (zod): `mode`, `apiUrl`, `wsUrl`, `demoNow`.
 - `backend/` через `uv`: FastAPI c `/api/health`, `nod/settings.py` (pydantic-settings), ruff, pyright, pytest; пустые модули по `architecture.md`.
 - `docs/product/fixtures/*.json` — примеры `Card`, `Status`, событий WS по `api-contract.md`; тесты в обоих стеках, что фикстуры валидны для типов/схем.
-- `tools/sim_smoke.py` — запуск симулятора с `--automation-port 9898`, ожидание метки `[nod] ready` в консоли, скриншот `/api/screenshot/glasses`, проверка, что кадр не пустой (alpha > 0), double_click → появился диалог выхода.
+- `tools/sim_smoke.py` — запуск симулятора с `--automation-port 9898`, ожидание метки `[nod] ready` в консоли, скриншот `/api/screenshot/glasses`, проверка, что кадр не пустой (alpha > 0), double_click → кадр изменился. ⚠️ ПОПРАВКА (25.11.2026): в симуляторе 0.9.5 диалога выхода нет; смоук проверяет, что кадр изменился и процесс симулятора жив (решение Илиана 25.11).
 - **Экран проверки глифов**: временная страница со строками `Привет, Амаль! Встретимся в чт?`, `Salom, qalaysan? oʻ gʻ`, `✓ ✕ ● ○ ▶ ━ ★`. Скриншот → в отчёт: что отрисовалось, что пропало. Записать в `docs/kb/decisions.md`.
 - Всё зелёное, первые коммиты, тег `phase-0`.
 
@@ -37,7 +37,7 @@
 6. **Контекстное меню**: `Command`, `Pause agent`/`Resume agent`, `Clear queue`, `Refresh`.
 7. **Микрофон (мок-путь)**: long press → `audioControl(true, Glasses)` → индикатор уровня из реальных PCM-кадров → release → в моке «распознано» фиксированной фразой.
 
-Готово, когда: verifier прогнал демо-путь в симуляторе через automation API (`tools/sim_flow.py`), скриншоты всех экранов в `glasses/e2e/__screens__/`, нет ошибок в консоли, двойной тап на корне даёт системный диалог.
+Готово, когда: verifier прогнал демо-путь в симуляторе через automation API (`tools/sim_flow.py`), скриншоты всех экранов в `glasses/e2e/__screens__/`, нет ошибок в консоли, двойной тап на корне вызывает `shutDownPageContainer(1)` (в симуляторе 0.9.5 — без диалога, см. фазу 0).
 
 ## Фаза 2 — ядро бэкенда и живое API
 
