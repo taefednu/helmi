@@ -1,6 +1,7 @@
 """Series = one thought: buffer per chat, triage, Inbox agent, one card per chat (CP1 1.4-1.6).
 Time is a fake clock and ``close_due`` is called by hand: nothing here sleeps."""
 
+import base64
 import logging
 import time
 from collections.abc import Callable, Generator, Sequence
@@ -11,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from nod.agent.inbox import InboxInput
-from nod.agent.runtime import AgentError, Draft, Limits, StepHook, Tool
+from nod.agent.runtime import AgentError, Draft, Image, Limits, StepHook, Tool
 from nod.agent.triage import TriageResult
 from nod.app import create_app
 from nod.chat_policy import ChatInfo
@@ -34,14 +35,16 @@ class Clock:
 class FakeRuntime:
     def __init__(self) -> None:
         self.users: list[str] = []
+        self.images: list[Sequence[Image]] = []
         self.fail = False
         self.reply = "yes, 5 pm"
 
     async def run(
         self, *, system: str, user: str, tools: Sequence[Tool], limits: Limits,
-        on_step: StepHook | None = None,
+        on_step: StepHook | None = None, images: Sequence[Image] = (),
     ) -> Draft | None:  # fmt: skip
         self.users.append(user)
+        self.images.append(images)
         if self.fail:
             raise AgentError("timeout")
         if on_step:
@@ -358,3 +361,161 @@ def test_background_loop_closes_a_series_by_itself(make_series: Callable[..., Se
             break
         time.sleep(0.05)
     assert len(env.queue()) == 1
+
+
+# ── CP1 1.6: "Look at photo" ──────────────────────────────────────────────────
+PHOTO = b"\xff\xd8\xff\xe0JPEG-MARKER-9f3a" + bytes(range(40))
+CAPTION = "what do you think of this"
+
+
+def photo_series(env: Series, ws: Any) -> dict[str, Any]:
+    """A series with a photo; returns its pending card."""
+    env.tg.photos[("7", 42)] = PHOTO
+    env.deliver(msg(msg_id=42, text=CAPTION, photo=True))
+    env.clock.t = 25
+    env.close()
+    return frames_until(ws, "card.new")[-1]["payload"]
+
+
+def look(ws: Any, card: dict[str, Any], version: int | None = None) -> None:
+    ws.send_json(
+        {
+            "type": "card.look",
+            "payload": {"card_id": card["id"], "version": version or card["version"]},
+        }
+    )
+
+
+def test_no_action_no_download_but_the_card_offers_it(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+    assert card["has_photo"] is True
+    assert env.tg.photo_calls == [] and env.tg.media_downloads == 0
+    assert env.rt.images == [()]  # the series run saw no image
+
+
+def test_text_only_card_has_no_flag(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        env.deliver(msg(text="hello"))
+        env.clock.t = 25
+        env.close()
+        card = frames_until(ws, "card.new")[-1]["payload"]
+    assert "has_photo" not in card
+
+
+def test_look_downloads_once_and_redraws(make_series: Callable[..., Series]) -> None:
+    env = make_series(photo_max_bytes=1000)
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        env.rt.reply = "nice photo, love the light"
+        look(ws, card)
+        thinking = frames_until(ws, "card.update")[-1]["payload"]
+        done = frames_until(ws, "card.update")[-1]["payload"]
+    assert (thinking["status"], thinking["version"]) == ("thinking", card["version"] + 1)
+    assert done["status"] == "pending" and done["version"] == card["version"] + 2
+    assert done["preview"] == "nice photo, love the light" and done["has_photo"] is True
+    assert env.tg.photo_calls == [("7", 42, 1000)]  # exactly one download, with the limit
+    (images,) = env.rt.images[1:]
+    assert [(i.media_type, i.data) for i in images] == [("image/jpeg", PHOTO)]
+    assert len(env.rt.users) == 2 and "[Photo] " + CAPTION in env.rt.users[1]
+
+
+def test_bytes_stay_out_of_logs_and_db(
+    make_series: Callable[..., Series], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        look(ws, card)
+        frames_until(ws, "card.update")
+        frames_until(ws, "card.update")
+
+    async def dump() -> str:
+        lines = [line async for line in env.ingest.hub.db.iterdump()]  # pyright: ignore
+        return "\n".join(lines)
+
+    db = env.client.portal.call(dump)  # pyright: ignore[reportOptionalMemberAccess]
+    seen = db + caplog.text + str(env.queue())
+    assert b"JPEG-MARKER" not in seen.encode()
+    assert "JPEG-MARKER" not in seen and base64.b64encode(PHOTO).decode() not in seen
+    assert CAPTION not in caplog.text
+
+
+def test_stale_version_is_rejected(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        look(ws, card, version=card["version"] + 5)
+        got = frames_until(ws, "card.update")
+    assert [m["type"] for m in got] == ["error", "card.update"]
+    assert got[0]["payload"]["code"] == "stale_card"
+    assert got[1]["payload"]["version"] == card["version"]
+    assert env.tg.photo_calls == []
+
+
+def test_unavailable_after_restart_keeps_the_card(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        env.ingest._photos.clear()  # pyright: ignore[reportPrivateUsage]  # what a restart does
+        look(ws, card)
+        err = frames_until(ws, "error")[-1]["payload"]
+    assert err["message"] == "Photo unavailable"
+    (now,) = env.queue()
+    assert (now["status"], now["version"]) == ("pending", card["version"])
+    assert "has_photo" not in now and env.tg.photo_calls == []
+
+
+@pytest.mark.parametrize("why", ["gone", "too_big"])
+def test_download_failure_puts_the_card_back(make_series: Callable[..., Series], why: str) -> None:
+    env = make_series(photo_max_bytes=10 if why == "too_big" else 1000)
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        if why == "gone":
+            env.tg.photos.clear()
+        look(ws, card)
+        got = frames_until(ws, "error")
+    assert [m["type"] for m in got] == ["card.update", "card.update", "error"]
+    assert got[-1]["payload"]["message"] == "Photo unavailable"
+    (now,) = env.queue()
+    assert now["status"] == "pending" and now["preview"] == card["preview"]
+    assert env.rt.images == [()]  # the model was never called with an image
+
+
+def test_agent_failure_puts_the_card_back(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        env.rt.fail = True
+        look(ws, card)
+        got = frames_until(ws, "error")
+    assert got[-1]["payload"]["code"] == "internal"
+    (now,) = env.queue()
+    assert now["status"] == "pending" and now["preview"] == card["preview"]
+    assert env.tg.media_downloads == 1
+
+
+def test_rest_look(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = photo_series(env, ws)
+        url = f"/api/cards/{card['id']}/look?token={env.token}"
+        stale = env.client.post(url, json={"version": card["version"] + 1})
+        assert stale.status_code == 409 and stale.json()["version"] == card["version"]
+        assert env.client.post(url, json={"version": card["version"]}).status_code == 202
+        frames_until(ws, "card.update")
+        frames_until(ws, "card.update")
+    gone = env.client.post(f"/api/cards/nope/look?token={env.token}", json={"version": 1})
+    assert gone.status_code == 404 and env.tg.photo_calls == [("7", 42, 3 * 1024 * 1024)]

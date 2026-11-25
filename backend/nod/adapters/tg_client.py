@@ -59,6 +59,10 @@ class CodeExpired(Exception):
     pass
 
 
+class PhotoUnavailable(Exception):
+    """The photo is gone, is not a photo any more, or is over the size limit."""
+
+
 @dataclass
 class IncomingMessage:
     chat: ChatInfo
@@ -71,7 +75,7 @@ class IncomingMessage:
     is_archived: IsArchived
     download_voice: Callable[[], Awaitable[bytes]]  # into memory, never to disk
     voice_bytes: int = 0  # size announced by Telegram, checked before downloading
-    photo: bool = False  # `text` is then the caption; there is deliberately no way to fetch it
+    photo: bool = False  # `text` is then the caption; bytes only via TgClient.download_photo
 
 
 @dataclass(frozen=True)
@@ -130,6 +134,11 @@ class TgClient(Protocol):
     async def recent_messages(self, chat_id: str, limit: int) -> list[RecentMessage]:
         """The last ``limit`` messages of this one chat, oldest first: text and [voice] /
         [photo] marks only. Never downloads media."""
+        ...
+
+    async def download_photo(self, chat_id: str, msg_id: int, max_bytes: int) -> bytes:
+        """The one photo of one message, into memory (never to disk): only for the explicit
+        "Look at photo" action. Raises ``PhotoUnavailable``."""
         ...
 
 
@@ -310,6 +319,15 @@ class TelethonClient:
                 if len(out) >= limit:
                     break
         return out
+
+    async def download_photo(self, chat_id: str, msg_id: int, max_bytes: int) -> bytes:
+        m: Any = await self._c.get_messages(_peer(chat_id), ids=msg_id)
+        if m is None or not m.photo or (m.file.size or 0) > max_bytes:
+            raise PhotoUnavailable
+        data = await m.download_media(file=bytes)
+        if not isinstance(data, bytes) or len(data) > max_bytes:
+            raise PhotoUnavailable
+        return data
 
     async def recent_messages(self, chat_id: str, limit: int) -> list[RecentMessage]:
         out: list[RecentMessage] = []

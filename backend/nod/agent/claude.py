@@ -1,6 +1,7 @@
 """Anthropic Messages API engine: tool-use loop (ClaudeRuntime) and a retrying call helper."""
 
 import asyncio
+import base64
 import logging
 import time
 from collections.abc import Sequence
@@ -13,6 +14,7 @@ from nod.agent.runtime import (
     FINISH_TOOL,
     AgentError,
     Draft,
+    Image,
     Limits,
     StepHook,
     Tool,
@@ -100,10 +102,11 @@ class ClaudeRuntime:
         tools: Sequence[Tool],
         limits: Limits,
         on_step: StepHook | None = None,
+        images: Sequence[Image] = (),
     ) -> Draft | None:
         try:
             async with asyncio.timeout(limits.timeout_seconds):
-                return await self._loop(system, user, tools, limits, on_step)
+                return await self._loop(system, user, tools, limits, on_step, images)
         except TimeoutError:
             raise AgentError("timeout") from None
 
@@ -114,6 +117,7 @@ class ClaudeRuntime:
         tools: Sequence[Tool],
         limits: Limits,
         on_step: StepHook | None,
+        images: Sequence[Image],
     ) -> Draft | None:
         by_name = {t.name: t for t in tools}
         api_tools: list[dict[str, Any]] = [
@@ -123,7 +127,23 @@ class ClaudeRuntime:
         api_tools.append(FINISH_SPEC)
         # Static prefix (tools + system) is cached; the variable part is only in `messages`.
         system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
-        messages: list[dict[str, Any]] = [{"role": "user", "content": user}]
+        first: str | list[dict[str, Any]] = user
+        if images:  # images go before the text, as the API docs advise
+            first = [
+                *(
+                    {
+                        "type": "image",
+                        "source": {
+                            "type": "base64",
+                            "media_type": im.media_type,
+                            "data": base64.b64encode(im.data).decode(),
+                        },
+                    }
+                    for im in images
+                ),
+                {"type": "text", "text": user},
+            ]
+        messages: list[dict[str, Any]] = [{"role": "user", "content": first}]
         actions: list[Action] = []
 
         for _ in range(limits.max_iterations):

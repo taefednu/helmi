@@ -233,6 +233,13 @@
     }
   },
   {
+    "type": "card.look",
+    "payload": {
+      "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VW",
+      "version": 3
+    }
+  },
+  {
     "type": "audio.start",
     "payload": {
       "purpose": "edit",

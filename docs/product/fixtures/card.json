@@ -14,5 +14,6 @@
     { "kind": "cal.create_event", "title": "Pitch deck review with Amal", "start": "2026-11-27T16:00:00+05:00", "end": "2026-11-27T17:00:00+05:00", "attendees": ["Amal"] }
   ],
   "queue_pos": 1,
-  "queue_total": 2
+  "queue_total": 2,
+  "has_photo": true
 }

@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     # Voice messages above these are not downloaded (STT providers cap uploads at 25 MB).
     voice_max_bytes: int = Field(25 * 1024 * 1024, validation_alias="NOD_VOICE_MAX_BYTES")
     voice_max_seconds: int = Field(600, validation_alias="NOD_VOICE_MAX_SECONDS")
+    # "Look at photo": a larger photo is not downloaded (the model API takes images up to 5 MB).
+    photo_max_bytes: int = Field(3 * 1024 * 1024, validation_alias="NOD_PHOTO_MAX_BYTES")
 
     # Style samples (spec.md section 6): the user's own latest texts in the one chat being answered.
     # ``scan`` caps how many latest messages (both sides) one read looks through.

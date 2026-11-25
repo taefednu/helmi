@@ -12,7 +12,7 @@ import logging
 import re
 import secrets
 import time
-from collections.abc import Callable, Coroutine
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
@@ -26,6 +26,7 @@ from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
 from ulid import ULID
 
+from nod.adapters.tg_client import PhotoUnavailable
 from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
 from nod.pages import page_head
@@ -36,6 +37,7 @@ from nod.schemas import (
     AudioStartPayload,
     Card,
     CardDecidePayload,
+    CardLookPayload,
     DecideRequest,
     Integrations,
     PairConfirmRequest,
@@ -48,6 +50,8 @@ log = logging.getLogger(__name__)
 
 Clock = Callable[[], datetime]
 Decision = Literal["approve", "skip", "undo"]
+LookOutcome = Literal["started", "unknown", "stale", "not_pending", "unavailable"]
+PHOTO_UNAVAILABLE = "Photo unavailable"
 _WINDOW_SLACK = 0.05  # s: the timer wakes just after run_at, so the claim sees the window over
 
 
@@ -132,6 +136,10 @@ class Hub:
         self.ingest: Ingest | None = None
         self.integrations: Callable[[], Integrations] | None = None  # live: real states
         self.incoming: Callable[[], tuple[int, str | None]] | None = None  # live: open series
+        # live: "Look at photo". has_photo(card_id) marks cards; look(card_id) runs it and returns
+        # False when the card could not be taken (no longer pending).
+        self.has_photo: Callable[[str], bool] | None = None
+        self.photo_look: Callable[[str], Awaitable[bool]] | None = None
         self.agent: Literal["live", "paused"] = "live"
         self._clients: set[Conn] = set()
         self._lock = asyncio.Lock()
@@ -180,12 +188,18 @@ class Hub:
     async def agent_step(self, card_id: str, text: str) -> None:
         await self._publish("agent.step", dump(AgentStep(card_id=card_id, text=text)))
 
+    def view(self, card: Card) -> dict[str, Any]:
+        """The card as the client sees it: ``has_photo`` is not stored, so it is added here."""
+        if self.has_photo is not None and self.has_photo(card.id):
+            card = card.model_copy(update={"has_photo": True})
+        return dump(card)
+
     async def card_new(self, card: Card) -> None:
-        await self._publish("card.new", dump(card))
+        await self._publish("card.new", self.view(card))
         await self.push_status()
 
     async def card_update(self, card: Card) -> None:
-        await self._publish("card.update", dump(card))
+        await self._publish("card.update", self.view(card))
         await self.push_status()
 
     async def card_done(self, card_id: str, summary: list[str]) -> None:
@@ -246,6 +260,34 @@ class Hub:
                 if t := self._timers.pop(card_id, None):
                     t.cancel()
         return res
+
+    async def look(self, card_id: str, version: int) -> tuple[LookOutcome, Card | None]:
+        """ "Look at photo" (explicit user action). Checks now; on ``started`` the run goes on in
+        the background: the card is ``thinking`` meanwhile and ends as ``card.update``."""
+        card = await self.queue.get(card_id)
+        if card is None:
+            return "unknown", None
+        if card.version != version:
+            return "stale", card
+        if card.status != "pending":
+            return "not_pending", card
+        if self.has_photo is None or self.photo_look is None or not self.has_photo(card_id):
+            return "unavailable", card
+        self.spawn(self._look(card_id, self.photo_look))
+        return "started", card
+
+    async def _look(self, card_id: str, run: Callable[[str], Awaitable[bool]]) -> None:
+        try:
+            if await run(card_id):
+                return
+            err = ("bad_request", "cannot look")
+        except Exception as e:  # the run already put the card back to pending
+            log.error("look failed: %s", type(e).__name__)
+            err = (
+                "internal",
+                PHOTO_UNAVAILABLE if isinstance(e, PhotoUnavailable) else "look failed",
+            )
+        await self._send_all("error", {"code": err[0], "message": err[1]})
 
     def _arm(self, card_id: str) -> None:
         async def after_window() -> None:
@@ -394,7 +436,7 @@ class Hub:
                 "hello",
                 {
                     "status": dump(st),
-                    "queue": [dump(c) for c in queue],
+                    "queue": [self.view(c) for c in queue],
                     "recent": [dump(r) for r in recent],
                     "now": _ts(self.now()),
                 },
@@ -424,6 +466,8 @@ class Hub:
             await conn.send("pong", {})
         elif isinstance(p, CardDecidePayload):
             await self._ws_decide(conn, p)
+        elif isinstance(p, CardLookPayload):
+            await self._ws_look(conn, p)
         elif isinstance(p, AgentSetPayload):
             self.agent = p.state
             await self.push_status()
@@ -445,7 +489,20 @@ class Hub:
         elif res.outcome == "stale":
             await conn.error("stale_card", "stale card")
         if res.card is not None and res.outcome in ("stale", "already"):
-            await conn.send("card.update", dump(res.card))
+            await conn.send("card.update", self.view(res.card))
+
+    async def _ws_look(self, conn: Conn, p: CardLookPayload) -> None:
+        outcome, card = await self.look(p.card_id, p.version)
+        if outcome == "unknown":
+            await conn.error("unknown_card", "unknown card")
+        elif outcome == "stale":
+            await conn.error("stale_card", "stale card")
+        elif outcome == "not_pending":
+            await conn.error("bad_request", "cannot look")
+        elif outcome == "unavailable":
+            await conn.error("bad_request", PHOTO_UNAVAILABLE)
+        if card is not None and outcome == "stale":
+            await conn.send("card.update", self.view(card))
 
     # ── audio ────────────────────────────────────────────────────────────
     async def _audio_start(self, conn: Conn, p: AudioStartPayload) -> None:
@@ -630,13 +687,13 @@ def build_router() -> tuple[APIRouter, APIRouter]:
 
     @private.get("/api/queue")
     async def queue(hub: HubDep) -> list[dict[str, Any]]:  # pyright: ignore[reportUnusedFunction]
-        return [dump(c) for c in await hub.queue.active()]
+        return [hub.view(c) for c in await hub.queue.active()]
 
     async def rest_decide(hub: Hub, card_id: str, decision: Decision, version: int) -> Response:
         res = await hub.decide(card_id, decision, version)
         if res.card is None:
             return _err(404, "unknown_card", "unknown card")
-        body = dump(res.card)
+        body = hub.view(res.card)
         if res.outcome in ("stale", "expired") or res.card.status == "expired":
             return JSONResponse(body, status_code=409)
         if decision == "undo" and res.outcome != "applied":  # too late: the card is not pending
@@ -655,6 +712,17 @@ def build_router() -> tuple[APIRouter, APIRouter]:
     @private.post("/api/cards/{card_id}/undo")
     async def undo(card_id: str, body: DecideRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
         return await rest_decide(hub, card_id, "undo", body.version)
+
+    @private.post("/api/cards/{card_id}/look")
+    async def look(card_id: str, body: DecideRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        outcome, card = await hub.look(card_id, body.version)
+        if outcome == "unknown":
+            return _err(404, "unknown_card", "unknown card")
+        if outcome == "unavailable":
+            return _err(409, "bad_request", PHOTO_UNAVAILABLE)
+        if outcome in ("stale", "not_pending") and card is not None:
+            return JSONResponse(hub.view(card), status_code=409)
+        return Response(status_code=202)
 
     @private.post("/api/command")
     async def command(body: CommandRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]

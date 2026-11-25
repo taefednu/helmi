@@ -2,7 +2,7 @@
 
 JSON-примеры по `docs/product/api-contract.md` v1. Тесты: `glasses` (zod в `src/api/types.ts`) и `backend` (Pydantic в `nod/schemas.py`) валидируют каждую фикстуру — так типы двух сторон не расходятся.
 
-- `card.json` — `Card` (pending, два действия).
+- `card.json` — `Card` (pending, два действия, `has_photo`).
 - `status.json` — `Status`.
 - `ws-events.json` — массив конвертов `{ type, payload }`: все события сервер→клиент, затем клиент→сервер (кроме бинарного PCM-кадра). Форма конверта `{type, payload}` зафиксирована в контракте v1.
 - `card-thinking.json` — `Card` в статусе `thinking` (пустые gist/proposal/preview, `actions: []`).

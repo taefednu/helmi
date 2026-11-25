@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from nod.agent.claude import ClaudeRuntime
-from nod.agent.runtime import AgentError, Limits, Tool, ToolOutput
+from nod.agent.runtime import AgentError, Image, Limits, Tool, ToolOutput
 from nod.schemas import TgSendMessage
 from tests.test_agent_support import FakeClient, conn_error, reply, text, use
 
@@ -58,6 +58,20 @@ async def test_loop_collects_action_and_finishes() -> None:
     # static prefix is cached, variable part only in messages
     assert c.messages.calls[0]["system"][0]["cache_control"] == {"type": "ephemeral"}
     assert c.messages.calls[0]["messages"][0]["content"] == "U"
+
+
+async def test_images_go_before_the_text_as_base64_blocks() -> None:
+    c = FakeClient(reply(use("finish", gist="g", proposal="p")))
+    img = Image("image/jpeg", b"\xff\xd8abc")
+    await rt(c).run(system="S", user="U", tools=[PEEK], limits=LIMITS, images=[img])
+    content = c.messages.calls[0]["messages"][0]["content"]
+    assert content == [
+        {
+            "type": "image",
+            "source": {"type": "base64", "media_type": "image/jpeg", "data": "/9hhYmM="},
+        },
+        {"type": "text", "text": "U"},
+    ]
 
 
 async def test_finish_without_actions_is_nothing_to_propose() -> None:

@@ -14,13 +14,14 @@ text, titles or transcripts (spec.md section 6).
 import asyncio
 import logging
 import time
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from ulid import ULID
 
 from nod import display
-from nod.adapters.tg_client import IncomingMessage, TgClient
+from nod.adapters.tg_client import IncomingMessage, PhotoUnavailable, TgClient
 from nod.agent.inbox import (
     READ_CHAT_MAX,
     ChatMessage,
@@ -28,7 +29,7 @@ from nod.agent.inbox import (
     InboxInput,
     SeriesItem,
 )
-from nod.agent.runtime import AgentError, AgentRuntime
+from nod.agent.runtime import AgentError, AgentRuntime, Image
 from nod.agent.triage import TriageResult
 from nod.chat_policy import allowed
 from nod.gateway import Hub
@@ -50,6 +51,8 @@ FROM_MAX, GIST_MAX, PREVIEW_MAX = 24, 90, 140  # Card budgets
 ERROR_MAX = 40  # card.failed error budget
 AGENT_FAILED = "Agent: {code}"  # code is short and never carries chat text
 Triage = Callable[[InboxInput], Awaitable[TriageResult]]
+PHOTO_CARDS_KEEP = 50  # cards whose photo can still be looked at; the oldest are forgotten
+PHOTO_MEDIA_TYPE = "image/jpeg"  # Telegram always re-encodes photos to JPEG
 
 
 def _cut(s: str, n: int) -> str:
@@ -94,6 +97,18 @@ class _Series:
     items: list[SeriesItem | None] = field(default_factory=lambda: list[SeriesItem | None]())
     last_msg_id: int | None = None
     busy: int = 0  # voice messages still being transcribed
+    photo_msg: int | None = None  # the last photo message of the series (id only, no bytes)
+
+
+@dataclass(frozen=True)
+class _PhotoRef:
+    """What "Look at photo" needs after the series is gone: where the photo is and what to ask
+    the agent again. Kept in memory only; a restart forgets it (the action then says so)."""
+
+    chat_id: str
+    msg_id: int
+    inp: InboxInput
+    reply_to: int | None
 
 
 class LiveIngest:
@@ -116,9 +131,12 @@ class LiveIngest:
         self._open: dict[str, _Series] = {}
         self._closing: list[_Series] = []  # closed, still in triage / agent
         self._locks: dict[str, asyncio.Lock] = {}  # one run per chat at a time
+        self._photos = OrderedDict[str, _PhotoRef]()  # card id -> its photo
         self._wake = asyncio.Event()
         self._loop_task: asyncio.Task[None] | None = None
         hub.incoming = self._incoming
+        hub.has_photo = self._photos.__contains__
+        hub.photo_look = self.look
 
     async def attach(self, client: TgClient) -> None:
         """Start receiving once Telegram is connected (called by the link, no restart needed).
@@ -130,7 +148,9 @@ class LiveIngest:
         if self.runtime is not None:
             client.on_typing(self.on_typing)
             self._agent = InboxAgent(
-                self.runtime, TelegramChatReader(client, self.hub.settings), self.hub.settings,
+                self.runtime,
+                TelegramChatReader(client, self.hub.settings),
+                self.hub.settings,
                 self.hub.now,
             )
             if self._run_loop:
@@ -225,8 +245,9 @@ class LiveIngest:
         return s
 
     async def _add(self, m: IncomingMessage) -> None:
-        """One incoming message -> one series item. Photos are never downloaded: only the caption
-        reaches the series. Stickers and the like make no item (and open no series)."""
+        """One incoming message -> one series item. A photo is not downloaded: its caption and
+        message id enter the series (id: for an explicit "Look at photo"). Stickers and the like
+        make no item (and open no series)."""
         chat_id = str(m.chat.marked_id)
         if m.voice_seconds is not None:
             if not self._voice_allowed(m):
@@ -246,6 +267,7 @@ class LiveIngest:
             return
         if m.photo:
             item = SeriesItem("photo", m.text)
+            self._series(chat_id, m.chat_title, m.sender_name, m.msg_id).photo_msg = m.msg_id
         elif m.text.strip():
             item = SeriesItem("text", m.text)
         else:
@@ -313,6 +335,18 @@ class LiveIngest:
                 found = c
         return found
 
+    def _keep_photo(self, card_id: str, s: _Series, inp: InboxInput) -> None:
+        """Remember the photo of the series for this card (before the card is published, so it
+        carries ``has_photo``). A series without a photo keeps the card's older photo."""
+        old = self._photos.get(card_id)
+        msg_id = s.photo_msg if s.photo_msg is not None else old.msg_id if old else None
+        if msg_id is None:
+            return
+        self._photos[card_id] = _PhotoRef(s.chat_id, msg_id, inp, s.last_msg_id)
+        self._photos.move_to_end(card_id)
+        while len(self._photos) > PHOTO_CARDS_KEEP:
+            self._photos.popitem(last=False)
+
     async def _handle(self, s: _Series) -> None:
         items = [i for i in s.items if i is not None]
         if not items or self.runtime is None or self._agent is None:
@@ -329,6 +363,7 @@ class LiveIngest:
                 log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
         existing = await self._pending_card(s.chat_id)
         cid = existing.id if existing else str(ULID())
+        self._keep_photo(cid, s, inp)
 
         try:
             draft = await self._agent.run(inp)  # no step hook: the glasses stay quiet
@@ -354,6 +389,7 @@ class LiveIngest:
                     log.info("series chat=%s -> card %s updated", s.chat_id, new.id)
                     return
                 cid = str(ULID())  # it was decided meanwhile: a new card
+                self._keep_photo(cid, s, inp)
             now = self.hub.now()
             card = Card.model_validate(
                 {
@@ -371,6 +407,45 @@ class LiveIngest:
                 await self.hub.card_thinking(cid, display.from_(s.sender))
                 msg = AGENT_FAILED.format(code=e.code) if isinstance(e, AgentError) else "Failed"
                 await self.hub.card_failed(cid, msg[:ERROR_MAX])
+
+    async def look(self, card_id: str) -> bool:
+        """ "Look at photo": the ONLY place a photo is downloaded. The card goes ``thinking``, the
+        photo is fetched into memory, the agent redraws the draft with the image, the card is
+        ``pending`` again (``card.update``). On any failure the card is put back unchanged and the
+        error is raised. False: the card is not pending any more. The bytes live in this frame."""
+        ref = self._photos.get(card_id)
+        if ref is None or self._agent is None or self._attached is None:
+            raise PhotoUnavailable
+        async with self._locks.setdefault(ref.chat_id, asyncio.Lock()):
+            if (card := await self.hub.queue.begin_edit(card_id)) is None:
+                return False
+            await self.hub.card_update(card)
+            try:
+                data = await self._attached.download_photo(
+                    ref.chat_id, ref.msg_id, self.hub.settings.photo_max_bytes
+                )
+                draft = await self._agent.run(ref.inp, images=[Image(PHOTO_MEDIA_TYPE, data)])
+                del data
+                if draft is None or not draft.actions:
+                    raise AgentError("no_draft")
+                actions: list[Action] = [
+                    a.model_copy(update={"reply_to": ref.reply_to})
+                    if isinstance(a, TgSendMessage)
+                    else a
+                    for a in draft.actions
+                ]
+                new = await self.hub.queue.set_pending(
+                    card_id, self.hub.now(), actions=actions,
+                    gist=display.gist(draft.gist), proposal=display.proposal(draft.proposal),
+                    preview=display.preview(draft.preview),
+                )  # fmt: skip
+            except BaseException:  # incl. cancellation: the card must never stay thinking
+                if back := await self.hub.queue.cancel_edit(card_id, self.hub.now()):
+                    await self.hub.card_update(back)
+                raise
+            if new is not None:
+                await self.hub.card_update(new)
+            return True
 
     # ── Ingest protocol ──────────────────────────────────────────────────
     async def inject(self, chat: str, text: str | None, voice_fixture: str | None) -> None:

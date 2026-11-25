@@ -66,6 +66,7 @@ class Card(_Model):
     queue_pos: int | None = None
     queue_total: int | None = None
     undo_ms: int | None = Field(default=None, ge=0)  # approved only: ms left in the undo window
+    has_photo: bool | None = None  # present (true) only while "Look at photo" can work; not stored
 
 
 class AgentStep(_Model):
@@ -139,6 +140,11 @@ class CardDecidePayload(_Model):
     version: int = Field(ge=1)
 
 
+class CardLookPayload(_Model):
+    card_id: str
+    version: int = Field(ge=1)
+
+
 class AudioStartPayload(_Model):
     purpose: Literal["command", "edit"]
     card_id: str | None = None
@@ -205,6 +211,11 @@ class CardDecideEvent(_Model):
     payload: CardDecidePayload
 
 
+class CardLookEvent(_Model):
+    type: Literal["card.look"]
+    payload: CardLookPayload
+
+
 class AudioStartEvent(_Model):
     type: Literal["audio.start"]
     payload: AudioStartPayload
@@ -251,6 +262,7 @@ ServerEvent = Annotated[
 
 ClientEvent = Annotated[
     CardDecideEvent
+    | CardLookEvent
     | AudioStartEvent
     | AudioEndEvent
     | AudioCancelEvent

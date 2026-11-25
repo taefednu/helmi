@@ -30,6 +30,7 @@ interface Card {
   queue_pos?: number;         // 1-based, заполняет сервер при отдаче очереди
   queue_total?: number;
   undo_ms?: number;           // только у approved: сколько мс осталось в окне отмены на момент отправки карточки; клиент считает обратный отсчёт по своим тикам
+  has_photo?: true;           // только если в серии карточки было фото и «Look at photo» сейчас сработает; в БД не хранится
 }
 
 type Action =
@@ -77,6 +78,7 @@ interface Status {
 | type | payload |
 |---|---|
 | `card.decide` | `{ card_id, decision: 'approve' \| 'skip' \| 'undo', version }`; `undo` — отмена в окне после approve (см. «Окно отмены») |
+| `card.look` | `{ card_id, version }` — «Look at photo» (явное действие пользователя, CP1 1.6): только по нему бэкенд качает фото серии и показывает его модели |
 | `audio.start` | `{ purpose: 'command' \| 'edit', card_id?: string, sample_rate: 16000 }` |
 | бинарный кадр | PCM s16le mono 16 кГц, как пришло из `event.audioEvent.audioPcm`; только между `audio.start` и `audio.end`/`audio.cancel` |
 | `audio.end` | `{}` |
@@ -95,6 +97,7 @@ interface Status {
 | POST | `/api/cards/{id}/approve` | тело `{ version }` → 202, дальше `card.done`; версия не совпала → 409 с текущей `Card` |
 | POST | `/api/cards/{id}/undo` | тело `{ version }` → 200, карточка снова `pending` (version+1); окно кончилось или версия не совпала → 409 с текущей `Card` |
 | POST | `/api/cards/{id}/skip` | тело `{ version }` → 200; версия не совпала → 409 с текущей `Card` |
+| POST | `/api/cards/{id}/look` | тело `{ version }` → 202 (дальше `card.update` thinking, `card.update` pending); версия не совпала или карточка не `pending` → 409 с текущей `Card`; нет такой → 404; фото недоступно → 409 `{code:'bad_request', message:'Photo unavailable'}` |
 | POST | `/api/command` | `{ text }` — команда текстом (для тестов без микрофона) |
 | POST | `/api/dev/inject` | `{ chat, text \| voice_fixture }` — только `live`-dev и `replay`: сымитировать входящее |
 | POST | `/api/pair/start` | → `{ pair_id, code }` (код 6 цифр, живёт 10 мин); на один адрес не больше `NOD_PAIR_MAX_LIVE_CODES` живых кодов (старейший вытесняется), всего не больше `NOD_PAIR_MAX_LIVE_CODES_TOTAL`, иначе 503 |
@@ -112,6 +115,7 @@ interface Status {
 - Карточка в `pending` дольше `NOD_CARD_TTL_MINUTES` (по умолчанию 120) с момента `pending_at` → сервер ставит `expired` и шлёт `card.update`; исполнять нельзя.
 - Версия: `card.decide` / REST approve|skip с `version` ≠ текущей → сервер ничего не делает, шлёт `error {code:'stale_card'}` и `card.update` с текущей карточкой (REST: 409 с текущей карточкой). Повторный approve с той же версией — 200 без повторного выполнения (approve версию не меняет).
 - `audio.start` с `purpose: 'edit'` → сервер ставит карточку в `thinking` (version+1, `card.update`), после правки — `pending` (version+1).
+- `card.look` (или REST look): сервер ставит карточку в `thinking` (version+1, `card.update`), качает фото в память, агент перерисовывает черновик с картинкой, карточка снова `pending` (version+1, `card.update`). Сбой (фото удалено или больше `NOD_PHOTO_MAX_BYTES`, ошибка агента): карточка возвращается в `pending` с прежним текстом (version+1) и приходит `error {code:'internal', message}`; `message` = `Photo unavailable`, если не вышло достать фото. Нет фото в памяти сервера (перезапуск) или у карточки нет `has_photo` → `error {code:'bad_request', message:'Photo unavailable'}`, карточка не меняется. Устаревшая `version` → `stale_card`, как у `card.decide`.
 - Окно отмены: approve ставит карточку в `approved` и держит её `NOD_UNDO_SECONDS` (5; в `replay` умножается на `NOD_REPLAY_TIME_SCALE`) на сервере; исполнитель стартует только после окна и только если карточка всё ещё `approved` (атомарный захват `approved→executing`, он же защита от двойной отправки). `undo` с текущей `version` внутри окна → `pending`, version+1, срок жизни (`pending_at`) идёт заново, в исполнитель ничего не уходит. `undo` после окна ничего не меняет: WS получает `card.update` с текущей карточкой, REST — 409; отправка идёт как обычно. approve со старой версией после undo — `stale_card`.
 - Если клиент отключился посреди `executing` — исполнение продолжается, результат придёт в `hello.recent` после переподключения: клиент показывает DONE/FAILED для своих карточек, которые до обрыва были `approved`/`executing`.
 - Бэкенд перезапустился: `executing` становится `failed` (error «Unknown result») без повтора — отправка не идемпотентна; `approved` (ещё в окне отмены, ничего не ушло) возвращается в `pending` (version+1); `thinking` правки возвращается в `pending`, `thinking` без содержимого — `failed`.
@@ -136,3 +140,4 @@ interface Status {
 | — | CP1 1.9, окно отмены (25.11): `card.decide.decision` += `'undo'`; REST `POST /api/cards/{id}/undo`; `Card.undo_ms?` (оставшееся окно у `approved`); перезапуск в окне: `approved` → `pending`, а не `failed` |
 | — | Ревью фазы 2: `hello.recent` и `hello.now`; токен спаривания выдаётся один раз; восстановление после перезапуска; `/pair` и `/api/pair/confirm` только с машины бэкенда (`NOD_PAIR_CONFIRM_HOSTS`, Host, Origin) |
 | — | CP1 1.4, счётчик серии (25.11): `Status.incoming: number` и `Status.incoming_from?: string`. Серия открыта (собирается) → `incoming` ≥ 1; ровно одна открытая серия → `incoming_from` = имя отправителя (≤ 24), иначе поля нет. Серия в триаже/агенте считается в `incoming` без имени. Меняется — сервер шлёт `status`. Карточка новой серии для чата с `pending`-карточкой приходит как `card.update` (version+1), а не `card.new` |
+| — | CP1 1.6, фото по запросу (25.11): `Card.has_photo?: true`; клиент → сервер `card.look {card_id, version}` и REST `POST /api/cards/{id}/look {version}`; новых кодов `error` нет. Без этого действия фото не качается и в ИИ не уходит |

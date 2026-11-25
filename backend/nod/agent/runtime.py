@@ -58,6 +58,14 @@ class Tool:
 
 
 @dataclass(frozen=True)
+class Image:
+    """One image for the model, in memory only (never stored or logged)."""
+
+    media_type: Literal["image/jpeg", "image/png", "image/gif", "image/webp"]
+    data: bytes
+
+
+@dataclass(frozen=True)
 class Limits:
     max_iterations: int
     timeout_seconds: float
@@ -90,6 +98,7 @@ class AgentRuntime(Protocol):
         tools: Sequence[Tool],
         limits: Limits,
         on_step: StepHook | None = None,
+        images: Sequence[Image] = (),
     ) -> Draft | None:
         """Run the loop. None = the agent decided to propose nothing; failure = AgentError."""
         ...
