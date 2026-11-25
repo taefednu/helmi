@@ -232,7 +232,7 @@ describe('card screen', () => {
   })
 })
 
-describe('Look at photo', () => {
+describe('Show photo to AI', () => {
   const photo = (over: Partial<Card> = {}): Card => card('1', { has_photo: true, ...over })
   const onPhoto = (): AppState =>
     run(

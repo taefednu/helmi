@@ -15,7 +15,7 @@ describe('menu', () => {
     expect(paused[1]).toBe('Resume agent')
   })
 
-  it('Look at photo: only on CARD with a pending card that has a photo', () => {
+  it('Show photo to AI: only on CARD with a pending card that has a photo', () => {
     const base = initialState()
     const card = (over = {}) => ({
       id: '1',

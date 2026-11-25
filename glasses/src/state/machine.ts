@@ -130,7 +130,7 @@ export function visibleCards(s: AppState): CardT[] {
   return s.queue.filter((c) => c.status === 'pending' || (c.id === s.cardId && isHeld(c)))
 }
 
-/** «Look at photo» есть в меню только на CARD у ожидающей карточки с фото из подтверждённой очереди. */
+/** «Show photo to AI» есть в меню только на CARD у ожидающей карточки с фото из подтверждённой очереди. */
 export function canLook(s: AppState): boolean {
   const c = currentCard(s)
   return (

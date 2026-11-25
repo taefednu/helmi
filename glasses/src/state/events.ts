@@ -24,7 +24,7 @@ export type AppEvent =
 /** Побочные эффекты: машина состояний их только возвращает, исполняет main.ts. */
 export type Effect =
   | { kind: 'decide'; cardId: string; decision: 'approve' | 'skip' | 'undo'; version: number }
-  | { kind: 'look'; cardId: string; version: number } // «Look at photo»: card.look
+  | { kind: 'look'; cardId: string; version: number } // «Show photo to AI»: card.look
   | { kind: 'agent'; state: 'live' | 'paused' }
   | { kind: 'clear_queue' }
   | { kind: 'fetch_queue' }

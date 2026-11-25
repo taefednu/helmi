@@ -22,7 +22,7 @@ export interface NodApi {
   /** Перечитать очередь (все активные: thinking, pending, approved, executing): `Refresh` в меню и возврат из фона. */
   fetchQueue(): Promise<Card[]>
   decide(cardId: string, decision: 'approve' | 'skip' | 'undo', version: number): Promise<void>
-  /** «Look at photo»: бэкенд качает фото серии, перерисовывает черновик, шлёт card.update (thinking → pending). */
+  /** «Show photo to AI»: бэкенд качает фото серии, перерисовывает черновик, шлёт card.update (thinking → pending). */
   look(cardId: string, version: number): Promise<void>
   setAgent(state: 'live' | 'paused'): Promise<void>
   clearQueue(): Promise<void>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { validateEvenHubPageContainer, TextContainerProperty } from '@evenrealities/even_hub_sdk'
 import type { Card } from '../../api/types'
+import { copy } from '../../copy'
 import { BUDGET } from '../../lib/budget'
 import { seed } from '../../mocks/seed'
 import { initialState, type AppState, type Screen } from '../../state/machine'
@@ -235,6 +236,16 @@ describe('screens', () => {
     })
     const p = cardScreen(stateOf('card', [c], false), NOW)
     expect(p.containers.find((x) => x.name === 'meta')?.content).toBe('1/1 · Amal · 1m')
+  })
+
+  it('card with a photo marks it at the start of the gist within the budget', () => {
+    const gist = (c: Card) =>
+      cardScreen(stateOf('card', [c], false), NOW).containers.find((x) => x.name === 'gist')
+        ?.content
+    expect(gist(mk(1, { has_photo: true }))).toBe(`${copy.card.photo}Asks to meet`)
+    expect(gist(mk(1))).toBe('Asks to meet')
+    const long = gist(mk(1, { has_photo: true, gist: 'x'.repeat(300) })) ?? ''
+    expect([...long].length).toBeLessThanOrEqual(BUDGET.gist)
   })
 
   it('sending: recipient, exact text and the countdown', () => {

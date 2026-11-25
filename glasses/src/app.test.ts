@@ -84,7 +84,7 @@ describe('createApp effects', () => {
   })
 })
 
-describe('Look at photo effect', () => {
+describe('Show photo to AI effect', () => {
   it('menu look calls api.look with the card version', async () => {
     const d = fakes()
     const app = createApp(d)

@@ -159,7 +159,7 @@ export function seed(now: Date = clockNow()) {
         },
       ],
     },
-    // Карточка с фото в серии: в меню есть «Look at photo» (CP1 1.6).
+    // Карточка с фото в серии: в меню есть «Show photo to AI» (CP1 1.6).
     {
       ...base,
       id: 'seed-photo',

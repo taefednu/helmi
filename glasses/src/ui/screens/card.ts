@@ -63,6 +63,12 @@ function meta(s: AppState, card: Card, now: Date): string {
     : copy.card.metaTo(pos, total, to, age(card.created_at, now))
 }
 
+/** Суть; у карточки с фото в начале `[photo]`, общий бюджет `BUDGET.gist` сохраняется. */
+function gistLine(card: Card): string {
+  const mark = card.has_photo === true ? copy.card.photo : ''
+  return mark + fit(card.gist, BUDGET.gist - mark.length)
+}
+
 type Held = keyof typeof copy.card.held
 
 export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
@@ -95,7 +101,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 36,
         w: 576,
         h: 64,
-        content: card ? fit(card.gist, BUDGET.gist) : '',
+        content: card ? gistLine(card) : '',
         brightness: 3,
       },
       {

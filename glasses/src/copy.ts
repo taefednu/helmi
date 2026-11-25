@@ -28,6 +28,8 @@ export const copy = {
     /** Получатель вместо отправителя в `meta`: карточка с tg.send_* (глагол «To»). */
     metaTo: (pos: number, total: number, chat: string, age: string) =>
       `${pos}/${total} · ${toLine(chat)} · ${age}`,
+    /** Пометка в начале `gist`: у карточки есть фото, а ИИ его не видел (до «Show photo to AI»). */
+    photo: '[photo] ',
     proposal: (text: string) => `▶ ${fit(text, BUDGET.proposal)}`,
     hint: 'tap: do it · 2×: skip · swipe: next',
     /** Карточка уже не ждёт тапа (approved/executing/expired): подсказка вместо `hint`. */
@@ -106,6 +108,6 @@ export const copy = {
     clear: 'Clear queue',
     refresh: 'Refresh',
     /** Только на CARD, если у карточки есть фото; анализ фото — лишь по этому действию. */
-    look: 'Look at photo',
+    look: 'Show photo to AI',
   },
 } as const
