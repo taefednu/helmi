@@ -44,6 +44,8 @@ export interface AppState {
   /** Последние шаги агента (до 3) и флаг «Still working». */
   steps: string[]
   thinkingFor: string | null
+  /** THINKING после голосовой правки thinkingFor: уйти можно только по card.update этой карточки. */
+  thinkingEdit: boolean
   slow: boolean
   listening: Listening | null
   level: number
@@ -72,6 +74,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     index: 0,
     steps: [],
     thinkingFor: null,
+    thinkingEdit: false,
     slow: false,
     listening: null,
     level: 0,
@@ -207,7 +210,7 @@ function startListening(
 function stopListening(s: AppState, fx: Effect[]): AppState {
   fx.push({ kind: 'mic', on: false })
   const edit = s.listening?.purpose === 'edit'
-  return { ...go(s, 'thinking'), steps: [], thinkingFor: edit ? s.cardId : null }
+  return { ...go(s, 'thinking'), steps: [], thinkingFor: edit ? s.cardId : null, thinkingEdit: edit }
 }
 
 function gesture(
@@ -297,18 +300,21 @@ function menu(s: AppState, action: MenuAction, fx: Effect[]): AppState {
   }
 }
 
-/** Из THINKING к первой готовой карточке (ждали её или новую). */
-function revealFromThinking(s: AppState, prev: CardT[]): AppState {
+/**
+ * Из THINKING к первой готовой карточке (ждали её или новую). После голосовой правки уходим
+ * только по card.update правленой карточки (`updated`): иначе показали бы старую версию.
+ */
+function revealFromThinking(s: AppState, prev: CardT[], updated: string | null = null): AppState {
   if (s.screen !== 'thinking') return s
   const known = new Set(prev.map((c) => c.id))
-  const hit = s.queue.find(
-    (c) => c.status === 'pending' && (c.id === s.thinkingFor || !known.has(c.id)),
-  )
-  return hit ? { ...go(s, 'card'), cardId: hit.id, thinkingFor: null } : s
+  const hit = s.thinkingEdit
+    ? s.queue.find((c) => c.status === 'pending' && c.id === s.thinkingFor && c.id === updated)
+    : s.queue.find((c) => c.status === 'pending' && (c.id === s.thinkingFor || !known.has(c.id)))
+  return hit ? { ...go(s, 'card'), cardId: hit.id, thinkingFor: null, thinkingEdit: false } : s
 }
 
-function withQueue(s: AppState, queue: CardT[]): AppState {
-  return revealFromThinking({ ...s, queue }, s.queue)
+function withQueue(s: AppState, queue: CardT[], updated: string | null = null): AppState {
+  return revealFromThinking({ ...s, queue }, s.queue, updated)
 }
 
 const INTERRUPTIBLE: readonly Screen[] = ['idle', 'card', 'thinking', 'done', 'failed']
@@ -343,7 +349,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     case 'card.update': {
       const p = ev.payload
       if (!s.queue.some((c) => c.id === p.id)) return s
-      return withQueue(s, normalize(s.queue.map((c) => (c.id === p.id ? p : c))))
+      return withQueue(s, normalize(s.queue.map((c) => (c.id === p.id ? p : c))), p.id)
     }
     case 'card.done':
       return transient(s, ev.payload.card_id, 'done', (x) => ({

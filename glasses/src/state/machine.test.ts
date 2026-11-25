@@ -156,6 +156,27 @@ describe('card screen', () => {
   })
 })
 
+describe('voice edit never reveals a stale card', () => {
+  const editing = (): AppState => run(open(2), g('long_press'), g('long_release')).s
+  it('card.new from another chat keeps THINKING; tap cannot approve stale card', () => {
+    const r = run(editing(), srv({ type: 'card.new', payload: card('7') }), g('tap'))
+    expect(r.s.screen).toBe('thinking')
+    expect(r.fx.some((f) => f.kind === 'decide')).toBe(false)
+  })
+  it('hello and queue with the stale card keep THINKING', () => {
+    const q = [card('1'), card('2')]
+    expect(
+      run(editing(), srv({ type: 'hello', payload: { status: status(), queue: q } })).s.screen,
+    ).toBe('thinking')
+    expect(run(editing(), { kind: 'queue', queue: q }).s.screen).toBe('thinking')
+  })
+  it('only card.update for the edited card leaves THINKING', () => {
+    const r = run(editing(), srv({ type: 'card.update', payload: card('1', { gist: 'v2' }) })).s
+    expect(r.screen).toBe('card')
+    expect(r.cardId).toBe('1')
+  })
+})
+
 describe('listening', () => {
   it('long press on idle starts command, release goes to thinking', () => {
     const a = run(initialState(), g('long_press'))
