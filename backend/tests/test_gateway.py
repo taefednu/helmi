@@ -471,3 +471,13 @@ def test_restart_fails_interrupted_cards_without_resending(
         {"card_id": card.id, "ok": False, "summary": [], "error": "Unknown result"}
     ]
     assert tg.calls == []
+
+
+def test_pair_start_global_ceiling(make_env: Callable[..., Env]) -> None:
+    env = make_env()
+    env.hub.settings.pair_max_live_codes_total = 3
+    clients = [
+        TestClient(env.client.app, base_url="http://localhost:8787", client=(f"10.0.1.{i}", 5000))
+        for i in range(4)
+    ]
+    assert [c.post("/api/pair/start").status_code for c in clients] == [200, 200, 200, 503]

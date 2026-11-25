@@ -255,9 +255,10 @@ class Hub:
                 log.error("card %s could not be failed: %s", cid, type(e2).__name__)
 
     # ── pairing ──────────────────────────────────────────────────────────
-    async def pair_start(self, client: str) -> dict[str, str]:
+    async def pair_start(self, client: str) -> dict[str, str] | None:
         """Anyone can call this, so live unpaired codes are capped per client address by evicting
-        that address's oldest; other clients' codes are never touched."""
+        that address's oldest (other clients' codes are never touched), and over all clients by
+        ``pair_max_live_codes_total`` (None -> 503)."""
         await self.db.execute("DELETE FROM pairs WHERE expires_at <= ?", (_ts(self.now()),))
         await self.db.commit()
         mine = [r for r in await self._live_pairs() if r["client"] == client]
@@ -265,6 +266,8 @@ class Hub:
         for r in live[: max(0, len(live) - self.settings.pair_max_live_codes + 1)]:
             await self.db.execute("DELETE FROM pairs WHERE id=?", (r["id"],))
         await self.db.commit()
+        if len(await self._live_pairs()) >= self.settings.pair_max_live_codes_total:
+            return None
         async with self.db.execute("SELECT code FROM pairs WHERE token IS NULL") as cur:
             taken = {r["code"] for r in await cur.fetchall()}
         code = f"{secrets.randbelow(10**6):06d}"
@@ -567,7 +570,8 @@ def build_router() -> tuple[APIRouter, APIRouter]:
 
     @public.post("/api/pair/start")
     async def pair_start(hub: HubDep, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
-        return JSONResponse(await hub.pair_start(request.client.host if request.client else ""))
+        st = await hub.pair_start(request.client.host if request.client else "")
+        return _err(503, "internal", "too many pairings") if st is None else JSONResponse(st)
 
     @public.post("/api/pair/confirm", dependencies=[Depends(require_local)])
     async def pair_confirm(  # pyright: ignore[reportUnusedFunction]
