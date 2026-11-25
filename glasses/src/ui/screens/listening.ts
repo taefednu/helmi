@@ -2,12 +2,14 @@ import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import { join, mainPage, type PageSpec } from './page'
 
+/** Громкость RMS/32768: речь ≈ 0.02–0.15, линейно полоска не двигается. Кривая sqrt(level·GAIN): речь → ~40–90 %, ≥ 1/GAIN → полная. */
+export const LEVEL_GAIN = 4
+
 /** Столбики уровня: 1..5 по громкости, тишина = один. */
 export const levelBar = (level: number): string => {
-  const n = Math.min(
-    copy.listening.level.length,
-    Math.max(1, Math.ceil(level * copy.listening.level.length)),
-  )
+  const cells = copy.listening.level.length
+  const perceived = Math.min(1, Math.sqrt(Math.max(0, level) * LEVEL_GAIN))
+  const n = Math.min(cells, Math.max(1, Math.ceil(perceived * cells)))
   return copy.listening.level.slice(0, n).join('')
 }
 
