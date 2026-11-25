@@ -1,8 +1,10 @@
 import type { AppState } from '../../state/machine'
+import { agentScreen } from './agent'
 import { cardScreen } from './card'
 import { doneScreen } from './done'
 import { failedScreen } from './failed'
 import { idleScreen } from './idle'
+import { itemScreen } from './item'
 import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
 import type { PageSpec } from './page'
@@ -33,5 +35,9 @@ export function pageFor(s: AppState): PageSpec {
       return offlineScreen()
     case 'pairing':
       return pairingScreen(s)
+    case 'agent':
+      return agentScreen(s)
+    case 'item':
+      return itemScreen(s)
   }
 }

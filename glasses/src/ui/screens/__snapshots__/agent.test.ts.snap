@@ -1,0 +1,86 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`S6: one component renders any agent from Item[] (F6-1) > clients 1`] = `
+"[img icon 20x20 clients/dim]
+hdr b2: "Clients"
+time b1: "15:05"
+item1 b4: "▶ ★ Договор для Rustam\\n   Rustam просит правки в пункте 4"
+item2 b4: "   ★ Счёт для Madina\\n   Не получилось отправить"
+item3 b3: ""
+hint b1 ★input: "Tap — open · Swipe — next""
+`;
+
+exports[`S6: one component renders any agent from Item[] (F6-1) > empty state: the phrase, no rows, back hint 1`] = `
+"[img icon 20x20 errands/dim]
+hdr b2: "Errands"
+time b1: "15:05"
+item1 b3: "All done. Nothing new."
+item2 b3: ""
+item3 b3: ""
+hint b1 ★input: "Double tap — back""
+`;
+
+exports[`S6: one component renders any agent from Item[] (F6-1) > errands 1`] = `
+"[img icon 20x20 errands/dim]
+hdr b2: "Errands"
+time b1: "15:05"
+item1 b4: "▶ ★ Встреча с Alina в субботу\\n   Alina ответила — нужно твоё ок"
+item2 b3: "   ◐ Акты от Client X\\n   Написал в 11:30, пока не прочитали"
+item3 b2: "   ■ Счёт от Amal\\n   Отправлено в 10:01, Amal прочитал"
+hint b1 ★input: "Tap — open · Swipe — next""
+`;
+
+exports[`S6: one component renders any agent from Item[] (F6-1) > pitcher 1`] = `
+"[img icon 20x20 pitcher/dim]
+hdr b2: "Pitcher"
+time b1: "15:05"
+item1 b3: "▶ ◐ Письма инвесторам\\n   Готовлю список из пяти фондов"
+item2 b3: "   ◐ Знакомство с Dilnoza\\n   Написал вчера, пока не ответила"
+item3 b3: ""
+hint b1 ★input: "Tap — open · Swipe — next""
+`;
+
+exports[`S7: the item (F6-3) > done 1`] = `
+"[img icon 20x20 errands/dim]
+hdr b2: "Errands · Счёт от Amal"
+was b2: "Ты просил отправить Amal счёт."
+now b2: "■ Отправлено в 10:01. Amal прочитал."
+act b4 frame: "Tap — show what was sent"
+hint b1 ★input: "Double tap — back""
+`;
+
+exports[`S7: the item (F6-3) > failed 1`] = `
+"[img icon 20x20 clients/dim]
+hdr b2: "Clients · Счёт для Madina"
+was b2: "Ты просил выставить Madina счёт за октябрь."
+now b3: "Не получилось отправить: Telegram не отвечает."
+act b4 frame: "▶ Повторить отправку?"
+hint b1 ★input: "Tap — yes · Double tap — back""
+`;
+
+exports[`S7: the item (F6-3) > needs_you 1`] = `
+"[img icon 20x20 errands/dim]
+hdr b2: "Errands · Встреча с Alina в суб…"
+was b2: "Ты просил договориться на субботу."
+now b3: "Alina предлагает субботу 14:00, но там спортзал. После 16:00 ты свободен."
+act b4 frame: "▶ Предложить ей 16:30 и поставить в календарь?"
+hint b1 ★input: "Tap — yes · Double tap — back""
+`;
+
+exports[`S7: the item (F6-3) > waiting 1`] = `
+"[img icon 20x20 errands/dim]
+hdr b2: "Errands · Акты от Client X"
+was b2: "Ты просил забрать акты за ноябрь."
+now b3: "Я написал им в 11:30. Пока не прочитали."
+act b4 frame: "▶ Напомнить им сейчас?"
+hint b1 ★input: "Tap — yes · Double tap — back""
+`;
+
+exports[`S7: the item (F6-3) > working 1`] = `
+"[img icon 20x20 pitcher/dim]
+hdr b2: "Pitcher · Письма инвесторам"
+was b2: "Ты просил найти фонды для раунда."
+now b3: "Нашёл три фонда из пяти. Ищу контакты."
+act b4: ""
+hint b1 ★input: "Double tap — back""
+`;

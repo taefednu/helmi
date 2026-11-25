@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { PREVIEW_SCREENS } from '../config'
 import { copy } from '../copy'
 import { pageFor } from '../ui/screens'
-import { initialState, reduce, type AppState } from '../state/machine'
+import { agentItems, currentItem, initialState, reduce, type AppState } from '../state/machine'
 import { lenientMic, previewEvents, previewMic, previewStart } from './preview'
 
 const now = new Date('2026-11-26T10:05:00Z')
@@ -14,10 +14,31 @@ const run = (screen: (typeof PREVIEW_SCREENS)[number]): AppState =>
 
 describe('preview', () => {
   it.each(PREVIEW_SCREENS)('%s reaches its own screen', (screen) => {
-    const own = { incoming: 'idle', undoing: 'sending', catch_up: 'card' } as const
-    expect(run(screen).screen).toBe(
-      screen === 'incoming' || screen === 'undoing' || screen === 'catch_up' ? own[screen] : screen,
-    )
+    const own: Partial<Record<(typeof PREVIEW_SCREENS)[number], string>> = {
+      incoming: 'idle',
+      undoing: 'sending',
+      catch_up: 'card',
+      errands: 'agent',
+      clients: 'agent',
+      pitcher: 'agent',
+      agent_empty: 'agent',
+      item_needs_you: 'item',
+      item_waiting: 'item',
+      item_done: 'item',
+      item_failed: 'item',
+    }
+    expect(run(screen).screen).toBe(own[screen] ?? screen)
+  })
+  it.each([
+    ['item_needs_you', 'needs_you'],
+    ['item_waiting', 'waiting'],
+    ['item_done', 'done'],
+    ['item_failed', 'failed'],
+  ] as const)('%s opens an item in state %s', (screen, state) => {
+    expect(currentItem(run(screen))?.state).toBe(state)
+  })
+  it('agent_empty is S6 without items', () => {
+    expect(agentItems(run('agent_empty'))).toEqual([])
   })
   it('incoming is the home screen with the series counter', () => {
     const s = run('incoming')

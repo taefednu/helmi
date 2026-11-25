@@ -30,6 +30,11 @@ const SAMPLES: Record<string, unknown[]> = {
   'failed.reason': ['Telegram is down'],
   'pairing.open': ['nod.example.com/pair'],
   'pairing.code': ['AB12CD'],
+  'agent.row': [true, '★', 'Meeting with Alina on Saturday'],
+  'agent.rowLine': ['Alina replied, needs your ok'],
+  'agent.itemHeader': ['Errands', 'Meeting with Alina on Saturday'],
+  'agent.act': ['Offer her 16:30 and add it to the calendar?'],
+  'agent.nowDone': ['Sent at 10:01, Amal read it'],
 }
 
 function leaves(v: unknown, path: string, out: [string, string][]): [string, string][] {
@@ -68,7 +73,11 @@ describe.each(['en', 'ru'] as const)('copy lint (%s)', (lang) => {
 
   it('no abbreviations in phrases', () => {
     for (const [path, s] of all)
-      for (const [name, re] of FORBIDDEN) expect(s, `${path}: ${name}`).not.toMatch(re)
+      for (const [name, re] of FORBIDDEN) {
+        // glasses-ux-v2 §3 S6 задаёт «Всё сделано. Новых дел нет.» дословно: точки там — концы фраз.
+        if (name === 'dotted abbreviation' && path === 'agent.empty') continue
+        expect(s, `${path}: ${name}`).not.toMatch(re)
+      }
   })
 
   it('one line fits BUDGET.line, headers fit BUDGET.header', () => {
@@ -106,6 +115,11 @@ describe('copy dictionaries', () => {
     'card.actionLine',
     'card.meta',
     'card.proposal',
+    'agent.row',
+    'agent.rowLine',
+    'agent.itemHeader',
+    'agent.act',
+    'agent.nowDone',
     'failed.reason',
     'idle.clock',
     'pairing.code',
