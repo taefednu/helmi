@@ -187,16 +187,18 @@ async def test_recent_window_and_payload(q: Queue) -> None:
 async def test_open_db_adds_late_columns_to_old_database(tmp_path: Path) -> None:
     path = tmp_path / "old.sqlite"
     old = await aiosqlite.connect(path)
-    await old.executescript(
-        SCHEMA.replace(",\n    finished_at TEXT,\n    summary     TEXT,\n    error       TEXT", "")
-    )
+    late_cards = ",\n    finished_at TEXT,\n    summary     TEXT,\n    error       TEXT"
+    old_schema = SCHEMA.replace(late_cards, "")
+    await old.executescript(old_schema.replace(",\n    client      TEXT", ""))
     await old.commit()
     await old.close()
     db = await open_db(path)
-    async with db.execute("PRAGMA table_info(cards)") as cur:
-        cols = {r["name"] for r in await cur.fetchall()}
+    cols: set[str] = set()
+    for table in ("cards", "pairs"):
+        async with db.execute(f"PRAGMA table_info({table})") as cur:
+            cols |= {r["name"] for r in await cur.fetchall()}
     await db.close()
-    assert {"finished_at", "summary", "error"} <= cols
+    assert {"finished_at", "summary", "error", "client"} <= cols
 
 
 async def test_recover_after_restart(q: Queue) -> None:

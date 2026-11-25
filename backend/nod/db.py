@@ -27,7 +27,8 @@ CREATE TABLE IF NOT EXISTS pairs (
     code        TEXT NOT NULL,
     expires_at  TEXT NOT NULL,
     fails       INTEGER NOT NULL DEFAULT 0,
-    token       TEXT
+    token       TEXT,
+    client      TEXT
 );
 CREATE TABLE IF NOT EXISTS tokens (
     token       TEXT PRIMARY KEY,
@@ -37,7 +38,10 @@ CREATE TABLE IF NOT EXISTS tokens (
 
 
 # Columns added after the first schema: an existing database gets them via ALTER TABLE.
-_LATE_COLUMNS = ("finished_at", "summary", "error")
+_LATE_COLUMNS = {
+    "cards": ("finished_at", "summary", "error"),
+    "pairs": ("client",),
+}
 
 
 async def open_db(path: Path | str) -> aiosqlite.Connection:
@@ -47,10 +51,11 @@ async def open_db(path: Path | str) -> aiosqlite.Connection:
     db = await aiosqlite.connect(path)
     db.row_factory = aiosqlite.Row
     await db.executescript(SCHEMA)
-    async with db.execute("PRAGMA table_info(cards)") as cur:
-        have = {r["name"] for r in await cur.fetchall()}
-    for col in _LATE_COLUMNS:
-        if col not in have:
-            await db.execute(f"ALTER TABLE cards ADD COLUMN {col} TEXT")
+    for table, cols in _LATE_COLUMNS.items():
+        async with db.execute(f"PRAGMA table_info({table})") as cur:
+            have = {r["name"] for r in await cur.fetchall()}
+        for col in cols:
+            if col not in have:
+                await db.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
     await db.commit()
     return db
