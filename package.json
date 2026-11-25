@@ -9,6 +9,7 @@
     "lint": "pnpm -C glasses lint",
     "test": "pnpm -C glasses test",
     "test:backend": "uv run --directory backend pytest -q",
-    "smoke": "uv run --directory tools python sim_smoke.py"
+    "smoke": "uv run --directory tools python sim_smoke.py",
+    "flow": "uv run --directory tools python sim_flow.py"
   }
 }
