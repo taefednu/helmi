@@ -1,0 +1,481 @@
+import { describe, expect, it } from 'vitest'
+import type { Card, ServerEvent, Status } from '../api/types'
+import type { AppEvent, Effect, MenuAction } from './events'
+import {
+  type AppState,
+  TIMERS,
+  currentCard,
+  initialState,
+  reduce,
+  snapshotOf,
+  visibleCards,
+  waitingCount,
+} from './machine'
+
+type Gesture = Extract<AppEvent, { kind: 'gesture' }>['gesture']
+
+const card = (id: string, over: Partial<Card> = {}): Card => ({
+  id,
+  status: 'pending',
+  created_at: `2026-11-26T10:${id.padStart(2, '0').slice(-2)}:00Z`,
+  source: 'incoming',
+  from: `Sender ${id}`,
+  gist: 'gist',
+  proposal: 'proposal',
+  preview: 'preview',
+  actions: [],
+  ...over,
+})
+const status = (over: Partial<Status> = {}): Status => ({
+  agent: 'live',
+  mode: 'mock',
+  waiting: 0,
+  done_today: 0,
+  integrations: { telegram: 'ok', calendar: 'ok', stt: 'ok' },
+  ...over,
+})
+const srv = (event: ServerEvent): AppEvent => ({ kind: 'server', event })
+const g = (gesture: Gesture): AppEvent => ({ kind: 'gesture', gesture })
+const menu = (action: MenuAction): AppEvent => ({ kind: 'menu', action })
+const tick = (elapsedMs: number): AppEvent => ({ kind: 'tick', elapsedMs })
+
+/** Прогоняет события, копит эффекты. Состояние замораживается: редьюсер не мутирует. */
+function run(s: AppState, ...events: AppEvent[]): { s: AppState; fx: Effect[] } {
+  const fx: Effect[] = []
+  let cur = s
+  for (const e of events) {
+    const r = reduce(structuredClone(cur), e)
+    fx.push(...r.effects)
+    cur = r.state
+  }
+  return { s: cur, fx }
+}
+const withQueue = (n: number, base = initialState()): AppState =>
+  run(
+    base,
+    srv({
+      type: 'hello',
+      payload: {
+        status: status(),
+        queue: Array.from({ length: n }, (_, i) => card(String(i + 1))),
+      },
+    }),
+  ).s
+const open = (n: number): AppState => run(withQueue(n), g('tap')).s
+const ids = (s: AppState): string[] => visibleCards(s).map((c) => c.id)
+
+describe('initial and idle', () => {
+  it('starts on idle (mock) or pairing, empty queue counts 0', () => {
+    expect(initialState().screen).toBe('idle')
+    expect(initialState('pairing').screen).toBe('pairing')
+    expect(waitingCount(initialState())).toBe(0)
+  })
+  it('tap on empty queue does nothing', () => {
+    const r = run(initialState(), g('tap'))
+    expect(r.s.screen).toBe('idle')
+    expect(r.fx).toEqual([])
+  })
+  it('tap opens first pending card; non-pending are skipped', () => {
+    const s0 = run(
+      initialState(),
+      srv({
+        type: 'hello',
+        payload: { status: status(), queue: [card('1', { status: 'done' }), card('2')] },
+      }),
+    ).s
+    expect(run(s0, g('tap')).s.cardId).toBe('2')
+  })
+  it('double tap on idle shuts down', () => {
+    expect(run(initialState(), g('double_tap')).fx).toEqual([{ kind: 'shutdown' }])
+  })
+  it('double tap elsewhere never shuts down', () => {
+    expect(run(open(2), g('double_tap')).fx.some((f) => f.kind === 'shutdown')).toBe(false)
+  })
+})
+
+describe('card screen', () => {
+  it('tap approves once, optimistic status, second tap has no effect', () => {
+    const a = run(open(2), g('tap'))
+    expect(a.fx).toEqual([
+      { kind: 'decide', cardId: '1', decision: 'approve' },
+      { kind: 'persist' },
+    ])
+    expect(currentCard(a.s)?.status).toBe('approved')
+    expect(run(a.s, g('tap')).fx).toEqual([])
+  })
+  it('does not double decide on executing', () => {
+    const s = run(
+      open(1),
+      srv({ type: 'card.update', payload: card('1', { status: 'executing' }) }),
+    ).s
+    expect(run(s, g('tap')).fx).toEqual([])
+  })
+  it('expired card cannot be approved or edited', () => {
+    const s = run(
+      open(2),
+      srv({ type: 'card.update', payload: card('1', { status: 'expired' }) }),
+    ).s
+    expect(s.screen).toBe('card')
+    expect(run(s, g('tap')).fx).toEqual([])
+    expect(run(s, g('long_press')).s.screen).toBe('card')
+  })
+  it('double tap skips: effect, next card, last one goes to idle', () => {
+    const a = run(open(2), g('double_tap'))
+    expect(a.fx[0]).toEqual({ kind: 'decide', cardId: '1', decision: 'skip' })
+    expect(a.s.cardId).toBe('2')
+    const b = run(a.s, g('double_tap'))
+    expect(b.s.screen).toBe('idle')
+    expect(waitingCount(b.s)).toBe(0)
+  })
+  it('double tap on approved card goes back without a decision', () => {
+    const r = run(open(2), g('tap'), g('double_tap'))
+    expect(r.s.cardId).toBe('2')
+    expect(r.fx.filter((f) => f.kind === 'decide')).toHaveLength(1)
+  })
+  it('swipe: up = prev, down = next, clamped at both ends', () => {
+    const s = open(3)
+    expect(run(s, g('swipe_up')).s.index).toBe(0)
+    const d = run(s, g('swipe_down'), g('swipe_down'), g('swipe_down'))
+    expect(d.s.index).toBe(2)
+    expect(run(d.s, g('swipe_up')).s.cardId).toBe('2')
+  })
+  it('long press starts voice edit for this card; release goes to thinking', () => {
+    const a = run(open(2), g('long_press'))
+    expect(a.s.screen).toBe('listening')
+    expect(a.fx).toEqual([{ kind: 'mic', on: true, purpose: 'edit', cardId: '1' }])
+    const b = run(a.s, g('long_release'))
+    expect(b.s.screen).toBe('thinking')
+    expect(b.s.thinkingFor).toBe('1')
+    expect(b.fx).toEqual([{ kind: 'mic', on: false }])
+  })
+  it('edited card.update returns from thinking to the card', () => {
+    const s = run(open(2), g('long_press'), g('long_release')).s
+    const r = run(s, srv({ type: 'card.update', payload: card('1', { gist: 'new' }) })).s
+    expect(r.screen).toBe('card')
+    expect(currentCard(r)?.gist).toBe('new')
+  })
+})
+
+describe('listening', () => {
+  it('long press on idle starts command, release goes to thinking', () => {
+    const a = run(initialState(), g('long_press'))
+    expect(a.fx).toEqual([{ kind: 'mic', on: true, purpose: 'command' }])
+    expect(run(a.s, g('long_release')).s.screen).toBe('thinking')
+  })
+  it('menu command: tap ends it, release does not; hold: tap does nothing', () => {
+    const m = run(initialState(), menu('command')).s
+    expect(m.screen).toBe('listening')
+    expect(run(m, g('long_release')).s.screen).toBe('listening')
+    expect(run(m, g('tap')).s.screen).toBe('thinking')
+    const h = run(initialState(), g('long_press')).s
+    expect(run(h, g('tap')).s.screen).toBe('listening')
+  })
+  it('double tap cancels and returns where it came from', () => {
+    const a = run(open(2), menu('command'), g('double_tap'))
+    expect(a.fx).toContainEqual({ kind: 'mic_cancel' })
+    expect(a.s.screen).toBe('card')
+    expect(run(initialState(), g('long_press'), g('double_tap')).s.screen).toBe('idle')
+  })
+  it('20 s timeout sends the recording', () => {
+    const a = run(initialState(), g('long_press'), tick(TIMERS.recordMs - 1))
+    expect(a.s.screen).toBe('listening')
+    const b = run(a.s, tick(1))
+    expect(b.s.screen).toBe('thinking')
+    expect(b.fx).toContainEqual({ kind: 'mic', on: false })
+  })
+  it('audio level is clamped and only kept while listening', () => {
+    const l = run(initialState(), g('long_press'), { kind: 'audio_level', level: 7 }).s
+    expect(l.level).toBe(1)
+    expect(run(initialState(), { kind: 'audio_level', level: 0.5 }).s.level).toBe(0)
+  })
+  it('card.new while listening does not interrupt', () => {
+    const r = run(initialState(), g('long_press'), srv({ type: 'card.new', payload: card('1') }))
+    expect(r.s.screen).toBe('listening')
+    expect(waitingCount(r.s)).toBe(1)
+  })
+  it('card.done while listening does not interrupt either', () => {
+    const s = run(
+      open(2),
+      menu('command'),
+      srv({ type: 'card.done', payload: { card_id: '2', summary: ['x'] } }),
+    ).s
+    expect(s.screen).toBe('listening')
+  })
+})
+
+describe('thinking', () => {
+  it('card.thinking from idle shows thinking, steps keep last 3', () => {
+    const r = run(
+      initialState(),
+      srv({ type: 'card.thinking', payload: { card_id: '9', from: 'X' } }),
+      ...['a', 'b', 'c', 'd'].map((text) =>
+        srv({ type: 'agent.step', payload: { card_id: '9', text } }),
+      ),
+    ).s
+    expect(r.screen).toBe('thinking')
+    expect(r.steps).toEqual(['b', 'c', 'd'])
+  })
+  it('card.thinking while reading a card does not yank the screen', () => {
+    const s = run(open(1), srv({ type: 'card.thinking', payload: { card_id: '9', from: 'X' } })).s
+    expect(s.screen).toBe('card')
+  })
+  it('Still working after 15 s', () => {
+    const s = run(
+      initialState(),
+      srv({ type: 'card.thinking', payload: { card_id: '9', from: 'X' } }),
+    ).s
+    expect(run(s, tick(TIMERS.thinkingSlowMs - 1)).s.slow).toBe(false)
+    expect(run(s, tick(TIMERS.thinkingSlowMs)).s.slow).toBe(true)
+  })
+  it('first ready card leaves thinking', () => {
+    const s = run(initialState(), g('long_press'), g('long_release')).s
+    const r = run(s, srv({ type: 'card.new', payload: card('5') })).s
+    expect(r.screen).toBe('card')
+    expect(r.cardId).toBe('5')
+  })
+  it('double tap leaves thinking for idle', () => {
+    const s = run(initialState(), g('long_press'), g('long_release'), g('double_tap')).s
+    expect(s.screen).toBe('idle')
+  })
+})
+
+describe('done and failed', () => {
+  it('card.done shows summary ~1 s, then next card', () => {
+    const s = run(
+      open(2),
+      g('tap'),
+      srv({ type: 'card.done', payload: { card_id: '1', summary: ['Sent'] } }),
+    ).s
+    expect(s.screen).toBe('done')
+    expect(s.doneSummary).toEqual(['Sent'])
+    expect(run(s, tick(TIMERS.doneMs - 1)).s.screen).toBe('done')
+    const n = run(s, tick(TIMERS.doneMs)).s
+    expect(n.screen).toBe('card')
+    expect(n.cardId).toBe('2')
+  })
+  it('last card done goes to idle with count 0', () => {
+    const s = run(
+      open(1),
+      g('tap'),
+      srv({ type: 'card.done', payload: { card_id: '1', summary: [] } }),
+      tick(TIMERS.doneMs),
+    ).s
+    expect(s.screen).toBe('idle')
+    expect(waitingCount(s)).toBe(0)
+  })
+  it('done seen from idle returns to idle, not to a card', () => {
+    const s = run(
+      withQueue(2),
+      srv({ type: 'card.done', payload: { card_id: '1', summary: [] } }),
+      tick(TIMERS.doneMs),
+    ).s
+    expect(s.screen).toBe('idle')
+  })
+  it('double tap skips the done screen', () => {
+    expect(
+      run(
+        open(2),
+        g('tap'),
+        srv({ type: 'card.done', payload: { card_id: '1', summary: [] } }),
+        g('double_tap'),
+      ).s.screen,
+    ).toBe('card')
+  })
+  it('card.failed shows reason then continues', () => {
+    const s = run(
+      open(2),
+      g('tap'),
+      srv({ type: 'card.failed', payload: { card_id: '1', error: 'boom' } }),
+    ).s
+    expect(s.screen).toBe('failed')
+    expect(s.failureText).toBe('boom')
+    const n = run(s, tick(TIMERS.failedMs)).s
+    expect(n.screen).toBe('card')
+    expect(n.cardId).toBe('2')
+  })
+  it('done/failed for unknown id are ignored', () => {
+    const s = open(1)
+    expect(run(s, srv({ type: 'card.done', payload: { card_id: 'zz', summary: [] } })).s).toEqual(s)
+    expect(run(s, srv({ type: 'card.failed', payload: { card_id: 'zz', error: 'x' } })).s).toEqual(
+      s,
+    )
+  })
+})
+
+describe('offline and pairing', () => {
+  it('any screen goes offline and back to the previous one', () => {
+    for (const s of [
+      initialState(),
+      open(2),
+      run(initialState(), srv({ type: 'card.thinking', payload: { card_id: '9', from: 'X' } })).s,
+    ]) {
+      const off = run(s, { kind: 'connection', up: false }).s
+      expect(off.screen).toBe('offline')
+      expect(run(off, { kind: 'connection', up: true }).s.screen).toBe(s.screen)
+    }
+  })
+  it('offline during recording cancels the mic and returns to the origin', () => {
+    const a = run(initialState(), g('long_press'), { kind: 'connection', up: false })
+    expect(a.fx).toContainEqual({ kind: 'mic_cancel' })
+    expect(run(a.s, { kind: 'connection', up: true }).s.screen).toBe('idle')
+  })
+  it('gestures are ignored while offline; repeated down/up are harmless', () => {
+    const off = run(initialState(), { kind: 'connection', up: false }).s
+    expect(run(off, g('double_tap')).fx).toEqual([])
+    expect(run(off, { kind: 'connection', up: false }).s).toEqual(off)
+    expect(run(initialState(), { kind: 'connection', up: true }).s).toEqual(initialState())
+  })
+  it('pairing ignores gestures and connection; hello finishes pairing', () => {
+    const p = initialState('pairing')
+    expect(run(p, g('tap'), g('long_press'), { kind: 'connection', up: false }).s.screen).toBe(
+      'pairing',
+    )
+    expect(run(p, srv({ type: 'hello', payload: { status: status(), queue: [] } })).s.screen).toBe(
+      'idle',
+    )
+  })
+  it('hello after reconnect keeps the current card if it still exists', () => {
+    const s = run(open(3), g('swipe_down'), { kind: 'connection', up: false }).s
+    const r = run(
+      s,
+      { kind: 'connection', up: true },
+      srv({
+        type: 'hello',
+        payload: { status: status(), queue: [card('1'), card('2'), card('3'), card('4')] },
+      }),
+    ).s
+    expect(r.screen).toBe('card')
+    expect(r.cardId).toBe('2')
+  })
+})
+
+describe('menu', () => {
+  it('pause/resume: effect and optimistic status', () => {
+    const a = run(initialState(), menu('pause'))
+    expect(a.fx).toEqual([{ kind: 'agent', state: 'paused' }])
+    expect(a.s.status.agent).toBe('paused')
+    expect(run(a.s, menu('resume')).fx).toEqual([{ kind: 'agent', state: 'live' }])
+  })
+  it('clear queue: effect, pending removed, card screen falls to idle', () => {
+    const a = run(open(3), menu('clear'))
+    expect(a.fx).toEqual([{ kind: 'clear_queue' }, { kind: 'persist' }])
+    expect(a.s.screen).toBe('idle')
+    expect(a.s.queue).toEqual([])
+  })
+  it('refresh = fetch_queue only', () => {
+    expect(run(initialState(), menu('refresh')).fx).toEqual([{ kind: 'fetch_queue' }])
+  })
+  it('command from non-root screens is ignored', () => {
+    const s = run(initialState(), g('long_press'), g('long_release')).s
+    expect(run(s, menu('command')).s.screen).toBe('thinking')
+  })
+})
+
+describe('server events and queue', () => {
+  it('hello replaces queue and status', () => {
+    const s = run(
+      withQueue(3),
+      srv({ type: 'hello', payload: { status: status({ done_today: 4 }), queue: [card('7')] } }),
+    ).s
+    expect(ids(s)).toEqual(['7'])
+    expect(s.status.done_today).toBe(4)
+  })
+  it('status event replaces status, no persist', () => {
+    const r = run(initialState(), srv({ type: 'status', payload: status({ waiting: 5 }) }))
+    expect(r.s.status.waiting).toBe(5)
+    expect(r.fx).toEqual([])
+  })
+  it('card.new appends sorted by created_at and persists', () => {
+    const r = run(
+      withQueue(2),
+      srv({
+        type: 'card.new',
+        payload: card('1', { id: 'early', created_at: '2026-11-26T09:00:00Z' }),
+      }),
+    )
+    expect(r.s.queue.map((c) => c.id)).toEqual(['early', '1', '2'])
+    expect(r.fx).toEqual([{ kind: 'persist' }])
+  })
+  it('duplicate ids never duplicate cards', () => {
+    const s = run(
+      withQueue(1),
+      srv({ type: 'card.new', payload: card('1', { gist: 'v2' }) }),
+      srv({ type: 'hello', payload: { status: status(), queue: [card('2'), card('2')] } }),
+    ).s
+    expect(s.queue).toHaveLength(1)
+    expect(
+      run(withQueue(1), srv({ type: 'card.new', payload: card('1', { gist: 'v2' }) })).s.queue[0]
+        ?.gist,
+    ).toBe('v2')
+  })
+  it('card.update replaces by id; unknown id is ignored without persist', () => {
+    const s = withQueue(2)
+    const a = run(s, srv({ type: 'card.update', payload: card('2', { gist: 'upd' }) }))
+    expect(a.s.queue[1]?.gist).toBe('upd')
+    const b = run(s, srv({ type: 'card.update', payload: card('zz') }))
+    expect(b.s).toEqual(s)
+    expect(b.fx).toEqual([])
+  })
+  it('agent.step, error and pong never break state', () => {
+    const s = open(1)
+    expect(
+      run(
+        s,
+        srv({ type: 'error', payload: { code: 'x', message: 'y' } }),
+        srv({ type: 'pong', payload: {} }),
+      ).s,
+    ).toEqual(s)
+  })
+  it('current card removed by server: moves to the next, then to idle', () => {
+    const s = run(open(3), g('swipe_down')).s
+    const a = run(s, { kind: 'queue', queue: [card('1'), card('3')] }).s
+    expect(a.cardId).toBe('3')
+    expect(a.index).toBe(1)
+    const b = run(a, { kind: 'queue', queue: [card('1')] }).s
+    expect(b.cardId).toBe('1')
+    const c = run(b, { kind: 'queue', queue: [] }).s
+    expect(c.screen).toBe('idle')
+  })
+  it('current card done via card.update (no event): moves on', () => {
+    const s = run(
+      open(2),
+      srv({ type: 'card.update', payload: card('1', { status: 'skipped' }) }),
+    ).s
+    expect(s.cardId).toBe('2')
+  })
+  it('50 cards: navigation is clamped and stable', () => {
+    const s = open(50)
+    expect(s.queue).toHaveLength(50)
+    const last = run(s, ...Array.from({ length: 80 }, () => g('swipe_down'))).s
+    expect(last.index).toBe(49)
+    expect(waitingCount(last)).toBe(50)
+  })
+  it('queue persists and token changes persist; restored does not echo', () => {
+    const snap = snapshotOf(withQueue(2))
+    const r = run(initialState(), { kind: 'restored', snapshot: { ...snap, token: 't' } })
+    expect(r.s.token).toBe('t')
+    expect(r.s.queue).toHaveLength(2)
+    expect(r.fx).toEqual([])
+  })
+  it('restored ignores garbage and does not override a live queue', () => {
+    expect(run(initialState(), { kind: 'restored', snapshot: { queue: 5 } }).s).toEqual(
+      initialState(),
+    )
+    expect(run(initialState(), { kind: 'restored', snapshot: null }).s).toEqual(initialState())
+  })
+  it('restored token leaves pairing', () => {
+    const r = run(initialState('pairing'), {
+      kind: 'restored',
+      snapshot: { queue: [], token: 't' },
+    })
+    expect(r.s.screen).toBe('idle')
+  })
+  it('card.new with a non-pending status is stored but not counted', () => {
+    const s = run(
+      initialState(),
+      srv({ type: 'card.new', payload: card('1', { status: 'thinking' }) }),
+    ).s
+    expect(waitingCount(s)).toBe(0)
+    expect(run(s, g('tap')).s.screen).toBe('idle')
+  })
+})

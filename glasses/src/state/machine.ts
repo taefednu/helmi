@@ -1,0 +1,443 @@
+import { z } from 'zod'
+import { Card, Status } from '../api/types'
+import type { Card as CardT, Status as StatusT } from '../api/types'
+import type { AppEvent, Effect, MenuAction } from './events'
+
+/**
+ * Чистый редьюсер экранов очков. Без SDK, таймеров и строк для пользователя:
+ * экраны рисуются из AppState, эффекты исполняет main.ts.
+ *
+ * Решения, которых нет в документах (все проверены тестами):
+ * - `tick.elapsedMs` = время с ПРЕДЫДУЩЕГО tick (дельта); машина копит `screenMs` на экран.
+ * - Свайп вверх = предыдущая карточка, вниз = следующая; на краях clamp (без кольца).
+ * - Запись, начатая long press, кончается на long_release; начатая из меню (отпускать нечем) —
+ *   на tap. Таймаут записи отправляет запись как отпускание, а не отменяет.
+ * - Тап на CARD = approve, карточка остаётся на экране в статусе approved до card.done.
+ * - Прерывают экран только card.done/card.failed (с idle, card, thinking, done, failed),
+ *   card.thinking (только с idle) и первая готовая карточка из THINKING.
+ *   LISTENING, OFFLINE и PAIRING события лишь обновляют данные.
+ */
+
+// ponytail: таймеры тут, потому что config.ts не в зоне T2; перенести в config.ts одним шагом.
+export const TIMERS = {
+  recordMs: 20_000,
+  thinkingSlowMs: 15_000,
+  doneMs: 1_000,
+  failedMs: 2_000,
+} as const
+const STEPS_SHOWN = 3
+
+export type Screen =
+  'pairing' | 'idle' | 'card' | 'listening' | 'thinking' | 'done' | 'failed' | 'offline'
+
+export interface Listening {
+  via: 'hold' | 'menu'
+  purpose: 'command' | 'edit'
+  returnTo: 'idle' | 'card'
+}
+
+export interface AppState {
+  screen: Screen
+  /** Мс на текущем экране (копится из tick, сбрасывается при смене экрана). */
+  screenMs: number
+  queue: CardT[]
+  /** Заглушка до hello: integrations 'down' = «не подтверждено». */
+  status: StatusT
+  token: string | null
+  /** Текущая карточка и её позиция среди visibleCards(state). */
+  cardId: string | null
+  index: number
+  /** Последние шаги агента (до 3) и флаг «Still working». */
+  steps: string[]
+  thinkingFor: string | null
+  slow: boolean
+  listening: Listening | null
+  level: number
+  doneSummary: string[]
+  failureText: string
+  /** Куда вернуться после DONE/FAILED: 'card' = к карточкам. */
+  resume: Screen | null
+  offlinePrev: Screen | null
+  pairing: { code: string | null; url: string | null }
+}
+
+export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
+  return {
+    screen,
+    screenMs: 0,
+    queue: [],
+    status: {
+      agent: 'live',
+      mode: 'mock',
+      waiting: 0,
+      done_today: 0,
+      integrations: { telegram: 'down', calendar: 'down', stt: 'down' },
+    },
+    token: null,
+    cardId: null,
+    index: 0,
+    steps: [],
+    thinkingFor: null,
+    slow: false,
+    listening: null,
+    level: 0,
+    doneSummary: [],
+    failureText: '',
+    resume: null,
+    offlinePrev: null,
+    pairing: { code: null, url: null },
+  }
+}
+
+// --- производные данные для экранов ---
+
+const isHeld = (c: CardT): boolean =>
+  c.status === 'approved' || c.status === 'executing' || c.status === 'expired'
+
+/** Карточки для просмотра: pending + текущая, если она в approved/executing/expired. */
+export function visibleCards(s: AppState): CardT[] {
+  return s.queue.filter((c) => c.status === 'pending' || (c.id === s.cardId && isHeld(c)))
+}
+
+export function currentCard(s: AppState): CardT | undefined {
+  return s.cardId === null ? undefined : visibleCards(s).find((c) => c.id === s.cardId)
+}
+
+/** Счётчик «N waiting» считается по очереди, а не по status.waiting: так не бывает рассинхрона. */
+export function waitingCount(s: AppState): number {
+  return s.queue.filter((c) => c.status === 'pending').length
+}
+
+const Snapshot = z.object({
+  queue: z.array(Card),
+  status: Status.optional(),
+  token: z.string().nullable().optional(),
+})
+
+/** Что main.ts кладёт в localStorage по эффекту persist. */
+export function snapshotOf(s: AppState): { queue: CardT[]; status: StatusT; token: string | null } {
+  return { queue: s.queue, status: s.status, token: s.token }
+}
+
+// --- очередь ---
+
+const time = (c: CardT): number => {
+  const n = Date.parse(c.created_at)
+  return Number.isNaN(n) ? Infinity : n
+}
+
+/** Убирает дубли id (побеждает последняя версия) и сортирует по created_at. */
+function normalize(cards: CardT[]): CardT[] {
+  const byId = new Map<string, CardT>()
+  for (const c of cards) byId.set(c.id, c)
+  return [...byId.values()].sort((a, b) => {
+    const ta = time(a)
+    const tb = time(b)
+    return ta < tb ? -1 : ta > tb ? 1 : 0
+  })
+}
+
+const setStatus = (queue: CardT[], id: string, status: CardT['status']): CardT[] =>
+  queue.map((c) => (c.id === id ? { ...c, status } : c))
+
+// --- переходы ---
+
+function go(s: AppState, screen: Screen): AppState {
+  return {
+    ...s,
+    screen,
+    screenMs: 0,
+    slow: false,
+    level: 0,
+    listening: screen === 'listening' ? s.listening : null,
+  }
+}
+
+/** Убирает текущую карточку из показа: следующая на её месте, иначе IDLE. */
+function dropCurrent(s: AppState): AppState {
+  const others = visibleCards(s).filter((c) => c.id !== s.cardId)
+  const next = others[Math.min(s.index, others.length - 1)]
+  return next ? { ...s, cardId: next.id } : { ...go(s, 'idle'), cardId: null, index: 0 }
+}
+
+/** Приводит cardId/index в порядок после любого изменения очереди. */
+function settle(s: AppState): AppState {
+  const v = visibleCards(s)
+  const at = v.findIndex((c) => c.id === s.cardId)
+  if (at >= 0) return s.index === at ? s : { ...s, index: at }
+  const onCard = s.screen === 'card' || s.offlinePrev === 'card' || s.listening?.returnTo === 'card'
+  if (!onCard) return s
+  const next = v[Math.min(s.index, v.length - 1)]
+  if (next) return { ...s, cardId: next.id, index: Math.min(s.index, v.length - 1) }
+  return {
+    ...s,
+    cardId: null,
+    index: 0,
+    screen: s.screen === 'card' ? 'idle' : s.screen,
+    offlinePrev: s.offlinePrev === 'card' ? 'idle' : s.offlinePrev,
+    listening:
+      s.listening?.returnTo === 'card' ? { ...s.listening, returnTo: 'idle' } : s.listening,
+  }
+}
+
+/** Конец DONE/FAILED: к карточкам, если пришли оттуда; иначе THINKING (если ждём) или IDLE. */
+function leaveTransient(s: AppState): AppState {
+  const v = visibleCards(s)
+  if (s.resume === 'card' && v.length > 0) {
+    const keep = v.find((c) => c.id === s.cardId)
+    const next = keep ?? v[Math.min(s.index, v.length - 1)]
+    if (next) return { ...go(s, 'card'), cardId: next.id, resume: null }
+  }
+  if (s.thinkingFor !== null) return { ...go(s, 'thinking'), steps: [], resume: null }
+  return { ...go(s, 'idle'), resume: null }
+}
+
+function startListening(
+  s: AppState,
+  purpose: 'command' | 'edit',
+  via: 'hold' | 'menu',
+  fx: Effect[],
+): AppState {
+  const returnTo = s.screen === 'card' ? 'card' : 'idle'
+  fx.push(
+    purpose === 'edit' && s.cardId !== null
+      ? { kind: 'mic', on: true, purpose, cardId: s.cardId }
+      : { kind: 'mic', on: true, purpose },
+  )
+  return {
+    ...go({ ...s, listening: { via, purpose, returnTo } }, 'listening'),
+    listening: { via, purpose, returnTo },
+  }
+}
+
+function stopListening(s: AppState, fx: Effect[]): AppState {
+  fx.push({ kind: 'mic', on: false })
+  const edit = s.listening?.purpose === 'edit'
+  return { ...go(s, 'thinking'), steps: [], thinkingFor: edit ? s.cardId : null }
+}
+
+function gesture(
+  s: AppState,
+  g: Extract<AppEvent, { kind: 'gesture' }>['gesture'],
+  fx: Effect[],
+): AppState {
+  switch (s.screen) {
+    case 'idle': {
+      if (g === 'tap') {
+        const first = s.queue.find((c) => c.status === 'pending')
+        return first ? { ...go(s, 'card'), cardId: first.id } : s
+      }
+      if (g === 'double_tap') {
+        fx.push({ kind: 'shutdown' })
+        return s
+      }
+      if (g === 'long_press') return startListening(s, 'command', 'hold', fx)
+      return s
+    }
+    case 'card': {
+      const card = currentCard(s)
+      if (g === 'tap') {
+        if (card?.status !== 'pending') return s
+        fx.push({ kind: 'decide', cardId: card.id, decision: 'approve' })
+        return { ...s, queue: setStatus(s.queue, card.id, 'approved') }
+      }
+      if (g === 'double_tap') {
+        if (card?.status === 'pending') {
+          fx.push({ kind: 'decide', cardId: card.id, decision: 'skip' })
+          return dropCurrent({ ...s, queue: setStatus(s.queue, card.id, 'skipped') })
+        }
+        return dropCurrent(s)
+      }
+      if (g === 'swipe_up' || g === 'swipe_down') {
+        const v = visibleCards(s)
+        const to = Math.max(0, Math.min(v.length - 1, s.index + (g === 'swipe_up' ? -1 : 1)))
+        const next = v[to]
+        return next && to !== s.index ? { ...s, cardId: next.id, index: to } : s
+      }
+      if (g === 'long_press' && card?.status === 'pending')
+        return startListening(s, 'edit', 'hold', fx)
+      return s
+    }
+    case 'listening': {
+      if (g === 'long_release' && s.listening?.via === 'hold') return stopListening(s, fx)
+      if (g === 'tap' && s.listening?.via === 'menu') return stopListening(s, fx)
+      if (g === 'double_tap') {
+        fx.push({ kind: 'mic_cancel' })
+        return go(s, s.listening?.returnTo ?? 'idle')
+      }
+      return s
+    }
+    case 'thinking':
+      return g === 'double_tap' ? { ...go(s, 'idle'), thinkingFor: null } : s
+    case 'done':
+    case 'failed':
+      return g === 'double_tap' ? leaveTransient(s) : s
+    default:
+      return s // offline, pairing: жесты не обрабатываются
+  }
+}
+
+function menu(s: AppState, action: MenuAction, fx: Effect[]): AppState {
+  switch (action) {
+    case 'command':
+      // Из меню отпускать нечем: запись кончается тапом (via: 'menu').
+      return s.screen === 'idle' || s.screen === 'card'
+        ? startListening(s, 'command', 'menu', fx)
+        : s
+    case 'pause':
+    case 'resume': {
+      const agent = action === 'pause' ? 'paused' : 'live'
+      fx.push({ kind: 'agent', state: agent })
+      return { ...s, status: { ...s.status, agent } }
+    }
+    case 'clear':
+      fx.push({ kind: 'clear_queue' })
+      // Оптимистично убираем ожидающие; выполняющиеся не трогаем. Истину вернёт hello/refresh.
+      return {
+        ...s,
+        queue: s.queue.filter((c) => c.status !== 'pending' && c.status !== 'thinking'),
+      }
+    case 'refresh':
+      fx.push({ kind: 'fetch_queue' })
+      return s
+  }
+}
+
+/** Из THINKING к первой готовой карточке (ждали её или новую). */
+function revealFromThinking(s: AppState, prev: CardT[]): AppState {
+  if (s.screen !== 'thinking') return s
+  const known = new Set(prev.map((c) => c.id))
+  const hit = s.queue.find(
+    (c) => c.status === 'pending' && (c.id === s.thinkingFor || !known.has(c.id)),
+  )
+  return hit ? { ...go(s, 'card'), cardId: hit.id, thinkingFor: null } : s
+}
+
+function withQueue(s: AppState, queue: CardT[]): AppState {
+  return revealFromThinking({ ...s, queue }, s.queue)
+}
+
+const INTERRUPTIBLE: readonly Screen[] = ['idle', 'card', 'thinking', 'done', 'failed']
+
+function transient(
+  s: AppState,
+  id: string,
+  status: 'done' | 'failed',
+  apply: (s: AppState) => AppState,
+): AppState {
+  if (!s.queue.some((c) => c.id === id)) return s // неизвестный id: игнор
+  const cleared: AppState = {
+    ...s,
+    queue: setStatus(s.queue, id, status),
+    thinkingFor: s.thinkingFor === id ? null : s.thinkingFor,
+  }
+  if (!INTERRUPTIBLE.includes(s.screen)) return cleared
+  const resume = s.screen === 'done' || s.screen === 'failed' ? s.resume : s.screen
+  return { ...go(apply(cleared), status === 'done' ? 'done' : 'failed'), resume }
+}
+
+function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event']): AppState {
+  switch (ev.type) {
+    case 'hello': {
+      const next = withQueue({ ...s, status: ev.payload.status }, normalize(ev.payload.queue))
+      return next.screen === 'pairing' ? go(next, 'idle') : next
+    }
+    case 'status':
+      return { ...s, status: ev.payload }
+    case 'card.new':
+      return withQueue(s, normalize([...s.queue, ev.payload]))
+    case 'card.update': {
+      const p = ev.payload
+      if (!s.queue.some((c) => c.id === p.id)) return s
+      return withQueue(s, normalize(s.queue.map((c) => (c.id === p.id ? p : c))))
+    }
+    case 'card.done':
+      return transient(s, ev.payload.card_id, 'done', (x) => ({
+        ...x,
+        doneSummary: ev.payload.summary,
+      }))
+    case 'card.failed':
+      return transient(s, ev.payload.card_id, 'failed', (x) => ({
+        ...x,
+        failureText: ev.payload.error,
+      }))
+    case 'card.thinking': {
+      const next = { ...s, thinkingFor: ev.payload.card_id, steps: [] }
+      return s.screen === 'idle' ? go(next, 'thinking') : next
+    }
+    case 'agent.step':
+      return { ...s, steps: [...s.steps, ev.payload.text].slice(-STEPS_SHOWN) }
+    case 'error': // UI для ошибок сервера нет; видимая ошибка — card.failed
+    case 'pong':
+      return s
+  }
+}
+
+function tick(s: AppState, dt: number, fx: Effect[]): AppState {
+  const ms = s.screenMs + Math.max(0, dt)
+  const t: AppState = { ...s, screenMs: ms }
+  switch (s.screen) {
+    case 'listening':
+      return ms >= TIMERS.recordMs ? stopListening(t, fx) : t
+    case 'thinking':
+      return ms >= TIMERS.thinkingSlowMs && !s.slow ? { ...t, slow: true } : t
+    case 'done':
+      return ms >= TIMERS.doneMs ? leaveTransient(t) : t
+    case 'failed':
+      return ms >= TIMERS.failedMs ? leaveTransient(t) : t
+    default:
+      return t
+  }
+}
+
+function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
+  switch (e.kind) {
+    case 'gesture':
+      return gesture(s, e.gesture, fx)
+    case 'menu':
+      return menu(s, e.action, fx)
+    case 'server':
+      return server(s, e.event)
+    case 'queue':
+      return withQueue(s, normalize(e.queue))
+    case 'connection': {
+      if (s.screen === 'pairing') return s
+      if (!e.up) {
+        if (s.screen === 'offline') return s
+        if (s.screen === 'listening') {
+          fx.push({ kind: 'mic_cancel' })
+          return { ...go(s, 'offline'), offlinePrev: s.listening?.returnTo ?? 'idle' }
+        }
+        return { ...go(s, 'offline'), offlinePrev: s.screen }
+      }
+      return s.screen === 'offline' ? { ...go(s, s.offlinePrev ?? 'idle'), offlinePrev: null } : s
+    }
+    case 'audio_level':
+      return s.screen === 'listening' && Number.isFinite(e.level)
+        ? { ...s, level: Math.min(1, Math.max(0, e.level)) }
+        : s
+    case 'tick':
+      return tick(s, e.elapsedMs, fx)
+    case 'restored': {
+      const p = Snapshot.safeParse(e.snapshot)
+      if (!p.success) return s
+      const next: AppState = {
+        ...s,
+        queue: normalize([...p.data.queue, ...s.queue]),
+        status: p.data.status ?? s.status,
+        token: p.data.token ?? s.token,
+      }
+      return next.token !== null && next.screen === 'pairing' ? go(next, 'idle') : next
+    }
+  }
+}
+
+export function reduce(state: AppState, event: AppEvent): { state: AppState; effects: Effect[] } {
+  const effects: Effect[] = []
+  const next = settle(step(state, event, effects))
+  // restored сам читает снимок: писать его обратно незачем.
+  if (event.kind !== 'restored' && (next.queue !== state.queue || next.token !== state.token)) {
+    effects.push({ kind: 'persist' })
+  }
+  return { state: next, effects }
+}
