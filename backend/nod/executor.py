@@ -95,9 +95,14 @@ async def execute(card: Card, ports: Ports) -> ExecResult:
         log.warning("card %s refused: status %s", card.id, card.status)
         return ExecResult(ok=False, error="Not approved")
     for a in card.actions:  # policy for ALL chats before the first send: no half-sent cards
-        if isinstance(a, TgSendMessage | TgSendLink) and not (
-            await ports.telegram.is_chat_allowed(a.chat_id)
-        ):
+        if not isinstance(a, TgSendMessage | TgSendLink):
+            continue
+        try:
+            ok = await ports.telegram.is_chat_allowed(a.chat_id)
+        except Exception as e:  # e.g. Telegram not connected: fail closed, nothing sent
+            log.warning("card %s refused: chat check failed (%s)", card.id, type(e).__name__)
+            return ExecResult(ok=False, error="Telegram unavailable")
+        if not ok:
             log.warning("card %s refused: chat not allowed for %s", card.id, a.kind)
             return ExecResult(ok=False, error="Chat not allowed")
     lines: list[str] = []

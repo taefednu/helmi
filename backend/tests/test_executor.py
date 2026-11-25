@@ -83,6 +83,13 @@ async def test_chat_not_allowed_fails_before_send() -> None:
     assert sent(tg) == [] and cal.calls == []  # the event BEFORE the denied chat is not made either
 
 
+async def test_chat_check_failure_fails_closed() -> None:
+    p, tg, cal = ports(fail_on={"is_chat_allowed"})  # e.g. Telegram not connected
+    r = await execute(make([EVENT, REPLY]), p)
+    assert not r.ok and r.error == "Telegram unavailable" and r.partial == []
+    assert sent(tg) == [] and cal.calls == []
+
+
 async def test_reminder_not_supported() -> None:
     p, _, _ = ports()
     r = await execute(make([{"kind": "reminder.create", "text": "x", "at": EVENT["start"]}]), p)
