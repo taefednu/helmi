@@ -76,6 +76,9 @@
     "enabled": true,
     "failIfUnavailable": true,
     "filesystem": {
+      "allowWrite": [
+        "~/.cache/uv"
+      ],
       "denyRead": [
         "./backend/.env",
         "./backend/secrets",
