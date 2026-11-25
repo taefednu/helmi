@@ -1,6 +1,7 @@
 import { StartUpPageCreateResult, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk'
 import { createApp } from './app'
 import type { NodApi } from './api/client'
+import { createLiveApi } from './api/live'
 import { createMockApi } from './api/mock'
 import { createMic } from './audio/mic'
 import { TICK_MS, config } from './config'
@@ -13,8 +14,8 @@ import { menuIds } from './ui/menu'
 
 const bridge = await waitForEvenAppBridge()
 
-// ponytail: живой клиент придёт в фазе 2 (src/api/live.ts); пока live/replay стартуют в OFFLINE.
-const offlineApi: NodApi = {
+// Тихий клиент для preview: никаких входящих карточек по таймеру, состояние детерминировано.
+const quietApi: NodApi = {
   connect: () => () => undefined,
   fetchQueue: () => Promise.reject(new Error('offline')),
   decide: () => Promise.resolve(),
@@ -26,11 +27,18 @@ const offlineApi: NodApi = {
   audioCancel: () => undefined,
 }
 const mock = config.mode === 'mock'
-if (!mock)
-  console.warn(`[nod] mode ${config.mode}: live client is not implemented, starting OFFLINE`)
 const preview = config.preview
-// preview: тихий API (без входящих карточек по таймеру) и пустое хранилище — состояние детерминировано.
-const api = mock && !preview ? createMockApi() : offlineApi
+const realStore = createStore(bridge)
+const api: NodApi = preview
+  ? quietApi
+  : config.mode === 'mock'
+    ? createMockApi()
+    : createLiveApi({
+        mode: config.mode,
+        apiUrl: config.apiUrl,
+        wsUrl: config.wsUrl,
+        tokens: realStore,
+      })
 
 let created = false
 const renderer = createRenderer({
@@ -58,12 +66,13 @@ const app = createApp({
         loadToken: () => Promise.resolve(null),
         save: () => Promise.resolve(),
       }
-    : createStore(bridge),
+    : realStore,
   mic,
   render: renderer.render,
   shutdown: () => void bridge.shutDownPageContainer(1),
   now,
-  initial: preview ? previewStart(preview) : undefined,
+  // live без токена начинает со спаривания; найденный токен (restored) уводит на idle.
+  initial: preview ? previewStart(preview) : config.mode === 'live' ? 'pairing' : undefined,
 })
 
 bridge.onEvenHubEvent((event) => {
@@ -87,5 +96,4 @@ if (!preview)
 
 await app.start()
 if (preview) for (const e of previewEvents(preview, config.demoNow)) await app.dispatch(e)
-if (!mock) await app.dispatch({ kind: 'connection', up: false })
 if (created) console.log('[nod] ready')

@@ -13,6 +13,7 @@ export type AppEvent =
   | { kind: 'server'; event: ServerEvent }
   | { kind: 'connection'; up: boolean }
   | { kind: 'queue'; queue: Card[] }
+  | { kind: 'pairing'; code: string | null; url: string } // live: нет токена или 401 → экран PAIRING
   | { kind: 'audio_level'; level: number } // 0..1, для индикатора в LISTENING
   | { kind: 'tick'; elapsedMs: number } // таймеры экранов: DONE ~1 с, THINKING 15 с, запись 20 с
   | { kind: 'background' } // плагин ушёл с переднего плана: запись микрофона надо оборвать

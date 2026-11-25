@@ -43,7 +43,7 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
     case 'offline':
       return [{ kind: 'connection', up: false }]
     case 'pairing':
-      return []
+      return [{ kind: 'pairing', ...s.pairing }]
   }
 }
 

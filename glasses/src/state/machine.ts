@@ -486,6 +486,11 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
       return server(s, e.event)
     case 'queue':
       return withQueue({ ...s, unsynced: [] }, normalize(e.queue))
+    case 'pairing': {
+      if (s.screen === 'listening') fx.push({ kind: 'mic_cancel' })
+      const base = s.screen === 'pairing' ? s : go(s, 'pairing')
+      return { ...base, token: null, pairing: { code: e.code, url: e.url } }
+    }
     case 'connection': {
       if (s.screen === 'pairing') return s
       if (!e.up) {
