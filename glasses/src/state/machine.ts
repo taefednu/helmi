@@ -258,12 +258,12 @@ function gesture(
       }
       if (g === 'tap') {
         if (card?.status !== 'pending' || s.guardMs < APPROVE_GUARD_MS) return s
-        fx.push({ kind: 'decide', cardId: card.id, decision: 'approve' })
+        fx.push({ kind: 'decide', cardId: card.id, decision: 'approve', version: card.version })
         return { ...s, queue: setStatus(s.queue, card.id, 'approved') }
       }
       if (g === 'double_tap') {
         if (card?.status === 'pending') {
-          fx.push({ kind: 'decide', cardId: card.id, decision: 'skip' })
+          fx.push({ kind: 'decide', cardId: card.id, decision: 'skip', version: card.version })
           return dropCurrent({ ...s, queue: setStatus(s.queue, card.id, 'skipped') })
         }
         return dropCurrent(s)

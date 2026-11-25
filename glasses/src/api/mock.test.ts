@@ -56,9 +56,9 @@ describe('mock api', () => {
   it('approve -> card.done + status; second decide is a no-op', async () => {
     const { api, events } = setup({ queue: edgeCases.manyCards(3) })
     const id = events[0]?.type === 'hello' ? (events[0].payload.queue[0]?.id ?? '') : ''
-    await api.decide(id, 'approve')
-    await api.decide(id, 'approve')
-    await api.decide(id, 'skip')
+    await api.decide(id, 'approve', 1)
+    await api.decide(id, 'approve', 1)
+    await api.decide(id, 'skip', 1)
     await vi.advanceTimersByTimeAsync(1_000)
     const done = events.filter((e) => e.type === 'card.done')
     expect(done).toHaveLength(1)
@@ -82,7 +82,7 @@ describe('mock api', () => {
       ],
     }
     const { api, events } = setup({ queue: [card] })
-    await api.decide(card.id, 'approve')
+    await api.decide(card.id, 'approve', 1)
     await vi.advanceTimersByTimeAsync(1_000)
     const d = events.find((e) => e.type === 'card.done')
     const summary = d?.type === 'card.done' ? d.payload.summary : []
@@ -97,7 +97,7 @@ describe('mock api', () => {
 
   it('skip removes card and updates status', async () => {
     const { api, events } = setup({ queue: edgeCases.manyCards(2) })
-    await api.decide(edgeCases.manyCards(2)[0]?.id ?? '', 'skip')
+    await api.decide(edgeCases.manyCards(2)[0]?.id ?? '', 'skip', 1)
     const st = events.at(-1)
     expect(st?.type === 'status' && [st.payload.waiting, st.payload.done_today]).toEqual([1, 0])
     expect(await api.fetchQueue()).toHaveLength(1)

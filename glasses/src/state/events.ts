@@ -22,7 +22,7 @@ export type AppEvent =
 
 /** Побочные эффекты: машина состояний их только возвращает, исполняет main.ts. */
 export type Effect =
-  | { kind: 'decide'; cardId: string; decision: 'approve' | 'skip' }
+  | { kind: 'decide'; cardId: string; decision: 'approve' | 'skip'; version: number }
   | { kind: 'agent'; state: 'live' | 'paused' }
   | { kind: 'clear_queue' }
   | { kind: 'fetch_queue' }

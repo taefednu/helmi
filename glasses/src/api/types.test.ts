@@ -1,6 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { Card, ClientEvent, ServerEvent, Status, WsEvent } from './types'
+import {
+  Card,
+  ClientEvent,
+  DecideRequest,
+  PairConfirmRequest,
+  PairStart,
+  PairStatus,
+  ServerEvent,
+  Status,
+  WsEvent,
+} from './types'
 
 const fixture = (name: string): unknown =>
   JSON.parse(
@@ -9,7 +19,20 @@ const fixture = (name: string): unknown =>
 
 describe('contract fixtures', () => {
   it('card.json is a Card', () => {
-    expect(() => Card.parse(fixture('card.json'))).not.toThrow()
+    expect(Card.parse(fixture('card.json'))).toEqual(fixture('card.json'))
+  })
+  it('card-thinking.json is a thinking Card with empty text and no actions', () => {
+    const c = Card.parse(fixture('card-thinking.json'))
+    expect(c).toMatchObject({ status: 'thinking', gist: '', actions: [] })
+  })
+  it('rest.json bodies validate', () => {
+    const r = fixture('rest.json') as Record<string, unknown>
+    PairStart.parse(r['pair_start'])
+    PairConfirmRequest.parse(r['pair_confirm_request'])
+    expect(PairStatus.parse(r['pair_waiting']).status).toBe('waiting')
+    expect(PairStatus.parse(r['pair_paired']).status).toBe('paired')
+    DecideRequest.parse(r['decide_request'])
+    Card.parse(r['stale_response'])
   })
   it('status.json is a Status', () => {
     expect(() => Status.parse(fixture('status.json'))).not.toThrow()
@@ -20,16 +43,28 @@ describe('contract fixtures', () => {
     for (const e of events) {
       const parsed = WsEvent.parse(e)
       expect(parsed.type).toBe(e.type)
+      expect(parsed).toEqual(e) // zod молча срезает лишние поля: round-trip ловит поле, которого нет в схеме
       types.add(e.type)
     }
     for (const opt of [...ServerEvent.options, ...ClientEvent.options]) {
       expect(types.has(opt.shape.type.value)).toBe(true)
     }
   })
+  it('rejects decide without version and unknown error code', () => {
+    expect(
+      WsEvent.safeParse({ type: 'card.decide', payload: { card_id: 'x', decision: 'skip' } })
+        .success,
+    ).toBe(false)
+    expect(
+      WsEvent.safeParse({ type: 'error', payload: { code: 'nope', message: '' } }).success,
+    ).toBe(false)
+  })
   it('rejects a wrong payload', () => {
     expect(
-      WsEvent.safeParse({ type: 'card.decide', payload: { card_id: 'x', decision: 'maybe' } })
-        .success,
+      WsEvent.safeParse({
+        type: 'card.decide',
+        payload: { card_id: 'x', decision: 'maybe', version: 1 },
+      }).success,
     ).toBe(false)
   })
 })

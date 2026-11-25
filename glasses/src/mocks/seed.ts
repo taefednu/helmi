@@ -7,7 +7,7 @@ const MIN = 60_000
 export function seed(now: Date = clockNow()) {
   const ago = (min: number) => new Date(now.getTime() - min * MIN).toISOString()
   const ahead = (min: number) => new Date(now.getTime() + min * MIN).toISOString()
-  const base = { status: 'pending', source: 'incoming' } as const
+  const base = { version: 1, status: 'pending', source: 'incoming' } as const
 
   /** S1 демо-пути: приходит по сценарию через ~3 с после connect. */
   const incoming: Card = {

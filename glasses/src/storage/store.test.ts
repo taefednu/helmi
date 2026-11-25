@@ -24,6 +24,7 @@ function fakeBridge(init: Record<string, string> = {}) {
 
 const card = (i: number, pad = 'x'): Card => ({
   id: `c${i}`,
+  version: 1,
   status: 'pending',
   created_at: `2026-11-25T10:${String(i % 60).padStart(2, '0')}:00Z`,
   source: 'incoming',

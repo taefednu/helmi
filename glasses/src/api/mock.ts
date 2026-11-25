@@ -66,6 +66,7 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       if (!cards.has(e.payload.card_id))
         cards.set(e.payload.card_id, {
           id: e.payload.card_id,
+          version: 1,
           status: 'thinking',
           created_at: data.incoming.created_at,
           source: 'command',

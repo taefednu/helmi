@@ -31,8 +31,7 @@ export function createApp(deps: AppDeps) {
   function run(fx: Effect): void {
     switch (fx.kind) {
       case 'decide':
-        // phase 2: версия карточки в card.decide (правка/update между показом и тапом).
-        api.decide(fx.cardId, fx.decision).catch((e: unknown) => {
+        api.decide(fx.cardId, fx.decision, fx.version).catch((e: unknown) => {
           logFail('decide failed', e)
           void dispatch({ kind: 'decide_failed', cardId: fx.cardId })
         })

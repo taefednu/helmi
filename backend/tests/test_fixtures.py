@@ -4,7 +4,16 @@ from typing import Any, cast
 
 import pytest
 
-from nod.schemas import Card, Status, client_event_adapter, server_event_adapter
+from nod.schemas import (
+    Card,
+    DecideRequest,
+    PairConfirmRequest,
+    PairStart,
+    Status,
+    client_event_adapter,
+    pair_status_adapter,
+    server_event_adapter,
+)
 
 FIXTURES = Path(__file__).resolve().parents[2] / "docs" / "product" / "fixtures"
 
@@ -20,12 +29,36 @@ def test_card() -> None:
     assert card.model_dump(by_alias=True, mode="json", exclude_none=True)["from"] == raw["from"]
 
 
+def test_card_thinking() -> None:
+    card = Card.model_validate(load("card-thinking.json"))
+    assert card.status == "thinking"
+    assert card.gist == "" and card.actions == []
+
+
+def test_rest_bodies() -> None:
+    r = load("rest.json")
+    PairStart.model_validate(r["pair_start"])
+    PairConfirmRequest.model_validate(r["pair_confirm_request"])
+    assert pair_status_adapter.validate_python(r["pair_waiting"]).status == "waiting"
+    assert pair_status_adapter.validate_python(r["pair_paired"]).status == "paired"
+    DecideRequest.model_validate(r["decide_request"])
+    Card.model_validate(r["stale_response"])
+
+
 def test_status() -> None:
     Status.model_validate(load("status.json"))
 
 
 _EVENTS = cast("list[dict[str, Any]]", load("ws-events.json"))
-_CLIENT_TYPES = {"card.decide", "audio.start", "audio.end", "agent.set", "queue.clear", "ping"}
+_CLIENT_TYPES = {
+    "card.decide",
+    "audio.start",
+    "audio.end",
+    "audio.cancel",
+    "agent.set",
+    "queue.clear",
+    "ping",
+}
 
 
 @pytest.mark.parametrize("event", _EVENTS, ids=[e["type"] for e in _EVENTS])

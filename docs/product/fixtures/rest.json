@@ -1,0 +1,51 @@
+{
+  "pair_start": {
+    "pair_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VY",
+    "code": "428913"
+  },
+  "pair_confirm_request": {
+    "code": "428913"
+  },
+  "pair_waiting": {
+    "status": "waiting"
+  },
+  "pair_paired": {
+    "status": "paired",
+    "token": "Zk3x9Qm1vT8bW2nR5yH7cL0dJ4sA6eGfUiOpXqVwYzE"
+  },
+  "decide_request": {
+    "version": 3
+  },
+  "stale_response": {
+    "id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VW",
+    "version": 3,
+    "status": "pending",
+    "created_at": "2026-11-26T15:04:12+05:00",
+    "pending_at": "2026-11-26T15:04:15+05:00",
+    "source": "incoming",
+    "from": "Amal",
+    "gist": "Asks to meet Thursday at 4 pm to go over the pitch deck",
+    "proposal": "Reply + add to calendar",
+    "preview": "Yes, Thursday 16:00 works. Sent you an invite.",
+    "actions": [
+      {
+        "kind": "tg.send_message",
+        "chat_id": "100200300",
+        "chat_title": "Amal",
+        "text": "Yes, Thursday 16:00 works. Sent you an invite.",
+        "reply_to": 4211
+      },
+      {
+        "kind": "cal.create_event",
+        "title": "Pitch deck review with Amal",
+        "start": "2026-11-27T16:00:00+05:00",
+        "end": "2026-11-27T17:00:00+05:00",
+        "attendees": [
+          "Amal"
+        ]
+      }
+    ],
+    "queue_pos": 1,
+    "queue_total": 2
+  }
+}
