@@ -178,7 +178,7 @@ export function visibleCards(s: AppState): CardT[] {
   return s.queue.filter((c) => c.status === 'pending' || (c.id === s.cardId && isHeld(c)))
 }
 
-const replyKeyOf = (c: CardT): string => JSON.stringify([c.id, c.version, c.preview])
+const replyKeyOf = (c: CardT): string => JSON.stringify([c.id, c.version, c.preview, c.incoming ?? null, c.actions])
 
 /** Страница ответа текущей карточки (0 у новой версии/текста). */
 export function replyPageOf(s: AppState): number {

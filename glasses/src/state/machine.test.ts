@@ -9,7 +9,7 @@ import {
   UNDO_RESERVE_MS,
 } from '../config'
 import { copy } from '../copy'
-import { msgPages, replyPages } from '../ui/reply'
+import { msgPages, readAt, replyPages } from '../ui/reply'
 import { pageFor } from '../ui/screens'
 import {
   type AppState,
@@ -1171,5 +1171,18 @@ describe('long incoming pages before the reply (F2-8)', () => {
       s = r.s
     }
     expect(approves(run(s, g('tap')))).toBe(true)
+  })
+
+  it('hello without incoming mid-reading resets to page 0: the reply is shown before approve', () => {
+    let s = open()
+    for (let i = 0; i < 3; i++) s = run(s, g('tap')).s
+    expect(replyPageOf(s)).toBe(3)
+    const bare = card('1')
+    s = run(
+      s,
+      srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [bare] } }),
+    ).s
+    expect(replyPageOf(s)).toBe(0)
+    expect(readAt(bare, replyPageOf(s)).reply).toBeLessThan(replyPages(bare).length)
   })
 })
