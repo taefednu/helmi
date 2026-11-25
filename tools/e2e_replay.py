@@ -1,9 +1,13 @@
 """Demo path end to end: glasses plugin (simulator) <-> backend in NOD_MODE=replay.
 
 Starts the backend (port 8799, temp DB), vite (5142) and the simulator (automation 9942), walks
-spec.md §7 and checks GET /api/queue and /api/status after every step. Frames: tools/out/e2e/.
-Ends with the backend killed (OFFLINE) and restarted (IDLE again). Everything it started is
-killed at the end, also on failure. Exit 0 = every step ok, 1 = a step failed.
+the scenario and checks GET /api/queue and /api/status after every step. Frames: tools/out/e2e/.
+Scenario: `--scenario cp-1|demo|<path>` or env NOD_REPLAY_SCENARIO (default demo = spec.md §7;
+cp-1 = roadmap CP1: series -> card -> send -> undo -> send, photo card, counter in IDLE).
+Run: `uv run --directory tools python e2e_replay.py --scenario cp-1` (outside the sandbox: the
+simulator and vite need ports and a display). demo ends with the backend killed (OFFLINE) and
+restarted (IDLE again). Everything it started is killed at the end, also on failure.
+Exit 0 = every step ok, 1 = a step failed.
 """
 
 import argparse
@@ -180,6 +184,68 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     f.report("console after restart: only expected offline noise", not bad, "; ".join(bad))
 
 
+def walk_cp1(r: Run) -> None:
+    f = r.f
+    time.sleep(2)
+    f.frame("idle_start")
+    r.until("idle, 0 waiting", lambda st, q: st["waiting"] == 0 and st["done_today"] == 0)
+
+    r.inject("100200300", text="series: pitch deck on Thursday")  # Amal: 2-3 texts + a voice note
+    f.wait_change(10)
+    f.settle(quiet_s=0.5)
+    f.frame("idle_writing")
+    r.until(
+        "status: Amal is writing",
+        lambda st, q: st["incoming"] == 1 and st.get("incoming_from") == "Amal",
+    )
+    f.wait_change(10)
+    f.frame("thinking_amal")
+    r.inject_done()
+    r.until(
+        "Amal card pending, counter cleared",
+        lambda st, q: st["waiting"] == 1 and st["incoming"] == 0,
+    )
+    r.screen_after("card_amal")
+
+    f.send("click")  # SENDING "Sending in 5…"
+    f.frame("sending_amal")
+    r.until(
+        "api: Amal approved with undo_ms",
+        lambda st, q: any(c["status"] == "approved" and c["undo_ms"] > 0 for c in q),
+    )
+    f.send("click")  # tap on SENDING = undo
+    r.screen_after("card_amal_after_undo")
+    r.until(
+        "undo: card pending again, nothing sent",
+        lambda st, q: st["waiting"] == 1 and st["done_today"] == 0,
+    )
+    r.approve("amal", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
+    r.screen_after("done_amal", settle=False)
+    r.screen_after("idle_after_amal", timeout=8)
+
+    r.inject("200100", text="[photo] see you at the venue at 6")  # Rustam: photo + caption
+    f.wait_change(10)
+    f.frame("thinking_rustam")
+    r.inject_done()
+    r.until(
+        "photo card pending",
+        lambda st, q: (
+            st["waiting"] == 1 and any("Photo" in c["gist"] for c in q if c["status"] == "pending")
+        ),
+    )
+    r.screen_after("card_photo")
+    r.approve("photo", lambda st, q: st["done_today"] == 2 and st["waiting"] == 0)
+    r.screen_after("done_photo", settle=False)
+    r.screen_after("idle_end", timeout=8)  # IDLE: 0 waiting, 2 done
+    r.until("end: 0 waiting, 2 done", lambda st, q: st["waiting"] == 0 and st["done_today"] == 2)
+
+    bad = console_problems(f, {})
+    f.report("console has no errors or warnings", not bad, "; ".join(bad))
+
+
+SCENARIOS = ("demo", "cp-1")
+
+
 def run(args: argparse.Namespace) -> int:
     exe = shutil.which("evenhub-simulator")
     if exe is None:
@@ -187,15 +253,20 @@ def run(args: argparse.Namespace) -> int:
         return 1
     for old in OUT.glob("*.png"):
         old.unlink()
+    name = args.scenario or os.environ.get("NOD_REPLAY_SCENARIO") or "demo"
+    scen = Path(name) if name.endswith(".jsonl") else ROOT / "tools" / "replay" / f"{name}.jsonl"
+    if not scen.is_file() or (scen.stem not in SCENARIOS):
+        print(f"FAIL unknown scenario {name} (known: {', '.join(SCENARIOS)})")
+        return 1
     tmp = Path(tempfile.mkdtemp(prefix="nod-e2e-"))
     base = {k: v for k, v in os.environ.items() if not k.startswith(("NOD_", "VITE_NOD_"))}
     backend_env = base | {
         "NOD_MODE": "replay",
         "NOD_DB_PATH": str(tmp / "nod.sqlite"),
-        "NOD_REPLAY_SCENARIO": str(ROOT / "tools" / "replay" / "demo.jsonl"),
+        "NOD_REPLAY_SCENARIO": str(scen),
         "NOD_REPLAY_TIME_SCALE": str(args.time_scale),
     }
-    meta = json.loads((ROOT / "tools" / "replay" / "demo.jsonl").read_text().splitlines()[0])
+    meta = json.loads(scen.read_text().splitlines()[0])
     vite_env = base | {
         "VITE_NOD_MODE": "replay",
         "VITE_NOD_DEMO_NOW": meta["now"],  # the plugin clock runs from the scenario clock start
@@ -233,7 +304,10 @@ def run(args: argparse.Namespace) -> int:
                 return 1
             f.out = OUT
             try:
-                walk(Run(f, args.time_scale), start_backend, kill_backend)
+                if scen.stem == "demo":
+                    walk(Run(f, args.time_scale), start_backend, kill_backend)
+                else:
+                    walk_cp1(Run(f, args.time_scale))
                 f.report("simulator alive", proc.poll() is None)
             except httpx.HTTPError as e:
                 f.report("api/automation", False, repr(e))
@@ -250,6 +324,9 @@ def run(args: argparse.Namespace) -> int:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "--scenario", help="demo | cp-1 | path to .jsonl (default: $NOD_REPLAY_SCENARIO)"
+    )
     p.add_argument("--time-scale", type=float, default=1.0, help="NOD_REPLAY_TIME_SCALE")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # run the finally blocks
     sys.exit(run(p.parse_args()))
