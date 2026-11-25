@@ -185,6 +185,14 @@ describe('screens', () => {
     expect(levelBar(1)).toBe('▁▂▃▅▆')
   })
 
+  it('listening level uses a perceptual curve: quiet speech is visible', () => {
+    expect(levelBar(0)).toBe('▁')
+    expect(levelBar(0.02).length).toBeGreaterThanOrEqual(2)
+    expect(levelBar(0.05).length).toBeGreaterThanOrEqual(3)
+    expect(levelBar(0.15).length).toBeGreaterThanOrEqual(4)
+    expect(levelBar(0.3)).toBe('▁▂▃▅▆')
+  })
+
   it('thinking shows at most 3 steps and the slow hint', () => {
     const c = pageFor(stateOf('thinking', [], false)).containers[0]
     expect(c?.content.split('\n').length).toBe(5)
