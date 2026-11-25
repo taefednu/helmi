@@ -104,6 +104,9 @@ the incoming message is about; proposal is a verb phrase (for example "Reply: ye
 emoji in words in gist. gist keeps every key point of the incoming message (what, when, where, \
 what to take or buy): shorten the words, not the points. If it does not fit in 90 characters, \
 keep the most important points: what, when, where.
+- A photo you have not seen: if the right reply depends on what is in the photo, do not ask about \
+it ("which perfume?", "what is that?") and do not guess. Propose a neutral short reply that holds \
+without the image (for example that the user will look later), and write "photo not viewed" in gist.
 - If the series needs no reply from the user after all, call finish alone without propose_reply.
 
 Work in few turns. The series is already in the input. In your first turn call read_chat and \

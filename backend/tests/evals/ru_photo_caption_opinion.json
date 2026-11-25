@@ -1,0 +1,28 @@
+{
+  "id": "ru_photo_caption_opinion",
+  "chat_title": "Амаль",
+  "sender": "Амаль",
+  "items": [
+    {
+      "kind": "photo",
+      "text": "как тебе эти?"
+    }
+  ],
+  "history": [],
+  "style": [
+    "ок, гляну позже",
+    "да, сейчас отвечу",
+    "потом посмотрю",
+    "хорошо, давай"
+  ],
+  "expect": {
+    "needs_action": true,
+    "script": "cyrillic",
+    "no_question": true,
+    "gist_points": [
+      [
+        "photo not viewed"
+      ]
+    ]
+  }
+}

@@ -69,5 +69,7 @@ async def test_case(case: dict[str, Any], latencies: dict[str, list[float]]) -> 
     if "reply_points" in expect:  # a recap names all the points or none (never part of a list)
         hit = [any(w in _norm(reply) for w in alts) for alts in expect["reply_points"]]
         assert all(hit) or not any(hit), reply
+    if expect.get("no_question"):  # a photo the agent did not see: no question about its content
+        assert "?" not in reply, reply
     for alts in expect.get("gist_points", []):
         assert any(w in _norm(draft.gist) for w in alts), draft.gist
