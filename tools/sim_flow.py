@@ -30,7 +30,7 @@ SEED_CARDS = 8  # seed().queue (7) + the incoming card at ~3 s; keep in sync wit
 HOLD_S = 1.0  # a release right after the press is ignored by the plugin (observed, 0.5 s)
 SETTLE_S = 0.5  # time for the plugin to react to an input
 COMMAND_CARDS = 2  # seed().commands: cards a voice command produces
-MENU_PAUSE, MENU_REFRESH = 1, 3  # menu rows: Command, Pause/Resume, Clear queue, Refresh
+MENU_COMMAND, MENU_PAUSE, MENU_REFRESH = 0, 1, 3  # Command, Pause/Resume, Clear queue, Refresh
 PREVIEW_BASE = 60  # preview frames are 60..65: 6N_preview_<screen>.png
 PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "offline"]  # = config.ts
 # Console warnings that are known and harmless; anything else at level warn fails the run.
@@ -177,6 +177,28 @@ def voice(f: Flow, via: str = "hold") -> None:
         f.frame(f"command_skip_{via}_{i + 1}")
 
 
+def menu_command(f: Flow) -> None:
+    """Menu Command: LISTENING (tap to send) -> click -> THINKING -> the command cards."""
+    idle = f.shot()[1]
+    menu_pick(f, MENU_COMMAND)
+    f.frame("listening_menu")
+    time.sleep(HOLD_S)
+    if f.shot()[1] == idle:
+        entries = f.client.get("/api/console").json().get("entries", [])
+        f.skip("LISTENING via menu Command", f"screen back on IDLE; console tail: {entries[-8:]}")
+        return
+    f.send("click")
+    f.frame("thinking_menu")
+    f.settle(quiet_s=4.0)
+    cards = f.frame("command_cards_menu", expect_change=False)
+    if cards == idle:
+        f.report("command cards appear (menu)", False, "screen is back on IDLE, no cards")
+        return
+    for i in range(COMMAND_CARDS):
+        f.send("double_click")
+        f.frame(f"command_skip_menu_{i + 1}")
+
+
 def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.frame("idle")
     if f.wait_change(15):
@@ -219,12 +241,7 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.send("context_menu")
     f.frame("menu_idle")  # the menu itself (Command, Pause agent, Clear queue, Refresh)
     f.send("double_click")  # close it without picking
-    f.skip(
-        "LISTENING via menu Command",
-        "the simulator sends FOREGROUND_EXIT right after a menu click (events: 4, menuItemClick 1, "
-        "5); the plugin treats it as background and cancels the recording, so tap-to-send "
-        "cannot be reached",
-    )
+    menu_command(f)
     f.send("double_click")  # IDLE: system exit dialog
     f.frame("idle_double_click", need_lit=False)  # exit dialog takes the display: blank is expected
     f.report("simulator alive after double_click", proc.poll() is None)
