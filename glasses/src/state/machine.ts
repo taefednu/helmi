@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { Card, Status } from '../api/types'
 import type { Card as CardT, Status as StatusT } from '../api/types'
 import { TIMERS } from '../config'
+import { copy } from '../copy'
 import type { AppEvent, Effect, MenuAction } from './events'
 
 /**
@@ -185,7 +186,9 @@ function leaveTransient(s: AppState): AppState {
     const next = keep ?? v[Math.min(s.index, v.length - 1)]
     if (next) return { ...go(s, 'card'), cardId: next.id, resume: null }
   }
-  if (s.thinkingFor !== null) return { ...go(s, 'thinking'), steps: [], resume: null }
+  // Таймер THINKING после возврата идёт заново; потолок обеспечивает thinkingTimeoutMs.
+  if (s.resume === 'thinking' || s.thinkingFor !== null)
+    return { ...go(s, 'thinking'), steps: [], resume: null }
   return { ...go(s, 'idle'), resume: null }
 }
 
@@ -210,7 +213,12 @@ function startListening(
 function stopListening(s: AppState, fx: Effect[]): AppState {
   fx.push({ kind: 'mic', on: false })
   const edit = s.listening?.purpose === 'edit'
-  return { ...go(s, 'thinking'), steps: [], thinkingFor: edit ? s.cardId : null, thinkingEdit: edit }
+  return {
+    ...go(s, 'thinking'),
+    steps: [],
+    thinkingFor: edit ? s.cardId : null,
+    thinkingEdit: edit,
+  }
 }
 
 function gesture(
@@ -300,24 +308,59 @@ function menu(s: AppState, action: MenuAction, fx: Effect[]): AppState {
   }
 }
 
+const isWaiting = (s: AppState): boolean =>
+  s.screen === 'thinking' ||
+  ((s.screen === 'done' || s.screen === 'failed') && s.resume === 'thinking')
+
 /**
- * Из THINKING к первой готовой карточке (ждали её или новую). После голосовой правки уходим
- * только по card.update правленой карточки (`updated`): иначе показали бы старую версию.
+ * Разбор ожидания после смены очереди. Из THINKING уходим к первой готовой карточке (ждали её
+ * или новую). После голосовой правки — только по card.update правленой карточки (`updated`):
+ * иначе показали бы старую версию. Ожидание, которое уже не имеет смысла (карточка пришла в
+ * конечном статусе, её убрали, пользователь ушёл), сбрасываем, чтобы THINKING не повис.
  */
-function revealFromThinking(s: AppState, prev: CardT[], updated: string | null = null): AppState {
-  if (s.screen !== 'thinking') return s
-  const known = new Set(prev.map((c) => c.id))
-  const hit = s.thinkingEdit
-    ? s.queue.find((c) => c.status === 'pending' && c.id === s.thinkingFor && c.id === updated)
-    : s.queue.find((c) => c.status === 'pending' && (c.id === s.thinkingFor || !known.has(c.id)))
-  return hit ? { ...go(s, 'card'), cardId: hit.id, thinkingFor: null, thinkingEdit: false } : s
+function resolveThinking(s: AppState, prev: CardT[], updated: string | null): AppState {
+  const waiting = isWaiting(s)
+  const c = s.queue.find((x) => x.id === s.thinkingFor)
+  let hit: CardT | undefined
+  let drop = false
+  if (s.thinkingFor !== null) {
+    if (s.thinkingEdit) {
+      if (c?.status !== 'pending') drop = true
+      else if (c.id === updated) hit = c
+    } else if (c?.status === 'pending') hit = c
+    else if (c && c.status !== 'thinking') drop = true
+  }
+  if (!hit && !drop && !s.thinkingEdit && waiting) {
+    const known = new Set(prev.map((x) => x.id))
+    hit = s.queue.find((x) => x.status === 'pending' && !known.has(x.id))
+  }
+  const cleared: AppState =
+    hit?.id === s.thinkingFor || drop ? { ...s, thinkingFor: null, thinkingEdit: false } : s
+  if (drop) {
+    if (s.screen === 'thinking') return go(cleared, 'idle')
+    return cleared.resume === 'thinking' ? { ...cleared, resume: null } : cleared
+  }
+  if (!hit || !waiting) return cleared
+  const shown = { ...cleared, thinkingFor: null, thinkingEdit: false, cardId: hit.id }
+  return s.screen === 'thinking' ? go(shown, 'card') : { ...shown, resume: 'card' }
 }
 
 function withQueue(s: AppState, queue: CardT[], updated: string | null = null): AppState {
-  return revealFromThinking({ ...s, queue }, s.queue, updated)
+  return resolveThinking({ ...s, queue }, s.queue, updated)
 }
 
 const INTERRUPTIBLE: readonly Screen[] = ['idle', 'card', 'thinking', 'done', 'failed']
+
+/** Показывает DONE/FAILED поверх interruptible-экрана; возврат по `resume`. */
+function interrupt(
+  s: AppState,
+  status: 'done' | 'failed',
+  apply: (s: AppState) => AppState,
+): AppState {
+  if (!INTERRUPTIBLE.includes(s.screen)) return s
+  const resume = s.screen === 'done' || s.screen === 'failed' ? s.resume : s.screen
+  return { ...go(apply(s), status), resume }
+}
 
 function transient(
   s: AppState,
@@ -325,15 +368,29 @@ function transient(
   status: 'done' | 'failed',
   apply: (s: AppState) => AppState,
 ): AppState {
-  if (!s.queue.some((c) => c.id === id)) return s // неизвестный id: игнор
+  // Неизвестный id тоже показываем: сервер сообщает о результате, даже если карточки нет в очереди.
+  const mine = s.thinkingFor === id
   const cleared: AppState = {
     ...s,
     queue: setStatus(s.queue, id, status),
-    thinkingFor: s.thinkingFor === id ? null : s.thinkingFor,
+    thinkingFor: mine ? null : s.thinkingFor,
+    thinkingEdit: mine ? false : s.thinkingEdit,
   }
-  if (!INTERRUPTIBLE.includes(s.screen)) return cleared
-  const resume = s.screen === 'done' || s.screen === 'failed' ? s.resume : s.screen
-  return { ...go(apply(cleared), status === 'done' ? 'done' : 'failed'), resume }
+  // Результат ожидаемой карточки закрывает ожидание: в THINKING не возвращаемся.
+  const from = mine && s.screen === 'thinking' ? { ...cleared, screen: 'idle' as const } : cleared
+  const out = interrupt(from, status, apply)
+  return mine && out.resume === 'idle' ? { ...out, resume: null } : out
+}
+
+/** THINKING → FAILED: ожидание сброшено, после FAILED — IDLE. */
+function failWait(s: AppState, text: string): AppState {
+  return {
+    ...go(s, 'failed'),
+    thinkingFor: null,
+    thinkingEdit: false,
+    failureText: text,
+    resume: null,
+  }
 }
 
 function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event']): AppState {
@@ -367,7 +424,8 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     }
     case 'agent.step':
       return { ...s, steps: [...s.steps, ev.payload.text].slice(-STEPS_SHOWN) }
-    case 'error': // UI для ошибок сервера нет; видимая ошибка — card.failed
+    case 'error': // вне THINKING UI для ошибок сервера нет; видимая ошибка — card.failed
+      return s.screen === 'thinking' ? failWait(s, copy.failed.unknown) : s
     case 'pong':
       return s
   }
@@ -380,6 +438,7 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
     case 'listening':
       return ms >= TIMERS.recordMs ? stopListening(t, fx) : t
     case 'thinking':
+      if (ms >= TIMERS.thinkingTimeoutMs) return failWait(t, copy.failed.timeout)
       return ms >= TIMERS.thinkingSlowMs && !s.slow ? { ...t, slow: true } : t
     case 'done':
       return ms >= TIMERS.doneMs ? leaveTransient(t) : t

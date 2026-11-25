@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Card, ServerEvent, Status } from '../api/types'
 import type { AppEvent, Effect, MenuAction } from './events'
 import { TIMERS } from '../config'
+import { copy } from '../copy'
 import {
   type AppState,
   currentCard,
@@ -177,6 +178,79 @@ describe('voice edit never reveals a stale card', () => {
   })
 })
 
+describe('thinking always ends', () => {
+  const waiting = (): AppState =>
+    run(initialState(), srv({ type: 'card.thinking', payload: { card_id: '9', from: 'X' } })).s
+  const command = (): AppState => run(initialState(), g('long_press'), g('long_release')).s
+  it('card.failed for the awaited id (not in queue) shows FAILED and clears the wait', () => {
+    const r = run(
+      waiting(),
+      srv({ type: 'card.failed', payload: { card_id: '9', error: 'boom' } }),
+    ).s
+    expect(r.screen).toBe('failed')
+    expect(r.thinkingFor).toBeNull()
+    expect(run(r, tick(TIMERS.failedMs)).s.screen).toBe('idle')
+  })
+  it('server error during THINKING shows FAILED with the copy reason', () => {
+    const r = run(
+      waiting(),
+      srv({ type: 'error', payload: { code: 'x', message: 'secret text' } }),
+    ).s
+    expect(r.screen).toBe('failed')
+    expect(r.failureText).toBe(copy.failed.unknown)
+    expect(run(r, tick(TIMERS.failedMs)).s.screen).toBe('idle')
+  })
+  it('timeout: THINKING longer than thinkingTimeoutMs becomes FAILED', () => {
+    expect(run(waiting(), tick(TIMERS.thinkingTimeoutMs - 1)).s.screen).toBe('thinking')
+    const r = run(waiting(), tick(TIMERS.thinkingTimeoutMs)).s
+    expect(r.screen).toBe('failed')
+    expect(r.failureText).toBe(copy.failed.timeout)
+    expect(r.thinkingFor).toBeNull()
+  })
+  it('awaited card arrives with a final status: wait is dropped, THINKING ends', () => {
+    const r = run(waiting(), srv({ type: 'card.new', payload: card('9', { status: 'skipped' }) })).s
+    expect(r.thinkingFor).toBeNull()
+    expect(r.screen).toBe('idle')
+  })
+  it('awaited card arrives while the user reads another card: wait is dropped', () => {
+    const s = run(open(1), srv({ type: 'card.thinking', payload: { card_id: '9', from: 'X' } })).s
+    const r = run(s, srv({ type: 'card.new', payload: card('9') })).s
+    expect(r.screen).toBe('card')
+    expect(r.thinkingFor).toBeNull()
+  })
+  it('edited card removed from the queue ends THINKING', () => {
+    const s = run(open(2), g('long_press'), g('long_release')).s
+    expect(run(s, { kind: 'queue', queue: [card('2')] }).s.screen).toBe('idle')
+  })
+  it('DONE that interrupted THINKING of a command resumes THINKING, not IDLE', () => {
+    const d = run(
+      command(),
+      { kind: 'queue', queue: [card('5', { status: 'executing' })] },
+      srv({ type: 'card.done', payload: { card_id: '5', summary: ['ok'] } }),
+    ).s
+    expect(d.screen).toBe('done')
+    expect(run(d, tick(TIMERS.doneMs)).s.screen).toBe('thinking')
+    expect(run(d, g('double_tap')).s.screen).toBe('thinking')
+  })
+  it('the awaited card arriving during DONE shows that card afterwards', () => {
+    const d = run(
+      command(),
+      srv({ type: 'card.done', payload: { card_id: '5', summary: ['ok'] } }),
+      srv({ type: 'card.new', payload: card('6') }),
+    ).s
+    const r = run(d, tick(TIMERS.doneMs)).s
+    expect(r.screen).toBe('card')
+    expect(r.cardId).toBe('6')
+  })
+  it('DONE of the awaited card itself does not resume THINKING', () => {
+    const d = run(
+      waiting(),
+      srv({ type: 'card.done', payload: { card_id: '9', summary: ['ok'] } }),
+    ).s
+    expect(run(d, tick(TIMERS.doneMs)).s.screen).toBe('idle')
+  })
+})
+
 describe('listening', () => {
   it('long press on idle starts command, release goes to thinking', () => {
     const a = run(initialState(), g('long_press'))
@@ -314,12 +388,14 @@ describe('done and failed', () => {
     expect(n.screen).toBe('card')
     expect(n.cardId).toBe('2')
   })
-  it('done/failed for unknown id are ignored', () => {
+  it('done/failed for an id not in the queue still show the result', () => {
     const s = open(1)
-    expect(run(s, srv({ type: 'card.done', payload: { card_id: 'zz', summary: [] } })).s).toEqual(s)
-    expect(run(s, srv({ type: 'card.failed', payload: { card_id: 'zz', error: 'x' } })).s).toEqual(
-      s,
-    )
+    const d = run(s, srv({ type: 'card.done', payload: { card_id: 'zz', summary: ['ok'] } })).s
+    expect(d.screen).toBe('done')
+    expect(d.queue).toEqual(s.queue)
+    const f = run(s, srv({ type: 'card.failed', payload: { card_id: 'zz', error: 'x' } })).s
+    expect(f.screen).toBe('failed')
+    expect(f.failureText).toBe('x')
   })
 })
 
@@ -437,7 +513,7 @@ describe('server events and queue', () => {
     expect(b.s).toEqual(s)
     expect(b.fx).toEqual([])
   })
-  it('agent.step, error and pong never break state', () => {
+  it('agent.step and pong never break state; error outside THINKING is ignored', () => {
     const s = open(1)
     expect(
       run(
