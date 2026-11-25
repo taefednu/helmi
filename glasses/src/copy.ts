@@ -61,6 +61,9 @@ export const copy = {
   failed: {
     title: 'Failed',
     unknown: 'Something went wrong',
+    timeout: 'Took too long',
+    notSent: 'Not sent',
+    micUnavailable: 'Mic unavailable',
     /** Причина от бэкенда ≤ 40 (контракт card.failed.error). */
     reason: (text: string) => fit(text, BUDGET.proposal),
   },
