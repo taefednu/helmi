@@ -76,7 +76,7 @@ interface Status {
   done_today: number;
   incoming: number; // серий в сборе или в работе (счётчик IDLE)
   incoming_from?: string; // отправитель, если открыта ровно одна серия; иначе нет
-  integrations: { telegram: 'ok' | 'down'; calendar: 'ok' | 'down'; stt: 'ok' | 'down' };
+  integrations: { telegram: 'ok' | 'down'; calendar: 'ok' | 'down'; stt: 'ok' | 'down'; ai: 'ok' | 'down' };
 }
 ```
 

@@ -5,5 +5,5 @@
   "done_today": 5,
   "incoming": 1,
   "incoming_from": "Amal K.",
-  "integrations": { "telegram": "ok", "calendar": "ok", "stt": "down" }
+  "integrations": { "telegram": "ok", "calendar": "ok", "stt": "down", "ai": "ok" }
 }

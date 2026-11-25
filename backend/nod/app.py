@@ -54,10 +54,10 @@ def build_ports(settings: Settings, link: TelegramLink | None = None) -> Ports:
 
 
 def _brain(settings: Settings) -> tuple[AgentRuntime | None, Triage | None]:
-    """Claude engine and triage; without an Anthropic key the template card stays (fallback)."""
+    """Claude engine and triage; without an Anthropic key: no engine, no cards from messages."""
     key = settings.anthropic_api_key.get_secret_value()
     if not key:
-        log.warning("no ANTHROPIC_API_KEY: incoming messages get the template card, no agent")
+        log.warning("no ANTHROPIC_API_KEY: the AI is not connected, no cards from messages")
         return None, None
     client = make_client(key)
 
@@ -113,6 +113,7 @@ def create_app(
                 telegram="ok" if link.connected else "down",
                 calendar="ok" if settings.google_token_path.exists() else "down",
                 stt="ok" if isinstance(hub.ingest, LiveIngest) and hub.ingest.stt else "down",
+                ai="ok" if isinstance(hub.ingest, LiveIngest) and hub.ingest.runtime else "down",
             )
         if n := await hub.queue.recover(hub.now()):
             log.warning("recovered %d interrupted cards", n)

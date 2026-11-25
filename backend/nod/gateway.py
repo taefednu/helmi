@@ -180,7 +180,10 @@ class Hub:
         today = self.now().date()
         done = self._done_n if self._done_day == today else 0
         # mock/replay run on fake ports: everything is ok; live reports the real thing
-        ok = (self.integrations or (lambda: Integrations(telegram="ok", calendar="ok", stt="ok")))()
+        ok = (
+            self.integrations
+            or (lambda: Integrations(telegram="ok", calendar="ok", stt="ok", ai="ok"))
+        )()
         n, who = self.incoming() if self.incoming else (0, None)
         return Status(
             agent=self.agent, mode=self.settings.mode, waiting=waiting, done_today=done,

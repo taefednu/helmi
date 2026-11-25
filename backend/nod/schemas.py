@@ -96,6 +96,7 @@ class Integrations(_Model):
     telegram: Literal["ok", "down"]
     calendar: Literal["ok", "down"]
     stt: Literal["ok", "down"]
+    ai: Literal["ok", "down"]  # the agent engine (Anthropic key); down = no cards from messages
 
 
 class Status(_Model):

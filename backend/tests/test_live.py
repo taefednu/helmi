@@ -1,5 +1,4 @@
 import logging
-import os
 import signal
 from collections.abc import Callable, Generator
 from dataclasses import replace
@@ -16,6 +15,7 @@ from nod.app import create_app
 from nod.chat_policy import ChatInfo
 from nod.gateway import Hub
 from nod.live import LiveIngest
+from nod.schemas import Action, TgSendMessage
 from nod.settings import Settings
 from nod.stt import SttError
 from tests.fake_tg import FakeTg
@@ -23,6 +23,7 @@ from tests.fake_tg import FakeTg
 SECRET = "the-secret-text-of-a-message"
 VOICE_TEXT = "a transcript nobody may log"
 OGG = b"OggS-fake-audio"
+CANARY = "CANARY-7f3a"
 
 
 class FakeStt:
@@ -63,6 +64,19 @@ class Env:
         for h in self.tg.handlers:  # every registered handler sees the update, as in Telethon
             self.client.portal.call(h, m)  # pyright: ignore[reportOptionalMemberAccess]
 
+    def seed_card(self, chat_id: str = "7", title: str = "Amal") -> None:
+        """A pending card with a send action (the live path makes it only with the AI engine)."""
+        ingest = cast("LiveIngest", cast("FastAPI", self.client.app).state.hub.ingest)
+        send = TgSendMessage(
+            kind="tg.send_message", chat_id=chat_id, chat_title=title, text="ok", reply_to=42
+        )
+        actions: list[Action] = [send]
+        assert self.client.portal is not None
+        self.client.portal.call(
+            ingest._card,  # pyright: ignore[reportPrivateUsage]
+            "incoming", "Amal Karimov", "gist", "Reply: ok?", "ok", actions,
+        )
+
     def ws(self) -> Any:
         return self.client.websocket_connect(f"/ws?token={self.token}")
 
@@ -97,9 +111,10 @@ def make_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[Calla
     monkeypatch.chdir(tmp_path)  # a stray file written by the code under test would show up here
 
     def make(stt: FakeStt | None = None, authorized: bool = True, **kw: Any) -> Env:
+        kw.setdefault("db_path", ":memory:")
         s = Settings(
             _env_file=None,  # pyright: ignore[reportCallIssue]
-            mode="live", db_path=":memory:", expiry_check_seconds=3600,
+            mode="live", expiry_check_seconds=3600,
             tg_send_delay_min_ms=0, tg_send_delay_max_ms=0, **kw,
         )  # fmt: skip
         tg = FakeTg(authorized=authorized)
@@ -118,23 +133,14 @@ def make_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[Calla
         c.__exit__(None, None, None)
 
 
-def test_text_message_becomes_template_card_and_approve_sends(
-    make_env: Callable[..., Env],
-) -> None:
+def test_card_approve_sends(make_env: Callable[..., Env]) -> None:
     env = make_env()
     with env.ws() as ws:
         ws.receive_json()  # hello
-        env.deliver(msg())
+        env.seed_card()
         got = frames_until(ws, "card.new")
         assert [m["type"] for m in got] == ["card.thinking", "card.new"]
-        assert got[0]["payload"]["from"] == "Amal Karimov"
         card = got[1]["payload"]
-        assert card["from"] == "Amal Karimov" and card["gist"] == SECRET
-        assert (card["proposal"], card["preview"], card["source"]) == (
-            "Reply: ok?",
-            "ok",
-            "incoming",
-        )
         assert card["actions"] == [
             {"kind": "tg.send_message", "chat_id": "7", "chat_title": "Amal", "text": "ok",
              "reply_to": 42}
@@ -147,28 +153,20 @@ def test_text_message_becomes_template_card_and_approve_sends(
     assert env.tg.sent == [("7", "ok", 42)]
 
 
-# tz: F2-5
-def test_voice_message_is_transcribed_in_memory(
-    make_env: Callable[..., Env], tmp_path: Path
+# INV-5: without an AI engine a message makes no card, so its text reaches neither DB nor logs
+def test_no_engine_no_card_and_ai_is_down(
+    make_env: Callable[..., Env], tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    stt = FakeStt()
-    env = make_env(stt)
-    with env.ws() as ws:
-        ws.receive_json()
-        env.deliver(msg(text="", voice_seconds=67))
-        card = frames_until(ws, "card.new")[-1]["payload"]
-    assert card["gist"] == f"Voice 1:07: {VOICE_TEXT}"
-    assert stt.calls == [(len(OGG), "voice.ogg")]  # bytes straight to the provider
-    assert os.listdir(tmp_path) == []  # nothing written to disk
-
-
-def test_long_voice_gist_fits_the_card_budget(make_env: Callable[..., Env]) -> None:
-    env = make_env(FakeStt("x" * 300))
-    with env.ws() as ws:
-        ws.receive_json()
-        env.deliver(msg(text="", voice_seconds=5))
-        gist = frames_until(ws, "card.new")[-1]["payload"]["gist"]
-    assert len(gist) == 90 and gist.startswith("Voice 0:05: xxx")
+    caplog.set_level(logging.DEBUG)
+    env = make_env(FakeStt(f"voice {CANARY}"), db_path=str(tmp_path / "nod.db"))
+    env.deliver(msg(text=f"text {CANARY}"))
+    env.deliver(msg(msg_id=43, text="", voice_seconds=3))
+    env.client.post(f"/api/dev/inject?token={env.token}", json={"chat": "amal", "text": CANARY})
+    assert env.queue() == []
+    assert env.client.get(f"/api/status?token={env.token}").json()["integrations"]["ai"] == "down"
+    assert CANARY not in caplog.text
+    for f in tmp_path.rglob("*"):
+        assert not f.is_file() or CANARY.encode() not in f.read_bytes(), f.name
 
 
 @pytest.mark.parametrize(
@@ -201,13 +199,6 @@ def test_blocklisted_private_chat_makes_no_card(make_env: Callable[..., Env]) ->
     assert env.queue() == []
 
 
-def test_allowlisted_group_makes_a_card(make_env: Callable[..., Env]) -> None:
-    env = make_env(group_allowlist=["team"])
-    env.deliver(msg(chat=ChatInfo("group", 8, -8, ("team",)), chat_title="Team"))
-    card = env.queue()[0]
-    assert card["actions"][0]["chat_id"] == "-8"
-
-
 def test_voice_that_cannot_be_transcribed_makes_no_card(
     make_env: Callable[..., Env], caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -220,22 +211,6 @@ def test_voice_that_cannot_be_transcribed_makes_no_card(
     assert "provider down" not in caplog.text
 
 
-def test_oversized_voice_is_not_downloaded(make_env: Callable[..., Env]) -> None:
-    downloads: list[int] = []
-
-    async def download() -> bytes:
-        downloads.append(1)
-        return OGG
-
-    stt = FakeStt()
-    env = make_env(stt, voice_max_bytes=100, voice_max_seconds=60)
-    env.deliver(msg(text="", voice_seconds=61, download_voice=download))  # too long
-    env.deliver(msg(text="", voice_seconds=5, voice_bytes=101, download_voice=download))  # heavy
-    assert downloads == [] and stt.calls == [] and env.queue() == []
-    env.deliver(msg(text="", voice_seconds=60, voice_bytes=100, download_voice=download))
-    assert downloads == [1] and len(env.queue()) == 1  # at the limit is fine
-
-
 def test_no_message_text_in_logs(
     make_env: Callable[..., Env], caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -245,6 +220,7 @@ def test_no_message_text_in_logs(
         ws.receive_json()
         env.deliver(msg())
         env.deliver(msg(text="", voice_seconds=3))
+        env.seed_card()
         frames_until(ws, "card.new")
     env.deliver(msg(text="", voice_seconds=3, download_voice=_boom))  # error path
     assert SECRET not in caplog.text and VOICE_TEXT not in caplog.text
@@ -270,7 +246,7 @@ def test_glasses_voice_command_and_edit(make_env: Callable[..., Env]) -> None:
         assert (card["gist"], card["proposal"]) == ("You asked: call Amal tomorrow", "Noted")
         assert stt.calls[0][1] == "voice.wav" and stt.calls[0][0] > 640  # WAV header added
 
-        env.deliver(msg())  # a card with a send action to edit
+        env.seed_card()  # a card with a send action to edit
         frames_until(ws, "card.new")
         target = env.queue()[-1]
         stt.text = "sure, 5 pm works"
@@ -293,7 +269,7 @@ def test_voice_failure_reports_error_and_restores_the_edited_card(
     env = make_env(FakeStt(fail=True))
     with env.ws() as ws:
         ws.receive_json()
-        env.deliver(msg())
+        env.seed_card()
         card = frames_until(ws, "card.new")[-1]["payload"]
         ws.send_json(
             {
@@ -308,14 +284,12 @@ def test_voice_failure_reports_error_and_restores_the_edited_card(
     assert env.queue()[0]["status"] == "pending" and env.queue()[0]["preview"] == "ok"
 
 
-def test_inject_in_live_makes_the_template_card(make_env: Callable[..., Env]) -> None:
+def test_inject_in_live_without_engine_makes_no_card(make_env: Callable[..., Env]) -> None:
     env = make_env(authorized=False)  # no Telegram needed
     r = env.client.post(
         f"/api/dev/inject?token={env.token}", json={"chat": "amal", "text": "hello there"}
     )
-    assert r.status_code == 202
-    card = env.queue()[0]
-    assert (card["from"], card["gist"], card["proposal"]) == ("amal", "hello there", "Reply: ok?")
+    assert r.status_code == 202 and env.queue() == []
 
 
 def test_status_reports_real_integrations(make_env: Callable[..., Env]) -> None:
@@ -323,9 +297,11 @@ def test_status_reports_real_integrations(make_env: Callable[..., Env]) -> None:
         return env.client.get(f"/api/status?token={env.token}").json()["integrations"]
 
     # no Google token yet (calendar arrives in phase 4): calendar is down, not a fake ok
-    assert integ(make_env(FakeStt())) == {"telegram": "ok", "calendar": "down", "stt": "ok"}
+    assert integ(make_env(FakeStt())) == {
+        "telegram": "ok", "calendar": "down", "stt": "ok", "ai": "down",
+    }  # fmt: skip
     assert integ(make_env(None, authorized=False)) == {
-        "telegram": "down", "calendar": "down", "stt": "down",
+        "telegram": "down", "calendar": "down", "stt": "down", "ai": "down",
     }  # fmt: skip
 
 
@@ -349,8 +325,6 @@ def test_messages_flow_after_sign_in_without_restart(make_env: Callable[..., Env
             break
         env.client.get("/api/telegram/status")
     assert env.tg.handler is not None
-    env.deliver(msg())
-    assert len(env.queue()) == 1
     st = env.client.get(f"/api/status?token={env.token}").json()
     assert st["integrations"]["telegram"] == "ok"
 
@@ -404,7 +378,7 @@ def test_thinking_card_always_ends(make_env: Callable[..., Env]) -> None:
         ws.receive_json()
         hub: Hub = cast(FastAPI, env.client.app).state.hub
         hub.queue.create = broken  # pyright: ignore[reportAttributeAccessIssue]
-        env.deliver(msg())
+        env.seed_card()
         got = frames_until(ws, "card.failed")
     assert [m["type"] for m in got] == ["card.thinking", "card.failed"]
 
@@ -473,10 +447,7 @@ def test_reconnect_does_not_double_the_cards(make_env: Callable[..., Env]) -> No
     env.client.portal.call(ingest.attach, env.tg)  # pyright: ignore[reportOptionalMemberAccess]
     with env.ws() as ws:
         ws.receive_json()  # hello
-        env.deliver(msg())
-        frames_until(ws, "card.new")
-    q = env.client.get(f"/api/queue?token={env.token}").json()
-    assert len(q) == 1 and len(env.tg.handlers) == 1
+    assert len(env.tg.handlers) == 1
 
 
 def test_connecting_telegram_reads_no_history(make_env: Callable[..., Env]) -> None:

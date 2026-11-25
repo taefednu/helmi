@@ -41,12 +41,8 @@ from nod.style import style_samples
 
 log = logging.getLogger(__name__)
 
-# Phase 3 template; the agent (phase 4) replaces it.
-REPLY_PROPOSAL = "Reply: ok?"
-REPLY_TEXT = "ok"
 COMMAND_PROPOSAL = "Noted"
 COMMAND_GIST = "You asked: "
-VOICE_GIST = "Voice {m}:{s:02d}: "
 FROM_MAX, GIST_MAX = 24, 90  # Card budgets
 ERROR_MAX = 40  # card.failed error budget
 AGENT_FAILED = "Agent: {code}"  # code is short and never carries chat text
@@ -205,15 +201,6 @@ class LiveIngest:
             log.error("card %s not created: %s", cid, type(e).__name__)
             await self.hub.card_failed(cid, "Failed")
 
-    async def _reply_card(
-        self, from_: str, gist: str, chat_id: str, title: str, reply_to: int | None
-    ) -> None:
-        send = TgSendMessage(
-            kind="tg.send_message", chat_id=chat_id, chat_title=title, text=REPLY_TEXT,
-            reply_to=reply_to,
-        )  # fmt: skip
-        await self._card("incoming", from_, gist, REPLY_PROPOSAL, REPLY_TEXT, [send])
-
     # ── Telegram ─────────────────────────────────────────────────────────
     def _voice_over_limit(self, m: IncomingMessage) -> bool:
         cfg = self.hub.settings
@@ -235,7 +222,6 @@ class LiveIngest:
         return await self.stt.transcribe(audio, "voice.ogg")
 
     async def on_message(self, m: IncomingMessage) -> None:
-        t0 = time.monotonic()
         try:
             if m.service or not await allowed(m.chat, self.hub.settings, m.is_archived):
                 return
@@ -248,19 +234,8 @@ class LiveIngest:
             if self.runtime is not None:
                 await self._add(m)
                 return
-            gist = m.text
-            if m.voice_seconds is not None:
-                if not self._voice_allowed(m):
-                    return
-                text = await self._transcribe_voice(m)
-                mins, secs = divmod(m.voice_seconds, 60)
-                gist = VOICE_GIST.format(m=mins, s=secs) + text
-            if not gist.strip():
-                return  # photo, sticker, ...
-            await self._reply_card(
-                m.sender_name, gist, str(m.chat.marked_id), m.chat_title, m.msg_id
-            )
-            log.info("message %s -> card in %.2fs", m.msg_id, time.monotonic() - t0)
+            # No AI engine: no card at all, a template card would store the raw text (INV-5)
+            log.info("message %s skipped: the AI is not connected", m.msg_id)
         except SttError as e:
             log.error("voice message %s not transcribed: %s", m.msg_id, type(e).__name__)
         except Exception as e:  # a handler error must not kill the Telethon update loop
@@ -610,8 +585,7 @@ class LiveIngest:
         agent the text goes through a series, triage and the agent like a real message."""
         body = text or voice_fixture or ""
         if self.runtime is None:
-            await self._reply_card(chat, body, chat, chat, None)
-            return
+            return  # the AI is not connected: no card
         s = self._series(chat, chat, chat, None)
         s.items.append(SeriesItem("text", body, sender=chat))
         s.ids.append(None)
