@@ -196,3 +196,33 @@ def test_session_files_are_private(tmp_path: Any) -> None:
     bare = tmp_path / "bare"  # Telethon appends the suffix itself
     lock_session(bare)
     assert mode(tmp_path / "bare.session") == 0o600
+
+
+def test_qr_svg_scales_and_decodes() -> None:
+    import io
+    import re
+
+    import segno
+    import zxingcpp
+    from PIL import Image
+
+    from nod.tg_web import qr_svg
+
+    url = "tg://login?token=AQAAAABn-abcdefghijklmnopqrstuvwxyz0123456789_ABCDEFG"
+    svg = qr_svg(url)
+    head = svg[: svg.index(">")]
+    assert "viewBox" in head and "width=" not in head and "height=" not in head  # page sizes it
+    side = segno.make(url, error="m").symbol_size(scale=1, border=4)[0]
+    assert re.search(rf'viewBox="0 0 {side} {side}"', head)  # 4-module quiet zone included
+    png = io.BytesIO()
+    segno.make(url, error="m").save(png, kind="png", scale=8, border=4)
+    found = zxingcpp.read_barcodes(Image.open(io.BytesIO(png.getvalue())))
+    assert [b.text for b in found] == [url]
+
+
+async def test_qr_refreshes_on_timer() -> None:
+    fake = FakeTg()
+    link = TelegramLink(fake, qr_refresh_seconds=25)
+    await link.begin_login()
+    await asyncio.sleep(0)
+    assert link.qr_url is not None and 0 < link.qr_refresh_in() <= 25

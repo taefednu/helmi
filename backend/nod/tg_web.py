@@ -18,8 +18,9 @@ TG_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Nod: connect Telegram</title>
 <style>body{font-family:sans-serif;max-width:24rem;margin:3rem auto;text-align:center}
-svg{width:16rem;height:16rem}input{font-size:1.2rem}button{font-size:1.2rem;margin-top:1rem}
-</style></head><body><h1>Nod</h1><p id="m">Loading...</p><div id="qr"></div>
+#qr svg{display:block;width:300px;height:300px;margin:1rem auto;background:#fff}
+input{font-size:1.2rem}button{font-size:1.2rem;margin-top:1rem}
+</style></head><body><h1>Nod</h1><p id="m">Loading...</p><div id="qr"></div><p id="t"></p>
 <form id="f" hidden><p>Your account has a cloud password. Enter it:</p>
 <input id="p" type="password" autocomplete="off" required><br><button>Sign in</button></form>
 <script>
@@ -37,8 +38,9 @@ async function tick() {
   }
   $("m").textContent = T[s.state];
   $("qr").innerHTML = s.state === "login" ? (s.qr_svg || "") : "";
+  $("t").textContent = s.state === "login" && s.qr_svg ? `New code in ${s.qr_refresh_in} s` : "";
   $("f").hidden = s.state !== "password";
-  if (s.state === "login" || s.state === "password") setTimeout(tick, 2000);
+  if (s.state === "login" || s.state === "password") setTimeout(tick, 1000);
 }
 $("f").onsubmit = async (e) => {
   e.preventDefault();
@@ -50,6 +52,13 @@ $("f").onsubmit = async (e) => {
 tick();
 </script></body></html>
 """
+
+
+def qr_svg(url: str) -> str:
+    """Scalable QR: viewBox only (the page sets the size), 4-module white quiet zone."""
+    return segno.make(url, error="m").svg_inline(
+        scale=1, border=4, omitsize=True, dark="#000", light="#fff"
+    )
 
 
 class PasswordRequest(BaseModel):
@@ -75,7 +84,8 @@ def build_tg_router() -> APIRouter:
         qr = link.qr_url if link.state == "login" else None
         return {
             "state": link.state,
-            "qr_svg": segno.make(qr, error="l").svg_inline(scale=8, border=2) if qr else None,
+            "qr_svg": qr_svg(qr) if qr else None,
+            "qr_refresh_in": link.qr_refresh_in() if qr else None,
         }
 
     @r.post("/api/telegram/login")

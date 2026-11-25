@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     # FloodWait longer than the cap fails the card instead of waiting/retrying blindly.
     tg_send_delay_min_ms: int = Field(500, validation_alias="NOD_TG_SEND_DELAY_MIN_MS")
     tg_send_delay_max_ms: int = Field(1500, validation_alias="NOD_TG_SEND_DELAY_MAX_MS")
+    # Telegram's QR token lives ~30 s; refresh a bit earlier so a scan never hits a dying code.
+    tg_qr_refresh_seconds: float = Field(25.0, validation_alias="NOD_TG_QR_REFRESH_SECONDS")
     tg_floodwait_max_seconds: int = Field(30, validation_alias="NOD_TG_FLOODWAIT_MAX_SECONDS")
     # Voice messages above these are not downloaded (STT providers cap uploads at 25 MB).
     voice_max_bytes: int = Field(25 * 1024 * 1024, validation_alias="NOD_VOICE_MAX_BYTES")

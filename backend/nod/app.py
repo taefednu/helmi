@@ -68,7 +68,7 @@ def create_app(
             await hub.ingest.attach(client)
         await hub.push_status()
 
-    link = TelegramLink(tg_client if live else None, on_connected)
+    link = TelegramLink(tg_client if live else None, on_connected, settings.tg_qr_refresh_seconds)
     install_log_redaction()
 
     @asynccontextmanager

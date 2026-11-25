@@ -381,7 +381,11 @@ def test_telegram_not_configured_without_keys() -> None:
     s = Settings(_env_file=None, mode="live", db_path=":memory:")  # pyright: ignore[reportCallIssue]
     with TestClient(create_app(s), client=("127.0.0.1", 1), base_url="http://localhost") as c:
         assert c.get("/telegram").status_code == 200
-        assert c.get("/api/telegram/status").json() == {"state": "not_configured", "qr_svg": None}
+        assert c.get("/api/telegram/status").json() == {
+            "state": "not_configured",
+            "qr_svg": None,
+            "qr_refresh_in": None,
+        }
         assert c.post("/api/telegram/login").status_code == 202  # harmless
         assert c.get("/api/health").json()["ok"] is True
 

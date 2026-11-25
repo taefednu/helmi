@@ -6,6 +6,7 @@ Logs carry error type names only: no message text, QR urls, tokens or passwords.
 import asyncio
 import logging
 import random
+import time
 from collections.abc import Awaitable, Callable
 from typing import Literal
 
@@ -30,10 +31,13 @@ class TelegramLink:
         self,
         client: TgClient | None,
         on_connected: Callable[[TgClient], Awaitable[None]] | None = None,
+        qr_refresh_seconds: float = 25.0,
     ) -> None:
         self.client = client
         self.state: LinkState = "not_configured" if client is None else "login"
         self.qr_url: str | None = None
+        self.qr_refresh_seconds = qr_refresh_seconds
+        self.qr_shown_at = 0.0  # monotonic time the current code appeared
         self._on_connected = on_connected
         self._task: asyncio.Task[None] | None = None
 
@@ -80,20 +84,29 @@ class TelegramLink:
         assert self.client is not None
         try:
             qr = await self.client.qr_login()
-            self.qr_url = qr.url
+            self._show(qr.url)
             while True:
                 try:
-                    await qr.wait()
+                    async with asyncio.timeout(self.qr_refresh_seconds):
+                        await qr.wait()
                     break
-                except TimeoutError:  # expired unscanned: new code
+                except TimeoutError:  # not scanned in time: a fresh code
                     await qr.recreate()
-                    self.qr_url = qr.url
+                    self._show(qr.url)
             await self._set_connected()
         except PasswordNeeded:
             self.state, self.qr_url = "password", None
         except Exception as e:
             log.error("telegram qr login failed: %s", type(e).__name__)
             self.state, self.qr_url = "error", None
+
+    def _show(self, url: str) -> None:
+        self.qr_url, self.qr_shown_at = url, time.monotonic()
+
+    def qr_refresh_in(self) -> int:
+        """Whole seconds until the current code is replaced (for the page countdown)."""
+        left = self.qr_shown_at + self.qr_refresh_seconds - time.monotonic()
+        return max(0, round(left))
 
     async def submit_password(self, password: str) -> bool:
         """The 2FA password goes straight to Telegram; it is not logged or kept."""
