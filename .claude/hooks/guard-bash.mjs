@@ -3,13 +3,23 @@
 import { readInput } from './lib.mjs';
 const d = readInput();
 const cmd = d?.tool_input?.command || '';
+// Push — белым списком (решение Илиана 25.11: обычный push сам, после зелёных проверок). Чёрный список флагов
+// не годится: git понимает сокращения (`--forc`, `--del`), кластеры (`-uf`), `+ref`, `:ref`, URL вместо remote.
+// Подкоманду ищем по токенам сегмента, а не по тексту: `git commit -m "push -f"` — не push.
+const PUSH_OK = /^(-u )?(origin( [A-Za-z0-9_][\w.\/-]*(:[A-Za-z0-9_][\w.\/-]*)?)?)?$/;
+for (const seg of cmd.split(/[;&|\n()`]/)) {
+  const t = seg.trim().split(/\s+/);
+  let i = t.findIndex((x) => x === 'git' || x.endsWith('/git'));
+  if (i < 0) continue;
+  let globals = 0;
+  for (i++; i < t.length && t[i].startsWith('-'); i++) { globals++; if (t[i] === '-C' || t[i] === '-c') i++; }
+  if (t[i] !== 'push') continue;
+  if (globals || !PUSH_OK.test(t.slice(i + 1).join(' '))) {
+    console.error(`guard-bash: разрешён только git push [-u] [origin [ветка]]; force, удаление, URL и прочие флаги — спроси Илиана: ${cmd}`);
+    process.exit(2);
+  }
+}
 const rules = [
-  // [^;&|\n]* — флаг ищем в той же команде: `git push … ; pkill -f x` не должен считаться force push.
-  // `git\b.*\bpush` — допускает глобальные опции (`git -C x push`); `-\w*f` — кластеры (`-uf`); ['"]? — кавычки вокруг refspec.
-  [/\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(--force|\s-\w*f|\s['"]?\+\S)/, 'force push запрещён'],
-  // Обычный push разрешён (решение Илиана 25.11) — только после зелёных проверок; удаление веток на remote — нет.
-  // Push по URL/пути вместо имени remote — тоже спросить: уводит код в чужой репозиторий.
-  [/\bgit\b[^;&|\n]*\bpush\b[^;&|\n]*(\s--delete\b|\s-\w*d|\s['"]?:\S|--mirror|--prune|\s['"]?(https?:|git@|ssh:|file:|\.{0,2}\/))/, 'push с удалением на remote или по URL — спроси Илиана'],
   [/git\s+reset\s+--hard/, 'reset --hard уничтожает работу — спроси Илиана'],
   [/git\s+clean\s+-[a-z]*f/, 'git clean -f удаляет файлы — спроси Илиана'],
   [/rm\s+-[a-z]*r[a-z]*\s+(\/|~|\.\s*$|\*|docs\b|\.claude\b)/, 'удаление корня, docs или .claude запрещено'],
