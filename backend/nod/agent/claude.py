@@ -12,6 +12,8 @@ from anthropic.types import Message
 
 from nod.agent.runtime import (
     FINISH_TOOL,
+    GIST_BUDGET,
+    PROPOSAL_BUDGET,
     AgentError,
     Draft,
     Image,
@@ -146,7 +148,8 @@ class ClaudeRuntime:
         messages: list[dict[str, Any]] = [{"role": "user", "content": first}]
         actions: list[Action] = []
 
-        for _ in range(limits.max_iterations):
+        for i in range(limits.max_iterations):
+            last = i == limits.max_iterations - 1
             msg = await call_model(
                 self._client,
                 model=self._model,
@@ -204,6 +207,16 @@ class ClaudeRuntime:
                     results.append(_result(fid, "gist and proposal must be strings", True))
                 elif not actions:
                     return None
+                elif not last and (len(gist) > GIST_BUDGET or len(proposal) > PROPOSAL_BUDGET):
+                    # Back to the model: display.py would cut the tail (and the deadline).
+                    results.append(
+                        _result(
+                            fid,
+                            f"too long: gist limit {GIST_BUDGET}, proposal limit {PROPOSAL_BUDGET} "
+                            "characters. Shorten the words and keep what, when and the deadline.",
+                            True,
+                        )
+                    )
                 else:
                     return Draft(gist=gist, proposal=proposal, actions=actions)
             messages.append({"role": "user", "content": results})

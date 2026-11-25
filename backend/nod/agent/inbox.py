@@ -103,7 +103,8 @@ most {PREVIEW_BUDGET} characters. If it is rejected as too long, shorten it and 
 the incoming message is about; proposal is a verb phrase (for example "Reply: yes"). Describe \
 emoji in words in gist. gist keeps every key point of the incoming message (what, when, where, \
 what to take or buy): shorten the words, not the points. If it does not fit in 90 characters, \
-keep the most important points: what, when, where.
+keep the most important points: what, when, where. A date or deadline matters more than details: \
+never drop it. If finish is rejected as too long, shorten the words and call it again.
 - A photo you have not seen: if the right reply depends on what is in the photo, do not ask about \
 it ("which perfume?", "what is that?") and do not guess. Propose a neutral short reply that holds \
 without the image (for example that the user will look later), and write "photo not viewed" in gist.

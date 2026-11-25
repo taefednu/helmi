@@ -9,6 +9,7 @@ import pytest
 
 from nod.agent.claude import ClaudeRuntime, make_client
 from nod.agent.inbox import ChatMessage, InboxAgent, InboxInput, SeriesItem
+from nod.agent.runtime import GIST_BUDGET
 from nod.agent.triage import triage
 from nod.settings import Settings
 from tests.test_agent_support import NOW, FakeReader
@@ -73,3 +74,4 @@ async def test_case(case: dict[str, Any], latencies: dict[str, list[float]]) -> 
         assert "?" not in reply, reply
     for alts in expect.get("gist_points", []):
         assert any(w in _norm(draft.gist) for w in alts), draft.gist
+    assert len(draft.gist) <= GIST_BUDGET, draft.gist

@@ -1,0 +1,34 @@
+{
+  "id": "en_task_series_deadline",
+  "chat_title": "Dana",
+  "sender": "Dana",
+  "items": [
+    {
+      "kind": "text",
+      "text": "hi, about the report"
+    },
+    {
+      "kind": "text",
+      "text": "we still need the Q3 numbers from the Tashkent office plus the signed budget form and the client list"
+    },
+    {
+      "kind": "text",
+      "text": "everything is due Saturday at noon, please confirm you can do it"
+    }
+  ],
+  "history": [],
+  "style": [
+    "ok will do",
+    "sure, sending tonight"
+  ],
+  "expect": {
+    "needs_action": true,
+    "script": "latin",
+    "gist_points": [
+      [
+        "saturday",
+        "sat"
+      ]
+    ]
+  }
+}

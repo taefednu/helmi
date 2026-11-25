@@ -4,7 +4,7 @@ from typing import Any
 import pytest
 
 from nod.agent.claude import ClaudeRuntime
-from nod.agent.runtime import AgentError, Image, Limits, Tool, ToolOutput
+from nod.agent.runtime import GIST_BUDGET, AgentError, Image, Limits, Tool, ToolOutput
 from nod.schemas import TgSendMessage
 from tests.test_agent_support import FakeClient, conn_error, reply, text, use
 
@@ -87,6 +87,30 @@ async def test_finish_after_rejected_propose_is_not_accepted() -> None:
     assert d is not None and len(d.actions) == 1
     results = c.messages.calls[1]["messages"][2]["content"]
     assert results[1]["is_error"] and "not accepted" in results[1]["content"]
+
+
+async def test_gist_over_budget_goes_back_to_the_model() -> None:
+    c = FakeClient(
+        reply(
+            use("propose", "a", text="ok"),
+            use("finish", "b", gist="x" * (GIST_BUDGET + 1), proposal="p"),
+        ),
+        reply(use("finish", "c", gist="x" * GIST_BUDGET, proposal="p")),
+    )
+    d = await run(c)
+    assert d is not None and len(d.gist) == GIST_BUDGET and len(c.messages.calls) == 2
+    err = c.messages.calls[1]["messages"][2]["content"][1]
+    assert err["is_error"] and "deadline" in err["content"]
+
+
+async def test_last_iteration_accepts_long_gist() -> None:
+    long = "x" * (GIST_BUDGET + 1)
+    c = FakeClient(
+        reply(use("propose", "a", text="ok"), use("finish", "b", gist=long, proposal="p")),
+        reply(use("finish", "c", gist=long, proposal="p")),
+    )
+    d = await run(c, Limits(max_iterations=2, timeout_seconds=5))
+    assert d is not None and d.gist == long
 
 
 async def test_unknown_tool_and_tool_crash_are_reported_to_model() -> None:
