@@ -180,6 +180,21 @@ describe('S7: the item (F6-3)', () => {
     expect(len(c['hdr']?.content ?? '')).toBeLessThanOrEqual(BUDGET.header)
   })
 
+  it('header: agent · with; agent alone without «with»; wraps by word', () => {
+    const hdr = (id: string) => pageFor(open(id)).containers.find((c) => c.name === 'hdr')?.content
+    expect(hdr('seed-item-errands-alina')).toBe(`${copy.agent.names.errands} · Alina`)
+    expect(hdr('seed-item-pitcher-deck')).toBe(copy.agent.names.pitcher)
+    const now = (text: string) =>
+      pageFor(
+        base({
+          screen: 'item',
+          agentId: 'errands',
+          items: items.map((i) => ({ ...i, now: text })),
+        }),
+      ).containers.find((c) => c.name === 'now')?.content
+    expect(now('x'.repeat(40) + ' 16:00 ok')).toBe('x'.repeat(40) + '\n16:00 ok')
+  })
+
   it('done: «now» starts with ■ and the action is the receipt', () => {
     const c = Object.fromEntries(
       pageFor(open('seed-item-errands-invoice')).containers.map((x) => [x.name, x]),

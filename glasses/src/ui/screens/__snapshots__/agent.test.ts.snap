@@ -42,7 +42,7 @@ hint b1 ★input: "Tap — open · Swipe — next""
 
 exports[`S7: the item (F6-3) > done 1`] = `
 "[img icon 20x20 errands/dim]
-hdr b2: "Errands · Счёт от Amal"
+hdr b2: "Errands · Amal"
 was b2: "Ты просил отправить Amal счёт."
 now b2: "■ Отправлено в 10:01. Amal прочитал."
 act b4 frame: "Tap — show what was sent"
@@ -51,7 +51,7 @@ hint b1 ★input: "Double tap — back""
 
 exports[`S7: the item (F6-3) > failed 1`] = `
 "[img icon 20x20 clients/dim]
-hdr b2: "Clients · Счёт для Madina"
+hdr b2: "Clients · Madina"
 was b2: "Ты просил выставить Madina счёт за октябрь."
 now b3: "Не получилось отправить: Telegram не отвечает."
 act b4 frame: "▶ Повторить отправку?"
@@ -60,16 +60,16 @@ hint b1 ★input: "Tap — yes · Double tap — back""
 
 exports[`S7: the item (F6-3) > needs_you 1`] = `
 "[img icon 20x20 errands/dim]
-hdr b2: "Errands · Встреча с Alina в суб…"
+hdr b2: "Errands · Alina"
 was b2: "Ты просил договориться на субботу."
-now b3: "Alina предлагает субботу 14:00, но там спортзал. После 16:00 ты свободен."
+now b3: "Alina предлагает субботу 14:00, но там\\nспортзал. После 16:00 ты свободен."
 act b4 frame: "▶ Предложить ей 16:30 и поставить в календарь?"
 hint b1 ★input: "Tap — yes · Double tap — back""
 `;
 
 exports[`S7: the item (F6-3) > waiting 1`] = `
 "[img icon 20x20 errands/dim]
-hdr b2: "Errands · Акты от Client X"
+hdr b2: "Errands · Client X"
 was b2: "Ты просил забрать акты за ноябрь."
 now b3: "Я написал им в 11:30. Пока не прочитали."
 act b4 frame: "▶ Напомнить им сейчас?"
@@ -78,7 +78,7 @@ hint b1 ★input: "Tap — yes · Double tap — back""
 
 exports[`S7: the item (F6-3) > working 1`] = `
 "[img icon 20x20 pitcher/dim]
-hdr b2: "Pitcher · Письма инвесторам"
+hdr b2: "Pitcher"
 was b2: "Ты просил найти фонды для раунда."
 now b3: "Нашёл три фонда из пяти. Ищу контакты."
 act b4: ""

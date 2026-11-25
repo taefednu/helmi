@@ -1,7 +1,14 @@
 import { copy } from '../../copy'
 import { currentItem, type AppState } from '../../state/machine'
 import { iconOf, nameOf } from './agent'
+import { wrapLines } from '../reply'
 import type { PageSpec } from './page'
+
+/** Явные переносы по словам: контейнер режет по ширине сам и рвёт «16:00» посередине. */
+const wrap = (text: string): string =>
+  wrapLines(text)
+    .map((l) => l.trimEnd())
+    .join('\n')
 
 /** S7: экран дела — было (тускло), сейчас, действие ▶ (ярко). */
 export function itemScreen(s: AppState): PageSpec {
@@ -37,17 +44,17 @@ export function itemScreen(s: AppState): PageSpec {
         w: 548,
         y: 0,
         h: 36,
-        content: item ? copy.agent.itemHeader(nameOf(s.agentId), item.title) : '',
+        content: item ? copy.agent.itemHeader(nameOf(s.agentId), item.with) : '',
         brightness: 2,
       },
-      { ...box, id: 3, name: 'was', y: 40, h: 56, content: item?.was ?? '', brightness: 2 },
+      { ...box, id: 3, name: 'was', y: 40, h: 56, content: wrap(item?.was ?? ''), brightness: 2 },
       {
         ...box,
         id: 4,
         name: 'now',
         y: 96,
         h: 76,
-        content: item ? (done ? copy.agent.nowDone(item.now) : item.now) : '',
+        content: item ? wrap(done ? copy.agent.nowDone(item.now) : item.now) : '',
         brightness: done ? 2 : 3,
       },
       {
