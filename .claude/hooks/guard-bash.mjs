@@ -10,8 +10,11 @@ const rules = [
   [/git\s+reset\s+--hard/, 'reset --hard уничтожает работу — спроси Илиана'],
   [/git\s+clean\s+-[a-z]*f/, 'git clean -f удаляет файлы — спроси Илиана'],
   [/rm\s+-[a-z]*r[a-z]*\s+(\/|~|\.\s*$|\*|docs\b|\.claude\b)/, 'удаление корня, docs или .claude запрещено'],
-  // grep/rg/sed тоже читают файл; (?![\w-]) не ловит config.environment.ts (из looks).
-  [/\b(cat|less|more|head|tail|type|grep|rg|sed|awk|cut|od|xxd|bat|Get-Content)\s+[^|;&]*(\.env(?!\.example\b)(?![\w-])|\.session\b|secrets[\/\\])/i, 'читать .env, *.session и secrets/ нельзя'],
+  // grep/rg/sed тоже читают файл (из looks). (?<=[\s/\\'"=]) — .env начинает сегмент пути: иначе
+  // `grep import.meta.env src` и `rg process.env` блокировались (фаза 0). (?![\w-]) не ловит config.environment.ts.
+  [/\b(cat|less|more|head|tail|type|grep|rg|sed|awk|cut|od|xxd|bat|Get-Content)\s+[^|;&]*((?<=[\s\/\\'"=])\.env(?!\.example\b)(?![\w-])|\.session\b|secrets[\/\\])/i, 'читать .env, *.session и secrets/ нельзя'],
+  // find -delete / -exec под разрешением Bash(find:*) — это удаление и произвольная команда без вопроса.
+  [/\bfind\b[^;&|\n]*\s-(delete|exec|execdir|ok)\b/, 'find с -delete/-exec — удаление или произвольная команда; сделай отдельной явной командой'],
   // pkill -f X находит и свою же оболочку (её строка содержит X) и убивает её (из Mentorium, block-pkill-self).
   [/(^|[;&|(\n]\s*)(sudo\s+)?pkill\s+(-\w+\s+)*-\w*f\w*\s+(?![^;&|\n]*\[)/, 'pkill -f убьёт свою оболочку — образец с классом символов (pkill -f \'[v]ite\') или kill <pid>'],
   [/git\s+add\s+[^;&|]*(\.env(?!\.example)|\.session\b|secrets[\/\\]|google_token|client_secret)/, 'секреты в git не добавляем'],
