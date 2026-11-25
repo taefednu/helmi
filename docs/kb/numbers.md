@@ -78,3 +78,23 @@
 | `POST /api/input` | `{"action":"double_click"}` → 200 `{"ok":true}`; неверное действие → 400 text/plain |
 | `GET /api/console?since_id=N` | `since_id` исключающий; ответ `{"entries":[{id,level,message,ts}],"total":N}` |
 | `double_click` на корне | кадр гаснет (alpha 0), процесс симулятора завершается сам |
+
+## Плагин очков: константы кода (фаза 1, 25.11.2026)
+Не из документов, а значения в коде — источник указан. При расхождении с `product/glasses-ux.md` — ⚠ ПОПРАВКА в этой таблице.
+| Что | Значение | Источник |
+|---|---|---|
+| Таймаут записи (LISTENING) | 20 с | `glasses/src/config.ts` `TIMERS.recordMs` |
+| «Still working…» на THINKING | 15 с | `config.ts` `TIMERS.thinkingSlowMs` |
+| THINKING → FAILED по таймауту | 45 с | `config.ts` `TIMERS.thinkingTimeoutMs` |
+| DONE | 1 с (1000 мс) | `config.ts` `TIMERS.doneMs` |
+| FAILED | 2 с (2000 мс) | `config.ts` `TIMERS.failedMs` |
+| Шаг tick-таймера | 200 мс | `config.ts` `TICK_MS` |
+| Защита approve после смены карточки без жеста | 800 мс | `config.ts` `APPROVE_GUARD_MS` |
+| Льгота FOREGROUND_EXIT после клика по меню | 500 мс | `config.ts` `MENU_BACKGROUND_GRACE_MS` |
+| Высота строк карточки (meta / prop) | 36 px | `glasses/src/ui/screens/card.ts` (`h: 36`) |
+| Уровень микрофона на LISTENING | `sqrt(level × 4)`, 5 ячеек | `glasses/src/ui/screens/listening.ts` `LEVEL_GAIN`; `copy.listening.level` |
+| Лимит снимка очереди в localStorage | 64 КБ (65 536 байт) | `glasses/src/storage/store.ts` `MAX_SNAPSHOT_BYTES` |
+| Тесты плагина | 279 зелёных | отчёт фазы 1, 25.11.2026 (замер) |
+| Тесты бэкенда | 21 зелёный | отчёт фазы 1, 25.11.2026 (замер) |
+
+⚠ «Речь → ~40–90 %» в комментарии `listening.ts` — оценка автора, не замер. Реальная кривая на речи не проверена (в симуляторе микрофон пустой).
