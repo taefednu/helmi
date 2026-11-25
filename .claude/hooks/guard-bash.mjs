@@ -21,7 +21,9 @@ const rules = [
   [/git\s+add\s+[^;&|]*(\.env(?!\.example)|\.session\b|secrets[\/\\]|google_token|client_secret)/, 'секреты в git не добавляем'],
   // printenv — в любой форме; env — без аргументов (дамп всего окружения), в т.ч. `sudo env`, `/usr/bin/env`,
   // `env | grep`, `$(env)`, на новой строке. (?<![\w.-]) не ловит `cat x.env`, `process.env`; `env FOO=1 cmd` не печатает.
-  [/(?<![\w.-])printenv\b|(?<![\w.-])env(?=[ \t]*($|[;&|)`]))/m, 'не выводи секреты из окружения'],
+  [/(?<![\w.-])printenv\b|(?<![\w.-])env(?=[ \t]*($|[;&|)`<>]|-0\b))/m, 'не выводи секреты из окружения'],
+  // Другие дампы окружения. Хук — страховка от ошибки агента, не граница безопасности: список по тексту команды полным не будет.
+  [/\bexport\s+-p\b|\bdeclare\s+-\w*[xp]|(^|[;&|(`]\s*)set\s*($|[;&|)`<>])|\/proc\/[^\s]*\/environ/m, 'не выводи секреты из окружения'],
   [/echo\s+\$\{?[A-Z_]*(KEY|TOKEN|HASH|SECRET)/, 'не выводи секреты из окружения'],
 ];
 for (const [re, why] of rules) if (re.test(cmd)) { console.error(`guard-bash: ${why}: ${cmd}`); process.exit(2); }
