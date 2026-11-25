@@ -25,6 +25,9 @@ export const TICK_MS = 200
 /** Тап одобряет карточку, только если она стоит на экране без изменений столько мс. */
 export const APPROVE_GUARD_MS = 800
 
+/** FOREGROUND_EXIT в течение стольких мс после клика по меню — побочка меню (симулятор), не уход в фон. */
+export const MENU_BACKGROUND_GRACE_MS = 500
+
 const schema = z.object({
   VITE_NOD_MODE: z.enum(['mock', 'live', 'replay']).default('mock'),
   VITE_NOD_API_URL: z.string().url().default('http://localhost:8787'),

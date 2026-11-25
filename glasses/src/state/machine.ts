@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { Card, Status } from '../api/types'
 import type { Card as CardT, Status as StatusT } from '../api/types'
-import { APPROVE_GUARD_MS, TIMERS } from '../config'
+import { APPROVE_GUARD_MS, MENU_BACKGROUND_GRACE_MS, TIMERS } from '../config'
 import { copy } from '../copy'
 import type { AppEvent, Effect, MenuAction } from './events'
 
@@ -52,6 +52,8 @@ export interface AppState {
   slow: boolean
   /** Мс, сколько текущая карточка стоит на экране без изменений не по жесту (защита от случайного тапа). */
   guardMs: number
+  /** Мс с последнего клика по меню (tick). Симулятор шлёт FOREGROUND_EXIT сразу после клика. */
+  menuMs: number
   listening: Listening | null
   level: number
   doneSummary: string[]
@@ -83,6 +85,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     thinkingEdit: false,
     slow: false,
     guardMs: APPROVE_GUARD_MS,
+    menuMs: MENU_BACKGROUND_GRACE_MS,
     listening: null,
     level: 0,
     doneSummary: [],
@@ -456,6 +459,7 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
     ...s,
     screenMs: ms,
     guardMs: Math.min(APPROVE_GUARD_MS, s.guardMs + Math.max(0, dt)),
+    menuMs: Math.min(MENU_BACKGROUND_GRACE_MS, s.menuMs + Math.max(0, dt)),
   }
   switch (s.screen) {
     case 'listening':
@@ -477,7 +481,7 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     case 'gesture':
       return gesture(s, e.gesture, fx)
     case 'menu':
-      return menu(s, e.action, fx)
+      return menu({ ...s, menuMs: 0 }, e.action, fx)
     case 'server':
       return server(s, e.event)
     case 'queue':
@@ -496,7 +500,7 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     }
     case 'background': {
       // Приватность: фоновый плагин не пишет микрофон.
-      if (s.screen !== 'listening') return s
+      if (s.screen !== 'listening' || s.menuMs < MENU_BACKGROUND_GRACE_MS) return s
       fx.push({ kind: 'mic_cancel' })
       return go(s, s.listening?.returnTo ?? 'idle')
     }
