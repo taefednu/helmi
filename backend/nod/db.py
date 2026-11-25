@@ -1,4 +1,4 @@
-"""SQLite connection and schema. Tables are added here (cards now; pairing/tokens in T5)."""
+"""SQLite connection and schema. Tables are added here (cards, pairs, tokens)."""
 
 from pathlib import Path
 
@@ -19,6 +19,17 @@ CREATE TABLE IF NOT EXISTS cards (
     actions     TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS cards_status_created ON cards (status, created_at);
+CREATE TABLE IF NOT EXISTS pairs (
+    id          TEXT PRIMARY KEY,
+    code        TEXT NOT NULL,
+    expires_at  TEXT NOT NULL,
+    fails       INTEGER NOT NULL DEFAULT 0,
+    token       TEXT
+);
+CREATE TABLE IF NOT EXISTS tokens (
+    token       TEXT PRIMARY KEY,
+    created_at  TEXT NOT NULL
+);
 """
 
 
