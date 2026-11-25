@@ -19,4 +19,4 @@
 - `uv run --directory backend ruff check . && uv run --directory backend pyright && uv run --directory backend pytest -q`
 - Пропущенное или упавшее на окружении — не PASS. Новый тест должен краснеть без правки.
 
-**Git.** Conventional commits по-английски с областью (`feat(backend/executor): …`). `git add` только своих путей, не `-A`. Не пушить без просьбы.
+**Git.** Conventional commits по-английски с областью (`feat(backend/executor): …`). `git add` только своих путей, не `-A`. Push обычный (без force) — сам, только после зелёных проверок; remote настраивает Илиан.

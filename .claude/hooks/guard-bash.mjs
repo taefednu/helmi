@@ -5,8 +5,9 @@ const d = readInput();
 const cmd = d?.tool_input?.command || '';
 const rules = [
   // [^;&|\n]* — флаг ищем в той же команде: `git push … ; pkill -f x` не должен считаться force push.
-  [/git\s+push\b[^;&|\n]*(--force|\s-f\b)/, 'force push запрещён'],
-  [/git\s+push\b/, 'push только по просьбе Илиана — спроси его'],
+  [/git\s+push\b[^;&|\n]*(--force|\s-f\b|\s\+\S)/, 'force push запрещён'],
+  // Обычный push разрешён (решение Илиана 25.11) — только после зелёных проверок; удаление веток на remote — нет.
+  [/git\s+push\b[^;&|\n]*(\s--delete\b|\s-d\b|\s:\S|--mirror|--prune)/, 'push с удалением на remote — спроси Илиана'],
   [/git\s+reset\s+--hard/, 'reset --hard уничтожает работу — спроси Илиана'],
   [/git\s+clean\s+-[a-z]*f/, 'git clean -f удаляет файлы — спроси Илиана'],
   [/rm\s+-[a-z]*r[a-z]*\s+(\/|~|\.\s*$|\*|docs\b|\.claude\b)/, 'удаление корня, docs или .claude запрещено'],
