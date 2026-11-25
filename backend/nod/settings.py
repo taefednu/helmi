@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     expiry_check_seconds: float = Field(30, validation_alias="NOD_EXPIRY_CHECK_SECONDS")
     pair_code_ttl_minutes: int = Field(10, validation_alias="NOD_PAIR_CODE_TTL_MINUTES")
     pair_max_live_codes: int = Field(5, validation_alias="NOD_PAIR_MAX_LIVE_CODES")
+    # Hard ceiling over all clients: keeps the 6-digit space sparse, so a typo on /pair is
+    # very unlikely to hit someone else's code. Above it pair/start answers 503.
+    pair_max_live_codes_total: int = Field(50, validation_alias="NOD_PAIR_MAX_LIVE_CODES_TOTAL")
     pair_max_fails: int = Field(5, validation_alias="NOD_PAIR_MAX_FAILS")
     # Only the laptop that runs the backend may confirm a pairing code (the glasses get the
     # code from /api/pair/start over the network, so confirm must not be reachable from there).
