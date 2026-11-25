@@ -1,0 +1,56 @@
+"""In-memory ports for tests, replay and dev. No network. Record calls; can be told to fail."""
+
+from datetime import datetime
+from typing import Any
+
+
+class _Fake:
+    def __init__(self, fail_on: set[str] | None = None) -> None:
+        self.calls: list[tuple[str, tuple[Any, ...]]] = []
+        self.fail_on = fail_on or set()  # method names that raise
+
+    def _rec(self, name: str, *args: Any) -> None:
+        self.calls.append((name, args))
+        if name in self.fail_on:
+            raise RuntimeError(f"fake {name} failed")
+
+
+class FakeTelegram(_Fake):
+    def __init__(
+        self,
+        fail_on: set[str] | None = None,
+        allowed: bool | set[str] = True,
+        titles: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(fail_on)
+        self.allowed = allowed
+        self.titles = titles or {}
+        self._next_id = 1
+
+    async def send_message(self, chat_id: str, text: str, reply_to: int | None = None) -> int:
+        self._rec("send_message", chat_id, text, reply_to)
+        return self._bump()
+
+    async def send_link(self, chat_id: str, url: str, text: str | None = None) -> int:
+        self._rec("send_link", chat_id, url, text)
+        return self._bump()
+
+    async def resolve_chat_title(self, chat_id: str) -> str:
+        self._rec("resolve_chat_title", chat_id)
+        return self.titles.get(chat_id, chat_id)
+
+    async def is_chat_allowed(self, chat_id: str) -> bool:
+        self._rec("is_chat_allowed", chat_id)
+        return self.allowed if isinstance(self.allowed, bool) else chat_id in self.allowed
+
+    def _bump(self) -> int:
+        self._next_id += 1
+        return self._next_id - 1
+
+
+class FakeCalendar(_Fake):
+    async def create_event(
+        self, title: str, start: datetime, end: datetime, attendees: list[str] | None
+    ) -> str:
+        self._rec("create_event", title, start, end, attendees)
+        return f"evt-{len(self.calls)}"
