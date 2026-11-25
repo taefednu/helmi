@@ -44,7 +44,7 @@ describe('createApp effects', () => {
     d.store.save.mockClear()
     await app.dispatch(tap) // approve
     expect(d.api.decide).toHaveBeenCalledTimes(1)
-    expect(d.api.decide).toHaveBeenCalledWith(app.state().cardId, 'approve')
+    expect(d.api.decide).toHaveBeenCalledWith(app.state().cardId, 'approve', 1)
     expect(d.store.save).toHaveBeenCalled()
   })
 

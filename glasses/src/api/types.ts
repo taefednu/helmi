@@ -38,8 +38,10 @@ export const Action = z.discriminatedUnion('kind', [
 
 export const Card = z.object({
   id: z.string(),
+  version: z.number().int().min(1),
   status: CardStatus,
   created_at: z.string(),
+  pending_at: z.string().optional(),
   source: z.enum(['incoming', 'command', 'proactive']),
   from: z.string().max(24),
   gist: z.string().max(90),
@@ -61,6 +63,14 @@ export const Status = z.object({
   integrations: z.object({ telegram: Health, calendar: Health, stt: Health }),
 })
 
+export const ErrorCode = z.enum([
+  'stale_card',
+  'unknown_card',
+  'bad_request',
+  'unauthorized',
+  'internal',
+])
+
 const empty = z.object({})
 const envelope = <T extends string, P extends z.ZodType>(type: T, payload: P) =>
   z.object({ type: z.literal(type), payload })
@@ -75,13 +85,20 @@ export const ServerEvent = z.discriminatedUnion('type', [
   envelope('card.update', Card),
   envelope('card.done', z.object({ card_id: z.string(), summary: z.array(z.string()) })),
   envelope('card.failed', z.object({ card_id: z.string(), error: z.string().max(40) })),
-  envelope('error', z.object({ code: z.string(), message: z.string() })),
+  envelope('error', z.object({ code: ErrorCode, message: z.string() })),
   envelope('pong', empty),
 ])
 
 /** Клиент → сервер (бинарный PCM-кадр идёт мимо JSON). */
 export const ClientEvent = z.discriminatedUnion('type', [
-  envelope('card.decide', z.object({ card_id: z.string(), decision: z.enum(['approve', 'skip']) })),
+  envelope(
+    'card.decide',
+    z.object({
+      card_id: z.string(),
+      decision: z.enum(['approve', 'skip']),
+      version: z.number().int().min(1),
+    }),
+  ),
   envelope(
     'audio.start',
     z.object({
@@ -91,6 +108,7 @@ export const ClientEvent = z.discriminatedUnion('type', [
     }),
   ),
   envelope('audio.end', empty),
+  envelope('audio.cancel', empty),
   envelope('agent.set', z.object({ state: z.enum(['live', 'paused']) })),
   envelope('queue.clear', empty),
   envelope('ping', empty),
@@ -100,6 +118,15 @@ export const WsEvent = z.discriminatedUnion('type', [
   ...ServerEvent.options,
   ...ClientEvent.options,
 ])
+
+/** REST-тела (не WS). */
+export const PairStart = z.object({ pair_id: z.string(), code: z.string().regex(/^\d{6}$/) })
+export const PairConfirmRequest = z.object({ code: z.string().regex(/^\d{6}$/) })
+export const PairStatus = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('waiting') }),
+  z.object({ status: z.literal('paired'), token: z.string() }),
+])
+export const DecideRequest = z.object({ version: z.number().int().min(1) })
 
 export type CardStatus = z.infer<typeof CardStatus>
 export type Action = z.infer<typeof Action>

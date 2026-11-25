@@ -28,6 +28,7 @@ const NOW = new Date('2026-11-26T15:05:00+05:00')
 const base = seed(NOW).queue
 const mk = (i: number, over: Partial<Card> = {}): Card => ({
   id: `c${i}`,
+  version: 1,
   status: 'pending',
   created_at: new Date(NOW.getTime() - i * 60_000).toISOString(),
   source: 'incoming',

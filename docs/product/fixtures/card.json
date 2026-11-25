@@ -1,7 +1,9 @@
 {
   "id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VW",
+  "version": 3,
   "status": "pending",
   "created_at": "2026-11-26T15:04:12+05:00",
+  "pending_at": "2026-11-26T15:04:15+05:00",
   "source": "incoming",
   "from": "Amal",
   "gist": "Asks to meet Thursday at 4 pm to go over the pitch deck",

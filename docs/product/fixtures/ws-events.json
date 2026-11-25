@@ -42,7 +42,9 @@
             }
           ],
           "queue_pos": 1,
-          "queue_total": 2
+          "queue_total": 2,
+          "version": 1,
+          "pending_at": "2026-11-26T15:04:12+05:00"
         },
         {
           "id": "01JDQ7Z8K3M4N5P6Q7R8S9T0WX",
@@ -63,7 +65,9 @@
             }
           ],
           "queue_pos": 2,
-          "queue_total": 2
+          "queue_total": 2,
+          "version": 1,
+          "pending_at": "2026-11-26T15:04:12+05:00"
         }
       ]
     }
@@ -126,7 +130,9 @@
         }
       ],
       "queue_pos": 1,
-      "queue_total": 2
+      "queue_total": 2,
+      "version": 1,
+      "pending_at": "2026-11-26T15:04:12+05:00"
     }
   },
   {
@@ -159,7 +165,9 @@
         }
       ],
       "queue_pos": 1,
-      "queue_total": 2
+      "queue_total": 2,
+      "version": 1,
+      "pending_at": "2026-11-26T15:04:12+05:00"
     }
   },
   {
@@ -182,15 +190,16 @@
   {
     "type": "error",
     "payload": {
-      "code": "bad_request",
-      "message": "unknown event type"
+      "code": "stale_card",
+      "message": "Card changed, reload"
     }
   },
   {
     "type": "card.decide",
     "payload": {
       "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VW",
-      "decision": "approve"
+      "decision": "approve",
+      "version": 1
     }
   },
   {
@@ -203,6 +212,10 @@
   },
   {
     "type": "audio.end",
+    "payload": {}
+  },
+  {
+    "type": "audio.cancel",
     "payload": {}
   },
   {

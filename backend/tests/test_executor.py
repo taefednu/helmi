@@ -28,6 +28,7 @@ def make(actions: list[dict[str, Any]], status: str = "approved") -> Card:
     return Card.model_validate(
         {
             "id": "01C",
+            "version": 1,
             "status": status,
             "created_at": datetime(2026, 11, 25, tzinfo=UTC),
             "source": "incoming",

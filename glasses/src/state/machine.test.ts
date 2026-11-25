@@ -17,6 +17,7 @@ type Gesture = Extract<AppEvent, { kind: 'gesture' }>['gesture']
 
 const card = (id: string, over: Partial<Card> = {}): Card => ({
   id,
+  version: 1,
   status: 'pending',
   created_at: `2026-11-26T10:${id.padStart(2, '0').slice(-2)}:00Z`,
   source: 'incoming',
@@ -98,7 +99,7 @@ describe('card screen', () => {
   it('tap approves once, optimistic status, second tap has no effect', () => {
     const a = run(open(2), g('tap'))
     expect(a.fx).toEqual([
-      { kind: 'decide', cardId: '1', decision: 'approve' },
+      { kind: 'decide', cardId: '1', decision: 'approve', version: 1 },
       { kind: 'persist' },
     ])
     expect(currentCard(a.s)?.status).toBe('approved')
@@ -122,7 +123,7 @@ describe('card screen', () => {
   })
   it('double tap skips: effect, next card, last one goes to idle', () => {
     const a = run(open(2), g('double_tap'))
-    expect(a.fx[0]).toEqual({ kind: 'decide', cardId: '1', decision: 'skip' })
+    expect(a.fx[0]).toEqual({ kind: 'decide', cardId: '1', decision: 'skip', version: 1 })
     expect(a.s.cardId).toBe('2')
     const b = run(a.s, g('double_tap'))
     expect(b.s.screen).toBe('idle')
@@ -194,7 +195,7 @@ describe('thinking always ends', () => {
   it('server error during THINKING shows FAILED with the copy reason', () => {
     const r = run(
       waiting(),
-      srv({ type: 'error', payload: { code: 'x', message: 'secret text' } }),
+      srv({ type: 'error', payload: { code: 'internal', message: 'secret text' } }),
     ).s
     expect(r.screen).toBe('failed')
     expect(r.failureText).toBe(copy.failed.unknown)
@@ -389,6 +390,7 @@ describe('snapshot', () => {
         kind: 'decide',
         cardId: '1',
         decision: 'approve',
+        version: 1,
       })
     }
   })
@@ -661,7 +663,7 @@ describe('server events and queue', () => {
     expect(
       run(
         s,
-        srv({ type: 'error', payload: { code: 'x', message: 'y' } }),
+        srv({ type: 'error', payload: { code: 'internal', message: 'y' } }),
         srv({ type: 'pong', payload: {} }),
       ).s,
     ).toEqual(s)

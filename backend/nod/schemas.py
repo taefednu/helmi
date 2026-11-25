@@ -1,4 +1,4 @@
-"""Pydantic models mirroring docs/product/api-contract.md (v0); sync with glasses types.ts."""
+"""Pydantic models mirroring docs/product/api-contract.md (v1); sync with glasses types.ts."""
 
 from datetime import datetime
 from typing import Annotated, Literal
@@ -53,8 +53,10 @@ Action = Annotated[
 # ── entities ─────────────────────────────────────────────────────────────────
 class Card(_Model):
     id: str  # ulid
+    version: int = Field(ge=1)
     status: CardStatus
     created_at: datetime
+    pending_at: datetime | None = None
     source: Literal["incoming", "command", "proactive"]
     from_: str = Field(alias="from", max_length=24)
     gist: str = Field(max_length=90)
@@ -109,14 +111,18 @@ class CardFailedPayload(_Model):
     error: str = Field(max_length=40)
 
 
+ErrorCode = Literal["stale_card", "unknown_card", "bad_request", "unauthorized", "internal"]
+
+
 class ErrorPayload(_Model):
-    code: str
+    code: ErrorCode
     message: str
 
 
 class CardDecidePayload(_Model):
     card_id: str
     decision: Literal["approve", "skip"]
+    version: int = Field(ge=1)
 
 
 class AudioStartPayload(_Model):
@@ -195,6 +201,11 @@ class AudioEndEvent(_Model):
     payload: Empty
 
 
+class AudioCancelEvent(_Model):
+    type: Literal["audio.cancel"]
+    payload: Empty
+
+
 class AgentSetEvent(_Model):
     type: Literal["agent.set"]
     payload: AgentSetPayload
@@ -225,9 +236,42 @@ ServerEvent = Annotated[
 ]
 
 ClientEvent = Annotated[
-    CardDecideEvent | AudioStartEvent | AudioEndEvent | AgentSetEvent | QueueClearEvent | PingEvent,
+    CardDecideEvent
+    | AudioStartEvent
+    | AudioEndEvent
+    | AudioCancelEvent
+    | AgentSetEvent
+    | QueueClearEvent
+    | PingEvent,
     Field(discriminator="type"),
 ]
 
 server_event_adapter: TypeAdapter[ServerEvent] = TypeAdapter(ServerEvent)
 client_event_adapter: TypeAdapter[ClientEvent] = TypeAdapter(ClientEvent)
+
+
+# ── REST bodies ──────────────────────────────────────────────────────────────
+class PairStart(_Model):
+    pair_id: str
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class PairConfirmRequest(_Model):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class PairWaiting(_Model):
+    status: Literal["waiting"]
+
+
+class PairPaired(_Model):
+    status: Literal["paired"]
+    token: str
+
+
+PairStatus = Annotated[PairWaiting | PairPaired, Field(discriminator="status")]
+pair_status_adapter: TypeAdapter[PairStatus] = TypeAdapter(PairStatus)
+
+
+class DecideRequest(_Model):
+    version: int = Field(ge=1)
