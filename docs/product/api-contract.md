@@ -25,7 +25,7 @@ interface Card {
   from: string;               // ≤24, «Amal», «Igor (group)»; заполнен всегда, и при thinking
   gist: string;               // ≤90; при thinking допустима ''
   proposal: string;           // ≤40, глагол: «Reply + add to calendar»; при thinking допустима ''
-  preview: string;            // ≤140, что именно уйдёт; при thinking допустима ''
+  preview: string;            // что именно уйдёт, целиком (≤4096 — лимит Telegram; v2 26.11: не обрезается ни бэкендом, ни очками — очки листают); при thinking допустима ''
   actions: Action[];          // для исполнителя; очки показывают только количество; при thinking допустим []
   queue_pos?: number;         // 1-based, заполняет сервер при отдаче очереди
   queue_total?: number;
@@ -39,6 +39,23 @@ type Action =
   | { kind: 'tg.send_link'; chat_id: string; chat_title: string; url: string; text?: string }
   | { kind: 'cal.create_event'; title: string; start: string; end: string; attendees?: string[] }
   | { kind: 'reminder.create'; text: string; at: string };   // stretch
+
+// v2 (26.11), CP1.5: только моки очков; в hello/REST и SQLite — с CP2 (F6, NF-4)
+type ItemState = 'needs_you' | 'working' | 'waiting' | 'done' | 'failed';
+
+interface Item {              // дело агента — единица экранов S6 (список) и S7 (дело), spec-v2 §1
+  id: string;                 // ulid
+  agent_id: string;           // 'inbox' | 'errands' | id кастомного агента
+  title: string;              // ≤46, «Встреча с Alina в субботу»
+  line: string;               // ≤46, одна фраза агента: «Alina ответила — нужно твоё ок»
+  state: ItemState;
+  was: string;                // S7 «было»: «Ты просил договориться на субботу.»
+  now: string;                // S7 «сейчас»: что агент сделал/узнал, фразой
+  ask?: string;               // S7 действие ▶ (вопрос юзеру), есть только при needs_you / failed / waiting
+  card_id?: string;           // предложение-карточка, которую исполнит executor после тапа
+  receipt_id?: string;        // чек «что ушло» (F4, CP2)
+  updated_at: string;
+}
 
 interface RecentResult {    // итог карточки, пришедший, пока клиента не было
   card_id: string;
@@ -146,3 +163,4 @@ interface Status {
 | — | CP1 1.12, пауза (26.11): `Card.source` += `'catch_up'`. Пауза = бэкенд не читает и не шлёт в ИИ ничего, помнит только число пропущенных сообщений по чатам. `agent.set live` с N > 0 пропущенных → одна карточка `catch_up` (`from` «Nod», `actions: []`; уже висящая обновляется как `card.update`). `approve` = разобрать: бэкенд читает последние сообщения этих чатов (≤ N на чат, политика чатов) и ведёт их как обычные серии; `skip` = ничего не читается. Это не запись во внешний мир: окна отмены и исполнителя нет, после любого решения карточка сразу `skipped` (`card.update`), клиент не показывает SENDING. Фикстура `card-catch-up.json`. «Show photo to AI» в паузе → 409 `bad_request` |
 | — | CP1 1.12, серия и висящая карточка: обновляя `pending`-карточку чата, агент и триаж получают прежние элементы серии плюс новые (≤ 20). Если по всей серии ничего не предлагается, старая карточка тихо снимается: `skipped` + `card.update`, без `card.failed` ⚠️ УСТАРЕЛО (26.11): старая карточка не трогается |
 | — | CP1 1.12, склейка и Split (26.11): склейка серии только до показа карточки. Карточка уже создана (`card.new`) → любое следующее сообщение чата открывает новую серию и даёт новую `card.new`; старая карточка не меняется (`card.update` по серии больше не приходит). `Card.parts?: number` (сообщений в серии, нет = 1; в БД не хранится); `card.decide.decision` += `'split'`, REST `POST /api/cards/{id}/split {version}`. Split при `parts ≥ 2` и `pending`: исходная карточка → `skipped` (`card.update`), каждое сообщение серии идёт отдельной серией через триаж и агента (триаж «нет» — тихо, поэтому карточек может быть меньше N). Ничего не отправляется. Элементы серии бэкенд держит только в памяти: после перезапуска `error {code:'bad_request', message:'Split unavailable'}`, карточка остаётся. Устаревшая `version` → `stale_card` |
+| — | v2 CP1.5 (26.11): `Card.preview` без бюджета 140 — целиком, до 4096 (лимит Telegram); обрезка запрещена (`spec-v2.md` §0.3), очки листают. Новый тип `Item` (S6/S7) — пока только моки очков, на проводе с CP2 |
