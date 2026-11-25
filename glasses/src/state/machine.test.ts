@@ -353,6 +353,39 @@ describe('background and closing', () => {
   })
 })
 
+describe('snapshot', () => {
+  it('snapshotOf keeps only pending cards', () => {
+    const s = run(withQueue(3), g('tap'), g('tap')).s // card 1 approved
+    expect(s.queue.find((c) => c.id === '1')?.status).toBe('approved')
+    expect(snapshotOf(s).queue.map((c) => c.id)).toEqual(['2', '3'])
+  })
+  const restored = (): AppState =>
+    run(initialState(), { kind: 'restored', snapshot: snapshotOf(withQueue(2)) }).s
+  it('restored cards are display-only: no decide on tap or double tap, no voice edit', () => {
+    const o = run(restored(), g('tap')) // opens
+    expect(o.s.screen).toBe('card')
+    const t = run(o.s, g('tap'), g('long_press'))
+    expect(t.fx).toEqual([])
+    expect(t.s.screen).toBe('card')
+    expect(currentCard(t.s)?.status).toBe('pending')
+    const d = run(o.s, g('double_tap'))
+    expect(d.fx.some((f) => f.kind === 'decide')).toBe(false)
+  })
+  it('hello or queue from the server makes restored cards decidable', () => {
+    for (const ev of [
+      srv({ type: 'hello', payload: { status: status(), queue: [card('1'), card('2')] } }),
+      { kind: 'queue', queue: [card('1'), card('2')] } as AppEvent,
+    ]) {
+      const s = run(restored(), g('tap'), ev, tick(APPROVE_GUARD_MS)).s
+      expect(run(s, g('tap')).fx).toContainEqual({
+        kind: 'decide',
+        cardId: '1',
+        decision: 'approve',
+      })
+    }
+  })
+})
+
 describe('listening', () => {
   it('long press on idle starts command, release goes to thinking', () => {
     const a = run(initialState(), g('long_press'))

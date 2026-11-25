@@ -36,6 +36,8 @@ export interface AppState {
   /** Мс на текущем экране (копится из tick, сбрасывается при смене экрана). */
   screenMs: number
   queue: CardT[]
+  /** id карточек из снимка: только показ, пока сервер (hello/queue) не подтвердил очередь. */
+  unsynced: string[]
   /** Заглушка до hello: integrations 'down' = «не подтверждено». */
   status: StatusT
   token: string | null
@@ -65,6 +67,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     screen,
     screenMs: 0,
     queue: [],
+    unsynced: [],
     status: {
       agent: 'live',
       mode: 'mock',
@@ -117,7 +120,8 @@ const Snapshot = z.object({
 
 /** Что main.ts кладёт в localStorage по эффекту persist. */
 export function snapshotOf(s: AppState): { queue: CardT[]; status: StatusT; token: string | null } {
-  return { queue: s.queue, status: s.status, token: s.token }
+  // phase 2: approved/executing тоже хранить, чтобы после refresh видеть результат.
+  return { queue: s.queue.filter((c) => c.status === 'pending'), status: s.status, token: s.token }
 }
 
 // --- очередь ---
@@ -244,6 +248,11 @@ function gesture(
     }
     case 'card': {
       const card = currentCard(s)
+      if (card && s.unsynced.includes(card.id)) {
+        // Снимок не доказывает, что карточка ещё ждёт: решение — только после hello/queue.
+        if (g === 'double_tap') return dropCurrent(s)
+        if (g === 'tap' || g === 'long_press') return s
+      }
       if (g === 'tap') {
         if (card?.status !== 'pending' || s.guardMs < APPROVE_GUARD_MS) return s
         fx.push({ kind: 'decide', cardId: card.id, decision: 'approve' })
@@ -403,7 +412,10 @@ function failWait(s: AppState, text: string): AppState {
 function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event']): AppState {
   switch (ev.type) {
     case 'hello': {
-      const next = withQueue({ ...s, status: ev.payload.status }, normalize(ev.payload.queue))
+      const next = withQueue(
+        { ...s, status: ev.payload.status, unsynced: [] },
+        normalize(ev.payload.queue),
+      )
       return next.screen === 'pairing' ? go(next, 'idle') : next
     }
     case 'status':
@@ -469,7 +481,7 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     case 'server':
       return server(s, e.event)
     case 'queue':
-      return withQueue(s, normalize(e.queue))
+      return withQueue({ ...s, unsynced: [] }, normalize(e.queue))
     case 'connection': {
       if (s.screen === 'pairing') return s
       if (!e.up) {
@@ -511,9 +523,12 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     case 'restored': {
       const p = Snapshot.safeParse(e.snapshot)
       if (!p.success) return s
+      const pending = p.data.queue.filter((c) => c.status === 'pending')
+      const have = new Set(s.queue.map((c) => c.id))
       const next: AppState = {
         ...s,
-        queue: normalize([...p.data.queue, ...s.queue]),
+        queue: normalize([...pending, ...s.queue]),
+        unsynced: [...s.unsynced, ...pending.filter((c) => !have.has(c.id)).map((c) => c.id)],
         status: p.data.status ?? s.status,
         token: p.data.token ?? s.token,
       }
