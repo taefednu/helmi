@@ -226,6 +226,17 @@ describe('screens', () => {
     expect(ftr('ok')).not.toContain('AI')
   })
 
+  it('group card: the chat is named once, no «To: <same chat>»', () => {
+    const c = mk(1, {
+      from: 'Dev chat (group)',
+      actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'Dev chat', text: 'ok' }],
+    })
+    const who = cardScreen(stateOf('card', [c], false), NOW).containers.find(
+      (x) => x.name === 'who',
+    )
+    expect(who?.content).toBe('Dev chat (group)')
+  })
+
   it('composite card: one reply line per action, no proposal line', () => {
     const p = cardScreen(stateOf('card', [composite], false), NOW)
     const get = (n: string) => p.containers.find((c) => c.name === n)?.content

@@ -13,6 +13,10 @@ const plural = (n: number, one: string, few: string, many: string): string => {
 /** Имя в строке `who` (отправитель и получатель + метки укладываются в BUDGET.line). */
 const WHO_NAME = 14
 
+/** Получатель уже назван в `from` («Dev chat (group)» → чат «Dev chat»): «To:» не повторяем. */
+const sameChat = (from: string, to: string | null): boolean =>
+  to === null || to === from || to === from.replace(/ \([^)]*\)$/, '')
+
 /** Строка `meta` карточки: имя сжимается так, чтобы вся строка влезла в BUDGET.line. */
 const metaLine = (pos: number, total: number, prefix: string, who: string, age: string): string => {
   const head = `${pos}/${total} · ${prefix}`
@@ -67,7 +71,10 @@ const en = {
     pos: (pos: number, total: number): string => `${pos} of ${total}`,
     /** Строка `who`: отправитель, получатель (если это не он) и пометка фото. */
     who: (from: string, to: string | null, photo: boolean, voice: boolean): string =>
-      [fit(from, WHO_NAME), to !== null && to !== from ? `To: ${fit(to, WHO_NAME)}` : '']
+      [
+        fit(from, sameChat(from, to) ? BUDGET.from : WHO_NAME),
+        to !== null && !sameChat(from, to) ? `To: ${fit(to, WHO_NAME)}` : '',
+      ]
         .filter(Boolean)
         .concat(voice ? ['voice'] : [])
         .concat(photo ? ['photo'] : [])
@@ -230,7 +237,10 @@ const ru: Copy = {
     header: (age) => `Входящие · ${age}`,
     pos: (pos, total) => `${pos} из ${total}`,
     who: (from, to, photo, voice) =>
-      [fit(from, WHO_NAME), to !== null && to !== from ? `Кому: ${fit(to, WHO_NAME)}` : '']
+      [
+        fit(from, sameChat(from, to) ? BUDGET.from : WHO_NAME),
+        to !== null && !sameChat(from, to) ? `Кому: ${fit(to, WHO_NAME)}` : '',
+      ]
         .filter(Boolean)
         .concat(voice ? ['голосовое'] : [])
         .concat(photo ? ['фото'] : [])
