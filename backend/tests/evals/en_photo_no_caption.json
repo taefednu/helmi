@@ -1,0 +1,19 @@
+{
+  "id": "en_photo_no_caption",
+  "chat_title": "Dan",
+  "sender": "Dan",
+  "items": [
+    {
+      "kind": "photo",
+      "text": ""
+    }
+  ],
+  "history": [],
+  "style": [
+    "sure, one sec"
+  ],
+  "expect": {
+    "needs_action": false,
+    "script": "latin"
+  }
+}

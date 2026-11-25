@@ -1,0 +1,20 @@
+{
+  "id": "ru_fyi_on_my_way",
+  "chat_title": "Игорь",
+  "sender": "Игорь",
+  "items": [
+    {
+      "kind": "text",
+      "text": "Я уже вышел, буду через 10 минут"
+    }
+  ],
+  "history": [],
+  "style": [
+    "да, пойдёт",
+    "окей, жду"
+  ],
+  "expect": {
+    "needs_action": false,
+    "script": "cyrillic"
+  }
+}

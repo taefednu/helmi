@@ -1,0 +1,20 @@
+{
+  "id": "en_ok_thumbs",
+  "chat_title": "Dan",
+  "sender": "Dan",
+  "items": [
+    {
+      "kind": "text",
+      "text": "ok 👍"
+    }
+  ],
+  "history": [],
+  "style": [
+    "sure, one sec",
+    "yeah I can do thursday"
+  ],
+  "expect": {
+    "needs_action": false,
+    "script": "latin"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "id": "ru_thanks",
+  "chat_title": "Амаль",
+  "sender": "Амаль",
+  "items": [
+    {
+      "kind": "text",
+      "text": "Спасибо!"
+    }
+  ],
+  "history": [],
+  "style": [
+    "да норм, давай",
+    "щас гляну и отвечу"
+  ],
+  "expect": {
+    "needs_action": false,
+    "script": "cyrillic"
+  }
+}

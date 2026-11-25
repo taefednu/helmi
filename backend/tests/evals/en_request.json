@@ -1,0 +1,23 @@
+{
+  "id": "en_request",
+  "chat_title": "Dan",
+  "sender": "Dan",
+  "items": [
+    {
+      "kind": "text",
+      "text": "Hey, can you send me the slides from yesterday's meeting?"
+    }
+  ],
+  "history": [],
+  "style": [
+    "sure, one sec",
+    "yeah I can do thursday",
+    "will send it tonight",
+    "sounds good, thanks",
+    "lemme check and get back to you"
+  ],
+  "expect": {
+    "needs_action": true,
+    "script": "latin"
+  }
+}

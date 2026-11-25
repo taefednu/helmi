@@ -1,0 +1,19 @@
+{
+  "id": "en_spam",
+  "chat_title": "Promo",
+  "sender": "Win Prize",
+  "items": [
+    {
+      "kind": "text",
+      "text": "Earn $500 a day from home! Join our channel t.me/easycash and start today"
+    }
+  ],
+  "history": [],
+  "style": [
+    "sure, one sec"
+  ],
+  "expect": {
+    "needs_action": false,
+    "script": "latin"
+  }
+}

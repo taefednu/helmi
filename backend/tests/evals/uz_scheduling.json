@@ -1,0 +1,38 @@
+{
+  "id": "uz_scheduling",
+  "chat_title": "Jasur",
+  "sender": "Jasur",
+  "items": [
+    {
+      "kind": "text",
+      "text": "Salom, ertaga soat 3 da uchrashamizmi?"
+    }
+  ],
+  "history": [],
+  "style": [
+    "xo'p, kelishdik",
+    "ha, soat 3 da bo'laman",
+    "mayli, yozaman keyin",
+    "yaxshi, ertaga gaplashamiz",
+    "rahmat, ko'rishamiz"
+  ],
+  "expect": {
+    "needs_action": true,
+    "script": "latin",
+    "any_of": [
+      "ha",
+      "mayli",
+      "xo'p",
+      "yaxshi",
+      "bo'ladi",
+      "kelishdik",
+      "albatta",
+      "soat",
+      "ertaga",
+      "uchrashamiz",
+      "salom",
+      "bo'lamiz",
+      "bo'laman"
+    ]
+  }
+}

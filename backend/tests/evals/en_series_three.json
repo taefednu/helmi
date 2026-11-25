@@ -1,0 +1,31 @@
+{
+  "id": "en_series_three",
+  "chat_title": "Kate",
+  "sender": "Kate",
+  "items": [
+    {
+      "kind": "text",
+      "text": "hey"
+    },
+    {
+      "kind": "text",
+      "text": "are you free tonight?"
+    },
+    {
+      "kind": "text",
+      "text": "thinking of grabbing dinner at 8, you in?"
+    }
+  ],
+  "history": [],
+  "style": [
+    "yeah im in",
+    "cant tonight, tomorrow?",
+    "sounds good, where?",
+    "lol ok see you there",
+    "running late, start without me"
+  ],
+  "expect": {
+    "needs_action": true,
+    "script": "latin"
+  }
+}

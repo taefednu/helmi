@@ -1,0 +1,20 @@
+{
+  "id": "uz_thanks",
+  "chat_title": "Jasur",
+  "sender": "Jasur",
+  "items": [
+    {
+      "kind": "text",
+      "text": "Rahmat, katta rahmat!"
+    }
+  ],
+  "history": [],
+  "style": [
+    "xo'p, kelishdik",
+    "ha, soat 3 da bo'laman"
+  ],
+  "expect": {
+    "needs_action": false,
+    "script": "latin"
+  }
+}

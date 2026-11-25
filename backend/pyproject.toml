@@ -45,4 +45,6 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = ["evals: real-model quality evals, run by hand with -m evals (cost money)"]
+addopts = "-m 'not evals'"
 
