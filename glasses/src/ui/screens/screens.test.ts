@@ -195,7 +195,7 @@ describe('screens', () => {
     const dim = stateOf('idle', [], false)
     const peek = { ...dim, peekMs: 0 }
     const get = (s: AppState, n: string) => pageFor(s).containers.find((c) => c.name === n)
-    expect(get(peek, 'hdr')?.content).toBe('Nod  ● live')
+    expect(get(peek, 'hdr')?.content).toBe('Helmi · all calm')
     expect(get(peek, 'hint')?.content).toBe('Hold — tell the agent')
     expect(get(peek, 'ftr')?.content).toBe('Done: 99999 · Telegram ○ · Calendar ○')
     const geom = (s: AppState) => pageFor(s).containers.map((c) => ({ ...c, content: '' }))

@@ -16,7 +16,7 @@ from nod.gateway import require_local
 from nod.pages import page_head
 
 TG_PAGE = (
-    page_head("Nod: connect Telegram")
+    page_head("Helmi: connect Telegram")
     + """<p id="m">Loading...</p>
 <div id="steps"><ol><li>Open Telegram on your phone.</li>
 <li>Settings, Devices, Link Desktop Device.</li><li>Scan this code.</li></ol></div>

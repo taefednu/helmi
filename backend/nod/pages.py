@@ -32,5 +32,5 @@ def page_head(title: str) -> str:
         '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width">'
         f'<title>{title}</title><link rel="icon" href="{FAVICON}">'
-        f"<style>{PAGE_CSS}</style></head><body><header>NOD <span>●</span></header>\n"
+        f"<style>{PAGE_CSS}</style></head><body><header>HELMI <span>●</span></header>\n"
     )

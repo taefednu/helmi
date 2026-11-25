@@ -56,7 +56,7 @@ PHOTO_CARDS_KEEP = 50  # cards whose photo can still be looked at; the oldest ar
 PHOTO_MEDIA_TYPE = "image/jpeg"  # Telegram always re-encodes photos to JPEG
 # Catch-up card after Resume (decision 26.11): shown on the glasses as any card, no actions.
 CATCH_UP_READ_MAX = 50  # messages read per chat on a catch-up tap
-CATCH_UP_FROM = "Nod"
+CATCH_UP_FROM = "Helmi"
 CATCH_UP_GIST = "While paused: {n} messages"
 CATCH_UP_GIST_ONE = "While paused: 1 message"
 CATCH_UP_PROPOSAL = "Go through them?"

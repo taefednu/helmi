@@ -23,7 +23,7 @@ export function idleScreen(s: AppState): PageSpec {
         y: 0,
         w: 576,
         h: 40,
-        content: peek ? copy.idle.header(agent === 'paused') : '',
+        content: peek ? copy.idle.header(agent === 'paused', waiting) : '',
         capture: false,
         brightness: 3,
         padding: 4,

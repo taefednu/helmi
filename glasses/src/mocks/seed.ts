@@ -268,7 +268,7 @@ export function seed(now: Date = clockNow()) {
     source: 'catch_up',
     id: 'seed-catch-up',
     created_at: ago(0),
-    from: 'Nod',
+    from: 'Helmi',
     gist: 'While paused: 7 messages',
     proposal: 'Go through them?',
     preview: 'Tap: read and sort them. Double tap: skip, nothing is read.',

@@ -715,9 +715,9 @@ def _err(status: int, code: str, message: str) -> JSONResponse:
 
 
 PAIR_PAGE = (
-    page_head("Nod: pair glasses")
+    page_head("Helmi: pair glasses")
     + """<p id="m">Pair your glasses with this backend.</p>
-<ol><li>Put on the glasses and open Nod.</li><li>Read the 6-digit code on the display.</li>
+<ol><li>Put on the glasses and open Helmi.</li><li>Read the 6-digit code on the display.</li>
 <li>Type it here.</li></ol>
 <form id="f"><input id="c" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"
 required autofocus><button>Pair</button></form><p id="e"></p>

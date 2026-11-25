@@ -1,4 +1,4 @@
-# Настройка Google Cloud для Nod
+# Настройка Google Cloud для Helmi
 
 Займёт около 15 минут. Нужен браузер и твой Gmail. Консоль Google на английском, поэтому названия кнопок ниже даны так, как они написаны в консоли.
 
@@ -10,10 +10,10 @@
 
 1. Открой https://console.cloud.google.com и войди под своим Gmail.
 2. Меню (☰) → **IAM & Admin** → **Create a Project**.
-3. **Project Name**: `Nod`. Поле **Location** оставь как есть.
+3. **Project Name**: `Helmi`. Поле **Location** оставь как есть.
 4. Нажми **Create** и подожди минуту.
 
-Что увидишь: Dashboard проекта, вверху в выборе проекта написано `Nod`. Дальше все шаги делаются в этом проекте, проверь это перед каждым шагом.
+Что увидишь: Dashboard проекта, вверху в выборе проекта написано `Helmi`. Дальше все шаги делаются в этом проекте, проверь это перед каждым шагом.
 
 ## 2. Включить два API
 
@@ -29,7 +29,7 @@
 
 1. Меню → **Google Auth Platform** → **Branding**.
 2. Появится «Google Auth platform not configured yet». Нажми **Get Started**.
-3. **App Information**: **App name** `Nod`, **User support email** твой Gmail, затем **Next**.
+3. **App Information**: **App name** `Helmi`, **User support email** твой Gmail, затем **Next**.
 4. **Audience**: выбери **External**, затем **Next**.
 5. **Contact Information**: твой Gmail, затем **Next**.
 6. **Finish**: отметь «I agree to the Google API Services: User Data Policy», нажми **Continue**, потом **Create**.
@@ -45,8 +45,8 @@
 
 Что значит режим Testing:
 - войти могут только люди из списка, максимум 100;
-- доступ, который ты выдашь Nod, живёт **7 дней**, после этого Google его отзывает. Тогда просто подключаешь Google в Nod заново (на демо это не повлияет, если подключиться за 1–2 дня до сдачи);
-- при входе Google покажет предупреждение, что приложение не проверено. Это нормально: нажимай **Continue** (надпись на кнопке не подтверждена в документации; если её нет, нажми **Advanced**, затем «Go to Nod»).
+- доступ, который ты выдашь Helmi, живёт **7 дней**, после этого Google его отзывает. Тогда просто подключаешь Google в Helmi заново (на демо это не повлияет, если подключиться за 1–2 дня до сдачи);
+- при входе Google покажет предупреждение, что приложение не проверено. Это нормально: нажимай **Continue** (надпись на кнопке не подтверждена в документации; если её нет, нажми **Advanced**, затем «Go to Helmi»).
 
 ## 5. Разрешения (scopes)
 
@@ -54,7 +54,7 @@
 2. Добавь ровно три scope. Найди их в списке через фильтр или вставь вручную в поле внизу окна (поле ручного ввода не подтверждено в документации):
    - `https://www.googleapis.com/auth/calendar.events`: смотреть и менять события в календарях;
    - `https://www.googleapis.com/auth/calendar.readonly`: читать календари;
-   - `https://www.googleapis.com/auth/drive.file`: только файлы, которые создал сам Nod или которые ты сам ему выбрал. Остальной Диск Nod не видит.
+   - `https://www.googleapis.com/auth/drive.file`: только файлы, которые создал сам Helmi или которые ты сам ему выбрал. Остальной Диск Helmi не видит.
 3. Подтверди выбор кнопкой внизу окна (название кнопки не подтверждено в документации), потом нажми **Save**.
 
 Что увидишь: три scope в таблицах на странице Data access. Drive попадёт в non-sensitive; Calendar, скорее всего, в sensitive (не подтверждено в документации).
@@ -63,7 +63,7 @@
 
 1. Слева **Clients** → **Create Client**.
 2. **Application type**: **Web application**.
-3. **Name**: `Nod local`.
+3. **Name**: `Helmi local`.
 4. В блоке **Authorized redirect URIs** нажми **Add URI** и вставь ровно эту строку:
    `http://localhost:8787/google/callback`
    Без пробелов и без `/` в конце. **Authorized JavaScript origins** не трогай.
@@ -74,7 +74,7 @@
 
 > Client secret Google показывает **один раз**. Потом его уже не посмотреть и не скачать. Не закрывай окно, пока не сделаешь шаг 7. Можно скачать JSON для запаса (название кнопки не подтверждено в документации), но файл положи вне папки проекта, например в «Документы», а не в `nod/`.
 
-Позже, на этапе CP3, страница для телефона будет открываться через публичный HTTPS-адрес (туннель). Тогда Claude Code даст тебе второй redirect URI. Добавишь его здесь же: **Clients** → `Nod local` → **Add URI** → **Save**.
+Позже, на этапе CP3, страница для телефона будет открываться через публичный HTTPS-адрес (туннель). Тогда Claude Code даст тебе второй redirect URI. Добавишь его здесь же: **Clients** → `Helmi local` → **Add URI** → **Save**.
 
 ## 7. Вписать ключи в `backend/.env`
 
@@ -97,11 +97,11 @@ GOOGLE_CLIENT_SECRET=вставь_сюда_Client_secret
 
 ## Проверка
 
-- [ ] Проект `Nod` выбран вверху консоли.
+- [ ] Проект `Helmi` выбран вверху консоли.
 - [ ] Calendar API и Drive API в статусе Enabled.
 - [ ] Audience: External, Testing, твой Gmail в Test users.
 - [ ] Data access: ровно три scope из шага 5.
-- [ ] Clients: `Nod local`, тип Web application, redirect `http://localhost:8787/google/callback`.
+- [ ] Clients: `Helmi local`, тип Web application, redirect `http://localhost:8787/google/callback`.
 - [ ] В `backend/.env` две строки `GOOGLE_CLIENT_ID=` и `GOOGLE_CLIENT_SECRET=`.
 
 Если всё отмечено, напиши Claude Code: **«Google готов»**. Ключи в сообщение не вставляй, бэкенд сам возьмёт их из `.env`.

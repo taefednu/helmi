@@ -9,7 +9,7 @@ const len = (s: string): number => Array.from(seg.segment(s)).length
 
 /** Вызов каждой функции-строки с типичными аргументами; новая функция без записи здесь краснит тест. */
 const SAMPLES: Record<string, unknown[]> = {
-  'idle.header': [false],
+  'idle.header': [false, 12],
   'idle.clock': [new Date(2026, 10, 26, 9, 5)],
   'idle.waiting': [99],
   'idle.incoming': [1, 'Alina'],
@@ -66,6 +66,7 @@ const FORBIDDEN: [string, RegExp][] = [
   ['tap: / hold: / swipe:', /\b(tap|hold|swipe|тап|свайп)\s*:/i],
   ['unit shorthand 3h / 3 ч / 5m / 5 мин', /\d\s?(h|m|min|s|ч|мин|с|сек)(?!\p{L})/iu],
   ['NOD in capitals', /\bNOD\b/],
+  ['old product name Nod', /\bNod\b/],
 ]
 
 /** Шрифт очков: латиница, кириллица, цифры, пунктуация, пробелы и знаки, проверенные в симуляторе. */

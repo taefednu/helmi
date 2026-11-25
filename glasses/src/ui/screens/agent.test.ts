@@ -106,13 +106,13 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
     expect(b.map((c) => c.content.match(/[★◐■]/)?.[0])).toEqual(['★', '◐', '■'])
   })
 
-  it('every row has two lines; header is the icon plus the agent name, without «Nod» (F6-4)', () => {
+  it('every row has two lines; header is the icon plus the agent name, without «Helmi» (F6-4)', () => {
     const p = pageFor(list('errands'))
     for (const c of p.containers.filter((x) => x.name.startsWith('item')))
       expect(c.content.split('\n')).toHaveLength(2)
     const hdr = p.containers.find((c) => c.name === 'hdr')
     expect(hdr?.content).toBe(copy.agent.names.errands)
-    expect(JSON.stringify(p)).not.toMatch(/Nod/)
+    expect(JSON.stringify(p)).not.toMatch(/Helmi|Nod/)
     expect(p.images?.[0]).toMatchObject({ w: 20, h: 20, icon: 'errands' })
   })
 
@@ -208,7 +208,7 @@ describe('S7: the item (F6-3)', () => {
     expect(p.containers.find((c) => c.name === 'hint')?.content).toBe(copy.agent.hint.demo)
   })
 
-  it('no text anywhere says «Nod» (F6-4)', () => {
-    for (const i of items) expect(JSON.stringify(pageFor(open(i.id)))).not.toMatch(/Nod/)
+  it('no text anywhere says «Helmi» (F6-4)', () => {
+    for (const i of items) expect(JSON.stringify(pageFor(open(i.id)))).not.toMatch(/Helmi|Nod/)
   })
 })

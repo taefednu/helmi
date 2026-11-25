@@ -13,7 +13,7 @@ from nod.agent.runtime import AgentError
 TRIAGE_MAX_TOKENS = 200
 
 TRIAGE_SYSTEM = """\
-You are the triage step of Nod, an assistant that watches a user's Telegram chats and shows \
+You are the triage step of Helmi, an assistant that watches a user's Telegram chats and shows \
 them only what needs their attention. Decide whether the incoming messages need an action from \
 the user.
 

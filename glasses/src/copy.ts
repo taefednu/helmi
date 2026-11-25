@@ -31,7 +31,13 @@ const en = {
     emojiOnly: '(emoji)',
   },
   idle: {
-    header: (paused: boolean): string => (paused ? 'Nod  ○ paused' : 'Nod  ● live'),
+    /** Шапка главного (S1, glasses-ux-v2): имя продукта только здесь. */
+    header: (paused: boolean, waiting: number): string =>
+      paused
+        ? 'Helmi · paused'
+        : waiting > 0
+          ? `Helmi · waiting for you: ${waiting}`
+          : 'Helmi · all calm',
     /** Часы главного экрана: местное время устройства, 24 ч. */
     clock: (d: Date): string =>
       `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
@@ -133,16 +139,16 @@ const en = {
     reason: (text: string): string => fit(text, BUDGET.proposal),
   },
   offline: {
-    title: '○ No connection to Nod',
+    title: '○ No connection to Helmi',
     retrying: 'Reconnecting…',
   },
   pairing: {
-    title: 'Pair Nod',
+    title: 'Pair Helmi',
     open: (url: string): string => `Open ${fit(url, BUDGET.url)} on your laptop`,
     code: (code: string): string => `Code: ${fit(code, BUDGET.code)}`,
     waiting: 'Waiting for the code…',
   },
-  /** Универсальный экран агента (S6 список дел, S7 дело): glasses-ux-v2 §3. «Nod» внутри агента не пишется. */
+  /** Универсальный экран агента (S6 список дел, S7 дело): glasses-ux-v2 §3. «Helmi» внутри агента не пишется. */
   agent: {
     /** Имя агента в шапке; чужие id (кастомные агенты) — `generic`. */
     names: {
@@ -197,7 +203,12 @@ const ru: Copy = {
     emojiOnly: '(эмодзи)',
   },
   idle: {
-    header: (paused) => (paused ? 'Nod  ○ пауза' : 'Nod  ● работает'),
+    header: (paused, waiting) =>
+      paused
+        ? 'Helmi · пауза'
+        : waiting > 0
+          ? `Helmi · тебя ждут: ${waiting}`
+          : 'Helmi · всё спокойно',
     clock: en.idle.clock,
     waiting: (n) => `Ждут тебя: ${n}`,
     incoming: (n, from) =>
@@ -282,11 +293,11 @@ const ru: Copy = {
     reason: en.failed.reason,
   },
   offline: {
-    title: '○ Нет связи с Nod',
+    title: '○ Нет связи с Helmi',
     retrying: 'Переподключаюсь…',
   },
   pairing: {
-    title: 'Подключение Nod',
+    title: 'Подключение Helmi',
     open: (url) => `Открой ${fit(url, BUDGET.url)} на ноутбуке`,
     code: en.pairing.code,
     waiting: 'Жду код…',

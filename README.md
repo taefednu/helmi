@@ -1,4 +1,4 @@
-# Nod — стартовый пакет монорепо
+# Helmi — стартовый пакет монорепо
 
 > Your agent does the work. You just nod.
 Telegram-агент для умных очков Even G2. Хакатон Heads Up: Even Realities, дедлайн 30.11.2026, 00:59 (Ташкент).

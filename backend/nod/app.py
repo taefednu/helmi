@@ -129,7 +129,7 @@ def create_app(
         await hub.close()
         await db.close()
 
-    app = FastAPI(title="Nod", lifespan=lifespan)
+    app = FastAPI(title="Helmi", lifespan=lifespan)
     app.state.settings = settings
     app.state.tg_link = link
     app.add_middleware(
