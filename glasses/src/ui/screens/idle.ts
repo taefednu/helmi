@@ -48,7 +48,10 @@ export function idleScreen(s: AppState): PageSpec {
         y: 104,
         w: 576,
         h: 40,
-        content: copy.idle.incoming(incoming, incoming_from),
+        content:
+          integrations.ai === 'down'
+            ? copy.idle.aiDown
+            : copy.idle.incoming(incoming, incoming_from),
         capture: false,
         brightness: 1,
         padding: 4,

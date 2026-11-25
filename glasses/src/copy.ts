@@ -49,6 +49,8 @@ const en = {
     holdToCommand: 'Hold — tell the agent',
     footer: (doneToday: number, tgOk: boolean, calOk: boolean): string =>
       `Done: ${doneToday} · Telegram ${tgOk ? '●' : '○'} · Calendar ${calOk ? '●' : '○'}`,
+    /** Вместо тихой строки серии, пока движок агента не подключён (integrations.ai = down). */
+    aiDown: 'AI not connected',
   },
   card: {
     meta: (pos: number, total: number, from: string, age: string): string =>
@@ -217,6 +219,7 @@ const ru: Copy = {
     holdToCommand: 'Удерживай — сказать агенту',
     footer: (doneToday, tgOk, calOk) =>
       `Сделано: ${doneToday} · Telegram ${tgOk ? '●' : '○'} · Календарь ${calOk ? '●' : '○'}`,
+    aiDown: 'ИИ не подключён',
   },
   card: {
     meta: (pos, total, from, age) => metaLine(pos, total, '', from, age),

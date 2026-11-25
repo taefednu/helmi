@@ -215,6 +215,17 @@ describe('screens', () => {
     expect(ftr('ok', 'ok')).toContain('Telegram ● · Calendar ●')
   })
 
+  it('AI down shows the status phrase on the idle status line, ok does not', () => {
+    const s = { ...stateOf('idle', [], false), peekMs: 0 }
+    const ftr = (ai: 'ok' | 'down') =>
+      pageFor({
+        ...s,
+        status: { ...s.status, integrations: { ...s.status.integrations, ai } },
+      }).containers.find((c) => c.name === 'incoming')?.content
+    expect(ftr('down')).toBe('AI not connected')
+    expect(ftr('ok')).not.toContain('AI')
+  })
+
   it('composite card: one reply line per action, no proposal line', () => {
     const p = cardScreen(stateOf('card', [composite], false), NOW)
     const get = (n: string) => p.containers.find((c) => c.name === n)?.content

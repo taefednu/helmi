@@ -85,7 +85,13 @@ export const Status = z.object({
   done_today: z.number().int(),
   incoming: z.number().int(),
   incoming_from: z.string().max(24).optional(),
-  integrations: z.object({ telegram: Health, calendar: Health, stt: Health }),
+  // ai — движок агента (нет ключа Anthropic → down). Необязателен: старые снимки в localStorage его не имеют.
+  integrations: z.object({
+    telegram: Health,
+    calendar: Health,
+    stt: Health,
+    ai: Health.optional(),
+  }),
 })
 
 export const ErrorCode = z.enum([
