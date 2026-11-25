@@ -90,6 +90,9 @@ describe('msgPages / readAt', () => {
     const shown = pages.flatMap((p) => p.split('\n').filter((l) => !l.startsWith('…')))
     expect(shown).toEqual(lines(10).split('\n'))
   })
+  it('empty incoming counts as absent: the gist', () => {
+    expect(msgPages(card(''))).toEqual(['the gist'])
+  })
   it('no incoming: the gist', () => {
     expect(msgPages(card(undefined))).toEqual(['the gist'])
   })

@@ -72,7 +72,7 @@ export const showPage = (page: string): string =>
  * (после перезапуска бэкенда) — показываем суть.
  */
 export function msgPages(c: Card): string[] {
-  const all = wrapLines(renderable(c.incoming ?? c.gist)).map((l) => l.trimEnd())
+  const all = wrapLines(renderable(c.incoming || c.gist)).map((l) => l.trimEnd())
   const step = MSG_LINES - 1
   const pages: string[] = []
   for (let i = 0; ; i += step) {
