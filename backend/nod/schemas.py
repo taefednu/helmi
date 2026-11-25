@@ -51,6 +51,9 @@ Action = Annotated[
 
 
 # ── entities ─────────────────────────────────────────────────────────────────
+PREVIEW_MAX = 4096  # Telegram limit; a longer reply is rejected, never cut (spec-v2 §0.3)
+
+
 class Card(_Model):
     id: str  # ulid
     version: int = Field(ge=1)
@@ -61,7 +64,7 @@ class Card(_Model):
     from_: str = Field(alias="from", max_length=24)
     gist: str = Field(max_length=90)
     proposal: str = Field(max_length=40)
-    preview: str = Field(max_length=140)
+    preview: str = Field(max_length=PREVIEW_MAX)
     actions: list[Action]
     queue_pos: int | None = None
     queue_total: int | None = None

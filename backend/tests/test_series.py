@@ -782,3 +782,26 @@ def test_rest_look(make_series: Callable[..., Series]) -> None:
         frames_until(ws, "card.update")
     gone = env.client.post(f"/api/cards/nope/look?token={env.token}", json={"version": 1})
     assert gone.status_code == 404 and env.tg.photo_calls == [("7", 42, 3 * 1024 * 1024)]
+
+
+def test_inv8_long_reply_is_on_the_card_and_in_telegram_byte_for_byte(
+    make_series: Callable[..., Series],
+) -> None:
+    """INV-8 (spec-v2 §0.3): the text on the glasses is the text that leaves, never cut."""
+    text = "Привет! Да, в пять подойдёт 🙌👨\u200d👩\u200d👧 " * 20
+    text = text.strip() + " o\u02bbzbek\n\nконец"  # noqa: RUF001
+    assert len(text) > 600
+    env = make_series()
+    env.rt.reply = text
+    env.deliver(msg(msg_id=5))
+    env.clock.t = 25
+    env.close()
+    (card,) = env.queue()
+    assert card["preview"].encode() == text.encode()
+    r = env.client.post(f"/api/cards/{card['id']}/approve?token={env.token}", json={"version": 1})
+    assert r.status_code == 202
+    for _ in range(200):
+        if env.tg.sent:
+            break
+        time.sleep(0.05)
+    assert [t.encode() for _, t, _ in env.tg.sent] == [text.encode()]

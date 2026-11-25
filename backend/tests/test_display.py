@@ -34,18 +34,13 @@ def test_not_a_link() -> None:
     assert d.gist("Hi.There, 3.14 and file.txt") == "Hi.There, 3.14 and file.txt"
 
 
-def test_preview_keeps_links_but_cleans_the_rest() -> None:
-    out = d.preview("go https://a.io/x 🙌 o\u02bbz")
-    assert out == "go https://a.io/x o'z"
-
-
 def test_uzbek_modifier_apostrophe() -> None:
-    for f in (d.from_, d.gist, d.proposal, d.preview):
+    for f in (d.from_, d.gist, d.proposal):
         assert f("o\u02bbzbek g\u02bboya") == "o'zbek g'oya"
 
 
 def test_emoji_only_is_placeholder() -> None:
-    for f in (d.from_, d.gist, d.proposal, d.preview):
+    for f in (d.from_, d.gist, d.proposal):
         assert f("🙌🔥") == "(emoji)"
         assert f("👨‍👩‍👧 🇺🇿 ✓ ✕") == "(emoji)"
 
@@ -60,7 +55,7 @@ def test_glasses_font_symbols_survive() -> None:
 
 
 def test_empty_and_blank() -> None:
-    for f in (d.from_, d.gist, d.proposal, d.preview):
+    for f in (d.from_, d.gist, d.proposal):
         assert f("") == "" and f("  \n ") == ""
 
 
@@ -76,15 +71,13 @@ def test_from_fits_the_card_schema_in_code_points() -> None:
     out = d.from_(name)
     assert len(d.graphemes(out)) <= d.FROM_MAX and len(out) <= d.FROM_MAX
     assert out.endswith("…") and name.startswith(out[:-1])
-    for f, n in ((d.proposal, d.PROPOSAL_MAX), (d.preview, d.PREVIEW_MAX)):
+    for f, n in ((d.proposal, d.PROPOSAL_MAX),):
         assert len(f(name * 8)) <= n
     assert len(d.gist(name * 4)) <= d.GIST_MAX
 
 
-def test_proposal_and_preview_limits() -> None:
+def test_proposal_limit() -> None:
     assert len(d.proposal("x" * 100)) == d.PROPOSAL_MAX
-    assert len(d.preview("y " * 200)) <= d.PREVIEW_MAX
-    assert d.preview("y" * 200).endswith("…")
 
 
 def test_from_and_proposal_replace_links() -> None:

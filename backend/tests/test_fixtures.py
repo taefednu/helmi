@@ -5,6 +5,7 @@ from typing import Any, cast
 import pytest
 
 from nod.schemas import (
+    PREVIEW_MAX,
     Card,
     DecideRequest,
     PairConfirmRequest,
@@ -29,6 +30,14 @@ def test_card() -> None:
     assert card.has_photo is True and raw["has_photo"] is True
     assert card.parts == raw["parts"] == 3
     assert card.model_dump(by_alias=True, mode="json", exclude_none=True)["from"] == raw["from"]
+
+
+def test_preview_takes_4096_and_rejects_4097() -> None:
+    raw = load("card.json")
+    assert PREVIEW_MAX == 4096
+    assert len(Card.model_validate({**raw, "preview": "я" * 4096}).preview) == 4096
+    with pytest.raises(ValueError):
+        Card.model_validate({**raw, "preview": "я" * 4097})
 
 
 def test_card_thinking() -> None:

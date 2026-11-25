@@ -24,7 +24,6 @@ def _budget(field_name: str) -> int:
     raise LookupError(field_name)
 
 
-PREVIEW_BUDGET = _budget("preview")
 GIST_BUDGET = _budget("gist")
 PROPOSAL_BUDGET = _budget("proposal")
 

@@ -6,7 +6,7 @@ import pytest
 
 from nod.agent.claude import ClaudeRuntime
 from nod.agent.inbox import ChatMessage, InboxAgent, InboxInput, SeriesItem, render_series
-from nod.agent.runtime import PREVIEW_BUDGET
+from nod.schemas import PREVIEW_MAX
 from nod.settings import Settings
 from tests.test_agent_support import NOW, FakeClient, FakeReader, reply, series, use
 
@@ -48,13 +48,13 @@ async def test_tool_set_is_exactly_read_propose_finish() -> None:
     assert not any(w in n for n in names for w in WRITE_NAMES)
 
 
-async def test_propose_reply_budget_141_rejected_140_accepted() -> None:
+async def test_propose_reply_budget_4097_rejected_4096_accepted() -> None:
     c = FakeClient(
-        reply(use("propose_reply", "a", text="x" * (PREVIEW_BUDGET + 1))),
-        reply(use("propose_reply", "b", text="x" * PREVIEW_BUDGET), finish()),
+        reply(use("propose_reply", "a", text="x" * (PREVIEW_MAX + 1))),
+        reply(use("propose_reply", "b", text="x" * PREVIEW_MAX), finish()),
     )
     d = await agent(c).run(series("hi"))
-    assert d is not None and len(d.preview) == PREVIEW_BUDGET
+    assert d is not None and len(d.preview) == PREVIEW_MAX
     err = c.messages.calls[1]["messages"][2]["content"][0]
     assert err["is_error"] and "too long" in err["content"]
     assert len(c.messages.calls) == 2  # shorten + finish fits the iteration budget

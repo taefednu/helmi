@@ -71,7 +71,7 @@ def test_bad_line_reports_line_number(tmp_path: Path) -> None:
     f.write_text(
         '{"t":"meta","now":"2026-11-25T10:00:00+05:00"}\n'
         '{"t":"command","cards":[{"from":"A","gist":"g","proposal":"p","preview":"'
-        + "x" * 141
+        + "x" * 4097
         + '","actions":[]}]}\n'
     )
     with pytest.raises(ScenarioError, match=r"bad\.jsonl:2:"):

@@ -47,7 +47,7 @@ REPLY_TEXT = "ok"
 COMMAND_PROPOSAL = "Noted"
 COMMAND_GIST = "You asked: "
 VOICE_GIST = "Voice {m}:{s:02d}: "
-FROM_MAX, GIST_MAX, PREVIEW_MAX = 24, 90, 140  # Card budgets
+FROM_MAX, GIST_MAX = 24, 90  # Card budgets
 ERROR_MAX = 40  # card.failed error budget
 AGENT_FAILED = "Agent: {code}"  # code is short and never carries chat text
 Triage = Callable[[InboxInput], Awaitable[TriageResult]]
@@ -194,7 +194,7 @@ class LiveIngest:
                 {
                     "id": cid, "version": 1, "status": "pending", "created_at": now,
                     "source": source, "from": _cut(from_, FROM_MAX), "gist": _cut(gist, GIST_MAX),
-                    "proposal": proposal, "preview": _cut(preview, PREVIEW_MAX),
+                    "proposal": proposal, "preview": preview,
                     "actions": [a.model_dump() for a in actions],
                 }
             )  # fmt: skip
@@ -434,7 +434,7 @@ class LiveIngest:
             fields = {
                 "gist": display.gist(draft.gist),
                 "proposal": display.proposal(draft.proposal),
-                "preview": display.preview(draft.preview),
+                "preview": draft.preview,
             }
             now = self.hub.now()
             card = Card.model_validate(
@@ -579,7 +579,7 @@ class LiveIngest:
                 new = await self.hub.queue.set_pending(
                     card_id, self.hub.now(), actions=actions,
                     gist=display.gist(draft.gist), proposal=display.proposal(draft.proposal),
-                    preview=display.preview(draft.preview),
+                    preview=draft.preview,
                 )  # fmt: skip
             except BaseException:  # incl. cancellation: the card must never stay thinking
                 if back := await self.hub.queue.cancel_edit(card_id, self.hub.now()):
@@ -632,7 +632,7 @@ class LiveIngest:
             for a in card.actions
         ]
         card = await self.hub.queue.set_pending(
-            card_id, self.hub.now(), preview=_cut(text, PREVIEW_MAX), actions=actions
+            card_id, self.hub.now(), preview=text, actions=actions
         )
         if card is not None:
             await self.hub.card_update(card)

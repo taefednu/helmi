@@ -7,7 +7,7 @@ Pure functions. The glasses re-apply the same rules (glasses/src/lib/budget.ts) 
 import re
 import unicodedata
 
-FROM_MAX, GIST_MAX, PROPOSAL_MAX, PREVIEW_MAX = 24, 90, 40, 140  # graphemes, glasses-ux.md
+FROM_MAX, GIST_MAX, PROPOSAL_MAX = 24, 90, 40  # graphemes, glasses-ux.md
 GIST_LINES = 2
 EMOJI_ONLY = "(emoji)"  # same as copy.common.emojiOnly on the glasses
 ELLIPSIS = "…"
@@ -93,11 +93,6 @@ def from_(s: str) -> str:
 
 def proposal(s: str) -> str:
     return _one(s, PROPOSAL_MAX)
-
-
-def preview(s: str) -> str:
-    """Exact reply text: links are kept, it is what will be sent."""
-    return _one(s, PREVIEW_MAX, links=False)
 
 
 def gist(s: str) -> str:

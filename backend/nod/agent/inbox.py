@@ -13,7 +13,6 @@ from typing import Any, Literal, Protocol
 from zoneinfo import ZoneInfo
 
 from nod.agent.runtime import (
-    PREVIEW_BUDGET,
     AgentRuntime,
     Draft,
     Image,
@@ -22,7 +21,7 @@ from nod.agent.runtime import (
     Tool,
     ToolOutput,
 )
-from nod.schemas import TgSendMessage
+from nod.schemas import PREVIEW_MAX, TgSendMessage
 from nod.settings import Settings
 
 READ_CHAT_MAX = 30  # agent.md: read_chat(limit<=30)
@@ -97,8 +96,8 @@ name every key point (place, time, what to take or buy). Never retell only part 
 partial recap reads as a mistake.
 - Do not invent facts, links, times or agreements. If data is missing, propose a short clarifying \
 reply.
-- The reply text is shown to the user exactly as it will be sent, so propose_reply accepts at \
-most {PREVIEW_BUDGET} characters. If it is rejected as too long, shorten it and keep the meaning.
+- The reply text is shown to the user exactly as it will be sent and is never cut. Make it as \
+long as the conversation needs, no longer (propose_reply accepts at most {PREVIEW_MAX} characters).
 - gist and proposal are for a small screen and are written in English, short. gist says what \
 the incoming message is about; proposal is a verb phrase (for example "Reply: yes"). Describe \
 emoji in words in gist. gist keeps every key point of the incoming message (what, when, where, \
@@ -150,9 +149,9 @@ def build_inbox_tools(
             return ToolOutput("text is required")
         if proposed:
             return ToolOutput("a reply is already proposed, call finish")
-        if len(text) > PREVIEW_BUDGET:
+        if len(text) > PREVIEW_MAX:
             return ToolOutput(
-                f"too long: {len(text)} characters, the limit is {PREVIEW_BUDGET}. "
+                f"too long: {len(text)} characters, the limit is {PREVIEW_MAX}. "
                 "Shorten the reply and keep the meaning."
             )
         proposed = True
