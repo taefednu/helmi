@@ -5,10 +5,19 @@ durations only, never the transcript.
 """
 
 import io
+import logging
+import time
 import wave
 from typing import Protocol
 
+import httpx
+
 from nod.settings import Settings
+
+log = logging.getLogger(__name__)
+
+GROQ_BASE = "https://api.groq.com/openai/v1"
+OPENAI_BASE = "https://api.openai.com/v1"
 
 
 class SttError(Exception):
@@ -32,6 +41,87 @@ def pcm_to_wav(pcm: bytes, sample_rate: int = 16000) -> bytes:
     return buf.getvalue()
 
 
+class _HttpStt:
+    """OpenAI-compatible /audio/transcriptions. Errors carry status or type only."""
+
+    name = ""
+
+    def __init__(
+        self,
+        base: str,
+        api_key: str,
+        model: str,
+        language: str,
+        timeout: float,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
+        self._base, self._key, self._model = base, api_key, model
+        self._language, self._timeout, self._transport = language, timeout, transport
+
+    async def transcribe(self, audio: bytes, filename: str) -> str:
+        started = time.monotonic()
+        data = {"model": self._model, "response_format": "json"}
+        if self._language:
+            data["language"] = self._language
+        try:
+            async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as c:
+                r = await c.post(
+                    f"{self._base}/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {self._key}"},
+                    data=data,
+                    files={"file": (filename, audio)},
+                )
+        except httpx.HTTPError as e:
+            raise SttError(f"{self.name}: {type(e).__name__}") from None
+        finally:
+            log.info("stt %s: %d bytes, %.2fs", self.name, len(audio), time.monotonic() - started)
+        if r.status_code != 200:
+            raise SttError(f"{self.name}: HTTP {r.status_code}")
+        try:
+            text = str(r.json()["text"]).strip()
+        except (ValueError, KeyError, TypeError):
+            raise SttError(f"{self.name}: bad response") from None
+        if not text:
+            raise SttError(f"{self.name}: empty transcript")
+        return text
+
+
+class GroqStt(_HttpStt):
+    name = "groq"
+
+
+class OpenAIStt(_HttpStt):
+    name = "openai"
+
+
+def _build(
+    settings: Settings, provider: str, transport: httpx.AsyncBaseTransport | None = None
+) -> Stt | None:
+    if provider == "groq":
+        key, cls, base, model = settings.groq_api_key, GroqStt, GROQ_BASE, settings.stt_model_groq
+    elif provider == "openai":
+        key, cls = settings.openai_api_key, OpenAIStt
+        base, model = OPENAI_BASE, settings.stt_model_openai
+    else:
+        return None
+    if not key.get_secret_value():
+        return None
+    return cls(
+        base,
+        key.get_secret_value(),
+        model,
+        settings.stt_language_hint,
+        settings.stt_timeout_seconds,
+        transport,
+    )
+
+
 def make_stt(settings: Settings) -> Stt | None:
-    """The live provider from STT_PROVIDER, or None when STT is not configured."""
-    return None  # providers land in phase 3 task B
+    """The live provider from STT_PROVIDER, or None when STT or its key is not set."""
+    return _build(settings, settings.stt_provider)
+
+
+def make_all_stt(settings: Settings) -> dict[str, Stt]:
+    """Every provider that has a key (for the bench)."""
+    found = {p: _build(settings, p) for p in ("groq", "openai")}
+    return {p: s for p, s in found.items() if s is not None}
