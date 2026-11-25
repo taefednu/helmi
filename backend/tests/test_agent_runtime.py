@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from nod.agent.claude import ClaudeRuntime
+from nod.agent.claude import GIST_RETRY_MIN_SECONDS, ClaudeRuntime
 from nod.agent.runtime import GIST_BUDGET, AgentError, Image, Limits, Tool, ToolOutput
 from nod.schemas import TgSendMessage
 from tests.test_agent_support import FakeClient, conn_error, reply, text, use
@@ -97,7 +97,7 @@ async def test_gist_over_budget_goes_back_to_the_model() -> None:
         ),
         reply(use("finish", "c", gist="x" * GIST_BUDGET, proposal="p")),
     )
-    d = await run(c)
+    d = await run(c, Limits(max_iterations=3, timeout_seconds=60))
     assert d is not None and len(d.gist) == GIST_BUDGET and len(c.messages.calls) == 2
     err = c.messages.calls[1]["messages"][2]["content"][1]
     assert err["is_error"] and "deadline" in err["content"]
@@ -184,3 +184,12 @@ async def test_step_hook_gets_tool_step() -> None:
     c = FakeClient(reply(use("peek")), reply(use("finish", gist="g", proposal="p")))
     await rt(c).run(system="S", user="U", tools=[t], limits=LIMITS, on_step=hook)
     assert steps == ["looking"]
+
+
+async def test_no_gist_retry_near_the_deadline() -> None:
+    long = "x" * (GIST_BUDGET + 1)
+    c = FakeClient(
+        reply(use("propose", "a", text="ok"), use("finish", "b", gist=long, proposal="p"))
+    )
+    d = await run(c, Limits(max_iterations=3, timeout_seconds=GIST_RETRY_MIN_SECONDS - 1))
+    assert d is not None and d.gist == long and len(c.messages.calls) == 1

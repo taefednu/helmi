@@ -28,6 +28,9 @@ log = logging.getLogger("nod.agent")
 
 # Output budget per call (tokens); a draft is a few lines, so these are small on purpose.
 AGENT_MAX_TOKENS = 1024
+# Less time left than this: take an over-budget gist as is (display cuts it) instead of a retry
+# that would end in card.failed "timeout".
+GIST_RETRY_MIN_SECONDS = 5
 FINISH_SPEC: dict[str, Any] = {
     "name": FINISH_TOOL,
     "description": (
@@ -147,6 +150,7 @@ class ClaudeRuntime:
             ]
         messages: list[dict[str, Any]] = [{"role": "user", "content": first}]
         actions: list[Action] = []
+        deadline = asyncio.get_running_loop().time() + limits.timeout_seconds
 
         for i in range(limits.max_iterations):
             last = i == limits.max_iterations - 1
@@ -207,7 +211,11 @@ class ClaudeRuntime:
                     results.append(_result(fid, "gist and proposal must be strings", True))
                 elif not actions:
                     return None
-                elif not last and (len(gist) > GIST_BUDGET or len(proposal) > PROPOSAL_BUDGET):
+                elif (
+                    not last
+                    and deadline - asyncio.get_running_loop().time() >= GIST_RETRY_MIN_SECONDS
+                    and (len(gist) > GIST_BUDGET or len(proposal) > PROPOSAL_BUDGET)
+                ):
                     # Back to the model: display.py would cut the tail (and the deadline).
                     results.append(
                         _result(
