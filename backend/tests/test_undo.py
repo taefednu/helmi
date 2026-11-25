@@ -95,6 +95,7 @@ def test_no_undo_sends_exactly_once_after_the_window(env: Env) -> None:
     assert env.sends() == 1 and env.status() == "done"
 
 
+# tz: INV-4
 def test_undo_in_the_window_sends_nothing(env: Env) -> None:
     env.decide("approve")
     env.tick(2)
@@ -105,6 +106,7 @@ def test_undo_in_the_window_sends_nothing(env: Env) -> None:
     assert env.sends() == 0 and env.status() == "pending"
 
 
+# tz: INV-3
 def test_double_approve_and_approve_after_undo_send_once(env: Env) -> None:
     assert env.decide("approve") == "applied"
     assert env.decide("approve") == "already"

@@ -147,6 +147,7 @@ def test_text_message_becomes_template_card_and_approve_sends(
     assert env.tg.sent == [("7", "ok", 42)]
 
 
+# tz: F2-5
 def test_voice_message_is_transcribed_in_memory(
     make_env: Callable[..., Env], tmp_path: Path
 ) -> None:
@@ -182,6 +183,7 @@ def test_long_voice_gist_fits_the_card_budget(make_env: Callable[..., Env]) -> N
     ],
     ids=["group", "bot", "channel", "saved", "archived", "service"],
 )
+# tz: INV-6
 def test_forbidden_chats_make_no_card(make_env: Callable[..., Env], m: IncomingMessage) -> None:
     env = make_env(FakeStt())
     env.deliver(m)
@@ -192,6 +194,7 @@ async def _yes() -> bool:
     return True
 
 
+# tz: INV-6
 def test_blocklisted_private_chat_makes_no_card(make_env: Callable[..., Env]) -> None:
     env = make_env(chat_blocklist=["amal"])
     env.deliver(msg())

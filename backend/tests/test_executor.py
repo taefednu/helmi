@@ -50,6 +50,7 @@ def sent(tg: FakeTelegram) -> list[str]:
     return [c[0] for c in tg.calls if c[0].startswith("send")]
 
 
+# tz: INV-2
 @pytest.mark.parametrize("status", [s for s in get_args(CardStatus) if s != "approved"])
 async def test_not_approved_sends_nothing(status: str) -> None:
     p, tg, cal = ports()

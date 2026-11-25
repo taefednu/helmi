@@ -27,6 +27,7 @@ def decide(env: Series, card: dict[str, Any], what: str) -> int:
     ).status_code
 
 
+# tz: INV-7
 def test_paused_ai_sees_nothing_and_only_counts(make_series: Callable[..., Series]) -> None:
     env = make_series(FakeStt())
     downloads: list[int] = []
@@ -188,6 +189,7 @@ def test_expired_catch_up_card_forgets_what_was_missed(make_series: Callable[...
     assert env.ingest._missed == {} and env.ingest._span == {}  # pyright: ignore[reportPrivateUsage]
 
 
+# tz: INV-6, INV-7
 def test_blocked_chat_is_not_read_on_catch_up(make_series: Callable[..., Series]) -> None:
     env = make_series(chat_blocklist=["7"])
     env.tg.history["7"] = [RecentMessage("Amal", "x", False, 1)]
@@ -199,6 +201,7 @@ def test_blocked_chat_is_not_read_on_catch_up(make_series: Callable[..., Series]
     assert env.triaged == [] and env.rt.users == []
 
 
+# tz: INV-7, INV-9
 def test_look_at_photo_is_refused_while_paused(make_series: Callable[..., Series]) -> None:
     env = make_series()
     env.tg.photos[("7", 42)] = b"jpg"

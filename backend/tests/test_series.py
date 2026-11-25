@@ -130,6 +130,7 @@ def make_series(
         c.__exit__(None, None, None)
 
 
+# tz: F2-1
 def test_three_texts_make_one_card(make_series: Callable[..., Series]) -> None:
     env = make_series()
     with env.ws() as ws:
@@ -172,6 +173,7 @@ def test_typing_extends_the_wait_but_not_past_max(make_series: Callable[..., Ser
     assert len(env.queue()) == 1
 
 
+# tz: F2-5
 def test_voice_and_text_make_one_card(make_series: Callable[..., Series]) -> None:
     env = make_series(FakeStt("call me back"))
 
@@ -190,6 +192,7 @@ def test_voice_and_text_make_one_card(make_series: Callable[..., Series]) -> Non
     assert len(env.queue()) == 1
 
 
+# tz: F2-6, INV-9
 def test_photo_is_a_caption_and_is_never_downloaded(make_series: Callable[..., Series]) -> None:
     env = make_series()
 
@@ -233,6 +236,7 @@ def test_counter_names_the_one_writer(make_series: Callable[..., Series]) -> Non
     assert st["incoming"] == 0 and st["waiting"] == 1
 
 
+# tz: F2-3
 def test_message_after_the_card_makes_a_second_card_and_leaves_the_first(
     make_series: Callable[..., Series],
 ) -> None:
@@ -346,6 +350,7 @@ def _series_card(env: Series, ws: Any, *texts: str) -> dict[str, Any]:
     return frames_until(ws, "card.new")[-1]["payload"]
 
 
+# tz: F2-4
 def test_split_makes_a_card_per_message_and_sends_nothing(
     make_series: Callable[..., Series],
 ) -> None:
@@ -609,6 +614,7 @@ def look(ws: Any, card: dict[str, Any], version: int | None = None) -> None:
     )
 
 
+# tz: F2-6, INV-9
 def test_no_action_no_download_but_the_card_offers_it(make_series: Callable[..., Series]) -> None:
     env = make_series()
     with env.ws() as ws:
@@ -670,6 +676,7 @@ def test_text_only_card_has_no_flag(make_series: Callable[..., Series]) -> None:
     assert "has_photo" not in card
 
 
+# tz: F2-6, INV-9
 def test_look_downloads_once_and_redraws(make_series: Callable[..., Series]) -> None:
     env = make_series(photo_max_bytes=1000)
     with env.ws() as ws:
