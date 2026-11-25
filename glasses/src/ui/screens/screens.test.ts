@@ -168,6 +168,20 @@ describe('screens', () => {
     expect(get('main')?.content).not.toContain('Hold')
   })
 
+  it('dim home: quiet series line, one writer by name, several by count', () => {
+    const line = (incoming: number, incoming_from?: string) => {
+      const s = stateOf('idle', [], false)
+      const p = pageFor({ ...s, status: { ...s.status, incoming, incoming_from } })
+      return p.containers.find((c) => c.name === 'incoming')
+    }
+    expect(line(0)?.content).toBe('')
+    expect(line(1, 'Amal')?.content).toBe('Amal is writing…')
+    expect(line(1)?.content).toBe('1 incoming')
+    expect(line(3, 'Amal')?.content).toBe('3 incoming')
+    expect(line(1, 'Amal')?.brightness).toBeLessThanOrEqual(2)
+    check(pageFor({ ...stateOf('idle', [], false) }), 'idle with series line')
+  })
+
   it('empty dim home: just 0 waiting', () => {
     const c = pageFor(stateOf('idle', [], false)).containers.find((x) => x.name === 'main')
     expect(c?.content).toBe('0 waiting')

@@ -61,6 +61,8 @@ export const Status = z.object({
   mode: z.enum(['mock', 'live', 'replay']),
   waiting: z.number().int(),
   done_today: z.number().int(),
+  incoming: z.number().int(),
+  incoming_from: z.string().max(24).optional(),
   integrations: z.object({ telegram: Health, calendar: Health, stt: Health }),
 })
 

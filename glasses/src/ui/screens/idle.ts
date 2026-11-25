@@ -11,7 +11,7 @@ import { join, type PageSpec } from './page'
  */
 export function idleScreen(s: AppState): PageSpec {
   const waiting = waitingCount(s)
-  const { integrations, done_today, agent } = s.status
+  const { integrations, done_today, agent, incoming, incoming_from } = s.status
   const peek = s.peekMs < TIMERS.idlePeekMs
   return {
     menu: true,
@@ -40,7 +40,19 @@ export function idleScreen(s: AppState): PageSpec {
         brightness: 2,
         padding: 4,
       },
-      // y=104..144 занято под «следующую встречу»: данных нет (в контракте нет поля), контейнер появится с ними.
+      // y=104..144: тихая строка серии (решение 25.11). Под «следующую встречу» данных пока нет.
+      {
+        id: 6,
+        name: 'incoming',
+        x: 0,
+        y: 104,
+        w: 576,
+        h: 40,
+        content: copy.idle.incoming(incoming, incoming_from),
+        capture: false,
+        brightness: 1,
+        padding: 4,
+      },
       {
         id: 2,
         name: 'main',

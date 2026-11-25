@@ -9,6 +9,7 @@ export const PREVIEW_SCREENS = [
   'done',
   'sending',
   'offline',
+  'incoming',
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
 

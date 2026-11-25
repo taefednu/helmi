@@ -34,6 +34,7 @@ const status = (over: Partial<Status> = {}): Status => ({
   mode: 'mock',
   waiting: 0,
   done_today: 0,
+  incoming: 0,
   integrations: { telegram: 'ok', calendar: 'ok', stt: 'ok' },
   ...over,
 })

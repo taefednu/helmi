@@ -39,6 +39,7 @@ const status: Status = {
   mode: 'mock',
   waiting: 1,
   done_today: 0,
+  incoming: 0,
   integrations: { telegram: 'ok', calendar: 'ok', stt: 'ok' },
 }
 const snap = (queue: Card[]): Snapshot => ({

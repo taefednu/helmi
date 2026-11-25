@@ -14,6 +14,9 @@ export const copy = {
     clock: (d: Date) =>
       `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
     waiting: (n: number) => `${n} waiting`,
+    /** Тихая строка, пока серия сообщений не закрылась: один собеседник — имя, иначе число. */
+    incoming: (n: number, from?: string) =>
+      n <= 0 ? '' : n === 1 && from ? `${fit(from, BUDGET.from)} is writing…` : `${n} incoming`,
     tapToReview: '▶ Tap to review',
     holdToCommand: 'Hold to give a command',
     footer: (doneToday: number, tgOk: boolean, calOk: boolean) =>

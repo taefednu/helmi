@@ -84,6 +84,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
       mode: 'mock',
       waiting: 0,
       done_today: 0,
+      incoming: 0,
       integrations: { telegram: 'down', calendar: 'down', stt: 'down' },
     },
     token: null,

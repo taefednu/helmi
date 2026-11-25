@@ -50,6 +50,14 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
           payload: { ...s.incoming, status: 'approved', undo_ms: TIMERS.mockUndoMs },
         }),
       ]
+    case 'incoming':
+      return [
+        { kind: 'queue', queue: [] },
+        server({
+          type: 'status',
+          payload: { ...s.status, incoming: 1, incoming_from: s.incoming.from },
+        }),
+      ]
     case 'offline':
       return [{ kind: 'connection', up: false }]
     case 'pairing':
