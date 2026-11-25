@@ -255,11 +255,13 @@ class Hub:
                 log.error("card %s could not be failed: %s", cid, type(e2).__name__)
 
     # ── pairing ──────────────────────────────────────────────────────────
-    async def pair_start(self) -> dict[str, str]:
-        """Anyone can call this, so live unpaired codes are capped by evicting the oldest."""
+    async def pair_start(self, client: str) -> dict[str, str]:
+        """Anyone can call this, so live unpaired codes are capped per client address by evicting
+        that address's oldest; other clients' codes are never touched."""
         await self.db.execute("DELETE FROM pairs WHERE expires_at <= ?", (_ts(self.now()),))
         await self.db.commit()
-        live = sorted(await self._live_pairs(), key=lambda r: (r["expires_at"], r["id"]))
+        mine = [r for r in await self._live_pairs() if r["client"] == client]
+        live = sorted(mine, key=lambda r: (r["expires_at"], r["id"]))
         for r in live[: max(0, len(live) - self.settings.pair_max_live_codes + 1)]:
             await self.db.execute("DELETE FROM pairs WHERE id=?", (r["id"],))
         await self.db.commit()
@@ -271,7 +273,8 @@ class Hub:
         pid = str(ULID())
         exp = self.now() + timedelta(minutes=self.settings.pair_code_ttl_minutes)
         await self.db.execute(
-            "INSERT INTO pairs (id, code, expires_at) VALUES (?,?,?)", (pid, code, _ts(exp))
+            "INSERT INTO pairs (id, code, expires_at, client) VALUES (?,?,?,?)",
+            (pid, code, _ts(exp), client),
         )
         await self.db.commit()
         return {"pair_id": pid, "code": code}
@@ -563,8 +566,8 @@ def build_router() -> tuple[APIRouter, APIRouter]:
         return HTMLResponse(PAIR_PAGE)
 
     @public.post("/api/pair/start")
-    async def pair_start(hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
-        return JSONResponse(await hub.pair_start())
+    async def pair_start(hub: HubDep, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
+        return JSONResponse(await hub.pair_start(request.client.host if request.client else ""))
 
     @public.post("/api/pair/confirm", dependencies=[Depends(require_local)])
     async def pair_confirm(  # pyright: ignore[reportUnusedFunction]
