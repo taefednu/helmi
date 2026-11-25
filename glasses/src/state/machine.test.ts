@@ -330,6 +330,29 @@ describe('approve guard', () => {
   })
 })
 
+describe('background and closing', () => {
+  it('background during LISTENING cancels the mic and returns to the origin', () => {
+    const a = run(initialState(), g('long_press'), { kind: 'background' })
+    expect(a.fx).toContainEqual({ kind: 'mic_cancel' })
+    expect(a.s.screen).toBe('idle')
+    const b = run(open(1), g('long_press'), { kind: 'background' })
+    expect(b.s.screen).toBe('card')
+    expect(b.fx).toContainEqual({ kind: 'mic_cancel' })
+  })
+  it('background elsewhere changes nothing', () => {
+    const s = open(1)
+    const r = run(s, { kind: 'background' })
+    expect(r.s).toEqual(s)
+    expect(r.fx).toEqual([])
+  })
+  it('double tap on PAIRING and on OFFLINE shuts down', () => {
+    expect(run(initialState('pairing'), g('double_tap')).fx).toEqual([{ kind: 'shutdown' }])
+    const off = run(open(1), { kind: 'connection', up: false }).s
+    expect(run(off, g('double_tap')).fx).toEqual([{ kind: 'shutdown' }])
+    expect(run(off, g('tap')).fx).toEqual([])
+  })
+})
+
 describe('listening', () => {
   it('long press on idle starts command, release goes to thinking', () => {
     const a = run(initialState(), g('long_press'))
@@ -497,7 +520,7 @@ describe('offline and pairing', () => {
   })
   it('gestures are ignored while offline; repeated down/up are harmless', () => {
     const off = run(initialState(), { kind: 'connection', up: false }).s
-    expect(run(off, g('double_tap')).fx).toEqual([])
+    expect(run(off, g('tap')).fx).toEqual([])
     expect(run(off, { kind: 'connection', up: false }).s).toEqual(off)
     expect(run(initialState(), { kind: 'connection', up: true }).s).toEqual(initialState())
   })
