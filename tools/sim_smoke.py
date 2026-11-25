@@ -2,7 +2,8 @@
 
 Needs the dev server running (`pnpm dev`). Starts the simulator, waits for the
 `[nod] ready` console mark, checks the frame is lit, sends a double click and
-checks the frame changed. Exit 0 = ok, 1 = failed. Frames go to tools/out/.
+checks the frame changed and the simulator process is still alive.
+Exit 0 = ok, 1 = failed. Frames go to tools/out/.
 """
 
 import argparse
@@ -102,8 +103,10 @@ def run(args: argparse.Namespace) -> int:
             _, after = grab(client, "frame_after")
             if after == before:
                 return fail("frame did not change after double_click")
+            if proc.poll() is not None:
+                return fail(f"simulator exited after double_click (code {proc.returncode})")
             lit = sum(1 for a in before if a)
-            print(f"OK: ready, frame lit ({lit} px), changed after double_click")
+            print(f"OK: ready, frame lit ({lit} px), changed after double_click, simulator alive")
             return 0
     except httpx.HTTPError as e:
         return fail(f"automation API error: {e}")
