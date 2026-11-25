@@ -24,3 +24,8 @@ Thumbs.db
 .claude/settings.local.json
 /tmp/
 .uv-cache/
+
+# editor swap files (may hold secret file contents)
+*.swp
+*.swo
+*~
