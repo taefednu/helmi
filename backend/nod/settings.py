@@ -59,11 +59,19 @@ class Settings(BaseSettings):
     telegram_session_path: Path = Field(
         Path("./secrets/nod.session"), validation_alias="TELEGRAM_SESSION_PATH"
     )
+    # Anti-ban (architecture.md section Telegram): a human pause before every send, and a
+    # FloodWait longer than the cap fails the card instead of waiting/retrying blindly.
+    tg_send_delay_min_ms: int = Field(500, validation_alias="NOD_TG_SEND_DELAY_MIN_MS")
+    tg_send_delay_max_ms: int = Field(1500, validation_alias="NOD_TG_SEND_DELAY_MAX_MS")
+    tg_floodwait_max_seconds: int = Field(30, validation_alias="NOD_TG_FLOODWAIT_MAX_SECONDS")
 
-    stt_provider: Literal["", "groq", "openai", "deepgram"] = Field(
-        "", validation_alias="STT_PROVIDER"
-    )
-    stt_api_key: SecretStr = Field(SecretStr(""), validation_alias="STT_API_KEY")
+    # STT: STT_PROVIDER picks the live one; both keys may be set to compare providers.
+    stt_provider: Literal["", "groq", "openai"] = Field("", validation_alias="STT_PROVIDER")
+    groq_api_key: SecretStr = Field(SecretStr(""), validation_alias="GROQ_API_KEY")
+    openai_api_key: SecretStr = Field(SecretStr(""), validation_alias="OPENAI_API_KEY")
+    stt_model_groq: str = Field("whisper-large-v3-turbo", validation_alias="STT_MODEL_GROQ")
+    stt_model_openai: str = Field("gpt-4o-transcribe", validation_alias="STT_MODEL_OPENAI")
+    stt_timeout_seconds: float = Field(30.0, validation_alias="STT_TIMEOUT_SECONDS")
     stt_language_hint: str = Field("ru", validation_alias="STT_LANGUAGE_HINT")
 
     google_client_secrets_path: Path = Field(

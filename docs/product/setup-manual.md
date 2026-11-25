@@ -8,7 +8,7 @@
 | 2 | ~~Второй номер Telegram~~ устарело 25.11: тестируем на основном аккаунте (`decisions.md`) | — | — |
 | 3 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` — ключ **приложения Nod**, получаешь один раз как разработчик → вписать в `backend/.env` | https://my.telegram.org → API development tools | фаза 3 |
 | 4 | Подключить Telegram по QR: запустить бэкенд, открыть на ноутбуке `http://localhost:8787/telegram`, в Telegram → Настройки → Устройства → Подключить устройство → отсканировать QR. Запасной вариант: `cd backend && uv run python -m nod.tg_login` и код из Telegram | ноутбук + телефон | фаза 3 |
-| 5 | Ключ STT: Groq и/или OpenAI → `STT_PROVIDER=groq|openai`, `STT_API_KEY` (для сравнения — по очереди) | https://console.groq.com · https://platform.openai.com | фаза 3 |
+| 5 | Ключ STT: `GROQ_API_KEY` и/или `OPENAI_API_KEY` (оба — для сравнения), `STT_PROVIDER=groq` или `openai` — какой работает | https://console.groq.com · https://platform.openai.com | фаза 3 |
 | 6 | Google Calendar: проект в Google Cloud Console → включить Calendar API → OAuth consent screen (External, тестовый пользователь — твой Gmail) → Credentials → OAuth client ID → тип **Desktop app** → скачать JSON в `backend/secrets/google_client.json` | https://console.cloud.google.com | фаза 4 |
 | 7 | Первый вход в Google: `uv run python -m nod.google_login` → откроется браузер → разрешить | ноутбук | фаза 4 |
 | 8 | Чаты: личные читаются все. В `backend/.env`: `NOD_GROUP_ALLOWLIST` — группы, которые агент читает; `NOD_CHAT_BLOCKLIST` — чаты, которые не трогать никогда (username или id через запятую; можно пусто) | `.env` | фаза 3 |
