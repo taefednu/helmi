@@ -10,7 +10,7 @@ import { pairingScreen } from './pairing'
 import { sendingScreen } from './sending'
 import { thinkingScreen } from './thinking'
 
-export type { ContainerSpec, PageSpec } from './page'
+export type { ContainerSpec, ImageSpec, PageSpec } from './page'
 
 /** Экран по состоянию: единственная точка входа для render.ts. */
 export function pageFor(s: AppState): PageSpec {
