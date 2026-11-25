@@ -1,8 +1,8 @@
 """Demo-path scenario of the glasses plugin in evenhub-simulator (mock mode).
 
-Needs the dev server (`pnpm dev`). The automation API only knows up / down /
-click / double_click: long press (LISTENING, THINKING after a voice command) and the
-context menu cannot be driven, those steps are reported as SKIP, not as passed.
+Needs the dev server (`pnpm dev`). The automation API knows up / down / click / double_click /
+long_press / long_press_release / context_menu (probed 25.11), so LISTENING (hold and menu),
+THINKING after a voice command and the context menu (Command, Pause, Resume, Refresh) are real.
 Frames go to glasses/e2e/__screens__/<nn>_<screen>.png (lit pixels on black).
 Console errors and warnings fail the run (except ALLOWED_WARN).
 Preview frames: `?preview=<screen>` (mock only) -> 60..65_preview_<screen>.png.
@@ -27,7 +27,10 @@ from sim_smoke import READY_MARK, stop, wait_ready
 Scenario = Callable[["Flow", subprocess.Popen[bytes]], None]
 SCREENS = Path(__file__).resolve().parent.parent / "glasses" / "e2e" / "__screens__"
 SEED_CARDS = 8  # seed().queue (7) + the incoming card at ~3 s; keep in sync with mocks/seed.ts
+HOLD_S = 1.0  # a release right after the press is ignored by the plugin (observed, 0.5 s)
 SETTLE_S = 0.5  # time for the plugin to react to an input
+COMMAND_CARDS = 2  # seed().commands: cards a voice command produces
+MENU_PAUSE, MENU_REFRESH = 1, 3  # menu rows: Command, Pause/Resume, Clear queue, Refresh
 PREVIEW_BASE = 60  # preview frames are 60..65: 6N_preview_<screen>.png
 PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "offline"]  # = config.ts
 # Console warnings that are known and harmless; anything else at level warn fails the run.
@@ -145,6 +148,35 @@ def console_problems(f: Flow, allowed: dict[str, str]) -> list[str]:
     return bad
 
 
+def menu_pick(f: Flow, row: int, screen: str | None = None) -> None:
+    """Open the context menu (optionally capture it), go down to `row`, click."""
+    f.send("context_menu")
+    if screen:
+        f.frame(screen)
+    for _ in range(row):
+        f.send("down")
+    f.send("click")
+
+
+def voice(f: Flow, via: str = "hold") -> None:
+    idle_raw = f.shot()[1]
+    """Voice command: LISTENING (hold, release) -> THINKING -> the command cards."""
+    f.send("long_press")
+    f.frame(f"listening_{via}")
+    time.sleep(HOLD_S)
+    f.send("long_press_release")
+    f.frame(f"thinking_{via}")
+    idle = idle_raw
+    f.settle(quiet_s=4.0)  # the mock needs ~3 s: thinking, 3 steps, 2 cards
+    cards = f.frame(f"command_cards_{via}", expect_change=False)
+    if cards == idle:
+        f.report(f"command cards appear ({via})", False, "screen is back on IDLE, no cards")
+        return
+    for i in range(COMMAND_CARDS):
+        f.send("double_click")
+        f.frame(f"command_skip_{via}_{i + 1}")
+
+
 def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.frame("idle")
     if f.wait_change(15):
@@ -174,11 +206,25 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
         f.report("DONE screen after approve", False)
     time.sleep(1.5)
     f.frame("after_done", expect_change=False)
-    f.skip("LISTENING / THINKING via hold", "automation API has no long press")
-    f.skip("context menu (Command, Pause, Clear, Refresh)", "automation API cannot open the menu")
     for i in range(SEED_CARDS - 1):
         f.send("double_click")  # skip card
         f.frame(f"skip_{i + 1}")
+    menu_pick(f, MENU_PAUSE)
+    f.frame("paused")  # header says "paused"
+    menu_pick(f, MENU_PAUSE)  # the row is now "Resume agent"
+    f.frame("resumed")
+    menu_pick(f, MENU_REFRESH)
+    f.frame("refreshed", expect_change=False)
+    voice(f, "hold")
+    f.send("context_menu")
+    f.frame("menu_idle")  # the menu itself (Command, Pause agent, Clear queue, Refresh)
+    f.send("double_click")  # close it without picking
+    f.skip(
+        "LISTENING via menu Command",
+        "the simulator sends FOREGROUND_EXIT right after a menu click (events: 4, menuItemClick 1, "
+        "5); the plugin treats it as background and cancels the recording, so tap-to-send "
+        "cannot be reached",
+    )
     f.send("double_click")  # IDLE: system exit dialog
     f.frame("idle_double_click", need_lit=False)  # exit dialog takes the display: blank is expected
     f.report("simulator alive after double_click", proc.poll() is None)
