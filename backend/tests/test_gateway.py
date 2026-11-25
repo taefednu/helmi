@@ -3,6 +3,7 @@ from collections.abc import Callable, Generator
 from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
+import aiosqlite
 import pytest
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketTestSession
@@ -365,3 +366,55 @@ def test_hello_recent_after_reconnect(make_env: Callable[..., Env]) -> None:
     env.clock.t = T0 + timedelta(minutes=11)  # past NOD_RECENT_RESULT_MINUTES
     with env.client.websocket_connect("/ws") as ws:
         assert recv(ws, "hello")["payload"]["recent"] == []
+
+
+async def _pair_row(env: Env, pid: str) -> aiosqlite.Row:
+    async with env.hub.db.execute("SELECT * FROM pairs WHERE id=?", (pid,)) as cur:
+        row = await cur.fetchone()
+    assert row is not None
+    return row
+
+
+async def _count(env: Env) -> int:
+    async with env.hub.db.execute("SELECT COUNT(*) AS n FROM pairs") as cur:
+        row = await cur.fetchone()
+    assert row is not None
+    return row["n"]
+
+
+def test_pair_secret_issued_once(make_env: Callable[..., Env]) -> None:
+    env = make_env()
+    secret = pair(env)  # polls twice already: waiting, then paired
+    pid = env.client.post("/api/pair/start").json()["pair_id"]
+    code = env.call(lambda: _pair_row(env, pid))["code"]
+    assert env.client.post("/api/pair/confirm", json={"code": code}).status_code == 204
+    assert env.client.get(f"/api/pair/{pid}").json()["status"] == "paired"
+    assert env.client.get(f"/api/pair/{pid}").status_code == 404  # second read
+    with env.client.websocket_connect(f"/ws?token={secret}") as ws:  # still valid in tokens
+        assert recv(ws, "hello")
+
+
+def test_pair_poll_404_after_expiry_and_after_max_fails(make_env: Callable[..., Env]) -> None:
+    env = make_env()
+    c = env.client
+    pid = c.post("/api/pair/start").json()["pair_id"]
+    code = env.call(lambda: _pair_row(env, pid))["code"]
+    wrong = "000000" if code != "000000" else "111111"
+    for _ in range(env.hub.settings.pair_max_fails):
+        assert c.post("/api/pair/confirm", json={"code": wrong}).status_code == 404
+    assert c.get(f"/api/pair/{pid}").status_code == 404
+    pid = c.post("/api/pair/start").json()["pair_id"]
+    env.clock.t += timedelta(minutes=env.hub.settings.pair_code_ttl_minutes + 1)
+    assert c.get(f"/api/pair/{pid}").status_code == 404
+
+
+def test_pair_start_caps_live_codes_and_prunes_expired(make_env: Callable[..., Env]) -> None:
+    env = make_env()
+    c, cap = env.client, env.hub.settings.pair_max_live_codes
+    for _ in range(cap):
+        assert c.post("/api/pair/start").status_code == 200
+    r = c.post("/api/pair/start")
+    assert r.status_code == 429 and r.json()["code"] == "bad_request"
+    env.clock.t += timedelta(minutes=env.hub.settings.pair_code_ttl_minutes + 1)
+    assert c.post("/api/pair/start").status_code == 200  # expired rows are pruned
+    assert env.call(lambda: _count(env)) == 1
