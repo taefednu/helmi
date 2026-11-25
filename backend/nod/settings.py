@@ -59,7 +59,7 @@ class Settings(BaseSettings):
     agent_max_iterations: int = Field(6, validation_alias="NOD_AGENT_MAX_ITERATIONS")
     # Series of messages = one thought (spec.md section 9): close after this much silence while
     # the sender is not typing, but never later than ``max`` after the first message.
-    series_silence_seconds: float = Field(25.0, validation_alias="NOD_SERIES_SILENCE_SECONDS")
+    series_silence_seconds: float = Field(15.0, validation_alias="NOD_SERIES_SILENCE_SECONDS")
     series_max_seconds: float = Field(90.0, validation_alias="NOD_SERIES_MAX_SECONDS")
     # Undo window (spec.md section 9): an approved card waits this long before the executor.
     undo_seconds: float = Field(5.0, validation_alias="NOD_UNDO_SECONDS")
