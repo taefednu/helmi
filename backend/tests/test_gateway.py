@@ -10,7 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from nod.adapters.fake import FakeTelegram
 from nod.app import create_app
-from nod.gateway import Hub, RedactTokenFilter
+from nod.gateway import Hub, RedactTokenFilter, install_log_redaction
 from nod.schemas import Card, server_event_adapter
 from nod.settings import Settings
 
@@ -317,6 +317,16 @@ def test_access_log_token_redacted() -> None:
     assert RedactTokenFilter().filter(rec)
     out = rec.getMessage()
     assert "abc" not in out and "token=***&x=1" in out
+
+
+def test_ws_accept_log_token_redacted(caplog: pytest.LogCaptureFixture) -> None:
+    install_log_redaction()
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        # the line uvicorn's websockets impl writes on accept
+        logging.getLogger("uvicorn.error").info(
+            '%s - "WebSocket %s" [accepted]', "127.0.0.1:1", "/ws?token=SECRETTOK"
+        )
+    assert "SECRETTOK" not in caplog.text and "token=***" in caplog.text
 
 
 def test_pair_confirm_only_from_backend_host(make_env: Callable[..., Env]) -> None:
