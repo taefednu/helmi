@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { PREVIEW_SCREENS } from '../config'
+import { copy } from '../copy'
 import { initialState, reduce, type AppState } from '../state/machine'
 import { lenientMic, previewEvents, previewMic, previewStart } from './preview'
 
@@ -19,6 +20,12 @@ describe('preview', () => {
     expect(run('thinking').steps).toHaveLength(3)
     expect(run('failed').failureText).not.toBe('')
     expect(run('done').doneSummary.length).toBeGreaterThan(0)
+  })
+  it('pairing shows a 6-digit code and the url, both inside copy budgets untruncated', () => {
+    const { code, url } = run('pairing').pairing
+    expect(code).toMatch(/^\d{6}$/)
+    expect(copy.pairing.code(code ?? '')).toBe(`Code: ${code}`)
+    expect(copy.pairing.open(url ?? '')).toBe(`Open ${url} on your laptop`)
   })
   it('previewMic starts without a bridge and reports success', async () => {
     await expect(previewMic.start()).resolves.toBe(true)

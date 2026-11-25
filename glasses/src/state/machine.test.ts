@@ -576,6 +576,31 @@ describe('offline and pairing', () => {
       'idle',
     )
   })
+  it('pairing event shows code and url, drops the token, leaves any screen', () => {
+    const s = run(open(2), { kind: 'pairing', code: null, url: 'http://x/pair' }).s
+    expect(s.screen).toBe('pairing')
+    expect(s.pairing).toEqual({ code: null, url: 'http://x/pair' })
+    const t = run(s, { kind: 'pairing', code: '123456', url: 'http://x/pair' }).s
+    expect(t.pairing.code).toBe('123456')
+    expect(t.screenMs).toBe(s.screenMs)
+  })
+  it('pairing event during LISTENING cancels the mic', () => {
+    const l = run(withQueue(1), g('long_press')).s
+    expect(l.screen).toBe('listening')
+    expect(run(l, { kind: 'pairing', code: null, url: 'u' }).fx).toContainEqual({
+      kind: 'mic_cancel',
+    })
+  })
+  it('stale_card: card.update rolls the optimistic approve back to the current card', () => {
+    const a = run(open(2), g('tap')).s
+    expect(currentCard(a)?.status).toBe('approved')
+    const s = run(
+      a,
+      srv({ type: 'error', payload: { code: 'stale_card', message: 'stale' } }),
+      srv({ type: 'card.update', payload: card('1', { version: 2, preview: 'newer' }) }),
+    ).s
+    expect(currentCard(s)).toMatchObject({ status: 'pending', version: 2, preview: 'newer' })
+  })
   it('hello after reconnect keeps the current card if it still exists', () => {
     const s = run(open(3), g('swipe_down'), { kind: 'connection', up: false }).s
     const r = run(

@@ -114,6 +114,7 @@ export function createApp(deps: AppDeps) {
       api.connect(
         (event: ServerEvent) => void dispatch({ kind: 'server', event }),
         (up) => void dispatch({ kind: 'connection', up }),
+        (p) => void dispatch({ kind: 'pairing', ...p }),
       )
     },
   }

@@ -219,6 +219,7 @@ export function seed(now: Date = clockNow()) {
     commandFrom: 'Voice command',
     commandSteps: ['transcribing', 'finding contacts'],
     editSteps: ['applying your edit'],
+    pairing: { code: '482915', url: 'http://localhost:8787/pair' },
     failedReason: 'Telegram is unreachable',
     doneSummary: ['Reply sent to Madina'],
     editedReply: 'Works for me, but can we make it 30 minutes?',
