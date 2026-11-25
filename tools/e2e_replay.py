@@ -62,9 +62,14 @@ class Run:
     def state(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         return self.api.get("/api/status").json(), self.api.get("/api/queue").json()
 
-    def until(self, name: str, ok: Callable[[dict[str, Any], list[dict[str, Any]]], bool]) -> None:
-        """Wait for the backend state; report with the last state seen."""
-        deadline = time.monotonic() + STEP_TIMEOUT * max(self.scale, 0.2)
+    def until(
+        self,
+        name: str,
+        ok: Callable[[dict[str, Any], list[dict[str, Any]]], bool],
+        extra_s: float = 0.0,
+    ) -> None:
+        """Wait for the backend state; report with the last state seen. `extra_s`: undo window."""
+        deadline = time.monotonic() + STEP_TIMEOUT * max(self.scale, 0.2) + extra_s
         while True:
             st, q = self.state()
             if ok(st, q) or time.monotonic() > deadline:
@@ -76,6 +81,16 @@ class Run:
             ok(st, q),
             f"waiting={st['waiting']} done_today={st['done_today']} pending={pend}",
         )
+
+    def approve(
+        self, name: str, ok: Callable[[dict[str, Any], list[dict[str, Any]]], bool]
+    ) -> None:
+        """Tap: SENDING (undo window), then the send. The window is the card's own `undo_ms`."""
+        self.f.send("click")
+        self.f.frame(f"sending_{name}")
+        left = [c["undo_ms"] for c in self.state()[1] if c["status"] == "approved"]
+        self.f.report(f"api: {name} is approved with undo_ms", bool(left), f"undo_ms={left}")
+        self.until(f"{name} sent after the window", ok, extra_s=max(left, default=0) / 1000)
 
     def inject(self, chat: str, **body: str) -> None:
         """POST /api/dev/inject in a thread: it answers only after the card, THINKING is shown."""
@@ -117,8 +132,7 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     r.inject_done()
     r.until("Amal card pending", lambda st, q: st["waiting"] == 1)
     r.screen_after("card_amal")
-    f.send("click")  # approve
-    r.until("Amal approved", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
+    r.approve("amal", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
     r.screen_after("done_amal", settle=False)  # DONE, before it goes back to IDLE
     r.screen_after("idle_after_amal", timeout=8)
 
@@ -128,8 +142,7 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     r.inject_done()
     r.until("Rustam card pending", lambda st, q: st["waiting"] == 1)
     r.screen_after("card_rustam")
-    f.send("click")
-    r.until("Rustam approved", lambda st, q: st["done_today"] == 2 and st["waiting"] == 0)
+    r.approve("rustam", lambda st, q: st["done_today"] == 2 and st["waiting"] == 0)
     r.screen_after("done_rustam", settle=False)
     r.screen_after("idle_after_rustam", timeout=8)
 
@@ -141,8 +154,7 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     r.until("2 command cards pending", lambda st, q: st["waiting"] == 2)
     r.screen_after("cards_command")
     for i in (1, 2):
-        f.send("click")
-        r.until(f"command card {i} approved", lambda st, q, i=i: st["done_today"] == 2 + i)
+        r.approve(f"command_{i}", lambda st, q, i=i: st["done_today"] == 2 + i)
         r.screen_after(f"done_command_{i}", settle=i == 1)  # 1st: DONE settles into the 2nd card
     r.until("end: 0 waiting, 4 done", lambda st, q: st["waiting"] == 0 and st["done_today"] == 4)
     r.screen_after("idle_end", timeout=8)

@@ -28,13 +28,16 @@ from sim_smoke import READY_MARK, stop, wait_ready
 Scenario = Callable[["Flow", subprocess.Popen[bytes]], None]
 SCREENS = Path(__file__).resolve().parent.parent / "glasses" / "e2e" / "__screens__"
 SEED_CARDS = 8  # seed().queue (7) + the incoming card at ~3 s; keep in sync with mocks/seed.ts
+UNDO_S = 5.0  # TIMERS.mockUndoMs (glasses/src/config.ts)
 IDLE_PEEK_S = 4.5  # TIMERS.idlePeekMs (glasses/src/config.ts) + margin
 HOLD_S = 1.0  # a release right after the press is ignored by the plugin (observed, 0.5 s)
+APPROVE_GUARD_S = 1.0  # APPROVE_GUARD_MS (glasses/src/config.ts) + margin
 SETTLE_S = 0.5  # time for the plugin to react to an input
 COMMAND_CARDS = 2  # seed().commands: cards a voice command produces
 MENU_COMMAND, MENU_PAUSE, MENU_REFRESH = 0, 1, 3  # Command, Pause/Resume, Clear queue, Refresh
-PREVIEW_BASE = 60  # preview frames are 60..65: 6N_preview_<screen>.png
-PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "offline"]  # = config.ts
+PREVIEW_BASE = 60  # preview frames are 60..66: 6N_preview_<screen>.png
+# = PREVIEW_SCREENS in glasses/src/config.ts
+PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "sending", "offline"]
 # Console warnings that are known and harmless; anything else at level warn fails the run.
 ALLOWED_WARN: dict[str, str] = {}
 
@@ -220,12 +223,15 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     for _ in range(SEED_CARDS - 1):
         f.send("down")  # back to the incoming card
     f.frame("card_incoming_again", expect_change=True)
-    f.send("click")  # approve
-    f.frame("approved")
-    if f.wait_change(3):
-        f.frame("done")
-    else:
-        f.report("DONE screen after approve", False)
+    f.send("click")  # approve -> SENDING (undo window)
+    f.frame("sending")
+    f.send("click")  # tap in the window = undo -> the card again
+    f.frame("undone")
+    time.sleep(APPROVE_GUARD_S)  # a tap right after the undo does not approve
+    f.send("click")
+    f.frame("sending_again")
+    time.sleep(UNDO_S)  # the window is over: sent
+    f.frame("done")
     time.sleep(1.5)
     f.frame("after_done", expect_change=False)
     for i in range(SEED_CARDS - 1):
