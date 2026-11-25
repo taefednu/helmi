@@ -38,6 +38,7 @@ const api: NodApi = preview
         apiUrl: config.apiUrl,
         wsUrl: config.wsUrl,
         tokens: realStore,
+        onServerNow: (iso) => now.sync(iso),
       })
 
 let created = false
@@ -81,8 +82,10 @@ bridge.onEvenHubEvent((event) => {
   if (e) void app.dispatch(e)
 })
 onLifecycle(bridge, (fg) => {
-  if (fg) app.refresh()
-  else void app.dispatch({ kind: 'background' })
+  if (fg) {
+    app.refresh()
+    api.probe?.()
+  } else void app.dispatch({ kind: 'background' })
 })
 
 // Таймеры экранов идут по реальному времени, не по clock.now() (в mock оно заморожено).

@@ -71,13 +71,29 @@ export const ErrorCode = z.enum([
   'internal',
 ])
 
+/** Карточка, завершённая (done/failed) за последние NOD_RECENT_RESULT_MINUTES; приходит в hello. */
+export const RecentResult = z.object({
+  card_id: z.string(),
+  ok: z.boolean(),
+  summary: z.array(z.string()),
+  error: z.string().max(40),
+})
+
 const empty = z.object({})
 const envelope = <T extends string, P extends z.ZodType>(type: T, payload: P) =>
   z.object({ type: z.literal(type), payload })
 
 /** Сервер → клиент. */
 export const ServerEvent = z.discriminatedUnion('type', [
-  envelope('hello', z.object({ status: Status, queue: z.array(Card) })),
+  envelope(
+    'hello',
+    z.object({
+      status: Status,
+      queue: z.array(Card),
+      recent: z.array(RecentResult),
+      now: z.string(),
+    }),
+  ),
   envelope('status', Status),
   envelope('card.thinking', z.object({ card_id: z.string(), from: z.string() })),
   envelope('agent.step', AgentStep),

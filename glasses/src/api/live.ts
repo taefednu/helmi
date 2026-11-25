@@ -27,6 +27,8 @@ export interface LiveOptions {
   tokens: LiveTokenStore
   createSocket?: (url: string) => WsLike
   fetch?: (url: string, init?: RequestInit) => Promise<Response>
+  /** Серверное время из каждого hello (часы replay). */
+  onServerNow?: (iso: string) => void
 }
 
 const WS_OPEN = 1
@@ -50,6 +52,8 @@ export function createLiveApi(o: LiveOptions): NodApi {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let pingTimer: ReturnType<typeof setInterval> | null = null
   let recording = false
+  let lastRx = 0
+  let drop: (() => void) | null = null
   let pairing = false
   let sink: ((e: ServerEvent) => void) | null = null
   let onConn: ((up: boolean) => void) | null = null
@@ -79,6 +83,13 @@ export function createLiveApi(o: LiveOptions): NodApi {
   const clearReconnect = (): void => {
     if (reconnectTimer) clearTimeout(reconnectTimer)
     reconnectTimer = null
+  }
+
+  /** Полуоткрытый сокет: от сервера тишина дольше 2×pingMs → закрыть и переподключиться. */
+  function dropIfSilent(): boolean {
+    if (!up || Date.now() - lastRx <= 2 * NET.pingMs) return false
+    drop?.()
+    return true
   }
 
   function schedule(): void {
@@ -122,9 +133,11 @@ export function createLiveApi(o: LiveOptions): NodApi {
     const sock = openSocket(url.toString())
     ws = sock
     let gotHello = false
+    lastRx = Date.now()
 
     sock.onmessage = (ev) => {
       if (sock !== ws || typeof ev.data !== 'string') return
+      lastRx = Date.now()
       let raw: unknown = null
       try {
         raw = JSON.parse(ev.data)
@@ -142,7 +155,10 @@ export function createLiveApi(o: LiveOptions): NodApi {
         up = true
         attempt = 0
         stopPing()
-        pingTimer = setInterval(() => send({ type: 'ping', payload: {} }), NET.pingMs)
+        pingTimer = setInterval(() => {
+          if (!dropIfSilent()) send({ type: 'ping', payload: {} })
+        }, NET.pingMs)
+        o.onServerNow?.(e.payload.now)
         report(true)
         sink?.(e)
         for (const d of outbox.splice(0)) send(d)
@@ -169,6 +185,7 @@ export function createLiveApi(o: LiveOptions): NodApi {
       if (!gotHello && live && token) void probeAuth()
       schedule()
     }
+    drop = down
     sock.onclose = down
     sock.onerror = down
   }
@@ -237,6 +254,19 @@ export function createLiveApi(o: LiveOptions): NodApi {
         s?.close()
         sink = onConn = onPair = null
       }
+    },
+
+    probe() {
+      if (stopped) return
+      if (!ws) {
+        // Ждём переподключения: на возврате в приложение не ждём конца паузы.
+        if (reconnectTimer) {
+          clearReconnect()
+          open()
+        }
+        return
+      }
+      if (!dropIfSilent()) send({ type: 'ping', payload: {} })
     },
 
     async fetchQueue() {

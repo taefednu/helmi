@@ -15,6 +15,7 @@ import {
 
 type Gesture = Extract<AppEvent, { kind: 'gesture' }>['gesture']
 
+const HELLO = { recent: [], now: '2026-11-25T05:00:00Z' }
 const card = (id: string, over: Partial<Card> = {}): Card => ({
   id,
   version: 1,
@@ -58,6 +59,7 @@ const withQueue = (n: number, base = initialState()): AppState =>
     srv({
       type: 'hello',
       payload: {
+        ...HELLO,
         status: status(),
         queue: Array.from({ length: n }, (_, i) => card(String(i + 1))),
       },
@@ -82,7 +84,7 @@ describe('initial and idle', () => {
       initialState(),
       srv({
         type: 'hello',
-        payload: { status: status(), queue: [card('1', { status: 'done' }), card('2')] },
+        payload: { ...HELLO, status: status(), queue: [card('1', { status: 'done' }), card('2')] },
       }),
     ).s
     expect(run(s0, g('tap')).s.cardId).toBe('2')
@@ -168,7 +170,8 @@ describe('voice edit never reveals a stale card', () => {
   it('hello and queue with the stale card keep THINKING', () => {
     const q = [card('1'), card('2')]
     expect(
-      run(editing(), srv({ type: 'hello', payload: { status: status(), queue: q } })).s.screen,
+      run(editing(), srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: q } })).s
+        .screen,
     ).toBe('thinking')
     expect(run(editing(), { kind: 'queue', queue: q }).s.screen).toBe('thinking')
   })
@@ -307,7 +310,7 @@ describe('approve guard', () => {
   it('queue replacing the current card restarts the guard', () => {
     const s = run(
       open(2),
-      srv({ type: 'hello', payload: { status: status(), queue: [card('2')] } }),
+      srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [card('2')] } }),
     ).s
     expect(s.cardId).toBe('2')
     expect(approves(run(s, g('tap')))).toBe(false)
@@ -382,7 +385,10 @@ describe('snapshot', () => {
   })
   it('hello or queue from the server makes restored cards decidable', () => {
     for (const ev of [
-      srv({ type: 'hello', payload: { status: status(), queue: [card('1'), card('2')] } }),
+      srv({
+        type: 'hello',
+        payload: { ...HELLO, status: status(), queue: [card('1'), card('2')] },
+      }),
       { kind: 'queue', queue: [card('1'), card('2')] } as AppEvent,
     ]) {
       const s = run(restored(), g('tap'), ev, tick(APPROVE_GUARD_MS)).s
@@ -572,9 +578,9 @@ describe('offline and pairing', () => {
     expect(run(p, g('tap'), g('long_press'), { kind: 'connection', up: false }).s.screen).toBe(
       'pairing',
     )
-    expect(run(p, srv({ type: 'hello', payload: { status: status(), queue: [] } })).s.screen).toBe(
-      'idle',
-    )
+    expect(
+      run(p, srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [] } })).s.screen,
+    ).toBe('idle')
   })
   it('pairing event shows code and url, drops the token, leaves any screen', () => {
     const s = run(open(2), { kind: 'pairing', code: null, url: 'http://x/pair' }).s
@@ -608,7 +614,11 @@ describe('offline and pairing', () => {
       { kind: 'connection', up: true },
       srv({
         type: 'hello',
-        payload: { status: status(), queue: [card('1'), card('2'), card('3'), card('4')] },
+        payload: {
+          ...HELLO,
+          status: status(),
+          queue: [card('1'), card('2'), card('3'), card('4')],
+        },
       }),
     ).s
     expect(r.screen).toBe('card')
@@ -642,7 +652,10 @@ describe('server events and queue', () => {
   it('hello replaces queue and status', () => {
     const s = run(
       withQueue(3),
-      srv({ type: 'hello', payload: { status: status({ done_today: 4 }), queue: [card('7')] } }),
+      srv({
+        type: 'hello',
+        payload: { ...HELLO, status: status({ done_today: 4 }), queue: [card('7')] },
+      }),
     ).s
     expect(ids(s)).toEqual(['7'])
     expect(s.status.done_today).toBe(4)
@@ -667,7 +680,10 @@ describe('server events and queue', () => {
     const s = run(
       withQueue(1),
       srv({ type: 'card.new', payload: card('1', { gist: 'v2' }) }),
-      srv({ type: 'hello', payload: { status: status(), queue: [card('2'), card('2')] } }),
+      srv({
+        type: 'hello',
+        payload: { ...HELLO, status: status(), queue: [card('2'), card('2')] },
+      }),
     ).s
     expect(s.queue).toHaveLength(1)
     expect(
@@ -744,5 +760,36 @@ describe('server events and queue', () => {
     ).s
     expect(waitingCount(s)).toBe(0)
     expect(run(s, g('tap')).s.screen).toBe('idle')
+  })
+})
+
+describe('hello.recent', () => {
+  const sent = (st: Card['status']): AppState => {
+    const s = withQueue(2)
+    return { ...s, queue: s.queue.map((c) => (c.id === '1' ? { ...c, status: st } : c)) }
+  }
+  const hello = (
+    s: AppState,
+    recent: { card_id: string; ok: boolean; summary: string[]; error: string }[],
+  ): AppState =>
+    run(
+      s,
+      srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [card('2')], recent } }),
+    ).s
+
+  it('shows DONE for a card the client had approved', () => {
+    const s = hello(sent('approved'), [{ card_id: '1', ok: true, summary: ['Sent'], error: '' }])
+    expect(s.screen).toBe('done')
+    expect(s.doneSummary).toEqual(['Sent'])
+  })
+  it('shows FAILED for an executing card', () => {
+    const s = hello(sent('executing'), [{ card_id: '1', ok: false, summary: [], error: 'boom' }])
+    expect(s.screen).toBe('failed')
+    expect(s.failureText).toBe('boom')
+  })
+  it('ignores results for cards the client did not send', () => {
+    const r = [{ card_id: '1', ok: true, summary: ['Sent'], error: '' }]
+    expect(hello(sent('pending'), r).screen).not.toBe('done')
+    expect(hello(withQueue(0), r).screen).toBe('idle')
   })
 })

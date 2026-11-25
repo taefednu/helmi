@@ -31,7 +31,10 @@ class FakeWs implements WsLike {
 }
 
 const s = seed()
-const hello = { type: 'hello', payload: { status: s.status, queue: s.queue } }
+const hello = {
+  type: 'hello',
+  payload: { status: s.status, queue: s.queue, recent: [], now: '2026-11-25T05:00:00Z' },
+}
 const flush = async (): Promise<void> => void (await vi.advanceTimersByTimeAsync(0))
 
 function setup(
@@ -131,6 +134,51 @@ describe('connection', () => {
         .json()
         .filter((m) => m.type === 'ping'),
     ).toHaveLength(2)
+    t.stop()
+  })
+
+  it('closes a silent socket after 2x pingMs and reconnects', async () => {
+    const t = setup()
+    await flush()
+    const first = last()
+    first.push(hello)
+    await vi.advanceTimersByTimeAsync(NET.pingMs * 2)
+    expect(first.closed).toBe(false)
+    await vi.advanceTimersByTimeAsync(NET.pingMs)
+    expect(first.closed).toBe(true)
+    expect(t.conn.at(-1)).toBe(false)
+    await vi.advanceTimersByTimeAsync(NET.reconnectBaseMs)
+    expect(FakeWs.all).toHaveLength(2)
+    t.stop()
+  })
+
+  it('any server message keeps the socket alive', async () => {
+    const t = setup()
+    await flush()
+    const first = last()
+    first.push(hello)
+    for (let i = 0; i < 6; i++) {
+      await vi.advanceTimersByTimeAsync(NET.pingMs)
+      first.push({ type: 'pong', payload: {} })
+    }
+    expect(first.closed).toBe(false)
+    expect(FakeWs.all).toHaveLength(1)
+    t.stop()
+  })
+
+  it('probe pings at once, drops a silent socket, skips the reconnect wait', async () => {
+    const t = setup()
+    await flush()
+    const first = last()
+    first.push(hello)
+    t.api.probe?.()
+    expect(first.json().filter((m) => m.type === 'ping')).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(NET.pingMs * 2 + 1)
+    t.api.probe?.()
+    expect(first.closed).toBe(true)
+    expect(FakeWs.all).toHaveLength(1)
+    t.api.probe?.() // ждём переподключения → открыть сейчас
+    expect(FakeWs.all).toHaveLength(2)
     t.stop()
   })
 
