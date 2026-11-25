@@ -219,3 +219,18 @@ async def test_recover_after_restart(q: Queue) -> None:
         ("ap", "Unknown result"), ("em", "Interrupted"), ("ex", "Unknown result"),
     ]  # fmt: skip
     assert await q.recover(later) == 0
+
+
+async def test_decide_expired_returns_fresh_card_on_lost_race(
+    q: Queue, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    await q.create(mk("a"), T0)
+    real = q._expire  # pyright: ignore[reportPrivateUsage]
+
+    async def lost(card_id: str) -> Card | None:
+        await real(card_id)  # another task expired it first: our own UPDATE reports None
+        return None
+
+    monkeypatch.setattr(q, "_expire", lost)
+    r = await q.decide("a", "approve", 1, T0 + timedelta(minutes=TTL))
+    assert r.outcome == "expired" and r.card is not None and r.card.status == "expired"
