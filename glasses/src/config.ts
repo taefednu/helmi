@@ -52,6 +52,7 @@ export const UNDO_RESERVE_MS = 1_000
 export const MENU_BACKGROUND_GRACE_MS = 500
 
 const schema = z.object({
+  VITE_NOD_LANG: z.enum(['en', 'ru']).default('en'),
   VITE_NOD_MODE: z.enum(['mock', 'live', 'replay']).default('mock'),
   VITE_NOD_API_URL: z.string().url().default('http://localhost:8787'),
   VITE_NOD_WS_URL: z.string().url().default('ws://localhost:8787/ws'),
@@ -69,6 +70,7 @@ const preview = z
 
 /** Единственное место, где читаются import.meta.env и query плагина. */
 export const config = {
+  lang: parsed.VITE_NOD_LANG,
   mode: parsed.VITE_NOD_MODE,
   apiUrl: parsed.VITE_NOD_API_URL,
   wsUrl: parsed.VITE_NOD_WS_URL,

@@ -2,13 +2,17 @@ import { copy } from '../copy'
 
 /** Бюджеты текста очков (docs/product/glasses-ux.md §Бюджеты текста). */
 export const BUDGET = {
+  /** Шапка экрана (glasses-ux-v2 §2.8). */
+  header: 32,
+  /** Одна строка текста (glasses-ux-v2 §2.8). */
+  line: 46,
   from: 24,
   gist: 90,
   proposal: 40,
   preview: 140,
   step: 32,
   screen: 400,
-  menuItem: 16,
+  menuItem: 20,
   url: 60,
   code: 8,
 } as const

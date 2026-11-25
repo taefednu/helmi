@@ -100,7 +100,7 @@ const LIMITS: Record<string, number> = {
   hdr: 20,
   clock: 5,
   ftr: 60,
-  meta: BUDGET.from + 20,
+  meta: BUDGET.line,
   gist: BUDGET.gist,
   prop: BUDGET.proposal + 2,
   prev: BUDGET.preview,
@@ -163,7 +163,7 @@ describe('screens', () => {
     const p = pageFor(s)
     const get = (n: string) => p.containers.find((c) => c.name === n)
     expect(get('clock')?.content).toBe('09:05')
-    expect(get('main')?.content).toBe('1 waiting\n▶ Tap to review')
+    expect(get('main')?.content).toBe('1 waiting\n▶ Tap — review')
     for (const n of ['hdr', 'hint', 'ftr']) expect(get(n)?.content, n).toBe('')
     for (const n of ['clock', 'main']) expect(get(n)?.brightness, n).toBeLessThanOrEqual(2)
     expect(get('main')?.content).not.toContain('Hold')
@@ -192,9 +192,9 @@ describe('screens', () => {
     const dim = stateOf('idle', [], false)
     const peek = { ...dim, peekMs: 0 }
     const get = (s: AppState, n: string) => pageFor(s).containers.find((c) => c.name === n)
-    expect(get(peek, 'hdr')?.content).toBe('NOD  ● live')
-    expect(get(peek, 'hint')?.content).toBe('Hold to give a command')
-    expect(get(peek, 'ftr')?.content).toBe('99999 done today · TG ○ · CAL ○')
+    expect(get(peek, 'hdr')?.content).toBe('Nod  ● live')
+    expect(get(peek, 'hint')?.content).toBe('Hold — tell the agent')
+    expect(get(peek, 'ftr')?.content).toBe('Done: 99999 · Telegram ○ · Calendar ○')
     const geom = (s: AppState) => pageFor(s).containers.map((c) => ({ ...c, content: '' }))
     expect(geom(peek)).toEqual(geom(dim))
     check(pageFor(peek), 'idle peek')
@@ -207,9 +207,9 @@ describe('screens', () => {
         ...s,
         status: { ...s.status, integrations: { telegram: tg, calendar: cal, stt: 'ok' } },
       }).containers.find((c) => c.name === 'ftr')?.content
-    expect(ftr('down', 'down')).toContain('TG ○ · CAL ○')
-    expect(ftr('ok', 'down')).toContain('TG ● · CAL ○')
-    expect(ftr('ok', 'ok')).toContain('TG ● · CAL ●')
+    expect(ftr('down', 'down')).toContain('Telegram ○ · Calendar ○')
+    expect(ftr('ok', 'down')).toContain('Telegram ● · Calendar ○')
+    expect(ftr('ok', 'ok')).toContain('Telegram ● · Calendar ●')
   })
 
   it('composite card: one preview line per action, kinds in proposal', () => {
@@ -217,7 +217,7 @@ describe('screens', () => {
     const get = (n: string) => p.containers.find((c) => c.name === n)?.content
     expect(get('prop')).toBe('▶ 2 actions: reply, event')
     expect(get('prev')).toBe('reply: Yes, Thursday works\nevent: Pitch review')
-    expect(get('meta')).toBe('1/1 · To: Amal · now')
+    expect(get('meta')).toBe('1/1 · To: Amal · just now')
   })
 
   it('card age and held hint', () => {
@@ -226,8 +226,10 @@ describe('screens', () => {
       created_at: new Date(NOW.getTime() - 125 * 60_000).toISOString(),
     })
     const p = cardScreen(stateOf('card', [c], false), NOW)
-    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe('1/1 · To: Amal · 2h')
-    expect(p.containers.find((x) => x.name === 'hint')?.content).toContain('sending')
+    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe(
+      '1/1 · To: Amal · 2 hours ago',
+    )
+    expect(p.containers.find((x) => x.name === 'hint')?.content).toContain('Sending…')
   })
 
   it('card without a chat action shows the sender, not a recipient', () => {
@@ -235,7 +237,7 @@ describe('screens', () => {
       actions: [{ kind: 'cal.create_event', title: 'Sync', start: 'x', end: 'y' }],
     })
     const p = cardScreen(stateOf('card', [c], false), NOW)
-    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe('1/1 · Amal · 1m')
+    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe('1/1 · Amal · 1 minute ago')
   })
 
   it('card with a photo marks it at the start of the gist within the budget', () => {
@@ -252,7 +254,7 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview: 'See you at 15:00', undo_ms: 5000 })
     const s = { ...stateOf('sending', [c], false), undoLeftMs: 3200 }
     expect(pageFor(s).containers[0]?.content).toBe(
-      'To: Amal\nSee you at 15:00\n\nSending in 4… tap to undo',
+      'To: Amal\nSee you at 15:00\n\nSending in 4… Tap — undo',
     )
     expect(pageFor({ ...s, undoLeftMs: 0 }).containers[0]?.content).toMatch(/Sending…$/)
     expect(pageFor({ ...s, undoLeftMs: null }).containers[0]?.content).toMatch(/Sending…$/)
