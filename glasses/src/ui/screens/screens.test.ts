@@ -3,7 +3,7 @@ import { validateEvenHubPageContainer, TextContainerProperty } from '@evenrealit
 import type { Card } from '../../api/types'
 import { BUDGET } from '../../lib/budget'
 import { seed } from '../../mocks/seed'
-import { initialState, type AppState, type Screen } from '../../state/machine'
+import { initialState, replyKeyOf, type AppState, type Screen } from '../../state/machine'
 import { cardScreen } from './card'
 import { pageFor, type PageSpec } from './index'
 import { levelBar } from './listening'
@@ -270,7 +270,7 @@ describe('screens', () => {
     const at = (step: number) => {
       const st = {
         ...stateOf('card', [c], false),
-        replyKey: JSON.stringify([c.id, c.version, c.preview]),
+        replyKey: replyKeyOf(c),
         replyPage: step,
       }
       const p = cardScreen(st, NOW)
@@ -285,14 +285,30 @@ describe('screens', () => {
     expect(at(4).hint).toBe('Tap — send · Swipe — next')
   })
 
-  it('sending: recipient, exact text and the countdown', () => {
+  it('sending: recipient, exact text and the countdown in their own containers', () => {
     const c = mk(1, { status: 'approved', preview: 'See you at 15:00', undo_ms: 5000 })
     const s = { ...stateOf('sending', [c], false), undoLeftMs: 3200 }
-    expect(pageFor(s).containers[0]?.content).toBe(
-      'To: Amal\nSee you at 15:00\n\nSending in 4… Tap — undo',
-    )
-    expect(pageFor({ ...s, undoLeftMs: 0 }).containers[0]?.content).toMatch(/Sending…$/)
-    expect(pageFor({ ...s, undoLeftMs: null }).containers[0]?.content).toMatch(/Sending…$/)
+    const by = (st: AppState) => Object.fromEntries(pageFor(st).containers.map((x) => [x.name, x]))
+    expect(by(s).done?.content).toBe('To: Amal')
+    expect(by(s).text?.content).toBe('See you at 15:00')
+    expect(by(s).hint?.content).toBe('Sending in 4… Tap — undo')
+    expect(by({ ...s, undoLeftMs: 0 }).hint?.content).toBe('Sending…')
+    expect(by({ ...s, undoLeftMs: null }).hint?.content).toBe('Sending…')
+  })
+
+  it('sending: a 600-char reply keeps recipient and countdown visible and under the rebuild limit', () => {
+    const preview = Array.from({ length: 100 }, (_, i) => `word${i}`)
+      .join(' ')
+      .slice(0, 600)
+    const c = mk(1, { status: 'approved', preview, undo_ms: 5000 })
+    const p = pageFor({ ...stateOf('sending', [c], false), undoLeftMs: 3200 })
+    const by = Object.fromEntries(p.containers.map((x) => [x.name, x]))
+    expect(by.done?.content).toBe('To: Amal')
+    expect(by.hint?.content).toBe('Sending in 4… Tap — undo')
+    const t = by.text
+    expect(t && t.y + t.h).toBeLessThanOrEqual(by.hint?.y ?? 0)
+    expect(t?.content.split('\n').length).toBeLessThanOrEqual(7)
+    expect(p.containers.map((x) => x.content).join('').length).toBeLessThan(1000)
   })
 
   it('menu only where it makes sense, listening level grows', () => {

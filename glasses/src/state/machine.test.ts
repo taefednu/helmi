@@ -479,14 +479,14 @@ describe('undo window (SENDING)', () => {
     const s = run(sending(), tick(5000 - UNDO_RESERVE_MS)).s
     expect(s.undoLeftMs).toBe(UNDO_RESERVE_MS)
     expect(decides(run(s, g('tap')).fx)).toEqual([])
-    expect(pageFor(s).containers[0]?.content).toMatch(/Sending…$/)
+    expect(pageFor(s).containers.find((c) => c.name === 'hint')?.content).toBe('Sending…')
     const before = run(sending(), tick(5000 - UNDO_RESERVE_MS - 1)).s
     expect(decides(run(before, g('tap')).fx)).toHaveLength(1)
   })
 
   it('undo -> Undoing… -> pending v+1 -> CARD, tap guarded then approves v2', () => {
     const u = run(sending(), g('tap')).s
-    expect(pageFor(u).containers[0]?.content).toMatch(/Undoing…$/)
+    expect(pageFor(u).containers.find((c) => c.name === 'hint')?.content).toBe('Undoing…')
     const back = run(u, srv({ type: 'card.update', payload: card('1', { version: 2 }) })).s
     expect([back.screen, back.undoing, back.cardId]).toEqual(['card', false, '1'])
     expect(decides(run(back, g('tap')).fx)).toEqual([])
