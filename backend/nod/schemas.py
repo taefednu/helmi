@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
 
 CardStatus = Literal[
     "thinking", "pending", "approved", "executing", "done", "failed", "skipped", "expired"
@@ -54,6 +54,11 @@ Action = Annotated[
 PREVIEW_MAX = 4096  # Telegram limit; a longer reply is rejected, never cut (spec-v2 §0.3)
 
 
+def utf16_len(text: str) -> int:
+    """Length in UTF-16 units: what zod `.max()` counts in the glasses (emoji = 2)."""
+    return len(text.encode("utf-16-le")) // 2
+
+
 class Card(_Model):
     id: str  # ulid
     version: int = Field(ge=1)
@@ -64,7 +69,7 @@ class Card(_Model):
     from_: str = Field(alias="from", max_length=24)
     gist: str = Field(max_length=90)
     proposal: str = Field(max_length=40)
-    preview: str = Field(max_length=PREVIEW_MAX)
+    preview: str
     actions: list[Action]
     queue_pos: int | None = None
     queue_total: int | None = None
@@ -73,6 +78,13 @@ class Card(_Model):
     has_voice: bool | None = None  # present (true) when the series had a voice message; not stored
     parts: int = Field(default=1, ge=1)  # messages in the card's series; Split needs >= 2
     incoming: str | None = None  # raw text of the series for the glasses; memory + WS only (INV-5)
+
+    @field_validator("preview")
+    @classmethod
+    def _preview_fits(cls, v: str) -> str:
+        if utf16_len(v) > PREVIEW_MAX:
+            raise ValueError(f"preview is over {PREVIEW_MAX} UTF-16 units")
+        return v
 
 
 class AgentStep(_Model):

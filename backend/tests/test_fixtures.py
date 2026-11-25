@@ -41,6 +41,13 @@ def test_preview_takes_4096_and_rejects_4097() -> None:
         Card.model_validate({**raw, "preview": "я" * 4097})
 
 
+def test_preview_is_counted_in_utf16_units_like_zod() -> None:
+    raw = load("card.json")
+    Card.model_validate({**raw, "preview": "x" * 4096})
+    with pytest.raises(ValueError):
+        Card.model_validate({**raw, "preview": "😀" * 2100})  # 2100 code points, 4200 units
+
+
 def test_card_thinking() -> None:
     card = Card.model_validate(load("card-thinking.json"))
     assert card.status == "thinking"

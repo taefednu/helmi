@@ -21,7 +21,7 @@ from nod.agent.runtime import (
     Tool,
     ToolOutput,
 )
-from nod.schemas import PREVIEW_MAX, TgSendMessage
+from nod.schemas import PREVIEW_MAX, TgSendMessage, utf16_len
 from nod.settings import Settings
 
 READ_CHAT_MAX = 30  # agent.md: read_chat(limit<=30)
@@ -149,9 +149,9 @@ def build_inbox_tools(
             return ToolOutput("text is required")
         if proposed:
             return ToolOutput("a reply is already proposed, call finish")
-        if len(text) > PREVIEW_MAX:
+        if utf16_len(text) > PREVIEW_MAX:
             return ToolOutput(
-                f"too long: {len(text)} characters, the limit is {PREVIEW_MAX}. "
+                f"too long: {utf16_len(text)} characters, the limit is {PREVIEW_MAX}. "
                 "Shorten the reply and keep the meaning."
             )
         proposed = True

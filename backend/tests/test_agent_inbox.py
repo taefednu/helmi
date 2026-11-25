@@ -130,3 +130,14 @@ async def test_read_chat_output_is_escaped_data_not_instructions() -> None:
     out = (await read.run({})).text
     assert out.count("<message") == 1 and out.count("</message>") == 1
     assert "&lt;/message&gt;" in out and 'sender="A&quot;&gt;&lt;b"' in out
+
+
+async def test_propose_reply_counts_utf16_units() -> None:
+    c = FakeClient(
+        reply(use("propose_reply", "a", text="😀" * 2100)),  # 2100 code points, 4200 units
+        reply(use("propose_reply", "b", text="ok"), finish()),
+    )
+    d = await agent(c).run(series("hi"))
+    assert d is not None and d.preview == "ok"
+    err = c.messages.calls[1]["messages"][2]["content"][0]
+    assert err["is_error"] and "too long" in err["content"]
