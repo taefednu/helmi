@@ -6,6 +6,7 @@ import base64
 import logging
 import time
 from collections.abc import Callable, Generator, Sequence
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -82,11 +83,13 @@ def make_series(
     monkeypatch.chdir(tmp_path)
 
     def make(
-        stt: FakeStt | None = None, run_loop: bool = False, no_tg: bool = False, **kw: Any
-    ) -> Series:
+        stt: FakeStt | None = None, run_loop: bool = False, no_tg: bool = False,
+        now: Callable[[], datetime] | None = None, **kw: Any,
+    ) -> Series:  # fmt: skip
+        kw.setdefault("db_path", ":memory:")
         s = Settings(
             _env_file=None,  # pyright: ignore[reportCallIssue]
-            mode="live", db_path=":memory:", expiry_check_seconds=3600,
+            mode="live", expiry_check_seconds=3600,
             tg_send_delay_min_ms=0, tg_send_delay_max_ms=0, **kw,
         )  # fmt: skip
         tg = FakeTg(authorized=True)
@@ -107,6 +110,7 @@ def make_series(
 
         app = create_app(
             s,
+            now,
             ingest_factory=lambda hub: LiveIngest(hub, stt, rt, triage_fn, clock, run_loop),
             tg_client=None if no_tg else tg,
         )
