@@ -191,9 +191,7 @@ def walk_cp1(r: Run) -> None:
     r.until("idle, 0 waiting", lambda st, q: st["waiting"] == 0 and st["done_today"] == 0)
 
     r.inject("100200300", text="series: pitch deck on Thursday")  # Amal: 2-3 texts + a voice note
-    f.wait_change(10)
-    f.settle(quiet_s=0.5)
-    f.frame("idle_writing")
+    r.screen_after("idle_writing", timeout=10, settle=False)
     r.until(
         "status: Amal is writing",
         lambda st, q: st["incoming"] == 1 and st.get("incoming_from") == "Amal",
