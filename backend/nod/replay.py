@@ -81,6 +81,7 @@ class Incoming(_Playable):
     match: str | None = None  # substring of text (or of voice_fixture), case-insensitive
     text: str | None = None  # what play.py sends to /api/dev/inject: exactly one of text/fixture
     voice_fixture: str | None = None
+    writing_ms: int = Field(0, ge=0)  # series still being typed: Status.incoming=1 + incoming_from
     card: CardSpec
 
     @model_validator(mode="after")
@@ -164,6 +165,8 @@ class ReplayIngest:
         self.hub, self.scale = hub, scale
         self._records = scenario.records
         self._used: set[int] = set()
+        self._open: tuple[int, str | None] = (0, None)  # open series, like live's counter
+        hub.incoming = lambda: self._open
 
     def _take[R: Incoming | Command | Voice](
         self, kind: type[R], ok: Callable[[R], bool]
@@ -200,8 +203,17 @@ class ReplayIngest:
         if rec is None:
             return
         cid = str(ULID())
-        await self._think(rec, cid, rec.card.from_)
-        await self._publish([rec.card], [cid], "incoming")
+        self._open = (1, rec.card.from_[:24])
+        await self.hub.push_status()
+        await asyncio.sleep(rec.writing_ms / 1000 * self.scale)
+        self._open = (1, None)  # series closed: in triage/agent, no name
+        await self.hub.push_status()
+        try:
+            await self._think(rec, cid, rec.card.from_)
+            await self._publish([rec.card], [cid], "incoming")
+        finally:
+            self._open = (0, None)
+            await self.hub.push_status()
 
     async def _command(self, rec: Command | Voice) -> None:
         ids = [str(ULID()) for _ in rec.cards]

@@ -15,6 +15,8 @@ from nod.settings import Settings
 
 DEMO = Path(__file__).resolve().parents[2] / "tools" / "replay" / "demo.jsonl"
 
+CP1 = DEMO.with_name("cp-1.jsonl")
+
 
 @pytest.fixture
 def client(monkeypatch: pytest.MonkeyPatch) -> Generator[TestClient]:
@@ -40,6 +42,28 @@ def test_demo_is_valid() -> None:
     sc = load_scenario(DEMO)
     assert [r.t for r in sc.records].count("incoming") == 2
     assert sc.meta.now.utcoffset() == timedelta(hours=5)
+
+
+def test_cp1_series_counter_follows_writing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NOD_MODE", "replay")
+    monkeypatch.setenv("NOD_DB_PATH", ":memory:")
+    monkeypatch.setenv("NOD_REPLAY_SCENARIO", str(CP1))
+    monkeypatch.setenv("NOD_REPLAY_TIME_SCALE", "0")
+    monkeypatch.setenv("NOD_EXPIRY_CHECK_SECONDS", "3600")
+    with TestClient(create_app(Settings(_env_file=None))) as c:  # pyright: ignore[reportCallIssue]
+        with c.websocket_connect("/ws") as ws:
+            ws.receive_json()
+            c.post("/api/dev/inject", json={"chat": "100200300", "text": "pitch deck"})
+            sts: list[dict[str, Any]] = []
+            while True:
+                m = ws.receive_json()
+                if m["type"] == "status":
+                    sts.append(m["payload"])
+                if m["type"] == "card.new":
+                    break
+        assert (sts[0]["incoming"], sts[0]["incoming_from"]) == (1, "Amal")
+        assert c.get("/api/status").json()["incoming"] == 0
+        assert c.get("/api/queue").json()[0]["from"] == "Amal"
 
 
 def test_bad_line_reports_line_number(tmp_path: Path) -> None:
