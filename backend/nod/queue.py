@@ -266,7 +266,8 @@ class Queue:
         if card.status != "pending":
             return DecideResult("already", card)
         if self._is_due(card, now):
-            return DecideResult("expired", await self._expire(card_id) or card)
+            await self._expire(card_id)  # None on a lost race: re-read either way
+            return DecideResult("expired", await self._need(card_id))
         target = "approved" if decision == "approve" else "skipped"
         cur = await self._db.execute(
             "UPDATE cards SET status=? WHERE id=? AND status='pending' AND version=?",
