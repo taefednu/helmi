@@ -1,0 +1,35 @@
+import json
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from nod.schemas import Card, Status, client_event_adapter, server_event_adapter
+
+FIXTURES = Path(__file__).resolve().parents[2] / "docs" / "product" / "fixtures"
+
+
+def load(name: str) -> Any:
+    return json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+
+
+def test_card() -> None:
+    raw = load("card.json")
+    card = Card.model_validate(raw)
+    assert card.from_ == raw["from"]
+    assert card.model_dump(by_alias=True, mode="json", exclude_none=True)["from"] == raw["from"]
+
+
+def test_status() -> None:
+    Status.model_validate(load("status.json"))
+
+
+_EVENTS = cast("list[dict[str, Any]]", load("ws-events.json"))
+_CLIENT_TYPES = {"card.decide", "audio.start", "audio.end", "agent.set", "queue.clear", "ping"}
+
+
+@pytest.mark.parametrize("event", _EVENTS, ids=[e["type"] for e in _EVENTS])
+def test_ws_event(event: dict[str, Any]) -> None:
+    adapter = client_event_adapter if event["type"] in _CLIENT_TYPES else server_event_adapter
+    parsed = adapter.validate_python(event)
+    assert parsed.type == event["type"]

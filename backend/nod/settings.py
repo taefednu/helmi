@@ -1,0 +1,70 @@
+"""Backend settings: the only place that reads the environment (backend env file)."""
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# Resolved relative to this file so it works from any cwd (and on Windows).
+_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+CsvList = Annotated[list[str], NoDecode]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=_ENV_FILE, extra="ignore", populate_by_name=True, case_sensitive=False
+    )
+
+    mode: Literal["mock", "live", "replay"] = Field("live", validation_alias="NOD_MODE")
+    port: int = Field(8787, validation_alias="NOD_PORT")
+    timezone: str = Field("Asia/Tashkent", validation_alias="NOD_TIMEZONE")
+    db_path: Path = Field(Path("./data/nod.sqlite"), validation_alias="NOD_DB_PATH")
+    chat_allowlist: CsvList = Field(default_factory=list, validation_alias="NOD_CHAT_ALLOWLIST")
+    card_ttl_minutes: int = Field(120, validation_alias="NOD_CARD_TTL_MINUTES")
+    pairing_code: str = Field("4821", validation_alias="NOD_PAIRING_CODE")
+    replay_scenario: Path = Field(
+        Path("../tools/replay/demo.jsonl"), validation_alias="NOD_REPLAY_SCENARIO"
+    )
+    cors_origins: CsvList = Field(
+        default_factory=lambda: ["*"], validation_alias="NOD_CORS_ORIGINS"
+    )
+
+    anthropic_api_key: SecretStr = Field(SecretStr(""), validation_alias="ANTHROPIC_API_KEY")
+    triage_model: str = Field("claude-haiku-5-5", validation_alias="NOD_TRIAGE_MODEL")
+    agent_model: str = Field("claude-sonnet-5-5", validation_alias="NOD_AGENT_MODEL")
+    heavy_model: str = Field("claude-opus-5-5", validation_alias="NOD_HEAVY_MODEL")
+
+    telegram_api_id: str = Field("", validation_alias="TELEGRAM_API_ID")
+    telegram_api_hash: SecretStr = Field(SecretStr(""), validation_alias="TELEGRAM_API_HASH")
+    telegram_session_path: Path = Field(
+        Path("./secrets/nod.session"), validation_alias="TELEGRAM_SESSION_PATH"
+    )
+
+    stt_provider: Literal["", "groq", "openai", "deepgram"] = Field(
+        "", validation_alias="STT_PROVIDER"
+    )
+    stt_api_key: SecretStr = Field(SecretStr(""), validation_alias="STT_API_KEY")
+    stt_language_hint: str = Field("ru", validation_alias="STT_LANGUAGE_HINT")
+
+    google_client_secrets_path: Path = Field(
+        Path("./secrets/google_client.json"), validation_alias="GOOGLE_CLIENT_SECRETS_PATH"
+    )
+    google_token_path: Path = Field(
+        Path("./secrets/google_token.json"), validation_alias="GOOGLE_TOKEN_PATH"
+    )
+    google_calendar_id: str = Field("primary", validation_alias="GOOGLE_CALENDAR_ID")
+
+    @field_validator("chat_allowlist", "cors_origins", mode="before")
+    @classmethod
+    def _split_csv(cls, v: Any) -> Any:
+        if isinstance(v, str):
+            return [p.strip() for p in v.split(",") if p.strip()]
+        return v
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()  # pyright: ignore[reportCallIssue]  # fields filled from env aliases

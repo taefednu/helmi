@@ -1,0 +1,233 @@
+"""Pydantic models mirroring docs/product/api-contract.md (v0); sync with glasses types.ts."""
+
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+
+CardStatus = Literal[
+    "thinking", "pending", "approved", "executing", "done", "failed", "skipped", "expired"
+]
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+# ── actions ──────────────────────────────────────────────────────────────────
+class TgSendMessage(_Model):
+    kind: Literal["tg.send_message"]
+    chat_id: str
+    chat_title: str
+    text: str
+    reply_to: int | None = None
+
+
+class TgSendLink(_Model):
+    kind: Literal["tg.send_link"]
+    chat_id: str
+    chat_title: str
+    url: str
+    text: str | None = None
+
+
+class CalCreateEvent(_Model):
+    kind: Literal["cal.create_event"]
+    title: str
+    start: datetime
+    end: datetime
+    attendees: list[str] | None = None
+
+
+class ReminderCreate(_Model):  # stretch
+    kind: Literal["reminder.create"]
+    text: str
+    at: datetime
+
+
+Action = Annotated[
+    TgSendMessage | TgSendLink | CalCreateEvent | ReminderCreate, Field(discriminator="kind")
+]
+
+
+# ── entities ─────────────────────────────────────────────────────────────────
+class Card(_Model):
+    id: str  # ulid
+    status: CardStatus
+    created_at: datetime
+    source: Literal["incoming", "command", "proactive"]
+    from_: str = Field(alias="from", max_length=24)
+    gist: str = Field(max_length=90)
+    proposal: str = Field(max_length=40)
+    preview: str = Field(max_length=140)
+    actions: list[Action]
+    queue_pos: int | None = None
+    queue_total: int | None = None
+
+
+class AgentStep(_Model):
+    card_id: str
+    text: str = Field(max_length=32)
+
+
+class Integrations(_Model):
+    telegram: Literal["ok", "down"]
+    calendar: Literal["ok", "down"]
+    stt: Literal["ok", "down"]
+
+
+class Status(_Model):
+    agent: Literal["live", "paused"]
+    mode: Literal["mock", "live", "replay"]
+    waiting: int
+    done_today: int
+    integrations: Integrations
+
+
+# ── WS payloads ──────────────────────────────────────────────────────────────
+class Empty(_Model):
+    pass
+
+
+class HelloPayload(_Model):
+    status: Status
+    queue: list[Card]
+
+
+class CardThinkingPayload(_Model):
+    card_id: str
+    from_: str = Field(alias="from")
+
+
+class CardDonePayload(_Model):
+    card_id: str
+    summary: list[str]
+
+
+class CardFailedPayload(_Model):
+    card_id: str
+    error: str = Field(max_length=40)
+
+
+class ErrorPayload(_Model):
+    code: str
+    message: str
+
+
+class CardDecidePayload(_Model):
+    card_id: str
+    decision: Literal["approve", "skip"]
+
+
+class AudioStartPayload(_Model):
+    purpose: Literal["command", "edit"]
+    card_id: str | None = None
+    sample_rate: Literal[16000]
+
+
+class AgentSetPayload(_Model):
+    state: Literal["live", "paused"]
+
+
+# ── WS envelopes {type, payload} ─────────────────────────────────────────────
+class HelloEvent(_Model):
+    type: Literal["hello"]
+    payload: HelloPayload
+
+
+class StatusEvent(_Model):
+    type: Literal["status"]
+    payload: Status
+
+
+class CardThinkingEvent(_Model):
+    type: Literal["card.thinking"]
+    payload: CardThinkingPayload
+
+
+class AgentStepEvent(_Model):
+    type: Literal["agent.step"]
+    payload: AgentStep
+
+
+class CardNewEvent(_Model):
+    type: Literal["card.new"]
+    payload: Card
+
+
+class CardUpdateEvent(_Model):
+    type: Literal["card.update"]
+    payload: Card
+
+
+class CardDoneEvent(_Model):
+    type: Literal["card.done"]
+    payload: CardDonePayload
+
+
+class CardFailedEvent(_Model):
+    type: Literal["card.failed"]
+    payload: CardFailedPayload
+
+
+class ErrorEvent(_Model):
+    type: Literal["error"]
+    payload: ErrorPayload
+
+
+class PongEvent(_Model):
+    type: Literal["pong"]
+    payload: Empty
+
+
+class CardDecideEvent(_Model):
+    type: Literal["card.decide"]
+    payload: CardDecidePayload
+
+
+class AudioStartEvent(_Model):
+    type: Literal["audio.start"]
+    payload: AudioStartPayload
+
+
+class AudioEndEvent(_Model):
+    type: Literal["audio.end"]
+    payload: Empty
+
+
+class AgentSetEvent(_Model):
+    type: Literal["agent.set"]
+    payload: AgentSetPayload
+
+
+class QueueClearEvent(_Model):
+    type: Literal["queue.clear"]
+    payload: Empty
+
+
+class PingEvent(_Model):
+    type: Literal["ping"]
+    payload: Empty
+
+
+ServerEvent = Annotated[
+    HelloEvent
+    | StatusEvent
+    | CardThinkingEvent
+    | AgentStepEvent
+    | CardNewEvent
+    | CardUpdateEvent
+    | CardDoneEvent
+    | CardFailedEvent
+    | ErrorEvent
+    | PongEvent,
+    Field(discriminator="type"),
+]
+
+ClientEvent = Annotated[
+    CardDecideEvent | AudioStartEvent | AudioEndEvent | AgentSetEvent | QueueClearEvent | PingEvent,
+    Field(discriminator="type"),
+]
+
+server_event_adapter: TypeAdapter[ServerEvent] = TypeAdapter(ServerEvent)
+client_event_adapter: TypeAdapter[ClientEvent] = TypeAdapter(ClientEvent)
