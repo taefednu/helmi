@@ -144,6 +144,57 @@ interface Status {
 - Исполнитель проверяет политику всех чатов карточки до первой отправки; если часть действий уже выполнена и следующее упало, `error` начинается с «Sent part;».
 - Токен спаривания отдаётся `GET /api/pair/{pair_id}` один раз; после выдачи, истечения кода или исчерпания попыток — 404.
 
+## v2 CP2 (26.11, оркестратор) — дополнения
+
+Совместимо с v1: новые поля необязательные, старые клиенты их игнорируют.
+
+```ts
+interface Card {              // + к v1
+  agent_id?: string;          // чей это черновик: 'inbox' (нет поля = inbox) | 'errands' | id кастомного; очки ведут карточку в экран этого агента
+}
+
+interface AgentTile {         // плитка главного S1 (F5)
+  id: string;                 // 'inbox' | 'errands' | …
+  name: string;               // ≤20, «Входящие» / «Inbox» — бэкенд отдаёт на языке User.lang
+  icon_key: 'inbox' | 'errands' | 'clients' | 'pitcher' | 'digest' | 'post' | 'calendar' | 'star' | 'generic';
+  line: string;               // ≤46, одна фраза статуса: «Amal ждёт ответа» / «Всё спокойно»
+  needs_you: number;          // дел/карточек, где нужен тап; > 0 → яркая иконка и рамка
+  paused?: true;
+}
+
+interface Receipt {           // чек «что ушло» (F4, S8) — собственный исходящий текст юзера, не сырой текст собеседника (INV-5 не задет)
+  id: string;
+  card_id: string;
+  kind: 'tg.message' | 'cal.event';
+  target: string;             // ≤24, кому / какой календарь
+  at: string;                 // ISO, когда реально ушло
+  text: string;               // что ушло, целиком (≤4096 UTF-16)
+  ref: string;                // tg message id / google event id
+  read?: boolean;             // tg: прочитано собеседником (если известно)
+}
+```
+
+| Сервер → клиент | payload | когда |
+|---|---|---|
+| `hello` | + `agents: AgentTile[]`, `items: Item[]` (все незакрытые + `done` за сегодня) | как в v1 |
+| `agents` | `{ agents: AgentTile[] }` | изменилась любая плитка (текст; иконки не пересылаются — F5-5) |
+| `item.upsert` | `Item` | дело создано или изменилось |
+| `card.done` | + `receipt_id?: string` | исполнено, есть чек |
+| `card.failed` | + `retry?: true` | ошибку можно повторить («Не получилось отправить Amal. Повторить?») |
+
+| Клиент → сервер | payload |
+|---|---|
+| `card.decide` | `decision` += `'retry'` — только для `failed` с `retry`; создаёт новое исполнение с тем же текстом через окно отмены |
+| `client.state` | `{ foreground: boolean }` — Helmi открыт на очках; пока `true`, бот не шлёт уведомления (F3-3) |
+| `audio.start` | `purpose` += `'agent'` — удержание внутри агента: `{ purpose: 'agent', agent_id, item_id?: string }` → «сказать иначе» для дела или правка агента (F18, F7-4) |
+
+| REST | |
+|---|---|
+| `GET /api/receipts/{id}` | `Receipt` (Bearer) |
+| `GET /google/start` → 302 Google, `GET /google/callback` | OAuth (F8), только с машины бэкенда или через туннель; scopes ровно `calendar.events`, `calendar.readonly`, `drive.file` |
+
+Хранение (NF-4): `items`, `agents`, `receipts` — в SQLite; в `items` и `receipts` нет сырого текста собеседников (INV-5), только фразы агента и собственный исходящий текст.
+
 ## Изменения v1
 
 Закрыты вопросы `docs/kb/open-questions.md` №8–12, 15, 17–19 (решение оркестратора, 25.11).
