@@ -52,3 +52,15 @@ export const previewMic = {
   start: (): Promise<boolean> => Promise.resolve(true),
   stop: (): Promise<void> => Promise.resolve(),
 }
+
+type Mic = typeof previewMic
+
+/**
+ * Mock-режим: бэкенд не слушает звук, а симулятор без микрофона отвечает start() = false.
+ * Пробуем настоящий микрофон (уровень, кадры), но отказ не считаем ошибкой — иначе демо без
+ * микрофона не пройти. В live отказ остаётся ошибкой (mic_failed).
+ */
+export const lenientMic = (mic: Mic): Mic => ({
+  start: () => mic.start().then(() => true),
+  stop: mic.stop,
+})
