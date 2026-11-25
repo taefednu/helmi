@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Card, ServerEvent, Status } from '../api/types'
 import type { AppEvent, Effect, MenuAction } from './events'
-import { TIMERS } from '../config'
+import { APPROVE_GUARD_MS, TIMERS } from '../config'
 import { copy } from '../copy'
 import {
   type AppState,
@@ -282,6 +282,51 @@ describe('decide and mic failures', () => {
   it('mic_failed outside LISTENING is ignored', () => {
     const s = open(1)
     expect(run(s, { kind: 'mic_failed' }).s).toEqual(s)
+  })
+})
+
+describe('approve guard', () => {
+  const approves = (r: { fx: Effect[] }): boolean =>
+    r.fx.some((f) => f.kind === 'decide' && f.decision === 'approve')
+  const auto = (): AppState =>
+    run(
+      initialState(),
+      g('long_press'),
+      g('long_release'),
+      srv({ type: 'card.new', payload: card('5') }),
+    ).s
+  it('card auto-opened from THINKING ignores taps until the guard elapses', () => {
+    expect(approves(run(auto(), g('tap')))).toBe(false)
+    expect(approves(run(auto(), tick(APPROVE_GUARD_MS - 1), g('tap')))).toBe(false)
+    expect(approves(run(auto(), tick(APPROVE_GUARD_MS - 1), tick(1), g('tap')))).toBe(true)
+  })
+  it('a tap inside the guard has no effect at all (card stays pending)', () => {
+    expect(currentCard(run(auto(), g('tap')).s)?.status).toBe('pending')
+  })
+  it('queue replacing the current card restarts the guard', () => {
+    const s = run(
+      open(2),
+      srv({ type: 'hello', payload: { status: status(), queue: [card('2')] } }),
+    ).s
+    expect(s.cardId).toBe('2')
+    expect(approves(run(s, g('tap')))).toBe(false)
+    expect(approves(run(s, tick(APPROVE_GUARD_MS), g('tap')))).toBe(true)
+  })
+  it('card.update changing preview or actions restarts the guard; same content does not', () => {
+    const s = open(1)
+    const upd = (over: Partial<Card>): AppEvent =>
+      srv({ type: 'card.update', payload: card('1', over) })
+    expect(approves(run(s, upd({ preview: 'other' }), g('tap')))).toBe(false)
+    expect(
+      approves(run(s, upd({ actions: [{ kind: 'reminder.create' } as never] }), g('tap'))),
+    ).toBe(false)
+    expect(approves(run(s, upd({}), g('tap')))).toBe(true)
+  })
+  it('swipe and open-by-tap are user actions: approve is immediate', () => {
+    expect(approves(run(open(2), g('swipe_down'), g('tap')))).toBe(true)
+  })
+  it('after skip (2×) the next card is guarded', () => {
+    expect(approves(run(open(2), g('double_tap'), g('tap')))).toBe(false)
   })
 })
 
