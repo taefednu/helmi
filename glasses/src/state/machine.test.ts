@@ -251,6 +251,40 @@ describe('thinking always ends', () => {
   })
 })
 
+describe('decide and mic failures', () => {
+  it('decide_failed: approved card is pending again and FAILED shows, then back to the card', () => {
+    const s = run(open(2), g('tap')).s
+    expect(currentCard(s)?.status).toBe('approved')
+    const r = run(s, { kind: 'decide_failed', cardId: '1' }).s
+    expect(r.screen).toBe('failed')
+    expect(r.failureText).toBe(copy.failed.notSent)
+    expect(r.queue.find((c) => c.id === '1')?.status).toBe('pending')
+    const back = run(r, tick(TIMERS.failedMs)).s
+    expect(back.screen).toBe('card')
+    expect(back.cardId).toBe('1')
+  })
+  it('decide_failed after skip restores the skipped card', () => {
+    const s = run(open(2), g('double_tap')).s
+    const r = run(s, { kind: 'decide_failed', cardId: '1' }).s
+    expect(r.queue.find((c) => c.id === '1')?.status).toBe('pending')
+  })
+  it('mic_failed on LISTENING shows FAILED and returns to the origin', () => {
+    const l = run(open(1), g('long_press')).s
+    const r = run(l, { kind: 'mic_failed' }).s
+    expect(r.screen).toBe('failed')
+    expect(r.failureText).toBe(copy.failed.micUnavailable)
+    expect(run(r, tick(TIMERS.failedMs)).s.screen).toBe('card')
+    expect(
+      run(run(initialState(), g('long_press'), { kind: 'mic_failed' }).s, tick(TIMERS.failedMs)).s
+        .screen,
+    ).toBe('idle')
+  })
+  it('mic_failed outside LISTENING is ignored', () => {
+    const s = open(1)
+    expect(run(s, { kind: 'mic_failed' }).s).toEqual(s)
+  })
+})
+
 describe('listening', () => {
   it('long press on idle starts command, release goes to thinking', () => {
     const a = run(initialState(), g('long_press'))

@@ -15,6 +15,8 @@ export type AppEvent =
   | { kind: 'queue'; queue: Card[] }
   | { kind: 'audio_level'; level: number } // 0..1, для индикатора в LISTENING
   | { kind: 'tick'; elapsedMs: number } // таймеры экранов: DONE ~1 с, THINKING 15 с, запись 20 с
+  | { kind: 'decide_failed'; cardId: string } // api.decide отклонён: карточка снова pending
+  | { kind: 'mic_failed' } // микрофон не стартовал
   | { kind: 'restored'; snapshot: unknown } // снимок из localStorage при старте
 
 /** Побочные эффекты: машина состояний их только возвращает, исполняет main.ts. */

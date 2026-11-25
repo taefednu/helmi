@@ -471,6 +471,20 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
       }
       return s.screen === 'offline' ? { ...go(s, s.offlinePrev ?? 'idle'), offlinePrev: null } : s
     }
+    case 'decide_failed': {
+      const c = s.queue.find((x) => x.id === e.cardId)
+      const back =
+        c?.status === 'approved' || c?.status === 'skipped'
+          ? { ...s, queue: setStatus(s.queue, e.cardId, 'pending') }
+          : s
+      return interrupt(back, 'failed', (x) => ({ ...x, failureText: copy.failed.notSent }))
+    }
+    case 'mic_failed': {
+      // Ответ мог прийти после отпускания/отмены: тогда показывать уже нечего.
+      if (s.screen !== 'listening') return s
+      const resume = s.listening?.returnTo === 'card' ? 'card' : null
+      return { ...go(s, 'failed'), failureText: copy.failed.micUnavailable, resume }
+    }
     case 'audio_level':
       return s.screen === 'listening' && Number.isFinite(e.level)
         ? { ...s, level: Math.min(1, Math.max(0, e.level)) }

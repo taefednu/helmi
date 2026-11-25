@@ -80,3 +80,30 @@ describe('createApp effects', () => {
     expect(d.render).toHaveBeenCalled()
   })
 })
+
+describe('createApp failures', () => {
+  const flush = (): Promise<void> => new Promise((r) => setTimeout(r, 0))
+  it('rejected decide puts the card back and shows FAILED', async () => {
+    const d = fakes()
+    d.api.decide.mockImplementation(() => Promise.reject(new Error('net')))
+    const app = createApp(d)
+    await app.start()
+    await app.dispatch({ kind: 'queue', queue: seed().queue })
+    await app.dispatch(tap)
+    const id = app.state().cardId
+    await app.dispatch(tap)
+    await flush()
+    expect(app.state().screen).toBe('failed')
+    expect(app.state().queue.find((c) => c.id === id)?.status).toBe('pending')
+  })
+  it('mic.start() false cancels the audio stream and shows FAILED', async () => {
+    const d = fakes()
+    d.mic.start.mockImplementation(() => Promise.resolve(false))
+    const app = createApp(d)
+    await app.start()
+    await app.dispatch({ kind: 'gesture', gesture: 'long_press' })
+    await flush()
+    expect(d.api.audioCancel).toHaveBeenCalledTimes(1)
+    expect(app.state().screen).toBe('failed')
+  })
+})
