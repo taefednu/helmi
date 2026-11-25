@@ -167,10 +167,13 @@ const Snapshot = z.object({
   token: z.string().nullable().optional(),
 })
 
+const isKept = (c: CardT): boolean =>
+  c.status === 'pending' || c.status === 'approved' || c.status === 'executing'
+
 /** Что main.ts кладёт в localStorage по эффекту persist. */
 export function snapshotOf(s: AppState): { queue: CardT[]; status: StatusT; token: string | null } {
-  // phase 2: approved/executing тоже хранить, чтобы после refresh видеть результат.
-  return { queue: s.queue.filter((c) => c.status === 'pending'), status: s.status, token: s.token }
+  // approved/executing тоже: после рестарта hello.recent покажет их итог только для карточек из очереди.
+  return { queue: s.queue.filter(isKept), status: s.status, token: s.token }
 }
 
 // --- очередь ---
@@ -679,12 +682,12 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     case 'restored': {
       const p = Snapshot.safeParse(e.snapshot)
       if (!p.success) return s
-      const pending = p.data.queue.filter((c) => c.status === 'pending')
+      const kept = p.data.queue.filter(isKept)
       const have = new Set(s.queue.map((c) => c.id))
       const next: AppState = {
         ...s,
-        queue: normalize([...pending, ...s.queue]),
-        unsynced: [...s.unsynced, ...pending.filter((c) => !have.has(c.id)).map((c) => c.id)],
+        queue: normalize([...kept, ...s.queue]),
+        unsynced: [...s.unsynced, ...kept.filter((c) => !have.has(c.id)).map((c) => c.id)],
         status: p.data.status ?? s.status,
         token: p.data.token ?? s.token,
       }

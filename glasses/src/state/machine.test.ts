@@ -656,10 +656,15 @@ describe('background and closing', () => {
 })
 
 describe('snapshot', () => {
-  it('snapshotOf keeps only pending cards', () => {
+  it('snapshotOf keeps pending and in-flight (approved/executing) cards, not finished ones', () => {
     const s = run(withQueue(3), g('tap'), g('tap')).s // card 1 approved
     expect(s.queue.find((c) => c.id === '1')?.status).toBe('approved')
-    expect(snapshotOf(s).queue.map((c) => c.id)).toEqual(['2', '3'])
+    expect(snapshotOf(s).queue.map((c) => c.id)).toEqual(['1', '2', '3'])
+    const done = {
+      ...s,
+      queue: s.queue.map((c) => (c.id === '1' ? { ...c, status: 'done' as const } : c)),
+    }
+    expect(snapshotOf(done).queue.map((c) => c.id)).toEqual(['2', '3'])
   })
   const restored = (): AppState =>
     run(initialState(), { kind: 'restored', snapshot: snapshotOf(withQueue(2)) }).s
