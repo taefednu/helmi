@@ -10,7 +10,15 @@ import time
 from collections.abc import Awaitable, Callable
 from typing import Literal
 
-from nod.adapters.tg_client import PasswordNeeded, TgClient, TgFloodWait, WrongPassword
+from nod.adapters.tg_client import (
+    BadPhone,
+    CodeExpired,
+    PasswordNeeded,
+    TgClient,
+    TgFloodWait,
+    WrongCode,
+    WrongPassword,
+)
 from nod.chat_policy import allowed
 from nod.settings import Settings
 
@@ -40,6 +48,7 @@ class TelegramLink:
         self.qr_shown_at = 0.0  # monotonic time the current code appeared
         self._on_connected = on_connected
         self._task: asyncio.Task[None] | None = None
+        self._code_hash: str | None = None  # phone fallback; in memory only
 
     @property
     def connected(self) -> bool:
@@ -107,6 +116,51 @@ class TelegramLink:
         """Whole seconds until the current code is replaced (for the page countdown)."""
         left = self.qr_shown_at + self.qr_refresh_seconds - time.monotonic()
         return max(0, round(left))
+
+    async def send_code(self, phone: str) -> str | None:
+        """Phone fallback, step 1. None = code sent; else an error key for the page.
+        The number is passed to Telegram and never logged or kept."""
+        if self.client is None or self.state != "login":
+            return "failed"
+        try:
+            self._code_hash = await self.client.send_code(phone)
+        except BadPhone:
+            return "bad_phone"
+        except TgFloodWait:
+            return "flood"
+        except Exception as e:
+            log.error("telegram send code failed: %s", type(e).__name__)
+            return "failed"
+        return None
+
+    async def submit_code(self, phone: str, code: str) -> str | None:
+        """Phone fallback, step 2. None = signed in, or the 2FA password is next (``state``)."""
+        if self.client is None or self.state != "login" or self._code_hash is None:
+            return "failed"
+        try:
+            await self.client.sign_in_code(phone, code, self._code_hash)
+        except PasswordNeeded:
+            self._stop_qr()
+            self.state, self.qr_url = "password", None
+            return None
+        except WrongCode:
+            return "wrong_code"
+        except CodeExpired:
+            self._code_hash = None
+            return "expired"
+        except TgFloodWait:
+            return "flood"
+        except Exception as e:
+            log.error("telegram code sign-in failed: %s", type(e).__name__)
+            return "failed"
+        self._code_hash = None
+        self._stop_qr()
+        await self._set_connected()
+        return None
+
+    def _stop_qr(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
 
     async def submit_password(self, password: str) -> bool:
         """The 2FA password goes straight to Telegram; it is not logged or kept."""

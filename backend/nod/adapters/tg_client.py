@@ -46,6 +46,18 @@ class WrongPassword(Exception):
     pass
 
 
+class BadPhone(Exception):
+    """Telegram rejected the phone number."""
+
+
+class WrongCode(Exception):
+    pass
+
+
+class CodeExpired(Exception):
+    pass
+
+
 @dataclass
 class IncomingMessage:
     chat: ChatInfo
@@ -79,6 +91,16 @@ class TgClient(Protocol):
     async def qr_login(self) -> QrSession: ...
     async def sign_in_password(self, password: str) -> None:
         """Raises ``WrongPassword``."""
+        ...
+
+    async def send_code(self, phone: str) -> str:
+        """Phone fallback, step 1: Telegram sends a code to the account. Returns the
+        ``phone_code_hash``. Raises ``BadPhone``, ``TgFloodWait``."""
+        ...
+
+    async def sign_in_code(self, phone: str, code: str, code_hash: str) -> None:
+        """Phone fallback, step 2. Raises ``WrongCode``, ``CodeExpired``, ``TgFloodWait``,
+        ``PasswordNeeded`` (2FA: then ``sign_in_password``)."""
         ...
 
     def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None: ...
@@ -169,6 +191,27 @@ class TelethonClient:
             lock_session(self._path)
         except errors.PasswordHashInvalidError:
             raise WrongPassword from None
+
+    async def send_code(self, phone: str) -> str:
+        try:
+            return (await self._c.send_code_request(phone)).phone_code_hash
+        except (errors.PhoneNumberInvalidError, errors.PhoneNumberBannedError):
+            raise BadPhone from None
+        except errors.FloodWaitError as e:
+            raise TgFloodWait(e.seconds) from None
+
+    async def sign_in_code(self, phone: str, code: str, code_hash: str) -> None:
+        try:
+            await self._c.sign_in(phone, code, phone_code_hash=code_hash)
+            lock_session(self._path)
+        except errors.SessionPasswordNeededError:
+            raise PasswordNeeded from None
+        except (errors.PhoneCodeInvalidError, errors.PhoneCodeEmptyError):
+            raise WrongCode from None
+        except errors.PhoneCodeExpiredError:
+            raise CodeExpired from None
+        except errors.FloodWaitError as e:
+            raise TgFloodWait(e.seconds) from None
 
     def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
         async def cb(event: Any) -> None:

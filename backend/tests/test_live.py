@@ -338,6 +338,30 @@ def test_messages_flow_after_sign_in_without_restart(make_env: Callable[..., Env
     assert st["integrations"]["telegram"] == "ok"
 
 
+def test_phone_code_sign_in_over_http_with_2fa(make_env: Callable[..., Env]) -> None:
+    env = make_env(FakeStt(), authorized=False)
+    env.tg.needs_2fa = True
+    post = env.client.post
+    r = post("/api/telegram/phone", json={"phone": "bad"})
+    assert (r.status_code, r.json()["message"]) == (400, "bad_phone")
+    assert post("/api/telegram/phone", json={"phone": env.tg.phone}).status_code == 204
+    r = post("/api/telegram/code", json={"phone": env.tg.phone, "code": "0"})
+    assert (r.status_code, r.json()["message"]) == (400, "wrong_code")
+    ok = post("/api/telegram/code", json={"phone": env.tg.phone, "code": env.tg.code})
+    assert ok.status_code == 204
+    assert env.client.get("/api/telegram/status").json()["state"] == "password"
+    assert post("/api/telegram/password", json={"password": "right"}).status_code == 204
+    assert env.client.get("/api/telegram/status").json()["state"] == "connected"
+    assert env.tg.handler is not None  # receiving now, no restart
+
+
+def test_phone_endpoints_are_local_only(make_env: Callable[..., Env]) -> None:
+    env = make_env()
+    remote = TestClient(env.client.app, client=("192.168.1.50", 50000))
+    assert remote.post("/api/telegram/phone", json={"phone": "1"}).status_code == 403
+    assert remote.post("/api/telegram/code", json={"phone": "1", "code": "1"}).status_code == 403
+
+
 def test_glasses_command_without_stt_reports_error_and_no_card(
     make_env: Callable[..., Env],
 ) -> None:

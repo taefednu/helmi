@@ -3,7 +3,15 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 
-from nod.adapters.tg_client import IncomingMessage, PasswordNeeded, TgFloodWait, WrongPassword
+from nod.adapters.tg_client import (
+    BadPhone,
+    CodeExpired,
+    IncomingMessage,
+    PasswordNeeded,
+    TgFloodWait,
+    WrongCode,
+    WrongPassword,
+)
 from nod.chat_policy import ChatInfo
 
 
@@ -35,6 +43,10 @@ class FakeTg:
         self.outcomes: asyncio.Queue[str] = asyncio.Queue()  # "timeout" | "password" | "ok"
         self.qr = FakeQr(self.outcomes)
         self.password = "right"
+        self.phone, self.code, self.code_hash = "+10000000000", "12345", "H1"
+        self.needs_2fa = False
+        self.code_expired = False
+        self.code_floods: list[int] = []  # FloodWait seconds for the next send_code calls
         self.sent: list[tuple[str, str, int | None]] = []
         self.floods: list[int] = []  # FloodWait seconds to raise on the next sends, in order
         self.infos: dict[str, ChatInfo] = {}
@@ -56,6 +68,22 @@ class FakeTg:
     async def sign_in_password(self, password: str) -> None:
         if password != self.password:
             raise WrongPassword
+
+    async def send_code(self, phone: str) -> str:
+        if self.code_floods:
+            raise TgFloodWait(self.code_floods.pop(0))
+        if phone != self.phone:
+            raise BadPhone
+        return self.code_hash
+
+    async def sign_in_code(self, phone: str, code: str, code_hash: str) -> None:
+        if self.code_expired:
+            raise CodeExpired
+        if (phone, code, code_hash) != (self.phone, self.code, self.code_hash):
+            raise WrongCode
+        if self.needs_2fa:
+            raise PasswordNeeded
+        self.authorized = True
 
     def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
         self.handler = handler

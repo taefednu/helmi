@@ -226,3 +226,47 @@ async def test_qr_refreshes_on_timer() -> None:
     await link.begin_login()
     await asyncio.sleep(0)
     assert link.qr_url is not None and 0 < link.qr_refresh_in() <= 25
+
+
+async def test_phone_code_signs_in_and_stops_the_qr_flow() -> None:
+    fake = FakeTg()
+    link = TelegramLink(fake)
+    await link.start()
+    await link.begin_login()
+    assert await link.submit_code(fake.phone, fake.code) == "failed"  # no code requested yet
+    assert await link.send_code("+99") == "bad_phone"
+    assert await link.send_code(fake.phone) is None
+    assert await link.submit_code(fake.phone, "00000") == "wrong_code" and link.state == "login"
+    fake.code_expired = True
+    assert await link.submit_code(fake.phone, fake.code) == "expired"
+    fake.code_expired = False
+    assert await link.submit_code(fake.phone, fake.code) == "failed"  # the hash is spent: resend
+    assert await link.send_code(fake.phone) is None
+    assert await link.submit_code(fake.phone, fake.code) is None
+    await settle()
+    assert link.connected and link.qr_url is None and link._task is not None and link._task.done()  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_phone_code_then_2fa_password_and_flood() -> None:
+    fake = FakeTg()
+    fake.needs_2fa = True
+    fake.code_floods = [30]
+    link = TelegramLink(fake)
+    await link.start()
+    assert await link.send_code(fake.phone) == "flood"
+    assert await link.send_code(fake.phone) is None
+    assert await link.submit_code(fake.phone, fake.code) is None and link.state == "password"
+    assert await link.submit_password("right") and link.connected
+
+
+async def test_phone_and_code_never_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    fake = FakeTg()
+    fake.phone, fake.code = "+998901234567", "54321"
+    link = TelegramLink(fake)
+    await link.start()
+    await link.send_code("+998900000000")
+    await link.send_code(fake.phone)
+    await link.submit_code(fake.phone, "11111")
+    await link.submit_code(fake.phone, fake.code)
+    assert not any(x in caplog.text for x in ("998901234567", "998900000000", "54321", "11111"))
