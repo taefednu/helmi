@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest'
+import { Card, Status } from '../api/types'
+import { edgeCases, seed } from './seed'
+
+describe('seed', () => {
+  const s = seed(new Date('2026-11-26T10:05:00Z'))
+  const all = [s.incoming, ...s.queue, ...s.commands]
+
+  it('every card and status parse', () => {
+    for (const c of all) expect(() => Card.parse(c)).not.toThrow()
+    expect(() => Status.parse(s.status)).not.toThrow()
+    expect(s.status.waiting).toBe(s.queue.length)
+  })
+  it('has unique ids', () => {
+    expect(new Set(all.map((c) => c.id)).size).toBe(all.length)
+  })
+  it('covers awkward cases', () => {
+    expect(s.queue.some((c) => c.from.length === 24)).toBe(true)
+    expect(s.queue.some((c) => c.from.includes('(group)'))).toBe(true)
+    expect(s.queue.some((c) => /^\p{Extended_Pictographic}+$/u.test(c.preview))).toBe(true)
+    expect(s.queue.some((c) => c.gist.includes("so'ramoqda"))).toBe(true)
+    expect(s.queue.some((c) => c.actions.length === 2)).toBe(true)
+  })
+  it('is relative to the given now', () => {
+    const t = Date.parse(s.queue[0]?.created_at ?? '')
+    expect(t).toBeLessThan(Date.parse('2026-11-26T10:05:00Z'))
+    expect(Date.parse(s.incoming.created_at)).toBe(Date.parse('2026-11-26T10:05:00Z'))
+  })
+  it('edge cases are valid', () => {
+    expect(edgeCases.emptyQueue).toEqual([])
+    const many = edgeCases.manyCards()
+    expect(many).toHaveLength(50)
+    expect(new Set(many.map((c) => c.id)).size).toBe(50)
+    for (const c of many) expect(() => Card.parse(c)).not.toThrow()
+  })
+})

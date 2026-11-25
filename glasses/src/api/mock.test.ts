@@ -1,0 +1,149 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { edgeCases, seed } from '../mocks/seed'
+import { createMockApi } from './mock'
+import { Card, ServerEvent } from './types'
+
+const types = (evs: ServerEvent[]) => evs.map((e) => e.type)
+
+function setup(opts: Parameters<typeof createMockApi>[0] = {}) {
+  const api = createMockApi(opts)
+  const events: ServerEvent[] = []
+  const conn: boolean[] = []
+  const off = api.connect(
+    (e) => events.push(e),
+    (u) => conn.push(u),
+  )
+  return { api, events, conn, off }
+}
+
+beforeEach(() => vi.useFakeTimers())
+afterEach(() => vi.useRealTimers())
+
+describe('mock api', () => {
+  it('hello first, then scripted timeline; every event parses', async () => {
+    const { events, conn } = setup()
+    expect(conn).toEqual([true])
+    expect(types(events)).toEqual(['hello'])
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(types(events)).toEqual([
+      'hello',
+      'card.thinking',
+      'agent.step',
+      'agent.step',
+      'agent.step',
+      'card.new',
+      'status',
+    ])
+    for (const e of events) expect(() => ServerEvent.parse(e)).not.toThrow()
+    const last = events.at(-1)
+    expect(last?.type === 'status' && last.payload.waiting).toBe(seed().queue.length + 1)
+  })
+
+  it('nothing before introMs', async () => {
+    const { events } = setup()
+    await vi.advanceTimersByTimeAsync(2_900)
+    expect(types(events)).toEqual(['hello'])
+  })
+
+  it('unsubscribe cancels pending timers', async () => {
+    const { events, off } = setup()
+    off()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(types(events)).toEqual(['hello'])
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('approve -> card.done + status; second decide is a no-op', async () => {
+    const { api, events } = setup({ queue: edgeCases.manyCards(3) })
+    const id = events[0]?.type === 'hello' ? (events[0].payload.queue[0]?.id ?? '') : ''
+    await api.decide(id, 'approve')
+    await api.decide(id, 'approve')
+    await api.decide(id, 'skip')
+    await vi.advanceTimersByTimeAsync(1_000)
+    const done = events.filter((e) => e.type === 'card.done')
+    expect(done).toHaveLength(1)
+    const st = events.filter((e) => e.type === 'status').at(-1)
+    expect(st?.type === 'status' && [st.payload.waiting, st.payload.done_today]).toEqual([2, 1])
+    const d = done[0]
+    expect(d?.type === 'card.done' && d.payload.summary.length).toBeLessThanOrEqual(3)
+    expect((await api.fetchQueue()).map((c) => c.id)).not.toContain(id)
+  })
+
+  it('skip removes card and updates status', async () => {
+    const { api, events } = setup({ queue: edgeCases.manyCards(2) })
+    await api.decide(edgeCases.manyCards(2)[0]?.id ?? '', 'skip')
+    const st = events.at(-1)
+    expect(st?.type === 'status' && [st.payload.waiting, st.payload.done_today]).toEqual([1, 0])
+    expect(await api.fetchQueue()).toHaveLength(1)
+  })
+
+  it('fetchQueue returns positioned cards; empty queue works', async () => {
+    const q = await setup().api.fetchQueue()
+    expect(q).toHaveLength(seed().queue.length)
+    expect(q[1]).toMatchObject({ queue_pos: 2, queue_total: q.length })
+    for (const c of q) expect(() => Card.parse(c)).not.toThrow()
+    expect(await setup({ queue: edgeCases.emptyQueue }).api.fetchQueue()).toEqual([])
+  })
+
+  it('setAgent and clearQueue emit status', async () => {
+    const { api, events } = setup()
+    await api.setAgent('paused')
+    const s1 = events.at(-1)
+    expect(s1?.type === 'status' && s1.payload.agent).toBe('paused')
+    await api.clearQueue()
+    const s2 = events.at(-1)
+    expect(s2?.type === 'status' && s2.payload.waiting).toBe(0)
+    expect(await api.fetchQueue()).toEqual([])
+  })
+
+  it('voice command with zero frames still yields cards', async () => {
+    const { api, events } = setup({ introMs: 1e9 })
+    events.length = 0
+    api.audioStart('command')
+    api.audioEnd()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(types(events).slice(0, 1)).toEqual(['card.thinking'])
+    expect(events.filter((e) => e.type === 'card.new')).toHaveLength(2)
+    for (const e of events) expect(() => ServerEvent.parse(e)).not.toThrow()
+  })
+
+  it('voice edit updates the given card', async () => {
+    const { api, events } = setup({ introMs: 1e9 })
+    const id = seed().queue[0]?.id ?? ''
+    events.length = 0
+    api.audioStart('edit', id)
+    api.audioFrame(new Uint8Array(4))
+    api.audioEnd()
+    await vi.advanceTimersByTimeAsync(5_000)
+    const u = events.find((e) => e.type === 'card.update')
+    expect(u?.type === 'card.update' && u.payload.id).toBe(id)
+    expect(types(events)).not.toContain('card.new')
+  })
+
+  it('audioCancel emits nothing', async () => {
+    const { api, events } = setup({ introMs: 1e9 })
+    events.length = 0
+    api.audioStart('command')
+    api.audioCancel()
+    api.audioEnd()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(events).toEqual([])
+  })
+
+  it('setOnline drops events and resyncs with hello', async () => {
+    const { api, events, conn } = setup()
+    api.setOnline(false)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(types(events)).toEqual(['hello'])
+    api.setOnline(true)
+    expect(conn).toEqual([true, false, true])
+    const h = events.at(-1)
+    expect(h?.type === 'hello' && h.payload.queue.length).toBe(seed().queue.length + 1)
+  })
+
+  it('uses an injected scheduler', () => {
+    const calls: number[] = []
+    setup({ scheduler: { after: (_f, ms) => (calls.push(ms), () => undefined) } })
+    expect(calls[0]).toBe(3000)
+  })
+})

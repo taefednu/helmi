@@ -1,0 +1,237 @@
+import { now as clockNow } from '../lib/clock'
+import type { Card, Status } from '../api/types'
+
+const MIN = 60_000
+
+/** Сид режима mock: время относительно config.demoNow (через lib/clock), тексты карточек — данные, не UI-копирайт. */
+export function seed(now: Date = clockNow()) {
+  const ago = (min: number) => new Date(now.getTime() - min * MIN).toISOString()
+  const ahead = (min: number) => new Date(now.getTime() + min * MIN).toISOString()
+  const base = { status: 'pending', source: 'incoming' } as const
+
+  /** S1 демо-пути: приходит по сценарию через ~3 с после connect. */
+  const incoming: Card = {
+    ...base,
+    id: 'seed-amal-meeting',
+    created_at: ago(0),
+    from: 'Amal',
+    gist: 'Asks to meet Thursday at 3 pm to go over the pitch deck',
+    proposal: 'Reply + add to calendar',
+    preview: 'Yes, Thursday 15:00 works. Sent you an invite.',
+    actions: [
+      {
+        kind: 'tg.send_message',
+        chat_id: '100200300',
+        chat_title: 'Amal',
+        text: 'Yes, Thursday 15:00 works. Sent you an invite.',
+        reply_to: 4211,
+      },
+      {
+        kind: 'cal.create_event',
+        title: 'Pitch deck review with Amal',
+        start: ahead(7 * 24 * 60),
+        end: ahead(7 * 24 * 60 + 60),
+        attendees: ['Amal'],
+      },
+    ],
+  }
+
+  /** Стартовая очередь: голосовое (демо-путь) и намеренно неудобные карточки. */
+  const queue: Card[] = [
+    {
+      ...base,
+      id: 'seed-voice-rustam',
+      created_at: ago(4),
+      from: 'Rustam',
+      gist: 'Voice 0:58: launch moved to Friday, asks to send the deck by noon',
+      proposal: 'Reply: will send by noon',
+      preview: 'Friday works. I will send the deck before noon.',
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '200100',
+          chat_title: 'Rustam',
+          text: 'Friday works. I will send the deck before noon.',
+        },
+      ],
+    },
+    {
+      ...base,
+      id: 'seed-long-name',
+      created_at: ago(9),
+      from: 'Sardorbek Yusupkhodjayev',
+      gist: 'Asks for the October invoice and the new bank details',
+      proposal: 'Send invoice link',
+      preview: 'Here is the October invoice: https://example.com/invoices/2026-10',
+      actions: [
+        {
+          kind: 'tg.send_link',
+          chat_id: '200200',
+          chat_title: 'Sardorbek Yusupkhodjayev',
+          url: 'https://example.com/invoices/2026-10',
+          text: 'Here is the October invoice',
+        },
+      ],
+    },
+    {
+      ...base,
+      id: 'seed-group',
+      created_at: ago(12),
+      from: 'Dev chat (group)',
+      gist: 'Igor asks who deploys tonight; two people already said they are busy',
+      proposal: 'Reply: I can deploy',
+      preview: 'I can deploy tonight after 21:00.',
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '-100300',
+          chat_title: 'Dev chat',
+          text: 'I can deploy tonight after 21:00.',
+          reply_to: 977,
+        },
+      ],
+    },
+    {
+      ...base,
+      id: 'seed-emoji',
+      created_at: ago(15),
+      from: 'Dilnoza',
+      gist: 'Sent only emoji: 🔥🔥🙌',
+      proposal: 'Reply with 🙏',
+      preview: '🙏',
+      actions: [{ kind: 'tg.send_message', chat_id: '200400', chat_title: 'Dilnoza', text: '🙏' }],
+    },
+    {
+      ...base,
+      id: 'seed-uzbek',
+      created_at: ago(20),
+      from: 'Jasur aka',
+      gist: "Ertaga soat 10 da uchrashamizmi, deb so'ramoqda",
+      proposal: 'Reply: confirm 10:00',
+      preview: "Ha, ertaga soat 10 da ko'rishamiz.",
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '200500',
+          chat_title: 'Jasur aka',
+          text: "Ha, ertaga soat 10 da ko'rishamiz.",
+        },
+      ],
+    },
+    {
+      ...base,
+      id: 'seed-composite',
+      created_at: ago(26),
+      from: 'Madina',
+      gist: 'Asks to move the call to 6 pm and to send the agenda before it',
+      proposal: 'Reply + send agenda link',
+      preview: 'Moved to 18:00. Agenda: https://example.com/agenda',
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '200600',
+          chat_title: 'Madina',
+          text: 'Moved to 18:00.',
+        },
+        {
+          kind: 'tg.send_link',
+          chat_id: '200600',
+          chat_title: 'Madina',
+          url: 'https://example.com/agenda',
+          text: 'Agenda',
+        },
+      ],
+    },
+    {
+      ...base,
+      id: 'seed-english',
+      created_at: ago(31),
+      from: 'Emily Carter',
+      gist: 'Asks if you are free for a quick sync tomorrow morning',
+      proposal: 'Reply: free at 10:00',
+      preview: "Sure, I'm free at 10:00 tomorrow. Does that work?",
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '200700',
+          chat_title: 'Emily Carter',
+          text: "Sure, I'm free at 10:00 tomorrow. Does that work?",
+        },
+      ],
+    },
+  ]
+
+  /** Голосовая команда демо-пути (S4): две карточки двум людям. */
+  const commands: Card[] = [
+    {
+      ...base,
+      source: 'command',
+      id: 'seed-cmd-amal',
+      created_at: ago(0),
+      from: 'Amal',
+      gist: 'You asked: send Amal the repo link',
+      proposal: 'Send repo link to Amal',
+      preview: 'Here is the repo: https://example.com/nod',
+      actions: [
+        {
+          kind: 'tg.send_link',
+          chat_id: '100200300',
+          chat_title: 'Amal',
+          url: 'https://example.com/nod',
+          text: 'Here is the repo',
+        },
+      ],
+    },
+    {
+      ...base,
+      source: 'command',
+      id: 'seed-cmd-igor',
+      created_at: ago(0),
+      from: 'Igor',
+      gist: 'You asked: remind Igor about the call at 8',
+      proposal: 'Remind Igor: call at 8',
+      preview: 'Reminder: our call is at 8 pm.',
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '200800',
+          chat_title: 'Igor',
+          text: 'Reminder: our call is at 8 pm.',
+        },
+      ],
+    },
+  ]
+
+  const status: Status = {
+    agent: 'live',
+    mode: 'mock',
+    waiting: queue.length,
+    done_today: 0,
+    integrations: { telegram: 'ok', calendar: 'ok', stt: 'ok' },
+  }
+
+  return {
+    incoming,
+    queue,
+    commands,
+    status,
+    incomingSteps: ['reading chat', 'checking calendar', 'drafting reply'],
+    commandFrom: 'Voice command',
+    commandSteps: ['transcribing', 'finding contacts'],
+    editSteps: ['applying your edit'],
+    editedReply: 'Works for me, but can we make it 30 minutes?',
+  }
+}
+
+/** Крайние случаи для тестов: пустая очередь и N карточек. */
+export const edgeCases = {
+  emptyQueue: [] as Card[],
+  manyCards(n = 50, now?: Date): Card[] {
+    const q = seed(now).queue
+    return Array.from({ length: n }, (_, i) => {
+      const c = q[i % q.length]
+      if (!c) throw new Error('seed queue is empty')
+      return { ...c, id: `${c.id}-${i}` }
+    })
+  },
+}
