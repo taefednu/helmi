@@ -1,0 +1,48 @@
+import type { PreviewScreen } from '../config'
+import type { AppEvent } from '../state/events'
+import { seed } from './seed'
+
+/** Экран, с которого стартует preview. pairing не достижим событиями: берётся из initialState. */
+export const previewStart = (screen: PreviewScreen): 'idle' | 'pairing' =>
+  screen === 'pairing' ? 'pairing' : 'idle'
+
+/** События, которыми настоящая машина приходит на нужный экран (для скриншотов симулятора). */
+export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
+  const s = seed(now)
+  const queue: AppEvent = { kind: 'queue', queue: [s.incoming, ...s.queue] }
+  const id = s.incoming.id
+  const server = (event: Extract<AppEvent, { kind: 'server' }>['event']): AppEvent => ({
+    kind: 'server',
+    event,
+  })
+  switch (screen) {
+    case 'listening':
+      return [
+        queue,
+        { kind: 'gesture', gesture: 'long_press' },
+        ...[0.2, 0.6, 0.4].map((level): AppEvent => ({ kind: 'audio_level', level })),
+      ]
+    case 'thinking':
+      return [
+        queue,
+        server({ type: 'card.thinking', payload: { card_id: id, from: s.incoming.from } }),
+        ...s.incomingSteps.map((text) =>
+          server({ type: 'agent.step', payload: { card_id: id, text } }),
+        ),
+      ]
+    case 'failed':
+      return [
+        queue,
+        server({ type: 'card.failed', payload: { card_id: id, error: s.failedReason } }),
+      ]
+    case 'done':
+      return [
+        queue,
+        server({ type: 'card.done', payload: { card_id: id, summary: s.doneSummary } }),
+      ]
+    case 'offline':
+      return [{ kind: 'connection', up: false }]
+    case 'pairing':
+      return []
+  }
+}
