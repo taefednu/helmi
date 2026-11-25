@@ -22,7 +22,10 @@ class Settings(BaseSettings):
     port: int = Field(8787, validation_alias="NOD_PORT")
     timezone: str = Field("Asia/Tashkent", validation_alias="NOD_TIMEZONE")
     db_path: Path = Field(Path("./data/nod.sqlite"), validation_alias="NOD_DB_PATH")
-    chat_allowlist: CsvList = Field(default_factory=list, validation_alias="NOD_CHAT_ALLOWLIST")
+    # Chat policy (docs/product/spec.md §6): all private chats except the blocklist,
+    # groups only from the allowlist.
+    group_allowlist: CsvList = Field(default_factory=list, validation_alias="NOD_GROUP_ALLOWLIST")
+    chat_blocklist: CsvList = Field(default_factory=list, validation_alias="NOD_CHAT_BLOCKLIST")
     card_ttl_minutes: int = Field(120, validation_alias="NOD_CARD_TTL_MINUTES")
     pairing_code: str = Field("4821", validation_alias="NOD_PAIRING_CODE")
     replay_scenario: Path = Field(
@@ -57,7 +60,7 @@ class Settings(BaseSettings):
     )
     google_calendar_id: str = Field("primary", validation_alias="GOOGLE_CALENDAR_ID")
 
-    @field_validator("chat_allowlist", "cors_origins", mode="before")
+    @field_validator("group_allowlist", "chat_blocklist", "cors_origins", mode="before")
     @classmethod
     def _split_csv(cls, v: Any) -> Any:
         if isinstance(v, str):
