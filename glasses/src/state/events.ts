@@ -1,4 +1,4 @@
-import type { Card, ServerEvent } from '../api/types'
+import type { Card, Item, ServerEvent } from '../api/types'
 
 /** Пункты контекстного меню (glasses-ux.md §Контекстное меню). ID для SDK — в описании меню в ui/. */
 export type MenuAction = 'command' | 'pause' | 'resume' | 'clear' | 'refresh' | 'look' | 'split'
@@ -20,6 +20,8 @@ export type AppEvent =
   | { kind: 'decide_failed'; cardId: string; decision: 'approve' | 'skip' | 'undo' } // api.decide отклонён
   | { kind: 'mic_failed' } // микрофон не стартовал
   | { kind: 'restored'; snapshot: unknown } // снимок из localStorage при старте
+  | { kind: 'items'; items: Item[] } // дела агентов (S6/S7), пока только моки
+  | { kind: 'open_agent'; agentId: string } // S1 → S6; пока вход из `?preview=` и тестов
 
 /** Побочные эффекты: машина состояний их только возвращает, исполняет main.ts. */
 export type Effect =

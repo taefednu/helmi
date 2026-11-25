@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { Card, PHOTO_UNAVAILABLE, SPLIT_UNAVAILABLE, Status } from '../api/types'
-import type { Card as CardT, Status as StatusT } from '../api/types'
+import type { Card as CardT, Item as ItemT, Status as StatusT } from '../api/types'
 import {
   APPROVE_GUARD_MS,
   EXIT_GUARD_MS,
@@ -32,7 +32,17 @@ import type { AppEvent, Effect, MenuAction } from './events'
 const STEPS_SHOWN = 3
 
 export type Screen =
-  'pairing' | 'idle' | 'card' | 'sending' | 'listening' | 'thinking' | 'done' | 'failed' | 'offline'
+  | 'pairing'
+  | 'idle'
+  | 'card'
+  | 'sending'
+  | 'listening'
+  | 'thinking'
+  | 'done'
+  | 'failed'
+  | 'offline'
+  | 'agent' // S6: список дел агента
+  | 'item' // S7: дело
 
 export interface Listening {
   via: 'hold' | 'menu'
@@ -84,6 +94,14 @@ export interface AppState {
   resume: Screen | null
   offlinePrev: Screen | null
   pairing: { code: string | null; url: string | null }
+  /** Дела агентов (S6/S7). Пока только из моков (событие `items`), на проводе с CP2. */
+  items: ItemT[]
+  /** Агент, чей список открыт на S6/S7. */
+  agentId: string | null
+  /** Курсор в agentItems(state): S6 — выбранное дело, S7 — открытое. */
+  itemIndex: number
+  /** S7: тап по действию уже был. В моках ничего не отправляется — экран только говорит об этом. */
+  acted: boolean
 }
 
 export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
@@ -123,8 +141,32 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     resume: null,
     offlinePrev: null,
     pairing: { code: null, url: null },
+    items: [],
+    agentId: null,
+    itemIndex: 0,
+    acted: false,
   }
 }
+
+// --- дела агента (S6/S7) ---
+
+/** Порядок в списке: сначала то, где нужен ты, потом ожидание, в конце сделанное. */
+const ITEM_RANK: Record<ItemT['state'], number> = {
+  needs_you: 0,
+  failed: 1,
+  waiting: 2,
+  working: 2,
+  done: 3,
+}
+
+/** Дела открытого агента; внутри одного ранга порядок исходный (sort устойчив). */
+export function agentItems(s: AppState): ItemT[] {
+  return s.items
+    .filter((i) => i.agent_id === s.agentId)
+    .sort((a, b) => ITEM_RANK[a.state] - ITEM_RANK[b.state])
+}
+
+export const currentItem = (s: AppState): ItemT | undefined => agentItems(s)[s.itemIndex]
 
 // --- производные данные для экранов ---
 
@@ -227,7 +269,12 @@ const setStatus = (queue: CardT[], id: string, status: CardT['status']): CardT[]
 
 function go(s: AppState, screen: Screen): AppState {
   const fromWork =
-    s.screen === 'card' || s.screen === 'sending' || s.screen === 'done' || s.screen === 'failed'
+    s.screen === 'card' ||
+    s.screen === 'sending' ||
+    s.screen === 'done' ||
+    s.screen === 'failed' ||
+    s.screen === 'agent' ||
+    s.screen === 'item'
   return {
     ...s,
     screen,
@@ -399,6 +446,24 @@ function gesture(
     }
     case 'thinking':
       return g === 'double_tap' ? { ...go(s, 'idle'), thinkingFor: null } : s
+    case 'agent': {
+      if (g === 'double_tap') return { ...go(s, 'idle'), agentId: null, itemIndex: 0 }
+      if (g === 'tap') return currentItem(s) ? { ...go(s, 'item'), acted: false } : s
+      if (g === 'swipe_up' || g === 'swipe_down') {
+        const last = Math.max(0, agentItems(s).length - 1)
+        return {
+          ...s,
+          itemIndex: Math.max(0, Math.min(last, s.itemIndex + (g === 'swipe_up' ? -1 : 1))),
+        }
+      }
+      return s
+    }
+    case 'item': {
+      if (g === 'double_tap') return go(s, 'agent')
+      // Моки: исполнителя нет, эффектов нет. Тап только запоминается, экран сообщает, что ничего не ушло.
+      if (g === 'tap') return currentItem(s) ? { ...s, acted: true } : s
+      return s
+    }
     case 'done':
     case 'failed':
       return g === 'double_tap' ? leaveTransient(s) : s
@@ -653,6 +718,18 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
       return server(s, e.event)
     case 'queue':
       return syncUndo(withQueue({ ...s, unsynced: [] }, normalize(e.queue)))
+    case 'items':
+      return {
+        ...s,
+        items: e.items,
+        itemIndex: Math.min(
+          s.itemIndex,
+          Math.max(0, e.items.filter((i) => i.agent_id === s.agentId).length - 1),
+        ),
+      }
+    case 'open_agent':
+      // Вход на S6: с S1 (в CP2 — плитка агента); пока из `?preview=` и тестов.
+      return s.screen === 'idle' ? { ...go(s, 'agent'), agentId: e.agentId, itemIndex: 0 } : s
     case 'pairing': {
       if (s.screen === 'listening') fx.push({ kind: 'mic_cancel' })
       const base = s.screen === 'pairing' ? s : go(s, 'pairing')

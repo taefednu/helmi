@@ -1,10 +1,33 @@
 import { TIMERS, type PreviewScreen } from '../config'
 import type { AppEvent } from '../state/events'
-import { seed } from './seed'
+import { seed, seedItems } from './seed'
 
 /** Экран, с которого стартует preview. pairing не достижим событиями: берётся из initialState. */
 export const previewStart = (screen: PreviewScreen): 'idle' | 'pairing' =>
   screen === 'pairing' ? 'pairing' : 'idle'
+
+const swipe = (n: number): AppEvent[] =>
+  Array.from({ length: n }, () => ({ kind: 'gesture', gesture: 'swipe_down' }))
+
+/** S7 нужного состояния: S6 агента, свайпы до дела, тап. Агент и позиция — из seedItems (порядок S6: needs_you, failed, waiting, done). */
+function itemEvents(
+  screen: 'item_needs_you' | 'item_waiting' | 'item_done' | 'item_failed',
+  now: Date,
+): AppEvent[] {
+  const target = {
+    item_needs_you: ['errands', 0],
+    item_waiting: ['errands', 1],
+    item_done: ['errands', 2],
+    item_failed: ['clients', 1],
+  } as const
+  const [agentId, at] = target[screen]
+  return [
+    { kind: 'items', items: seedItems(now) },
+    { kind: 'open_agent', agentId },
+    ...swipe(at),
+    { kind: 'gesture', gesture: 'tap' },
+  ]
+}
 
 /** События, которыми настоящая машина приходит на нужный экран (для скриншотов симулятора). */
 export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
@@ -74,6 +97,23 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
         { kind: 'queue', queue: [s.catchUp] },
         { kind: 'gesture', gesture: 'tap' }, // открыть карточку
       ]
+    case 'errands':
+    case 'clients':
+    case 'pitcher':
+      return [
+        { kind: 'items', items: seedItems(now) },
+        { kind: 'open_agent', agentId: screen },
+      ]
+    case 'agent_empty':
+      return [
+        { kind: 'items', items: [] },
+        { kind: 'open_agent', agentId: 'errands' },
+      ]
+    case 'item_needs_you':
+    case 'item_waiting':
+    case 'item_done':
+    case 'item_failed':
+      return itemEvents(screen, now)
     case 'offline':
       return [{ kind: 'connection', up: false }]
     case 'pairing':

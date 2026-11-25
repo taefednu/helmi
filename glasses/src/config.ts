@@ -12,6 +12,15 @@ export const PREVIEW_SCREENS = [
   'incoming',
   'undoing',
   'catch_up',
+  // S6/S7 агентов (CP1.5): список дел и экран дела на моках; вход на S6 до плиток S1 (CP2)
+  'errands',
+  'clients',
+  'pitcher',
+  'agent_empty',
+  'item_needs_you',
+  'item_waiting',
+  'item_done',
+  'item_failed',
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
 

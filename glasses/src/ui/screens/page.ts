@@ -1,3 +1,5 @@
+import type { IconBrightness, IconName } from '../icons'
+
 /** Текстовый контейнер страницы. Координаты и ID живут только в ui/screens/. */
 export interface ContainerSpec {
   id: number
@@ -16,8 +18,22 @@ export interface ContainerSpec {
   borderRadius?: number
 }
 
+/** Картинка-контейнер (иконка 20×20 и т. п.): данные хост получает отдельным вызовом после create/rebuild. */
+export interface ImageSpec {
+  id: number
+  name: string
+  x: number
+  y: number
+  w: number
+  h: number
+  icon: IconName
+  tone: IconBrightness
+}
+
 export interface PageSpec {
   containers: ContainerSpec[]
+  /** ≤ 4 (SDK). Нет = без картинок. */
+  images?: ImageSpec[]
   /** Передавать ли контекстное меню (его нужно слать заново при каждом rebuild). */
   menu: boolean
 }

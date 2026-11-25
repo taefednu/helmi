@@ -52,6 +52,7 @@ const renderer = createRenderer({
   },
   rebuildPageContainer: (c) => bridge.rebuildPageContainer(c),
   textContainerUpgrade: (c) => bridge.textContainerUpgrade(c),
+  updateImageRawData: (d) => bridge.updateImageRawData(d),
 })
 
 const realMic = createMic(

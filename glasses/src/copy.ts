@@ -141,6 +141,40 @@ const en = {
     code: (code: string): string => `Code: ${fit(code, BUDGET.code)}`,
     waiting: 'Waiting for the code…',
   },
+  /** Универсальный экран агента (S6 список дел, S7 дело): glasses-ux-v2 §3. «Nod» внутри агента не пишется. */
+  agent: {
+    /** Имя агента в шапке; чужие id (кастомные агенты) — `generic`. */
+    names: {
+      inbox: 'Inbox',
+      errands: 'Errands',
+      clients: 'Clients',
+      pitcher: 'Pitcher',
+      generic: 'Agent',
+    },
+    /** Знак состояния дела: ★ нужен ты, ◐ в работе или ждём, ■ сделано. */
+    glyph: { needs_you: '★', failed: '★', working: '◐', waiting: '◐', done: '■' },
+    /** Первая строка дела: курсор ▶ у выбранного, у остальных отступ той же ширины. */
+    row: (selected: boolean, glyph: string, title: string): string =>
+      `${selected ? '▶ ' : '   '}${glyph} ${fit(title, BUDGET.line - 5)}`,
+    /** Вторая строка дела: одна фраза агента под знаком состояния. */
+    rowLine: (line: string): string => `   ${fit(line, BUDGET.line - 3)}`,
+    empty: 'All done. Nothing new.',
+    /** Шапка S7: агент и дело, влезает в BUDGET.header. */
+    itemHeader: (agent: string, title: string): string => fit(`${agent} · ${title}`, BUDGET.header),
+    /** Действие дела, которое ждёт тапа. */
+    act: (ask: string): string => `▶ ${fit(ask, BUDGET.gist)}`,
+    /** «Сейчас» у сделанного дела. */
+    nowDone: (text: string): string => `■ ${fit(text, BUDGET.preview)}`,
+    /** Действие сделанного дела: чек «что ушло» (S8, CP2). */
+    receipt: 'Tap — show what was sent',
+    hint: {
+      list: 'Tap — open · Swipe — next',
+      act: 'Tap — yes · Double tap — back',
+      back: 'Double tap — back',
+      /** Тап по действию в моках: ничего не отправляется. */
+      demo: 'Demo: nothing was sent',
+    },
+  },
   menu: {
     command: 'Command',
     pause: 'Pause agent',
@@ -253,6 +287,29 @@ const ru: Copy = {
     open: (url) => `Открой ${fit(url, BUDGET.url)} на ноутбуке`,
     code: en.pairing.code,
     waiting: 'Жду код…',
+  },
+  agent: {
+    names: {
+      inbox: 'Входящие',
+      errands: 'Поручения',
+      clients: 'Клиенты',
+      pitcher: 'Питчер',
+      generic: 'Агент',
+    },
+    glyph: en.agent.glyph,
+    row: en.agent.row,
+    rowLine: en.agent.rowLine,
+    empty: 'Всё сделано. Новых дел нет.',
+    itemHeader: en.agent.itemHeader,
+    act: en.agent.act,
+    nowDone: en.agent.nowDone,
+    receipt: 'Тап — показать, что ушло',
+    hint: {
+      list: 'Тап — открыть · Свайп — дальше',
+      act: 'Тап — да · Двойной тап — назад',
+      back: 'Двойной тап — назад',
+      demo: 'Демо: ничего не отправлено',
+    },
   },
   menu: {
     command: 'Команда',

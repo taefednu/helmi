@@ -1,0 +1,94 @@
+import type { Item } from '../../api/types'
+import { copy } from '../../copy'
+import { agentItems, type AppState } from '../../state/machine'
+import { ICON_NAMES, type IconName } from '../icons'
+import { join, type ContainerSpec, type PageSpec } from './page'
+
+/** Дел на экране: 2 строки каждое, 3 дела = 192 px (glasses-ux-v2 §3 S6). */
+export const ITEMS_ON_SCREEN = 3
+
+/** Иконка агента: по id, чужие (кастомные) агенты — generic. */
+export const iconOf = (agentId: string | null): IconName =>
+  ICON_NAMES.find((n) => n === agentId) ?? 'generic'
+
+/** Имя агента для шапки. */
+export function nameOf(agentId: string | null): string {
+  const names: Record<string, string> = copy.agent.names
+  return (agentId !== null ? names[agentId] : undefined) ?? copy.agent.names.generic
+}
+
+/** Яркость строки дела: 4 — нужен ты, 3 — в работе/ждём, 2 — сделано (glasses-ux-v2 §2.6). */
+export const brightnessOf = (state: Item['state']): number =>
+  state === 'needs_you' || state === 'failed' ? 4 : state === 'done' ? 2 : 3
+
+/** Первое показанное дело: курсор сидит внизу окна, когда список прокручен. */
+export const windowStart = (index: number, total: number): number =>
+  Math.max(0, Math.min(index - (ITEMS_ON_SCREEN - 1), total - ITEMS_ON_SCREEN))
+
+/** S6: универсальный экран агента, один для любого агента из Item[]. */
+export function agentScreen(s: AppState): PageSpec {
+  const all = agentItems(s)
+  const start = windowStart(s.itemIndex, all.length)
+  const box = { x: 0, w: 576, capture: false, padding: 4 } as const
+  const rows: ContainerSpec[] = Array.from({ length: ITEMS_ON_SCREEN }, (_, k) => {
+    const item = all[start + k]
+    const empty = all.length === 0 && k === 0
+    return {
+      ...box,
+      id: 4 + k,
+      name: 'item' + (k + 1),
+      y: 40 + 64 * k,
+      h: 64,
+      content: item
+        ? join(
+            copy.agent.row(start + k === s.itemIndex, copy.agent.glyph[item.state], item.title),
+            copy.agent.rowLine(item.line),
+          )
+        : empty
+          ? copy.agent.empty
+          : '',
+      brightness: item ? brightnessOf(item.state) : 3,
+    }
+  })
+  return {
+    menu: false,
+    images: [
+      { id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s.agentId), tone: 'dim' },
+    ],
+    containers: [
+      {
+        ...box,
+        id: 2,
+        name: 'hdr',
+        x: 28,
+        y: 0,
+        w: 440,
+        h: 36,
+        content: nameOf(s.agentId),
+        brightness: 2,
+      },
+      {
+        ...box,
+        id: 3,
+        name: 'time',
+        x: 472,
+        y: 0,
+        w: 104,
+        h: 36,
+        content: copy.idle.clock(new Date(s.nowMs)),
+        brightness: 1,
+      },
+      ...rows,
+      {
+        ...box,
+        id: 7,
+        name: 'hint',
+        y: 252,
+        h: 36,
+        content: all.length === 0 ? copy.agent.hint.back : copy.agent.hint.list,
+        capture: true,
+        brightness: 1,
+      },
+    ],
+  }
+}

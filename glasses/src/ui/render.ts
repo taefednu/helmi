@@ -1,5 +1,8 @@
 import {
   CreateStartUpPageContainer,
+  ImageContainerProperty,
+  ImageRawDataUpdate,
+  ImageRawDataUpdateResult,
   MenuContainerProperty,
   MenuItemProperty,
   RebuildPageContainer,
@@ -9,13 +12,25 @@ import {
   type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk'
 import type { AppState } from '../state/machine'
+import { iconData } from './icons'
 import { menuItems } from './menu'
-import { pageFor, type ContainerSpec, type PageSpec } from './screens'
+import { pageFor, type ContainerSpec, type ImageSpec, type PageSpec } from './screens'
 
 export type RenderBridge = Pick<
   EvenAppBridge,
   'createStartUpPageContainer' | 'rebuildPageContainer' | 'textContainerUpgrade'
->
+> &
+  Partial<Pick<EvenAppBridge, 'updateImageRawData'>>
+
+const imageProperty = (i: ImageSpec) =>
+  new ImageContainerProperty({
+    xPosition: i.x,
+    yPosition: i.y,
+    width: i.w,
+    height: i.h,
+    containerID: i.id,
+    containerName: i.name,
+  })
 
 const property = (c: ContainerSpec) =>
   new TextContainerProperty({
@@ -36,7 +51,11 @@ const property = (c: ContainerSpec) =>
 
 /** Раскладка без текста: если она не изменилась, хватит textContainerUpgrade. */
 const layoutKey = (p: PageSpec, menu: string): string =>
-  JSON.stringify([p.containers.map((c) => ({ ...c, content: '' })), p.menu ? menu : null])
+  JSON.stringify([
+    p.containers.map((c) => ({ ...c, content: '' })),
+    p.images ?? [],
+    p.menu ? menu : null,
+  ])
 
 /** Логируем код/операцию, но не тексты карточек (приватность). */
 const logFail = (op: string, code: unknown) => console.error('[nod] render failed', op, code)
@@ -48,6 +67,26 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
   let latest: AppState | null = null
   let queue: Promise<void> = Promise.resolve()
 
+  /** Данные картинок шлём только после create/rebuild: контейнеры при создании пустые. false = сбой, страницу пересоберём. */
+  async function sendImages(page: PageSpec): Promise<boolean> {
+    for (const i of page.images ?? []) {
+      if (!bridge.updateImageRawData) return true
+      const r = await bridge.updateImageRawData(
+        new ImageRawDataUpdate({
+          containerID: i.id,
+          containerName: i.name,
+          imageData: iconData(i.icon, i.tone),
+        }),
+      )
+      if (r !== ImageRawDataUpdateResult.success) {
+        shown = null
+        logFail('image', r)
+        return false
+      }
+    }
+    return true
+  }
+
   async function apply(state: AppState): Promise<void> {
     const page = screen(state)
     const items = menuItems(state)
@@ -56,8 +95,9 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
       ? new MenuContainerProperty({ menuItems: items.map((i) => new MenuItemProperty(i)) })
       : undefined
     const build = {
-      containerTotalNum: page.containers.length,
+      containerTotalNum: page.containers.length + (page.images?.length ?? 0),
       textObject: page.containers.map(property),
+      imageObject: page.images?.map(imageProperty),
     }
 
     if (!created) {
@@ -66,6 +106,7 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
       )
       if (code !== StartUpPageCreateResult.success) return logFail('create', code)
       created = true
+      if (!(await sendImages(page))) return
     } else if (shown?.key === key) {
       const before = shown.page.containers
       for (const c of page.containers) {
@@ -94,6 +135,7 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
         shown = null
         return logFail('rebuild', false)
       }
+      if (!(await sendImages(page))) return
     }
     shown = { page, key }
   }

@@ -1,0 +1,199 @@
+import { describe, expect, it } from 'vitest'
+import {
+  CreateStartUpPageContainer,
+  ImageContainerProperty,
+  TextContainerProperty,
+  validateEvenHubPageContainer,
+} from '@evenrealities/even_hub_sdk'
+import type { Item } from '../../api/types'
+import { copy, dictionaries } from '../../copy'
+import { BUDGET } from '../../lib/budget'
+import { seedItems } from '../../mocks/seed'
+import { initialState, type AppState } from '../../state/machine'
+import { pageFor, type PageSpec } from './index'
+
+const NOW = new Date('2026-11-26T15:05:00+05:00')
+const items = seedItems(NOW)
+const seg = new Intl.Segmenter()
+const len = (s: string) => Array.from(seg.segment(s)).length
+
+const base = (over: Partial<AppState>): AppState => ({
+  ...initialState('idle'),
+  nowMs: NOW.getTime(),
+  items,
+  ...over,
+})
+const list = (agentId: string, itemIndex = 0, list: Item[] = items): AppState =>
+  base({ screen: 'agent', agentId, itemIndex, items: list })
+const open = (itemId: string, acted = false): AppState => {
+  const item = items.find((i) => i.id === itemId)
+  if (!item) throw new Error(itemId)
+  return base({ screen: 'item', agentId: item.agent_id, itemIndex: 0, acted, items: [item] })
+}
+
+/** Снимок экрана: имя, яркость, ввод и текст каждого контейнера. */
+const dump = (p: PageSpec): string =>
+  [
+    ...(p.images ?? []).map((i) => `[img ${i.name} ${i.w}x${i.h} ${i.icon}/${i.tone}]`),
+    ...p.containers.map(
+      (c) =>
+        `${c.name} b${c.brightness}${c.capture ? ' ★input' : ''}${c.borderWidth ? ' frame' : ''}: ${JSON.stringify(c.content)}`,
+    ),
+  ].join('\n')
+
+function structure(p: PageSpec): void {
+  expect(p.containers.length).toBeLessThanOrEqual(8)
+  expect((p.images ?? []).length).toBeLessThanOrEqual(4)
+  expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
+  const res = validateEvenHubPageContainer(
+    new CreateStartUpPageContainer({
+      containerTotalNum: p.containers.length + (p.images?.length ?? 0),
+      textObject: p.containers.map(
+        (c) =>
+          new TextContainerProperty({
+            xPosition: c.x,
+            yPosition: c.y,
+            width: c.w,
+            height: c.h,
+            containerID: c.id,
+            containerName: c.name,
+            isEventCapture: c.capture ? 1 : 0,
+            content: c.content,
+            textColor: c.brightness,
+          }),
+      ),
+      imageObject: p.images?.map(
+        (i) =>
+          new ImageContainerProperty({
+            xPosition: i.x,
+            yPosition: i.y,
+            width: i.w,
+            height: i.h,
+            containerID: i.id,
+            containerName: i.name,
+          }),
+      ),
+    }),
+  )
+  expect(res.valid, JSON.stringify(res)).toBe(true)
+  const ids = [...p.containers.map((c) => c.id), ...(p.images ?? []).map((i) => i.id)]
+  expect(new Set(ids).size).toBe(ids.length)
+  for (const c of [...p.containers, ...(p.images ?? [])]) {
+    expect(c.x + c.w).toBeLessThanOrEqual(576)
+    expect(c.y + c.h).toBeLessThanOrEqual(288)
+  }
+}
+
+describe('S6: one component renders any agent from Item[] (F6-1)', () => {
+  it.each(['errands', 'clients', 'pitcher'])('%s', (agent) => {
+    const p = pageFor(list(agent))
+    structure(p)
+    expect(dump(p)).toMatchSnapshot()
+  })
+
+  it('cursor ▶ is on one row only, and moves with the swipe', () => {
+    const rows = (idx: number) =>
+      pageFor(list('errands', idx))
+        .containers.filter((c) => c.name.startsWith('item'))
+        .map((c) => c.content.startsWith(copy.agent.row(true, '', '').slice(0, 1)))
+    expect(rows(0)).toEqual([true, false, false])
+    expect(rows(2)).toEqual([false, false, true])
+  })
+
+  it('brightness: needs_you 4, waiting 3, done 2 (F6-3 / glasses-ux-v2 §2.6)', () => {
+    const b = pageFor(list('errands')).containers.filter((c) => c.name.startsWith('item'))
+    expect(b.map((c) => c.brightness)).toEqual([4, 3, 2])
+    expect(b.map((c) => c.content.match(/[★◐■]/)?.[0])).toEqual(['★', '◐', '■'])
+  })
+
+  it('every row has two lines; header is the icon plus the agent name, without «Nod» (F6-4)', () => {
+    const p = pageFor(list('errands'))
+    for (const c of p.containers.filter((x) => x.name.startsWith('item')))
+      expect(c.content.split('\n')).toHaveLength(2)
+    const hdr = p.containers.find((c) => c.name === 'hdr')
+    expect(hdr?.content).toBe(copy.agent.names.errands)
+    expect(JSON.stringify(p)).not.toMatch(/Nod/)
+    expect(p.images?.[0]).toMatchObject({ w: 20, h: 20, icon: 'errands' })
+  })
+
+  it('a custom agent gets the generic icon and name', () => {
+    const custom = items.map((i) => ({ ...i, agent_id: 'my-agent' }))
+    const p = pageFor(list('my-agent', 0, custom))
+    expect(p.images?.[0]?.icon).toBe('generic')
+    expect(p.containers.find((c) => c.name === 'hdr')?.content).toBe(copy.agent.names.generic)
+  })
+
+  it('shows at most three items; a longer list scrolls with the cursor (swipe)', () => {
+    const many = Array.from({ length: 8 }, (_, i) => ({
+      ...(items[0] as Item),
+      id: `m${i}`,
+      title: `Дело ${i}`,
+      agent_id: 'errands',
+    }))
+    const at = (idx: number) =>
+      pageFor(list('errands', idx, many)).containers.filter((c) => c.name.startsWith('item'))
+    expect(at(0)).toHaveLength(3)
+    expect(at(7).map((c) => c.content.split('\n')[0])).toEqual([
+      '   ★ Дело 5',
+      '   ★ Дело 6',
+      '▶ ★ Дело 7',
+    ])
+  })
+
+  it('empty state: the phrase, no rows, back hint', () => {
+    const p = pageFor(list('errands', 0, []))
+    structure(p)
+    expect(dump(p)).toMatchSnapshot()
+    expect(p.containers.find((c) => c.name === 'item1')?.content).toBe(copy.agent.empty)
+    expect(dictionaries.ru.agent.empty).toBe('Всё сделано. Новых дел нет.')
+  })
+
+  it('long title and line stay inside the budget', () => {
+    const long = items.map((i) => ({ ...i, title: 'Я'.repeat(46), line: 'Ы'.repeat(46) }))
+    for (const c of pageFor(list('errands', 0, long)).containers)
+      for (const l of c.content.split('\n')) expect(len(l)).toBeLessThanOrEqual(BUDGET.line)
+  })
+})
+
+describe('S7: the item (F6-3)', () => {
+  it.each([
+    ['needs_you', 'seed-item-errands-alina'],
+    ['waiting', 'seed-item-errands-acts'],
+    ['done', 'seed-item-errands-invoice'],
+    ['failed', 'seed-item-clients-invoice'],
+    ['working', 'seed-item-pitcher-deck'],
+  ])('%s', (_state, id) => {
+    const p = pageFor(open(id))
+    structure(p)
+    expect(dump(p)).toMatchSnapshot()
+    expect(p.containers.find((c) => c.name === 'was')?.brightness).toBe(2)
+  })
+
+  it('was is dim, now is plain, the action is bright and framed (needs_you)', () => {
+    const c = Object.fromEntries(
+      pageFor(open('seed-item-errands-alina')).containers.map((x) => [x.name, x]),
+    )
+    expect([c['was']?.brightness, c['now']?.brightness, c['act']?.brightness]).toEqual([2, 3, 4])
+    expect(c['act']?.content.startsWith('▶ ')).toBe(true)
+    expect(c['act']?.borderWidth).toBe(1)
+    expect(c['hdr']?.content).toContain(copy.agent.names.errands)
+    expect(len(c['hdr']?.content ?? '')).toBeLessThanOrEqual(BUDGET.header)
+  })
+
+  it('done: «now» starts with ■ and the action is the receipt', () => {
+    const c = Object.fromEntries(
+      pageFor(open('seed-item-errands-invoice')).containers.map((x) => [x.name, x]),
+    )
+    expect(c['now']?.content.startsWith('■ ')).toBe(true)
+    expect(c['act']?.content).toBe(copy.agent.receipt)
+  })
+
+  it('after a tap in mock the hint says that nothing was sent', () => {
+    const p = pageFor(open('seed-item-errands-alina', true))
+    expect(p.containers.find((c) => c.name === 'hint')?.content).toBe(copy.agent.hint.demo)
+  })
+
+  it('no text anywhere says «Nod» (F6-4)', () => {
+    for (const i of items) expect(JSON.stringify(pageFor(open(i.id)))).not.toMatch(/Nod/)
+  })
+})
