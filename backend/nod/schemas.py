@@ -65,6 +65,7 @@ class Card(_Model):
     actions: list[Action]
     queue_pos: int | None = None
     queue_total: int | None = None
+    undo_ms: int | None = Field(default=None, ge=0)  # approved only: ms left in the undo window
 
 
 class AgentStep(_Model):
@@ -132,7 +133,7 @@ class ErrorPayload(_Model):
 
 class CardDecidePayload(_Model):
     card_id: str
-    decision: Literal["approve", "skip"]
+    decision: Literal["approve", "skip", "undo"]
     version: int = Field(ge=1)
 
 

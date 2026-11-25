@@ -5,6 +5,7 @@ and never writes outside the database.
 """
 
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -20,6 +21,8 @@ _COLS = (
     "id, version, status, created_at, pending_at, source, from_, gist, proposal, preview, actions"
 )
 
+_SEL = f"{_COLS}, run_at"  # run_at (when the executor may start) is stored, not part of Card
+
 DecideOutcome = Literal["unknown", "stale", "applied", "already", "expired"]
 
 
@@ -34,9 +37,14 @@ def _ts(dt: datetime | None) -> str | None:
     return None if dt is None else dt.astimezone(UTC).isoformat()
 
 
-def _row_to_card(row: aiosqlite.Row) -> Card:
+def _row_to_card(row: aiosqlite.Row, now: datetime | None = None) -> Card:
     d: dict[str, Any] = dict(row)
     d["from"] = d.pop("from_")
+    run_at = d.pop("run_at")
+    if now is not None and d["status"] == "approved" and run_at is not None:
+        # time left in the undo window, as of this read (the client counts down from it)
+        left = datetime.fromisoformat(run_at) - now
+        d["undo_ms"] = max(0, int(left.total_seconds() * 1000))
     d["actions"] = _ACTIONS.validate_python(json.loads(d["actions"]))
     return Card.model_validate(d)
 
@@ -45,18 +53,22 @@ class Queue:
     def __init__(self, db: aiosqlite.Connection, ttl_minutes: int) -> None:
         self._db = db
         self._ttl = timedelta(minutes=ttl_minutes)
+        self.clock: Callable[[], datetime] | None = None  # the Hub sets it: undo_ms needs "now"
+
+    def _card(self, row: aiosqlite.Row) -> Card:
+        return _row_to_card(row, self.clock() if self.clock else None)
 
     # ── reads ────────────────────────────────────────────────────────────
     async def _raw(self, card_id: str) -> Card | None:
-        async with self._db.execute(f"SELECT {_COLS} FROM cards WHERE id=?", (card_id,)) as cur:
+        async with self._db.execute(f"SELECT {_SEL} FROM cards WHERE id=?", (card_id,)) as cur:
             row = await cur.fetchone()
-        return None if row is None else _row_to_card(row)
+        return None if row is None else self._card(row)
 
     async def _positions(self) -> tuple[list[Card], int]:
         marks = ",".join("?" * len(ACTIVE))
-        sql = f"SELECT {_COLS} FROM cards WHERE status IN ({marks}) ORDER BY created_at, id"
+        sql = f"SELECT {_SEL} FROM cards WHERE status IN ({marks}) ORDER BY created_at, id"
         async with self._db.execute(sql, ACTIVE) as cur:
-            cards = [_row_to_card(r) for r in await cur.fetchall()]
+            cards = [self._card(r) for r in await cur.fetchall()]
         total = len(cards)
         for i, c in enumerate(cards, 1):
             c.queue_pos, c.queue_total = i, total
@@ -195,8 +207,41 @@ class Queue:
             card_id, ("thinking",), {"status": "pending", "pending_at": _ts(now)}, bump=True
         )
 
-    async def mark_executing(self, card_id: str) -> Card | None:
-        return await self._change(card_id, ("approved",), {"status": "executing"}, bump=False)
+    async def mark_executing(self, card_id: str, now: datetime) -> Card | None:
+        """approved -> executing: the claim before the executor. Only after the undo window
+        (``run_at``), so a stale timer can never send early."""
+        cur = await self._db.execute(
+            "UPDATE cards SET status='executing' "
+            "WHERE id=? AND status='approved' AND (run_at IS NULL OR run_at<=?)",
+            (card_id, _ts(now)),
+        )
+        await self._db.commit()
+        return await self._need(card_id) if cur.rowcount == 1 else None
+
+    async def due(self, now: datetime) -> list[str]:
+        """ids of approved cards whose undo window is over."""
+        sql = "SELECT id FROM cards WHERE status='approved' AND (run_at IS NULL OR run_at<=?)"
+        async with self._db.execute(sql, (_ts(now),)) as cur:
+            return [r["id"] for r in await cur.fetchall()]
+
+    async def undo(self, card_id: str, version: int, now: datetime) -> DecideResult:
+        """approved -> pending inside the window: version+1, TTL restarts. After the window
+        (or if the executor already has it) the outcome is "already"."""
+        card = await self.get(card_id)
+        if card is None:
+            return DecideResult("unknown", None)
+        if card.version != version:
+            return DecideResult("stale", card)
+        cur = await self._db.execute(
+            "UPDATE cards SET status='pending', pending_at=?, run_at=NULL, version=version+1 "
+            "WHERE id=? AND status='approved' AND version=? AND run_at>?",
+            (_ts(now), card_id, version, _ts(now)),
+        )
+        await self._db.commit()
+        fresh = await self._need(card_id)
+        if cur.rowcount == 1:
+            return DecideResult("applied", fresh)
+        return DecideResult("stale" if fresh.version != version else "already", fresh)
 
     async def mark_done(self, card_id: str, now: datetime, summary: list[str]) -> Card | None:
         sets = {"status": "done", "finished_at": _ts(now), "summary": json.dumps(summary)}
@@ -225,13 +270,19 @@ class Queue:
         ]
 
     async def recover(self, now: datetime) -> int:
-        """After a restart: approved/executing -> failed (a send is not idempotent, never retry);
-        thinking with content (a voice edit) -> pending; empty thinking -> failed. Returns count."""
+        """After a restart: executing -> failed (a send is not idempotent, never retry);
+        approved (still in the undo window, nothing was sent) -> pending; thinking with content
+        (a voice edit) -> pending; empty thinking -> failed. Returns count."""
         t, n = _ts(now), 0
         for sql, args in (
             (
                 "UPDATE cards SET status='failed', finished_at=?, error='Unknown result' "
-                "WHERE status IN ('approved','executing')",
+                "WHERE status='executing'",
+                (t,),
+            ),
+            (
+                "UPDATE cards SET status='pending', pending_at=?, run_at=NULL, version=version+1 "
+                "WHERE status='approved'",
                 (t,),
             ),
             (
@@ -256,8 +307,14 @@ class Queue:
         return await self._change(card_id, ("pending",), {"status": "expired"}, bump=False)
 
     async def decide(
-        self, card_id: str, decision: Literal["approve", "skip"], version: int, now: datetime
+        self,
+        card_id: str,
+        decision: Literal["approve", "skip"],
+        version: int,
+        now: datetime,
+        run_at: datetime | None = None,
     ) -> DecideResult:
+        """``run_at``: for approve, the moment the executor may start (end of the undo window)."""
         card = await self.get(card_id)
         if card is None:
             return DecideResult("unknown", None)
@@ -270,8 +327,8 @@ class Queue:
             return DecideResult("expired", await self._need(card_id))
         target = "approved" if decision == "approve" else "skipped"
         cur = await self._db.execute(
-            "UPDATE cards SET status=? WHERE id=? AND status='pending' AND version=?",
-            (target, card_id, version),
+            "UPDATE cards SET status=?, run_at=? WHERE id=? AND status='pending' AND version=?",
+            (target, _ts(run_at), card_id, version),
         )
         await self._db.commit()
         applied = cur.rowcount == 1
@@ -282,8 +339,8 @@ class Queue:
         return DecideResult("stale" if fresh.version != version else "already", fresh)
 
     async def expire_due(self, now: datetime) -> list[Card]:
-        async with self._db.execute(f"SELECT {_COLS} FROM cards WHERE status='pending'") as cur:
-            due = [_row_to_card(r) for r in await cur.fetchall()]
+        async with self._db.execute(f"SELECT {_SEL} FROM cards WHERE status='pending'") as cur:
+            due = [self._card(r) for r in await cur.fetchall()]
         out: list[Card] = []
         for c in due:
             if self._is_due(c, now) and (changed := await self._expire(c.id)) is not None:

@@ -47,7 +47,8 @@ from nod.settings import Settings
 log = logging.getLogger(__name__)
 
 Clock = Callable[[], datetime]
-Decision = Literal["approve", "skip"]
+Decision = Literal["approve", "skip", "undo"]
+_WINDOW_SLACK = 0.05  # s: the timer wakes just after run_at, so the claim sees the window over
 
 
 # ── token redaction in uvicorn logs ────────────────────────────────────
@@ -127,6 +128,7 @@ class Hub:
         self.ports = ports
         self.settings = settings
         self.now = now
+        self.queue.clock = now  # approved cards carry the time left in the undo window
         self.ingest: Ingest | None = None
         self.integrations: Callable[[], Integrations] | None = None  # live: real states
         self.agent: Literal["live", "paused"] = "live"
@@ -134,6 +136,7 @@ class Hub:
         self._lock = asyncio.Lock()
         self._last_status: dict[str, Any] = {}
         self._tasks: set[asyncio.Task[None]] = set()
+        self._timers: dict[str, asyncio.Task[None]] = {}  # undo-window timers by card id
         self._done_day: date | None = None
         self._done_n = 0  # ponytail: in memory, resets on restart; persist if it matters
 
@@ -201,12 +204,15 @@ class Hub:
         t.add_done_callback(self._tasks.discard)
 
     async def close(self) -> None:
+        for t in self._timers.values():  # a sleeping window must not delay (or trigger) a send
+            t.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
     async def expire_once(self) -> None:
         for c in await self.queue.expire_due(self.now()):
             log.info("card %s expired", c.id)
             await self.card_update(c)
+        await self.run_due()  # safety net if a window timer was lost
 
     async def expiry_loop(self) -> None:
         while True:
@@ -216,26 +222,53 @@ class Hub:
             except Exception as e:  # keep the loop alive
                 log.error("expiry check failed: %s", type(e).__name__)
 
-    # ── decisions (WS card.decide and REST approve/skip) ─────────────────
+    # ── decisions (WS card.decide and REST approve/skip/undo) ────────────
+    def _window(self) -> float:
+        """Undo window in seconds; replay runs on scaled time like its scenario."""
+        k = self.settings.replay_time_scale if self.settings.mode == "replay" else 1.0
+        return self.settings.undo_seconds * k
+
     async def decide(self, card_id: str, decision: Decision, version: int) -> DecideResult:
-        res = await self.queue.decide(card_id, decision, version, self.now())
+        now = self.now()
+        if decision == "undo":
+            res = await self.queue.undo(card_id, version, now)
+        else:
+            run_at = now + timedelta(seconds=self._window()) if decision == "approve" else None
+            res = await self.queue.decide(card_id, decision, version, now, run_at)
         log.info("decide %s %s -> %s", card_id, decision, res.outcome)
         if res.card is not None and res.outcome in ("applied", "expired"):
             await self.card_update(res.card)
             if res.outcome == "applied" and decision == "approve":
-                self.spawn(self._execute(res.card))
+                self._arm(card_id)
+            elif res.outcome == "applied" and decision == "undo":
+                if t := self._timers.pop(card_id, None):
+                    t.cancel()
         return res
 
-    async def _execute(self, approved: Card) -> None:
-        cid = approved.id
+    def _arm(self, card_id: str) -> None:
+        async def after_window() -> None:
+            await asyncio.sleep(self._window() + _WINDOW_SLACK)
+            await self.run_due()
+
+        t = asyncio.create_task(after_window())
+        self._timers[card_id] = t
+        t.add_done_callback(lambda _t: self._timers.get(card_id) is t and self._timers.pop(card_id))
+
+    async def run_due(self) -> None:
+        """Start the executor for approved cards whose undo window is over (the only start)."""
+        for cid in await self.queue.due(self.now()):
+            self.spawn(self._execute(cid))
+
+    async def _execute(self, cid: str) -> None:
         try:
-            running = await self.queue.mark_executing(cid)
-            if running is None:  # someone else claimed it
+            running = await self.queue.mark_executing(cid, self.now())
+            if running is None:  # undone, expired or claimed elsewhere
                 return
             await self.card_update(running)
+            # the claimed row, not a tap-time snapshot: undo + edit + re-approve sends the edit
+            approved = running.model_copy(update={"status": "approved"})
             t0 = time.monotonic()
             try:
-                # executor checks the approved snapshot; mark_executing above is the claim
                 res = await execute(approved, self.ports)
             except Exception as e:
                 log.error("card %s executor crashed: %s", cid, type(e).__name__)
@@ -604,6 +637,8 @@ def build_router() -> tuple[APIRouter, APIRouter]:
         body = dump(res.card)
         if res.outcome in ("stale", "expired") or res.card.status == "expired":
             return JSONResponse(body, status_code=409)
+        if decision == "undo" and res.outcome != "applied":  # too late: the card is not pending
+            return JSONResponse(body, status_code=409)
         fresh = res.outcome == "applied" and decision == "approve"
         return JSONResponse(body, status_code=202 if fresh else 200)
 
@@ -614,6 +649,10 @@ def build_router() -> tuple[APIRouter, APIRouter]:
     @private.post("/api/cards/{card_id}/skip")
     async def skip(card_id: str, body: DecideRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
         return await rest_decide(hub, card_id, "skip", body.version)
+
+    @private.post("/api/cards/{card_id}/undo")
+    async def undo(card_id: str, body: DecideRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        return await rest_decide(hub, card_id, "undo", body.version)
 
     @private.post("/api/command")
     async def command(body: CommandRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]

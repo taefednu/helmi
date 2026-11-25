@@ -29,6 +29,7 @@ interface Card {
   actions: Action[];          // для исполнителя; очки показывают только количество; при thinking допустим []
   queue_pos?: number;         // 1-based, заполняет сервер при отдаче очереди
   queue_total?: number;
+  undo_ms?: number;           // только у approved: сколько мс осталось в окне отмены на момент отправки карточки; клиент считает обратный отсчёт по своим тикам
 }
 
 type Action =
@@ -73,7 +74,7 @@ interface Status {
 
 | type | payload |
 |---|---|
-| `card.decide` | `{ card_id, decision: 'approve' \| 'skip', version }` |
+| `card.decide` | `{ card_id, decision: 'approve' \| 'skip' \| 'undo', version }`; `undo` — отмена в окне после approve (см. «Окно отмены») |
 | `audio.start` | `{ purpose: 'command' \| 'edit', card_id?: string, sample_rate: 16000 }` |
 | бинарный кадр | PCM s16le mono 16 кГц, как пришло из `event.audioEvent.audioPcm`; только между `audio.start` и `audio.end`/`audio.cancel` |
 | `audio.end` | `{}` |
@@ -90,6 +91,7 @@ interface Status {
 | GET | `/api/status` | `Status` |
 | GET | `/api/queue` | `Card[]` — все активные (thinking, pending, approved, executing; не done/failed/skipped/expired) |
 | POST | `/api/cards/{id}/approve` | тело `{ version }` → 202, дальше `card.done`; версия не совпала → 409 с текущей `Card` |
+| POST | `/api/cards/{id}/undo` | тело `{ version }` → 200, карточка снова `pending` (version+1); окно кончилось или версия не совпала → 409 с текущей `Card` |
 | POST | `/api/cards/{id}/skip` | тело `{ version }` → 200; версия не совпала → 409 с текущей `Card` |
 | POST | `/api/command` | `{ text }` — команда текстом (для тестов без микрофона) |
 | POST | `/api/dev/inject` | `{ chat, text \| voice_fixture }` — только `live`-dev и `replay`: сымитировать входящее |
@@ -108,8 +110,9 @@ interface Status {
 - Карточка в `pending` дольше `NOD_CARD_TTL_MINUTES` (по умолчанию 120) с момента `pending_at` → сервер ставит `expired` и шлёт `card.update`; исполнять нельзя.
 - Версия: `card.decide` / REST approve|skip с `version` ≠ текущей → сервер ничего не делает, шлёт `error {code:'stale_card'}` и `card.update` с текущей карточкой (REST: 409 с текущей карточкой). Повторный approve с той же версией — 200 без повторного выполнения (approve версию не меняет).
 - `audio.start` с `purpose: 'edit'` → сервер ставит карточку в `thinking` (version+1, `card.update`), после правки — `pending` (version+1).
+- Окно отмены: approve ставит карточку в `approved` и держит её `NOD_UNDO_SECONDS` (5; в `replay` умножается на `NOD_REPLAY_TIME_SCALE`) на сервере; исполнитель стартует только после окна и только если карточка всё ещё `approved` (атомарный захват `approved→executing`, он же защита от двойной отправки). `undo` с текущей `version` внутри окна → `pending`, version+1, срок жизни (`pending_at`) идёт заново, в исполнитель ничего не уходит. `undo` после окна ничего не меняет: WS получает `card.update` с текущей карточкой, REST — 409; отправка идёт как обычно. approve со старой версией после undo — `stale_card`.
 - Если клиент отключился посреди `executing` — исполнение продолжается, результат придёт в `hello.recent` после переподключения: клиент показывает DONE/FAILED для своих карточек, которые до обрыва были `approved`/`executing`.
-- Бэкенд перезапустился: карточки `approved`/`executing` становятся `failed` (error «Unknown result») без повтора — отправка не идемпотентна; `thinking` правки возвращается в `pending`, `thinking` без содержимого — `failed`.
+- Бэкенд перезапустился: `executing` становится `failed` (error «Unknown result») без повтора — отправка не идемпотентна; `approved` (ещё в окне отмены, ничего не ушло) возвращается в `pending` (version+1); `thinking` правки возвращается в `pending`, `thinking` без содержимого — `failed`.
 - Исполнитель проверяет политику всех чатов карточки до первой отправки; если часть действий уже выполнена и следующее упало, `error` начинается с «Sent part;».
 - Токен спаривания отдаётся `GET /api/pair/{pair_id}` один раз; после выдачи, истечения кода или исчерпания попыток — 404.
 
@@ -128,4 +131,5 @@ interface Status {
 | 18 | `Card.version`; `card.decide` и REST approve/skip несут `version`; несовпадение → `stale_card` / 409; `audio.start edit` → `thinking` |
 | 15 | Спаривание: `/api/pair/start`, `/pair`, `/api/pair/confirm`, `/api/pair/{id}`; Bearer-токен на WS и REST; старый `POST /api/pair {code}` удалён |
 | — | Коды `error`: `stale_card`, `unknown_card`, `bad_request`, `unauthorized`, `internal` |
+| — | CP1 1.9, окно отмены (25.11): `card.decide.decision` += `'undo'`; REST `POST /api/cards/{id}/undo`; `Card.undo_ms?` (оставшееся окно у `approved`); перезапуск в окне: `approved` → `pending`, а не `failed` |
 | — | Ревью фазы 2: `hello.recent` и `hello.now`; токен спаривания выдаётся один раз; восстановление после перезапуска; `/pair` и `/api/pair/confirm` только с машины бэкенда (`NOD_PAIR_CONFIRM_HOSTS`, Host, Origin) |

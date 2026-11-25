@@ -73,6 +73,7 @@ def _settings(monkeypatch: pytest.MonkeyPatch, mode: str) -> Settings:
     monkeypatch.setenv("NOD_MODE", mode)
     monkeypatch.setenv("NOD_DB_PATH", ":memory:")
     monkeypatch.setenv("NOD_EXPIRY_CHECK_SECONDS", "3600")
+    monkeypatch.setenv("NOD_UNDO_SECONDS", "0")
     return Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
 
 
@@ -145,6 +146,7 @@ def test_approve_executes_exactly_once(make_env: Callable[..., Env]) -> None:
         decide(ws, card.id, "approve", card.version)
         decide(ws, card.id, "approve", card.version)  # double approve
         assert recv(ws, "card.update")["payload"]["status"] == "approved"
+        assert recv(ws, "card.update")["payload"]["status"] == "approved"  # the duplicate's echo
         assert recv(ws, "card.update")["payload"]["status"] == "executing"
         assert recv(ws, "card.done")["payload"]["summary"] == ["Sent to Amal"]
         ws.send_json({"type": "ping", "payload": {}})
@@ -448,12 +450,13 @@ def test_outer_execute_error_fails_the_card(
     assert env.call(lambda: env.hub.queue.get(card.id)).status == "failed"
 
 
-def test_restart_fails_interrupted_cards_without_resending(
+def test_restart_returns_window_cards_to_pending_and_fails_executing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("NOD_MODE", "mock")
     monkeypatch.setenv("NOD_DB_PATH", str(tmp_path / "n.sqlite"))
     monkeypatch.setenv("NOD_EXPIRY_CHECK_SECONDS", "3600")
+    monkeypatch.setenv("NOD_UNDO_SECONDS", "0")
     settings = Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
     clock = Clock()
     app1 = create_app(settings, clock)
@@ -461,14 +464,17 @@ def test_restart_fails_interrupted_cards_without_resending(
         env = Env(c1, app1.state.hub, clock, FakeIngest())
         card = env.call(env.add)
         env.call(lambda: env.hub.queue.decide(card.id, "approve", card.version, clock()))
+        sent = env.call(env.add)  # this one the executor already had
+        env.call(lambda: env.hub.queue.decide(sent.id, "approve", sent.version, clock()))
+        env.call(lambda: env.hub.queue.mark_executing(sent.id, clock()))
     app2 = create_app(settings, clock)  # second start on the same database
     with TestClient(app2) as c2:
         tg = cast(FakeTelegram, app2.state.hub.ports.telegram)
         with c2.websocket_connect("/ws") as ws:
             h = recv(ws, "hello")["payload"]
-    assert h["queue"] == []
+    assert [(c["id"], c["status"], c["version"]) for c in h["queue"]] == [(card.id, "pending", 2)]
     assert h["recent"] == [
-        {"card_id": card.id, "ok": False, "summary": [], "error": "Unknown result"}
+        {"card_id": sent.id, "ok": False, "summary": [], "error": "Unknown result"}
     ]
     assert tg.calls == []
 

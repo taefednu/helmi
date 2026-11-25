@@ -111,10 +111,10 @@ async def test_version_rules(q: Queue) -> None:
 
 async def test_transitions_guard_status(q: Queue) -> None:
     await q.create(mk("a"), T0)
-    assert await q.mark_executing("a") is None  # pending, not approved
+    assert await q.mark_executing("a", T0) is None  # pending, not approved
     assert await q.cancel_edit("a", T0) is None
     await q.decide("a", "approve", 1, T0)
-    ex = await q.mark_executing("a")
+    ex = await q.mark_executing("a", T0)
     assert ex is not None and ex.status == "executing"
     done = await q.mark_done("a", T0, [])
     assert done is not None and (done.status, done.version, done.queue_pos) == ("done", 1, None)
@@ -123,7 +123,7 @@ async def test_transitions_guard_status(q: Queue) -> None:
 async def test_mark_failed(q: Queue) -> None:
     await q.create(mk("a"), T0)
     await q.decide("a", "approve", 1, T0)
-    await q.mark_executing("a")
+    await q.mark_executing("a", T0)
     f = await q.mark_failed("a", T0, "x")
     assert f is not None and f.status == "failed"
 
@@ -148,7 +148,7 @@ async def test_active_filters_and_orders_with_positions(q: Queue) -> None:
         await q.create(mk(cid, minutes=i), T0)
     await q.decide("a", "skip", 1, T0)  # skipped
     await q.decide("b", "approve", 1, T0)
-    await q.mark_executing("b")
+    await q.mark_executing("b", T0)
     await q.mark_done("b", T0, [])  # done
     await q.decide("d", "approve", 1, T0)  # approved: still active
     out = await q.active()
@@ -172,7 +172,7 @@ async def test_recent_window_and_payload(q: Queue) -> None:
     for cid in "abc":
         await q.create(mk(cid), T0)
         await q.decide(cid, "approve", 1, T0)
-        await q.mark_executing(cid)
+        await q.mark_executing(cid, T0)
     await q.mark_done("a", T0, ["Sent to Amal"])
     await q.mark_failed("b", T0 + timedelta(minutes=5), "Send failed")
     await q.mark_done("c", T0 - timedelta(minutes=30), ["old"])  # outside the window
@@ -198,7 +198,7 @@ async def test_open_db_adds_late_columns_to_old_database(tmp_path: Path) -> None
         async with db.execute(f"PRAGMA table_info({table})") as cur:
             cols |= {r["name"] for r in await cur.fetchall()}
     await db.close()
-    assert {"finished_at", "summary", "error", "client"} <= cols
+    assert {"run_at", "finished_at", "summary", "error", "client"} <= cols
 
 
 async def test_recover_after_restart(q: Queue) -> None:
@@ -206,19 +206,19 @@ async def test_recover_after_restart(q: Queue) -> None:
         await q.create(mk(cid), T0)
     await q.decide("ap", "approve", 1, T0)  # approved
     await q.decide("ex", "approve", 1, T0)
-    await q.mark_executing("ex")
+    await q.mark_executing("ex", T0)
     await q.begin_edit("ed")  # a voice edit in flight, content kept
     await q.create(mk("em", "thinking").model_copy(update={"proposal": ""}), T0)
     later = T0 + timedelta(hours=1)
     assert await q.recover(later) == 4
     got = {c.id: await q.get(c.id) for c in [mk(i) for i in ("ap", "ex", "ed", "em")]}
     assert [(c.status, c.version) for c in got.values() if c] == [
-        ("failed", 1), ("failed", 1), ("pending", 3), ("failed", 1),
+        ("pending", 2), ("failed", 1), ("pending", 3), ("failed", 1),
     ]  # fmt: skip
     ed = got["ed"]
     assert ed is not None and ed.pending_at == later
     assert [(r.card_id, r.error) for r in await q.recent(later, 10)] == [
-        ("ap", "Unknown result"), ("em", "Interrupted"), ("ex", "Unknown result"),
+        ("em", "Interrupted"), ("ex", "Unknown result"),
     ]  # fmt: skip
     assert await q.recover(later) == 0
 

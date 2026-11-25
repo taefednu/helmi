@@ -185,7 +185,8 @@
       "queue_pos": 1,
       "queue_total": 2,
       "version": 1,
-      "pending_at": "2026-11-26T15:04:12+05:00"
+      "pending_at": "2026-11-26T15:04:12+05:00",
+      "undo_ms": 5000
     }
   },
   {
@@ -217,6 +218,14 @@
     "payload": {
       "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VW",
       "decision": "approve",
+      "version": 1
+    }
+  },
+  {
+    "type": "card.decide",
+    "payload": {
+      "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VW",
+      "decision": "undo",
       "version": 1
     }
   },

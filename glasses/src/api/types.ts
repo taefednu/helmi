@@ -50,6 +50,7 @@ export const Card = z.object({
   actions: z.array(Action),
   queue_pos: z.number().int().optional(),
   queue_total: z.number().int().optional(),
+  undo_ms: z.number().int().min(0).optional(),
 })
 
 export const AgentStep = z.object({ card_id: z.string(), text: z.string().max(32) })
@@ -111,7 +112,7 @@ export const ClientEvent = z.discriminatedUnion('type', [
     'card.decide',
     z.object({
       card_id: z.string(),
-      decision: z.enum(['approve', 'skip']),
+      decision: z.enum(['approve', 'skip', 'undo']),
       version: z.number().int().min(1),
     }),
   ),

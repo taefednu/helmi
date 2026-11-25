@@ -6,4 +6,4 @@ JSON-примеры по `docs/product/api-contract.md` v1. Тесты: `glasses
 - `status.json` — `Status`.
 - `ws-events.json` — массив конвертов `{ type, payload }`: все события сервер→клиент, затем клиент→сервер (кроме бинарного PCM-кадра). Форма конверта `{type, payload}` зафиксирована в контракте v1.
 - `card-thinking.json` — `Card` в статусе `thinking` (пустые gist/proposal/preview, `actions: []`).
-- `rest.json` — тела REST: `pair_start`, `pair_confirm_request`, `pair_waiting`, `pair_paired`, `decide_request` (`{version}` для approve/skip), `stale_response` (тело 409 — текущая `Card`).
+- `rest.json` — тела REST: `pair_start`, `pair_confirm_request`, `pair_waiting`, `pair_paired`, `decide_request` (`{version}` для approve/skip/undo), `stale_response` (тело 409 — текущая `Card`).

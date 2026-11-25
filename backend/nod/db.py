@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS cards (
     proposal    TEXT NOT NULL,
     preview     TEXT NOT NULL,
     actions     TEXT NOT NULL,
+    run_at      TEXT,
     finished_at TEXT,
     summary     TEXT,
     error       TEXT
@@ -39,7 +40,7 @@ CREATE TABLE IF NOT EXISTS tokens (
 
 # Columns added after the first schema: an existing database gets them via ALTER TABLE.
 _LATE_COLUMNS = {
-    "cards": ("finished_at", "summary", "error"),
+    "cards": ("run_at", "finished_at", "summary", "error"),
     "pairs": ("client",),
 }
 
