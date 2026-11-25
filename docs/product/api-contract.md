@@ -93,7 +93,7 @@ interface Status {
 | POST | `/api/cards/{id}/skip` | тело `{ version }` → 200; версия не совпала → 409 с текущей `Card` |
 | POST | `/api/command` | `{ text }` — команда текстом (для тестов без микрофона) |
 | POST | `/api/dev/inject` | `{ chat, text \| voice_fixture }` — только `live`-dev и `replay`: сымитировать входящее |
-| POST | `/api/pair/start` | → `{ pair_id, code }` (код 6 цифр, живёт 10 мин) |
+| POST | `/api/pair/start` | → `{ pair_id, code }` (код 6 цифр, живёт 10 мин); на один адрес не больше `NOD_PAIR_MAX_LIVE_CODES` живых кодов (старейший вытесняется), всего не больше `NOD_PAIR_MAX_LIVE_CODES_TOTAL`, иначе 503 |
 | GET | `/pair` | страница-форма для ноутбука (отдаёт бэкенд): ввод кода |
 | POST | `/api/pair/confirm` | `{ code }` → 204; только с машины бэкенда (`NOD_PAIR_CONFIRM_HOSTS`, проверка Host и Origin), иначе 403 |
 | GET | `/api/pair/{pair_id}` | `{ status: 'waiting' }` или `{ status: 'paired', token }` |
