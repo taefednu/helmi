@@ -53,6 +53,16 @@ class Settings(BaseSettings):
     triage_model: str = Field("claude-haiku-5-5", validation_alias="NOD_TRIAGE_MODEL")
     agent_model: str = Field("claude-sonnet-5-5", validation_alias="NOD_AGENT_MODEL")
     heavy_model: str = Field("claude-opus-5-5", validation_alias="NOD_HEAVY_MODEL")
+    # Agent loop limits (agent.md section Надёжность).
+    triage_timeout_seconds: float = Field(5.0, validation_alias="NOD_TRIAGE_TIMEOUT_SECONDS")
+    agent_timeout_seconds: float = Field(20.0, validation_alias="NOD_AGENT_TIMEOUT_SECONDS")
+    agent_max_iterations: int = Field(6, validation_alias="NOD_AGENT_MAX_ITERATIONS")
+    # Series of messages = one thought (spec.md section 9): close after this much silence while
+    # the sender is not typing, but never later than ``max`` after the first message.
+    series_silence_seconds: float = Field(25.0, validation_alias="NOD_SERIES_SILENCE_SECONDS")
+    series_max_seconds: float = Field(90.0, validation_alias="NOD_SERIES_MAX_SECONDS")
+    # Undo window (spec.md section 9): an approved card waits this long before the executor.
+    undo_seconds: float = Field(5.0, validation_alias="NOD_UNDO_SECONDS")
 
     telegram_api_id: str = Field("", validation_alias="TELEGRAM_API_ID")
     telegram_api_hash: SecretStr = Field(SecretStr(""), validation_alias="TELEGRAM_API_HASH")
