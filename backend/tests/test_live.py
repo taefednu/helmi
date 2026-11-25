@@ -305,10 +305,21 @@ def test_status_reports_real_integrations(make_env: Callable[..., Env]) -> None:
     def integ(env: Env) -> dict[str, str]:
         return env.client.get(f"/api/status?token={env.token}").json()["integrations"]
 
-    assert integ(make_env(FakeStt())) == {"telegram": "ok", "calendar": "ok", "stt": "ok"}
+    # no Google token yet (calendar arrives in phase 4): calendar is down, not a fake ok
+    assert integ(make_env(FakeStt())) == {"telegram": "ok", "calendar": "down", "stt": "ok"}
     assert integ(make_env(None, authorized=False)) == {
-        "telegram": "down", "calendar": "ok", "stt": "down",
+        "telegram": "down", "calendar": "down", "stt": "down",
     }  # fmt: skip
+
+
+def test_calendar_ok_once_the_google_token_exists(
+    make_env: Callable[..., Env], tmp_path: Path
+) -> None:
+    token = tmp_path / "google_token.json"
+    token.write_text("{}")
+    env = make_env(FakeStt(), google_token_path=token)
+    st = env.client.get(f"/api/status?token={env.token}").json()
+    assert st["integrations"]["calendar"] == "ok"
 
 
 def test_messages_flow_after_sign_in_without_restart(make_env: Callable[..., Env]) -> None:

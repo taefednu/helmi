@@ -80,7 +80,7 @@ def create_app(
         if live:
             hub.integrations = lambda: Integrations(
                 telegram="ok" if link.connected else "down",
-                calendar="ok",
+                calendar="ok" if settings.google_token_path.exists() else "down",
                 stt="ok" if isinstance(hub.ingest, LiveIngest) and hub.ingest.stt else "down",
             )
         if n := await hub.queue.recover(hub.now()):
