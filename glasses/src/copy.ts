@@ -102,5 +102,7 @@ export const copy = {
     resume: 'Resume agent',
     clear: 'Clear queue',
     refresh: 'Refresh',
+    /** Только на CARD, если у карточки есть фото; анализ фото — лишь по этому действию. */
+    look: 'Look at photo',
   },
 } as const

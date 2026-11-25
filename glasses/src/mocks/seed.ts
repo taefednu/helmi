@@ -159,6 +159,25 @@ export function seed(now: Date = clockNow()) {
         },
       ],
     },
+    // Карточка с фото в серии: в меню есть «Look at photo» (CP1 1.6).
+    {
+      ...base,
+      id: 'seed-photo',
+      created_at: ago(40),
+      from: 'Dilshod',
+      gist: 'Photo + caption: "is this the right contract?"',
+      proposal: 'Reply: will check',
+      preview: 'Got it, I will check and get back to you.',
+      has_photo: true,
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '200900',
+          chat_title: 'Dilshod',
+          text: 'Got it, I will check and get back to you.',
+        },
+      ],
+    },
   ]
 
   /** Голосовая команда демо-пути (S4): две карточки двум людям. */
@@ -224,6 +243,8 @@ export function seed(now: Date = clockNow()) {
     failedReason: 'Telegram is unreachable',
     doneSummary: ['Reply sent to Madina'],
     editedReply: 'Works for me, but can we make it 30 minutes?',
+    lookSteps: ['looking at the photo'],
+    lookedReply: 'Yes, this is the right contract. Page 2 matches.',
   }
 }
 

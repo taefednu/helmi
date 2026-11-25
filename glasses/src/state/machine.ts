@@ -117,6 +117,17 @@ export function visibleCards(s: AppState): CardT[] {
   return s.queue.filter((c) => c.status === 'pending' || (c.id === s.cardId && isHeld(c)))
 }
 
+/** «Look at photo» есть в меню только на CARD у ожидающей карточки с фото из подтверждённой очереди. */
+export function canLook(s: AppState): boolean {
+  const c = currentCard(s)
+  return (
+    s.screen === 'card' &&
+    c?.status === 'pending' &&
+    c.has_photo === true &&
+    !s.unsynced.includes(c.id)
+  )
+}
+
 export function currentCard(s: AppState): CardT | undefined {
   return s.cardId === null ? undefined : visibleCards(s).find((c) => c.id === s.cardId)
 }
@@ -359,6 +370,13 @@ function menu(s: AppState, action: MenuAction, fx: Effect[]): AppState {
     case 'refresh':
       fx.push({ kind: 'fetch_queue' })
       return s
+    case 'look': {
+      const c = currentCard(s)
+      if (!c || !canLook(s)) return s
+      fx.push({ kind: 'look', cardId: c.id, version: c.version })
+      // Как после правки голосом: THINKING, уйти можно только по card.update этой карточки.
+      return { ...go(s, 'thinking'), steps: [], thinkingFor: c.id, thinkingEdit: true }
+    }
   }
 }
 
@@ -379,8 +397,9 @@ function resolveThinking(s: AppState, prev: CardT[], updated: string | null): Ap
   let drop = false
   if (s.thinkingFor !== null) {
     if (s.thinkingEdit) {
-      if (c?.status !== 'pending') drop = true
-      else if (c.id === updated) hit = c
+      // 'thinking': сервер уже взял карточку в работу (card.update до готового результата)
+      if (c?.status !== 'pending' && c?.status !== 'thinking') drop = true
+      else if (c.status === 'pending' && c.id === updated) hit = c
     } else if (c?.status === 'pending') hit = c
     else if (c && c.status !== 'thinking') drop = true
   }

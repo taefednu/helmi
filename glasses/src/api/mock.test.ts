@@ -189,6 +189,24 @@ describe('mock api', () => {
     expect(types(events)).not.toContain('card.new')
   })
 
+  it('look: thinking (version+1), then the redrawn card (version+2); no photo -> error', async () => {
+    const { api, events } = setup({ introMs: 1e9 })
+    const c = seed().queue.find((x) => x.has_photo)
+    expect(c).toBeDefined()
+    events.length = 0
+    await api.look(c?.id ?? '', c?.version ?? 0)
+    await vi.advanceTimersByTimeAsync(5_000)
+    const ups = events.filter((e) => e.type === 'card.update').map((e) => e.payload as Card)
+    expect(ups.map((u) => [u.status, u.version])).toEqual([
+      ['thinking', 2],
+      ['pending', 3],
+    ])
+    expect(ups[1]?.preview).toBe(seed().lookedReply)
+    events.length = 0
+    await api.look(seed().queue[0]?.id === c?.id ? 'x' : (seed().queue[0]?.id ?? ''), 1)
+    expect(events.map((e) => e.type)).toEqual(['error'])
+  })
+
   it('audioCancel emits nothing', async () => {
     const { api, events } = setup({ introMs: 1e9 })
     events.length = 0

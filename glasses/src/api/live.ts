@@ -286,6 +286,12 @@ export function createLiveApi(o: LiveOptions): NodApi {
       return Promise.resolve()
     },
 
+    look(cardId, version) {
+      return send({ type: 'card.look', payload: { card_id: cardId, version } })
+        ? Promise.resolve()
+        : offline()
+    },
+
     setAgent: (state) =>
       send({ type: 'agent.set', payload: { state } }) ? Promise.resolve() : offline(),
     clearQueue: () => (send({ type: 'queue.clear', payload: {} }) ? Promise.resolve() : offline()),

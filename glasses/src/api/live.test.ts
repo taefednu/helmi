@@ -208,6 +208,15 @@ describe('decisions', () => {
     t.stop()
   })
 
+  it('look sends card.look with the version', async () => {
+    const t = setup()
+    await flush()
+    last().push(hello)
+    await t.api.look('c1', 4)
+    expect(last().json()).toEqual([{ type: 'card.look', payload: { card_id: 'c1', version: 4 } }])
+    t.stop()
+  })
+
   it('stale_card is passed to the machine and the decision is not retried', async () => {
     const t = setup()
     await flush()

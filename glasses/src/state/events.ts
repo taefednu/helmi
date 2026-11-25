@@ -1,7 +1,7 @@
 import type { Card, ServerEvent } from '../api/types'
 
 /** Пункты контекстного меню (glasses-ux.md §Контекстное меню). ID для SDK — в описании меню в ui/. */
-export type MenuAction = 'command' | 'pause' | 'resume' | 'clear' | 'refresh'
+export type MenuAction = 'command' | 'pause' | 'resume' | 'clear' | 'refresh' | 'look'
 
 /** Всё, что меняет состояние очков. Жесты уже нормализованы из событий SDK (input/). */
 export type AppEvent =
@@ -24,6 +24,7 @@ export type AppEvent =
 /** Побочные эффекты: машина состояний их только возвращает, исполняет main.ts. */
 export type Effect =
   | { kind: 'decide'; cardId: string; decision: 'approve' | 'skip' | 'undo'; version: number }
+  | { kind: 'look'; cardId: string; version: number } // «Look at photo»: card.look
   | { kind: 'agent'; state: 'live' | 'paused' }
   | { kind: 'clear_queue' }
   | { kind: 'fetch_queue' }

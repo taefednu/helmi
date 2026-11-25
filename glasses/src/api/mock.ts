@@ -195,6 +195,40 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       return Promise.resolve()
     },
 
+    look(cardId, version) {
+      const c = cards.get(cardId)
+      if (c?.status !== 'pending' || c.has_photo !== true) {
+        emit({ type: 'error', payload: { code: 'bad_request', message: 'Photo unavailable' } })
+        return Promise.resolve()
+      }
+      if (c.version !== version) {
+        emit({ type: 'error', payload: { code: 'stale_card', message: 'stale card' } })
+        emit({ type: 'card.update', payload: c })
+        return Promise.resolve()
+      }
+      // Как сервер: thinking (version+1), затем pending с новым черновиком (version+1).
+      emit({ type: 'card.update', payload: { ...c, status: 'thinking', version: c.version + 1 } })
+      const looked: Card = {
+        ...c,
+        version: c.version + 2,
+        preview: data.lookedReply,
+        actions: c.actions.map((a) =>
+          a.kind === 'tg.send_message' ? { ...a, text: data.lookedReply } : a,
+        ),
+      }
+      play(
+        [
+          ...data.lookSteps.map((text): ServerEvent => ({
+            type: 'agent.step',
+            payload: { card_id: c.id, text },
+          })),
+          { type: 'card.update', payload: looked },
+        ],
+        stepMs,
+      )
+      return Promise.resolve()
+    },
+
     setAgent(state) {
       agent = state
       emitStatus()

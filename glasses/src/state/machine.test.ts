@@ -189,6 +189,65 @@ describe('card screen', () => {
   })
 })
 
+describe('Look at photo', () => {
+  const photo = (over: Partial<Card> = {}): Card => card('1', { has_photo: true, ...over })
+  const onPhoto = (): AppState =>
+    run(
+      initialState(),
+      srv({
+        type: 'hello',
+        payload: { ...HELLO, status: status(), queue: [photo({ version: 3 }), card('2')] },
+      }),
+      g('tap'),
+    ).s
+  it('menu on a card with a photo: card.look with its version, THINKING', () => {
+    const r = run(onPhoto(), menu('look'))
+    expect(r.fx).toEqual([{ kind: 'look', cardId: '1', version: 3 }])
+    expect(r.s).toMatchObject({ screen: 'thinking', thinkingFor: '1', thinkingEdit: true })
+  })
+  it('CARD -> THINKING -> CARD: the server thinking update does not end the wait', () => {
+    const s = run(onPhoto(), menu('look')).s
+    const mid = run(
+      s,
+      srv({ type: 'card.update', payload: photo({ version: 4, status: 'thinking' }) }),
+    )
+    expect(mid.s.screen).toBe('thinking')
+    const done = run(
+      mid.s,
+      srv({ type: 'card.update', payload: photo({ version: 5, preview: 'seen it' }) }),
+    ).s
+    expect(done.screen).toBe('card')
+    expect(currentCard(done)).toMatchObject({ version: 5, preview: 'seen it' })
+  })
+  it('no photo, wrong screen or unsynced card: nothing happens', () => {
+    expect(run(open(2), menu('look'))).toMatchObject({ fx: [], s: { screen: 'card' } })
+    const idleWith = run(
+      initialState(),
+      srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [photo()] } }),
+      menu('look'),
+    )
+    expect(idleWith.fx.some((f) => f.kind === 'look')).toBe(false)
+    expect(idleWith.s.screen).toBe('idle')
+    const fromSnapshot = run(
+      initialState(),
+      { kind: 'restored', snapshot: { queue: [photo()] } },
+      g('tap'),
+      menu('look'),
+    )
+    expect(fromSnapshot.s.screen).toBe('card')
+    expect(fromSnapshot.fx.some((f) => f.kind === 'look')).toBe(false)
+  })
+  it('the server error while waiting shows FAILED, the card stays pending', () => {
+    const s = run(onPhoto(), menu('look')).s
+    const r = run(
+      s,
+      srv({ type: 'error', payload: { code: 'bad_request', message: 'Photo unavailable' } }),
+    )
+    expect(r.s.screen).toBe('failed')
+    expect(r.s.queue.find((c) => c.id === '1')?.status).toBe('pending')
+  })
+})
+
 describe('voice edit never reveals a stale card', () => {
   const editing = (): AppState => run(open(2), g('long_press'), g('long_release')).s
   it('card.new from another chat keeps THINKING; tap cannot approve stale card', () => {

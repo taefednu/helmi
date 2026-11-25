@@ -36,6 +36,9 @@ export function createApp(deps: AppDeps) {
           void dispatch({ kind: 'decide_failed', cardId: fx.cardId, decision: fx.decision })
         })
         break
+      case 'look':
+        api.look(fx.cardId, fx.version).catch((e: unknown) => logFail('look failed', e))
+        break
       case 'agent':
         api.setAgent(fx.state).catch((e: unknown) => logFail('agent failed', e))
         break

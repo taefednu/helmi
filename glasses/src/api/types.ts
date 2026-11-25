@@ -51,6 +51,7 @@ export const Card = z.object({
   queue_pos: z.number().int().optional(),
   queue_total: z.number().int().optional(),
   undo_ms: z.number().int().min(0).optional(),
+  has_photo: z.literal(true).optional(),
 })
 
 export const AgentStep = z.object({ card_id: z.string(), text: z.string().max(32) })
@@ -118,6 +119,7 @@ export const ClientEvent = z.discriminatedUnion('type', [
       version: z.number().int().min(1),
     }),
   ),
+  envelope('card.look', z.object({ card_id: z.string(), version: z.number().int().min(1) })),
   envelope(
     'audio.start',
     z.object({

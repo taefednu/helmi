@@ -8,6 +8,7 @@ function fakes() {
     connect: vi.fn(() => () => undefined),
     fetchQueue: vi.fn(() => Promise.resolve([])),
     decide: vi.fn(() => Promise.resolve()),
+    look: vi.fn(() => Promise.resolve()),
     setAgent: vi.fn(() => Promise.resolve()),
     clearQueue: vi.fn(() => Promise.resolve()),
     audioStart: vi.fn(),
@@ -78,6 +79,20 @@ describe('createApp effects', () => {
     await createApp(d).start()
     expect(d.api.connect).toHaveBeenCalledTimes(1)
     expect(d.render).toHaveBeenCalled()
+  })
+})
+
+describe('Look at photo effect', () => {
+  it('menu look calls api.look with the card version', async () => {
+    const d = fakes()
+    const app = createApp(d)
+    await app.start()
+    const c = seed().queue.find((x) => x.has_photo)
+    await app.dispatch({ kind: 'queue', queue: c ? [c] : [] })
+    await app.dispatch(tap)
+    await app.dispatch({ kind: 'menu', action: 'look' })
+    expect(d.api.look).toHaveBeenCalledWith(c?.id, c?.version)
+    expect(app.state().screen).toBe('thinking')
   })
 })
 

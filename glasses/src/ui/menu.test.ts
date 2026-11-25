@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isMenuNameWithinLimit, isValidMenuItemID } from '@evenrealities/even_hub_sdk'
+import { copy } from '../copy'
 import { initialState } from '../state/machine'
 import { menuIds, menuItems } from './menu'
 
@@ -12,6 +13,45 @@ describe('menu', () => {
       (i) => i.itemName,
     )
     expect(paused[1]).toBe('Resume agent')
+  })
+
+  it('Look at photo: only on CARD with a pending card that has a photo', () => {
+    const base = initialState()
+    const card = (over = {}) => ({
+      id: '1',
+      version: 1,
+      status: 'pending' as const,
+      created_at: '2026-11-26T10:00:00Z',
+      source: 'incoming' as const,
+      from: 'A',
+      gist: 'g',
+      proposal: 'p',
+      preview: 'v',
+      actions: [],
+      ...over,
+    })
+    const on = (c: ReturnType<typeof card>, screen: 'card' | 'idle' = 'card') => ({
+      ...base,
+      screen,
+      queue: [c],
+      cardId: c.id,
+    })
+    const names = (s: ReturnType<typeof on>) => menuItems(s).map((i) => i.itemName)
+    expect(names(on(card({ has_photo: true })))).toEqual([
+      copy.menu.look,
+      'Command',
+      'Pause agent',
+      'Clear queue',
+      'Refresh',
+    ])
+    expect(names(on(card()))).not.toContain(copy.menu.look)
+    expect(names(on(card({ has_photo: true }), 'idle'))).not.toContain(copy.menu.look)
+    expect(names(on(card({ has_photo: true, status: 'approved' })))).not.toContain(copy.menu.look)
+    expect(menuIds[6]).toBe('look')
+    for (const i of menuItems(on(card({ has_photo: true })))) {
+      expect(isValidMenuItemID(i.itemID)).toBe(true)
+      expect(isMenuNameWithinLimit(i.itemName)).toBe(true)
+    }
   })
 
   it('ids valid, unique, mapped back to actions', () => {

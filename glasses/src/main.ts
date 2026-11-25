@@ -19,6 +19,7 @@ const quietApi: NodApi = {
   connect: () => () => undefined,
   fetchQueue: () => Promise.reject(new Error('offline')),
   decide: () => Promise.resolve(),
+  look: () => Promise.resolve(),
   setAgent: () => Promise.resolve(),
   clearQueue: () => Promise.resolve(),
   audioStart: () => undefined,
