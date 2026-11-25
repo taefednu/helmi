@@ -32,6 +32,7 @@ UNDO_S = 5.0  # TIMERS.mockUndoMs (glasses/src/config.ts)
 IDLE_PEEK_S = 4.5  # TIMERS.idlePeekMs (glasses/src/config.ts) + margin
 HOLD_S = 1.0  # a release right after the press is ignored by the plugin (observed, 0.5 s)
 APPROVE_GUARD_S = 1.0  # APPROVE_GUARD_MS (glasses/src/config.ts) + margin
+EXIT_GUARD_S = 1.8  # EXIT_GUARD_MS (glasses/src/config.ts) + margin
 SETTLE_S = 0.5  # time for the plugin to react to an input
 COMMAND_CARDS = 2  # seed().commands: cards a voice command produces
 MENU_COMMAND, MENU_PAUSE, MENU_REFRESH = 0, 1, 3  # Command, Pause/Resume, Clear queue, Refresh
@@ -219,7 +220,11 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
         f.send("up")  # swipe up = previous card, the incoming one is last in the queue
         f.frame(f"card_{SEED_CARDS - 1 - i}_of_{SEED_CARDS}")
     f.send("up")
-    f.frame("card_first_clamped", expect_change=False)  # edge: no wrap-around
+    f.frame("card_first_clamped", expect_change=False)  # edge: no wrap-around; the photo card: "[photo]"
+    f.send("context_menu")
+    f.frame("menu_photo_card")  # first row: "Show photo to AI"
+    f.send("double_click")  # close it without picking
+    f.frame("card_first_after_menu", expect_change=True)
     for _ in range(SEED_CARDS - 1):
         f.send("down")  # back to the incoming card
     f.frame("card_incoming_again", expect_change=True)
@@ -251,6 +256,9 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.frame("menu_idle")  # the menu itself (Command, Pause agent, Clear queue, Refresh)
     f.send("double_click")  # close it without picking
     menu_command(f)
+    f.send("double_click")  # right after the skip: ignored (EXIT_GUARD_MS)
+    f.frame("idle_exit_guard", expect_change=False)
+    time.sleep(EXIT_GUARD_S)
     f.send("double_click")  # IDLE: system exit dialog
     f.frame("idle_double_click", need_lit=False)  # exit dialog takes the display: blank is expected
     f.report("simulator alive after double_click", proc.poll() is None)
