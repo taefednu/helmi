@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     expiry_check_seconds: float = Field(30, validation_alias="NOD_EXPIRY_CHECK_SECONDS")
     pair_code_ttl_minutes: int = Field(10, validation_alias="NOD_PAIR_CODE_TTL_MINUTES")
     pair_max_fails: int = Field(5, validation_alias="NOD_PAIR_MAX_FAILS")
+    # Only the laptop that runs the backend may confirm a pairing code (the glasses get the
+    # code from /api/pair/start over the network, so confirm must not be reachable from there).
+    pair_confirm_hosts: CsvList = Field(
+        default_factory=lambda: ["127.0.0.1", "::1"], validation_alias="NOD_PAIR_CONFIRM_HOSTS"
+    )
     audio_max_bytes: int = Field(1_920_000, validation_alias="NOD_AUDIO_MAX_BYTES")  # 60 s PCM
     replay_scenario: Path = Field(
         Path("../tools/replay/demo.jsonl"), validation_alias="NOD_REPLAY_SCENARIO"
@@ -63,7 +68,9 @@ class Settings(BaseSettings):
     )
     google_calendar_id: str = Field("primary", validation_alias="GOOGLE_CALENDAR_ID")
 
-    @field_validator("group_allowlist", "chat_blocklist", "cors_origins", mode="before")
+    @field_validator(
+        "group_allowlist", "chat_blocklist", "cors_origins", "pair_confirm_hosts", mode="before"
+    )
     @classmethod
     def _split_csv(cls, v: Any) -> Any:
         if isinstance(v, str):

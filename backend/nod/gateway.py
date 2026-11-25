@@ -18,7 +18,7 @@ from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
 
 import aiosqlite
-from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ValidationError
 from starlette.datastructures import Headers
@@ -461,6 +461,13 @@ class _Unauthorized(Exception):
     pass
 
 
+async def require_local(request: Request) -> None:
+    """Pairing confirm only from the backend's own machine (NOD_PAIR_CONFIRM_HOSTS)."""
+    host = request.client.host if request.client else ""
+    if host not in request.app.state.settings.pair_confirm_hosts:
+        raise HTTPException(status_code=403)
+
+
 class CommandRequest(BaseModel):
     text: str
 
@@ -505,7 +512,7 @@ def build_router() -> tuple[APIRouter, APIRouter]:
     async def health(request: Request) -> dict[str, bool | str]:  # pyright: ignore[reportUnusedFunction]
         return {"ok": True, "mode": request.app.state.settings.mode}
 
-    @public.get("/pair")
+    @public.get("/pair", dependencies=[Depends(require_local)])
     async def pair_page() -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
         return HTMLResponse(PAIR_PAGE)
 
@@ -513,7 +520,7 @@ def build_router() -> tuple[APIRouter, APIRouter]:
     async def pair_start(hub: HubDep) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
         return await hub.pair_start()
 
-    @public.post("/api/pair/confirm")
+    @public.post("/api/pair/confirm", dependencies=[Depends(require_local)])
     async def pair_confirm(  # pyright: ignore[reportUnusedFunction]
         body: PairConfirmRequest, hub: HubDep
     ) -> Response:
