@@ -15,6 +15,8 @@ export interface AppDeps {
   render(state: AppState): Promise<void>
   shutdown(): void
   now(): Date
+  /** Стартовый экран (preview: pairing не достижим событиями). */
+  initial?: 'idle' | 'pairing'
 }
 
 // Логируем только имя ошибки: в сообщениях могут быть тексты переписки.
@@ -24,7 +26,7 @@ const logFail = (op: string, e: unknown): void =>
 /** Склейка машины состояний с миром: dispatch → reduce → эффекты → render. */
 export function createApp(deps: AppDeps) {
   const { api } = deps
-  let state = initialState()
+  let state = initialState(deps.initial)
 
   function run(fx: Effect): void {
     switch (fx.kind) {

@@ -5,6 +5,7 @@ import { createMockApi } from './api/mock'
 import { createMic } from './audio/mic'
 import { config } from './config'
 import { now } from './lib/clock'
+import { previewEvents, previewStart } from './mocks/preview'
 import { toAppEvent } from './input/normalize'
 import { createStore, onLifecycle } from './storage/store'
 import { createRenderer } from './ui/render'
@@ -29,7 +30,9 @@ const offlineApi: NodApi = {
 const mock = config.mode === 'mock'
 if (!mock)
   console.warn(`[nod] mode ${config.mode}: live client is not implemented, starting OFFLINE`)
-const api = mock ? createMockApi() : offlineApi
+const preview = config.preview
+// preview: тихий API (без входящих карточек по таймеру) и пустое хранилище — состояние детерминировано.
+const api = mock && !preview ? createMockApi() : offlineApi
 
 let created = false
 const renderer = createRenderer({
@@ -50,11 +53,18 @@ const mic = createMic(
 
 const app = createApp({
   api,
-  store: createStore(bridge),
+  store: preview
+    ? {
+        load: () => Promise.resolve(null),
+        loadToken: () => Promise.resolve(null),
+        save: () => Promise.resolve(),
+      }
+    : createStore(bridge),
   mic,
   render: renderer.render,
   shutdown: () => void bridge.shutDownPageContainer(1),
   now,
+  initial: preview ? previewStart(preview) : undefined,
 })
 
 bridge.onEvenHubEvent((event) => {
@@ -67,12 +77,15 @@ onLifecycle(bridge, (fg) => {
 
 // Таймеры экранов идут по реальному времени, не по clock.now() (в mock оно заморожено).
 let last = performance.now()
-setInterval(() => {
-  const t = performance.now()
-  void app.dispatch({ kind: 'tick', elapsedMs: t - last })
-  last = t
-}, TICK_MS)
+// В preview тиков нет: DONE/FAILED не должны сами уходить с экрана до скриншота.
+if (!preview)
+  setInterval(() => {
+    const t = performance.now()
+    void app.dispatch({ kind: 'tick', elapsedMs: t - last })
+    last = t
+  }, TICK_MS)
 
 await app.start()
+if (preview) for (const e of previewEvents(preview, config.demoNow)) await app.dispatch(e)
 if (!mock) await app.dispatch({ kind: 'connection', up: false })
 if (created) console.log('[nod] ready')
