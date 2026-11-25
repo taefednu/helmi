@@ -178,7 +178,7 @@ export function visibleCards(s: AppState): CardT[] {
   return s.queue.filter((c) => c.status === 'pending' || (c.id === s.cardId && isHeld(c)))
 }
 
-const replyKeyOf = (c: CardT): string =>
+export const replyKeyOf = (c: CardT): string =>
   JSON.stringify([c.id, c.version, c.preview, c.incoming ?? null, c.actions])
 
 /** Страница ответа текущей карточки (0 у новой версии/текста). */
@@ -243,7 +243,11 @@ const isKept = (c: CardT): boolean =>
 export function snapshotOf(s: AppState): { queue: CardT[]; status: StatusT; token: string | null } {
   // approved/executing тоже: после рестарта hello.recent покажет их итог только для карточек из очереди.
   // incoming — сырой текст переписки: на диск не пишем (приватность, INV-5).
-  const queue = s.queue.filter(isKept).map((c) => ({ ...c, incoming: undefined }))
+  const queue = s.queue.filter(isKept).map((c) => {
+    const r = { ...c }
+    delete r.incoming
+    return r
+  })
   return { queue, status: s.status, token: s.token }
 }
 

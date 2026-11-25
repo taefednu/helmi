@@ -60,7 +60,11 @@ describe('createApp effects', () => {
     const queue = seed().queue
     await app.dispatch({ kind: 'queue', queue })
     expect(d.store.save).toHaveBeenCalledWith(
-      expect.objectContaining({ version: 1, queue: app.state().queue }),
+      expect.objectContaining({
+        version: 1,
+        // сырой текст входящих на диск не пишем (INV-5)
+        queue: app.state().queue.map((c) => ({ ...c, incoming: undefined })),
+      }),
     )
   })
 
