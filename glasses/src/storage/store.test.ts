@@ -103,6 +103,21 @@ describe('store', () => {
     expect(ids).not.toContain('c0') // самая старая выпала
   })
 
+  it('oversize trimming compares instants, not strings (mixed offsets)', async () => {
+    const b = fakeBridge()
+    const s = createStore(b)
+    const queue = Array.from({ length: 60 }, (_, i) => card(i, '😀'))
+    // c0: 05:00Z, но строкой «10:00…» больше всех «08:…Z» — старая карточка не должна пережить новые.
+    queue[0] = { ...card(0, '😀'), created_at: '2026-11-25T10:00:00+05:00' }
+    queue.forEach((c, i) => {
+      if (i > 0) c.created_at = `2026-11-25T08:${String(i).padStart(2, '0')}:00Z`
+    })
+    await s.save(snap(queue))
+    const ids = (await s.load())?.queue.map((c) => c.id) ?? []
+    expect(ids).toContain('c59')
+    expect(ids).not.toContain('c0')
+  })
+
   it('token key is separate from snapshot', async () => {
     const b = fakeBridge()
     await createStore(b).saveToken('t')

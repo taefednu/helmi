@@ -33,7 +33,8 @@ function fit(snapshot: Snapshot): string {
     if (queue.length === 0 || byteLength(json) <= MAX_SNAPSHOT_BYTES) return json
     let oldest = 0 // ponytail: O(n²) по очереди, очередь — десятки карточек
     queue.forEach((c, i) => {
-      if (c.created_at < (queue[oldest]?.created_at ?? '')) oldest = i
+      if (Date.parse(c.created_at) < Date.parse(queue[oldest]?.created_at ?? c.created_at))
+        oldest = i
     })
     queue.splice(oldest, 1)
   }
