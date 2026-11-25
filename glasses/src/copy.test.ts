@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { copy } from './copy'
-import { BUDGET } from './lib/budget'
+import { BUDGET, fit } from './lib/budget'
 
 const seg = new Intl.Segmenter()
 const len = (s: string) => Array.from(seg.segment(s)).length
@@ -17,6 +17,10 @@ function strings(v: unknown): string[] {
 describe('copy', () => {
   it('has no glyphs missing from the glasses font', () => {
     for (const s of strings(copy)) expect(s).not.toMatch(banned)
+  })
+
+  it('every glyph of copy survives display cleaning', () => {
+    for (const s of strings(copy)) expect(fit(s, 999), s).toBe(s.replace(/\s+/g, ' ').trim())
   })
 
   it('templates with max-length input stay in budget', () => {

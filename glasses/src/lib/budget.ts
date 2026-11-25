@@ -1,3 +1,5 @@
+import { copy } from '../copy'
+
 /** Бюджеты текста очков (docs/product/glasses-ux.md §Бюджеты текста). */
 export const BUDGET = {
   from: 24,
@@ -14,6 +16,11 @@ export const BUDGET = {
 const segmenter = new Intl.Segmenter()
 const graphemes = (s: string): string[] => Array.from(segmenter.segment(s), (x) => x.segment)
 
+// Эмодзи (с ZWJ, тонами, VS16, флагами, кейкапами, тегами) и ✓ ✕: в шрифте очков их нет, показывали бы пустую рамку.
+// ▶ — наш знак в copy.ts (Extended_Pictographic, но шрифт его рисует), оставляем.
+const MISSING =
+  /[0-9#*]\uFE0F?\u20E3|(?!▶)\p{Extended_Pictographic}|[\p{Emoji_Modifier}\p{Regional_Indicator}\u{E0020}-\u{E007F}✓✕]|\u200D|\uFE0F|\u20E3/gu
+
 /** Одна строка: ʻ→', одиночные суррогаты и управляющие символы→пробел, пробелы схлопнуты. */
 function clean(text: string, keepNewline: boolean): string {
   return text
@@ -22,10 +29,17 @@ function clean(text: string, keepNewline: boolean): string {
     .replace(/[^\S\n]+/g, ' ')
 }
 
+/** Без эмодзи и ✓ ✕. Было что показать, а осталось пусто (одни эмодзи) → `copy.common.emojiOnly`. */
+function display(text: string): string {
+  const c = clean(text, false).trim()
+  const r = c.replace(MISSING, '').replace(/ {2,}/g, ' ').trim()
+  return r === '' && c !== '' ? copy.common.emojiOnly : r
+}
+
 /** Обрезать до max графем (не режет эмодзи и составные символы); `…` входит в бюджет. */
 export function fit(text: string, max: number): string {
   if (max <= 0) return ''
-  const g = graphemes(clean(text, false).trim())
+  const g = graphemes(display(text))
   if (g.length <= max) return g.join('')
   return (
     g
