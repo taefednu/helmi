@@ -87,6 +87,9 @@ def _ts(dt: datetime) -> str:
     return dt.astimezone(UTC).isoformat()
 
 
+_ISSUED = ""  # pairs.token after the one-time handout
+
+
 @dataclass
 class _Audio:
     purpose: Purpose
@@ -247,7 +250,12 @@ class Hub:
             log.error("card %s execution task failed: %s", cid, type(e).__name__)
 
     # ── pairing ──────────────────────────────────────────────────────────
-    async def pair_start(self) -> dict[str, str]:
+    async def pair_start(self) -> dict[str, str] | None:
+        """None: too many live unpaired codes (anyone can call this, so the table is capped)."""
+        await self.db.execute("DELETE FROM pairs WHERE expires_at <= ?", (_ts(self.now()),))
+        await self.db.commit()
+        if len(await self._live_pairs()) >= self.settings.pair_max_live_codes:
+            return None
         async with self.db.execute("SELECT code FROM pairs WHERE token IS NULL") as cur:
             taken = {r["code"] for r in await cur.fetchall()}
         code = f"{secrets.randbelow(10**6):06d}"
@@ -297,11 +305,17 @@ class Hub:
             row = await cur.fetchone()
         if row is None:
             return None
-        if row["token"] is not None:
-            return {"status": "paired", "token": row["token"]}
-        if datetime.fromisoformat(row["expires_at"]) <= self.now():
+        spent = row["fails"] >= self.settings.pair_max_fails
+        if datetime.fromisoformat(row["expires_at"]) <= self.now() or spent:
             return None
-        return {"status": "waiting"}
+        if row["token"] is None:
+            return {"status": "waiting"}
+        if row["token"] == _ISSUED:  # the token was already handed out
+            return None
+        # one-time: erase it here (it stays in `tokens`); '' keeps the row from reading as waiting
+        await self.db.execute("UPDATE pairs SET token=? WHERE id=?", (_ISSUED, pair_id))
+        await self.db.commit()
+        return {"status": "paired", "token": row["token"]}
 
     async def token_ok(self, token: str | None) -> bool:
         if self.settings.mode != "live":
@@ -542,8 +556,11 @@ def build_router() -> tuple[APIRouter, APIRouter]:
         return HTMLResponse(PAIR_PAGE)
 
     @public.post("/api/pair/start")
-    async def pair_start(hub: HubDep) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
-        return await hub.pair_start()
+    async def pair_start(hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        st = await hub.pair_start()
+        if st is None:
+            return _err(429, "bad_request", "too many pairing codes")
+        return JSONResponse(st)
 
     @public.post("/api/pair/confirm", dependencies=[Depends(require_local)])
     async def pair_confirm(  # pyright: ignore[reportUnusedFunction]
