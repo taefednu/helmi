@@ -1,5 +1,6 @@
 import logging
 import os
+import signal
 from collections.abc import Callable, Generator
 from dataclasses import replace
 from pathlib import Path
@@ -69,13 +70,25 @@ class Env:
         return self.client.get(f"/api/queue?token={self.token}").json()
 
 
-def frames_until(ws: WebSocketTestSession, last: str) -> list[dict[str, Any]]:
-    out: list[dict[str, Any]] = []
-    while not out or out[-1]["type"] != last:
-        m = ws.receive_json()
-        if m["type"] != "status":
-            out.append(m)
-    return out
+def frames_until(ws: WebSocketTestSession, last: str, seconds: int = 10) -> list[dict[str, Any]]:
+    """Frames up to ``last`` (status frames skipped). A frame that never comes fails the test
+    after ``seconds`` instead of hanging it (SIGALRM interrupts the blocking receive)."""
+
+    def late(*_: Any) -> None:
+        raise TimeoutError(f"no {last!r} frame in {seconds} s")
+
+    old = signal.signal(signal.SIGALRM, late)
+    signal.alarm(seconds)
+    try:
+        out: list[dict[str, Any]] = []
+        while not out or out[-1]["type"] != last:
+            m = ws.receive_json()
+            if m["type"] != "status":
+                out.append(m)
+        return out
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, old)
 
 
 @pytest.fixture

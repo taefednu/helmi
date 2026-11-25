@@ -134,7 +134,7 @@ def test_three_texts_make_one_card(make_series: Callable[..., Series]) -> None:
         env.close()
         got = frames_until(ws, "card.new")
         kinds = [m["type"] for m in got]
-        assert kinds[0] == "card.thinking" and "agent.step" in kinds
+        assert kinds == ["card.new"]  # no THINKING screen for incoming series
         card = got[-1]["payload"]
     assert [i.text for i in env.triaged[0].items] == ["hi", "are you free", "tomorrow at 5?"]
     assert len(env.queue()) == 1 and len(env.rt.users) == 1
@@ -288,11 +288,49 @@ def test_agent_error_fails_the_card_and_sends_nothing(
         env.deliver(msg())
         env.clock.t = 25
         env.close()
-        failed = frames_until(ws, "card.failed")[-1]["payload"]
+        got = frames_until(ws, "card.failed")
+        failed = got[-1]["payload"]
     assert failed["error"] == "Agent: timeout"
+    assert [m["type"] for m in got] == ["card.thinking", "card.failed"]
+    assert got[0]["payload"]["card_id"] == failed["card_id"]
+    assert env.status()["incoming"] == 0
     assert env.queue() == [] and env.tg.sent == []
     assert BODY not in caplog.text and "Amal" not in caplog.text
     assert "series closed chat=7 items=1" in caplog.text
+
+
+def quiet(ws: Any) -> list[str]:
+    """Types of every frame the server sent so far (a ping is answered after them)."""
+    ws.send_json({"type": "ping", "payload": {}})
+    return [m["type"] for m in frames_until(ws, "pong")][:-1]
+
+
+def test_agent_proposing_nothing_is_silent(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+
+    async def nothing(inp: InboxInput, step: StepHook | None = None) -> Draft | None:
+        return None
+
+    env.ingest._agent.run = nothing  # type: ignore[method-assign, union-attr]  # pyright: ignore
+    with env.ws() as ws:
+        ws.receive_json()
+        env.deliver(msg())
+        assert env.status()["incoming"] == 1
+        env.clock.t = 25
+        env.close()
+        assert quiet(ws) == []
+    assert env.queue() == [] and env.tg.sent == [] and env.status()["incoming"] == 0
+
+
+def test_inbox_work_does_not_open_the_thinking_screen(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        env.deliver(msg())
+        env.clock.t = 25
+        env.close()
+        assert quiet(ws) == ["card.new"]
+    assert env.status()["incoming"] == 0
 
 
 def test_inject_goes_through_the_series(make_series: Callable[..., Series]) -> None:

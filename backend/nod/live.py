@@ -47,9 +47,8 @@ COMMAND_PROPOSAL = "Noted"
 COMMAND_GIST = "You asked: "
 VOICE_GIST = "Voice {m}:{s:02d}: "
 FROM_MAX, GIST_MAX, PREVIEW_MAX = 24, 90, 140  # Card budgets
-STEP_MAX, ERROR_MAX = 32, 40  # AgentStep.text and card.failed error budgets
+ERROR_MAX = 40  # card.failed error budget
 AGENT_FAILED = "Agent: {code}"  # code is short and never carries chat text
-NO_REPLY = "No reply needed"
 Triage = Callable[[InboxInput], Awaitable[TriageResult]]
 
 
@@ -330,18 +329,11 @@ class LiveIngest:
                 log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
         existing = await self._pending_card(s.chat_id)
         cid = existing.id if existing else str(ULID())
-        async def step(text: str) -> None:
-            await self.hub.agent_step(cid, text[:STEP_MAX])
-
-        if existing is None:
-            await self.hub.card_thinking(cid, display.from_(s.sender))
 
         try:
-            draft = await self._agent.run(inp, step if existing is None else None)
+            draft = await self._agent.run(inp)  # no step hook: the glasses stay quiet
             if draft is None or not draft.actions:
                 log.info("agent chat=%s proposed nothing", s.chat_id)
-                if existing is None:
-                    await self.hub.card_failed(cid, NO_REPLY)
                 return
             actions: list[Action] = [
                 a.model_copy(update={"reply_to": s.last_msg_id})
@@ -375,7 +367,8 @@ class LiveIngest:
         except Exception as e:  # AgentError, a bad draft, a DB error: never leave thinking open
             code = e.code if isinstance(e, AgentError) else type(e).__name__
             log.error("series %s -> no card: %s", s.chat_id, code)
-            if existing is None:
+            if existing is None:  # the user must learn that something came in and was not read
+                await self.hub.card_thinking(cid, display.from_(s.sender))
                 msg = AGENT_FAILED.format(code=e.code) if isinstance(e, AgentError) else "Failed"
                 await self.hub.card_failed(cid, msg[:ERROR_MAX])
 
