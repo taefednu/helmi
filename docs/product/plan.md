@@ -54,7 +54,7 @@
 ## Фаза 3 — Telegram и голос
 
 1. `nod/tg_login.py` — интерактивный вход (Илиан вводит код сам), сессия в `TELEGRAM_SESSION_PATH`.
-2. `ingest`: Telethon NewMessage, allowlist чатов из настроек, нормализация, голосовые → скачать → STT → удалить файл.
+2. `ingest`: Telethon NewMessage, политика чатов из настроек (`spec.md` §6: личные кроме `NOD_CHAT_BLOCKLIST`, группы из `NOD_GROUP_ALLOWLIST`), нормализация, голосовые → скачать → STT → удалить файл.
 3. `TelegramPort` реальный: send_message / send_link — вызывается только executor'ом. Человеческая задержка 0.5–1.5 с.
 4. `stt`: интерфейс + провайдер из `.env`; замер задержки на 10 с и 60 с аудио, результат в `decisions.md`.
 5. Стрим аудио с очков: `audio.start` → бинарные кадры → `audio.end` → WAV в памяти → STT.

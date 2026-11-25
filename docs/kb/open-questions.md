@@ -20,7 +20,7 @@
 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` (my.telegram.org) → `backend/.env` | 3 |
 | Вход `uv run --directory backend python -m nod.tg_login` (код из Telegram) | 3 |
 | Ключ STT-провайдера → `backend/.env` | 3 |
-| `NOD_CHAT_ALLOWLIST` | 3 |
+| `NOD_GROUP_ALLOWLIST`, `NOD_CHAT_BLOCKLIST` (можно пусто) | 3 |
 | Ключ Anthropic → `ANTHROPIC_API_KEY` | 4 |
 | Google Cloud: проект, Calendar API, OAuth consent, Desktop app → `backend/secrets/google_client.json`; затем `python -m nod.google_login` | 4 |
 | Согласие людей из демо | до 6 |

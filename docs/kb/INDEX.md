@@ -14,7 +14,7 @@
 | Объём MVP / не делаем | `product/spec.md` | §3 |
 | Карточка (что видит пользователь) | `product/spec.md` | §4 |
 | Язык интерфейса и ответов | `product/spec.md` | §5 |
-| Чаты, allowlist, приватность | `product/spec.md` | §6 |
+| Чаты, политика чатов, приватность | `product/spec.md` | §6 |
 | **Демо-путь** (не ломать) | `product/spec.md` | §7 |
 | Критерии готовности MVP, задержки | `product/spec.md` | §8 |
 | Экраны: карта, IDLE, CARD, LISTENING, THINKING, DONE, OFFLINE, PAIRING | `product/glasses-ux.md` | одноимённые §§ |

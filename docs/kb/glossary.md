@@ -20,8 +20,8 @@
 | План | Вызов Sonnet с tool use, ≤ 6 итераций, готовит карточку | `product/agent.md` §Два вызова |
 | my_style | Стиль ответа пользователя по его исходящим сообщениям | `product/agent.md` §Стиль пользователя |
 | agent.step | WS-событие шага агента для экрана THINKING (≤32 символа) | `product/api-contract.md` §Сервер → клиент |
-| Allowlist | Чаты, с которыми работает агент (`NOD_CHAT_ALLOWLIST`); пусто = ничего | `product/spec.md` §6 |
-| ingest | Приём входящих Telethon `NewMessage` из allowlist → `IncomingMessage` | `product/architecture.md` §Потоки данных |
+| Политика чатов | Личные — все кроме `NOD_CHAT_BLOCKLIST`; группы — из `NOD_GROUP_ALLOWLIST`; боты, каналы, служебные, архивные — никогда | `product/spec.md` §6 |
+| ingest | Приём входящих Telethon `NewMessage` по политике чатов → `IncomingMessage` | `product/architecture.md` §Потоки данных |
 | STT / SttProvider | Распознавание речи, провайдер из `.env` (Groq / OpenAI / Deepgram) | `product/architecture.md` §STT |
 | S1 / S2 / S3 / S4 | Входящее → карточка (ядро) / голосовая команда / правка голосом / инициатива (stretch) | `product/spec.md` §2 |
 | Demo path (демо-путь) | Пять шагов демо, которые не ломаем никогда | `product/spec.md` §7 |
