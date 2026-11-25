@@ -1,0 +1,111 @@
+import { z } from 'zod'
+
+export const CardStatus = z.enum([
+  'thinking',
+  'pending',
+  'approved',
+  'executing',
+  'done',
+  'failed',
+  'skipped',
+  'expired',
+])
+
+export const Action = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('tg.send_message'),
+    chat_id: z.string(),
+    chat_title: z.string(),
+    text: z.string(),
+    reply_to: z.number().int().optional(),
+  }),
+  z.object({
+    kind: z.literal('tg.send_link'),
+    chat_id: z.string(),
+    chat_title: z.string(),
+    url: z.string(),
+    text: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('cal.create_event'),
+    title: z.string(),
+    start: z.string(),
+    end: z.string(),
+    attendees: z.array(z.string()).optional(),
+  }),
+  z.object({ kind: z.literal('reminder.create'), text: z.string(), at: z.string() }),
+])
+
+export const Card = z.object({
+  id: z.string(),
+  status: CardStatus,
+  created_at: z.string(),
+  source: z.enum(['incoming', 'command', 'proactive']),
+  from: z.string().max(24),
+  gist: z.string().max(90),
+  proposal: z.string().max(40),
+  preview: z.string().max(140),
+  actions: z.array(Action),
+  queue_pos: z.number().int().optional(),
+  queue_total: z.number().int().optional(),
+})
+
+export const AgentStep = z.object({ card_id: z.string(), text: z.string().max(32) })
+
+const Health = z.enum(['ok', 'down'])
+export const Status = z.object({
+  agent: z.enum(['live', 'paused']),
+  mode: z.enum(['mock', 'live', 'replay']),
+  waiting: z.number().int(),
+  done_today: z.number().int(),
+  integrations: z.object({ telegram: Health, calendar: Health, stt: Health }),
+})
+
+const empty = z.object({})
+const envelope = <T extends string, P extends z.ZodType>(type: T, payload: P) =>
+  z.object({ type: z.literal(type), payload })
+
+/** Сервер → клиент. */
+export const ServerEvent = z.discriminatedUnion('type', [
+  envelope('hello', z.object({ status: Status, queue: z.array(Card) })),
+  envelope('status', Status),
+  envelope('card.thinking', z.object({ card_id: z.string(), from: z.string() })),
+  envelope('agent.step', AgentStep),
+  envelope('card.new', Card),
+  envelope('card.update', Card),
+  envelope('card.done', z.object({ card_id: z.string(), summary: z.array(z.string()) })),
+  envelope('card.failed', z.object({ card_id: z.string(), error: z.string().max(40) })),
+  envelope('error', z.object({ code: z.string(), message: z.string() })),
+  envelope('pong', empty),
+])
+
+/** Клиент → сервер (бинарный PCM-кадр идёт мимо JSON). */
+export const ClientEvent = z.discriminatedUnion('type', [
+  envelope('card.decide', z.object({ card_id: z.string(), decision: z.enum(['approve', 'skip']) })),
+  envelope(
+    'audio.start',
+    z.object({
+      purpose: z.enum(['command', 'edit']),
+      card_id: z.string().optional(),
+      sample_rate: z.literal(16000),
+    }),
+  ),
+  envelope('audio.end', empty),
+  envelope('agent.set', z.object({ state: z.enum(['live', 'paused']) })),
+  envelope('queue.clear', empty),
+  envelope('ping', empty),
+])
+
+export const WsEvent = z.discriminatedUnion('type', [
+  ...ServerEvent.options,
+  ...ClientEvent.options,
+])
+
+export type CardStatus = z.infer<typeof CardStatus>
+export type Action = z.infer<typeof Action>
+export type Card = z.infer<typeof Card>
+export type AgentStep = z.infer<typeof AgentStep>
+export type Status = z.infer<typeof Status>
+export type ServerEvent = z.infer<typeof ServerEvent>
+export type ClientEvent = z.infer<typeof ClientEvent>
+export type WsEvent = z.infer<typeof WsEvent>
