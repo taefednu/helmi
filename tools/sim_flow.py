@@ -42,7 +42,9 @@ SPLIT_AT = 2  # seed-composite (parts: 3) is third from the oldest: photo, engli
 SPLIT_CARDS = 3  # parts of seed-composite = new cards after Split
 PREVIEW_BASE = 60  # preview frames are 60..67: 6N_preview_<screen>.png
 # = PREVIEW_SCREENS in glasses/src/config.ts
-PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "sending", "offline", "undoing"]
+PREVIEW_SCREENS = [
+    "listening", "thinking", "pairing", "failed", "done", "sending", "offline", "undoing",
+]  # fmt: skip
 # Console warnings that are known and harmless; anything else at level warn fails the run.
 ALLOWED_WARN: dict[str, str] = {}
 
@@ -224,7 +226,8 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
         f.send("up")  # swipe up = previous card, the incoming one is last in the queue
         f.frame(f"card_{SEED_CARDS - 1 - i}_of_{SEED_CARDS}")
     f.send("up")
-    f.frame("card_first_clamped", expect_change=False)  # edge: no wrap-around; the photo card: "[photo]"
+    # edge: no wrap-around; the photo card: "[photo]"
+    f.frame("card_first_clamped", expect_change=False)
     f.send("context_menu")
     f.frame("menu_photo_card")  # first row: "Show photo to AI"
     f.send("double_click")  # close it without picking
