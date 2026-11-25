@@ -36,6 +36,10 @@ EXIT_GUARD_S = 1.8  # EXIT_GUARD_MS (glasses/src/config.ts) + margin
 SETTLE_S = 0.5  # time for the plugin to react to an input
 COMMAND_CARDS = 2  # seed().commands: cards a voice command produces
 MENU_COMMAND, MENU_PAUSE, MENU_REFRESH = 0, 1, 3  # Command, Pause/Resume, Clear queue, Refresh
+MENU_SPLIT = 0  # first row on a card of several messages without a photo
+SPLIT_BASE = 70  # split scenario frames 7N_*.png (demo: 01..~50, previews: 60..67)
+SPLIT_AT = 2  # seed-composite (parts: 3) is third from the oldest: photo, english, composite
+SPLIT_CARDS = 3  # parts of seed-composite = new cards after Split
 PREVIEW_BASE = 60  # preview frames are 60..67: 6N_preview_<screen>.png
 # = PREVIEW_SCREENS in glasses/src/config.ts
 PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "sending", "offline", "undoing"]
@@ -264,6 +268,30 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.report("simulator alive after double_click", proc.poll() is None)
 
 
+def split(f: Flow, proc: subprocess.Popen[bytes]) -> None:
+    """Card of 3 messages: the menu has Split (first row); Split -> IDLE, then 3 new cards."""
+    f.n = SPLIT_BASE
+    f.frame("idle")
+    if not f.wait_change(15):
+        f.report("incoming card within 15 s", False)
+        return
+    f.settle()  # the incoming card opens by itself
+    for _ in range(SEED_CARDS + 1):
+        f.send("up")  # clamped at the oldest card
+    for _ in range(SPLIT_AT):
+        f.send("down")
+    f.frame("card_of_3_messages")
+    menu_pick(f, MENU_SPLIT, "menu_split")  # context menu with "Split", then click it
+    f.frame("thinking_split", expect_change=False)
+    f.settle(quiet_s=3.0)  # skipped card update -> IDLE, then card.new x3 (stepMs apart)
+    f.frame("after_split", expect_change=False)
+    f.send("click")  # IDLE: open the first card of the queue
+    for _ in range(SEED_CARDS + SPLIT_CARDS):
+        f.send("down")  # clamped at the newest card: a message of the former series
+    f.frame("new_card_after_split")
+    f.report("simulator alive", proc.poll() is None)
+
+
 def preview(index: int, screen: str) -> Scenario:
     def scenario(f: Flow, proc: subprocess.Popen[bytes]) -> None:
         f.n = PREVIEW_BASE + index - 1
@@ -283,6 +311,7 @@ def run(args: argparse.Namespace) -> int:
     failed = False
     scenarios: list[tuple[str, str, int, Scenario, dict[str, str]]] = [
         ("demo", args.url, args.port, demo, {}),
+        ("split", args.url, args.port + 1 + len(PREVIEW_SCREENS), split, {}),
     ]
     for i, screen in enumerate(PREVIEW_SCREENS):
         url = f"{args.url}?preview={screen}"
