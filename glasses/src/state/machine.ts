@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { Card, PHOTO_UNAVAILABLE, Status } from '../api/types'
+import { Card, PHOTO_UNAVAILABLE, SPLIT_UNAVAILABLE, Status } from '../api/types'
 import type { Card as CardT, Status as StatusT } from '../api/types'
 import {
   APPROVE_GUARD_MS,
@@ -137,6 +137,17 @@ export function canLook(s: AppState): boolean {
     s.screen === 'card' &&
     c?.status === 'pending' &&
     c.has_photo === true &&
+    !s.unsynced.includes(c.id)
+  )
+}
+
+/** «Split» есть в меню только на CARD у ожидающей карточки из ≥ 2 сообщений из подтверждённой очереди. */
+export function canSplit(s: AppState): boolean {
+  const c = currentCard(s)
+  return (
+    s.screen === 'card' &&
+    c?.status === 'pending' &&
+    (c.parts ?? 1) >= 2 &&
     !s.unsynced.includes(c.id)
   )
 }
@@ -388,6 +399,13 @@ function menu(s: AppState, action: MenuAction, fx: Effect[]): AppState {
     case 'refresh':
       fx.push({ kind: 'fetch_queue' })
       return s
+    case 'split': {
+      const c = currentCard(s)
+      if (!c || !canSplit(s)) return s
+      fx.push({ kind: 'split', cardId: c.id, version: c.version })
+      // Ждём card.update skipped этой карточки (→ IDLE, новые придут как card.new) или error.
+      return { ...go(s, 'thinking'), steps: [], thinkingFor: c.id, thinkingEdit: true }
+    }
     case 'look': {
       const c = currentCard(s)
       if (!c || !canLook(s)) return s
@@ -478,6 +496,12 @@ function transient(
   return mine && out.resume === 'idle' ? { ...out, resume: null } : out
 }
 
+function errorText(e: { code: string; message: string }): string {
+  if (e.message === PHOTO_UNAVAILABLE) return copy.failed.photoUnavailable
+  if (e.message === SPLIT_UNAVAILABLE) return copy.failed.splitUnavailable
+  return e.code === 'stale_card' ? copy.failed.stale : copy.failed.unknown
+}
+
 /** THINKING → FAILED: ожидание сброшено, после FAILED — IDLE. */
 function failWait(s: AppState, text: string): AppState {
   return {
@@ -549,14 +573,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     case 'agent.step':
       return { ...s, steps: [...s.steps, ev.payload.text].slice(-STEPS_SHOWN) }
     case 'error': // вне THINKING UI для ошибок сервера нет; видимая ошибка — card.failed
-      return s.screen === 'thinking'
-        ? failWait(
-            s,
-            ev.payload.message === PHOTO_UNAVAILABLE
-              ? copy.failed.photoUnavailable
-              : copy.failed.unknown,
-          )
-        : s
+      return s.screen === 'thinking' ? failWait(s, errorText(ev.payload)) : s
     case 'pong':
       return s
   }

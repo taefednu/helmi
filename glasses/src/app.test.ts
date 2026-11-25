@@ -10,6 +10,7 @@ function fakes() {
     fetchQueue: vi.fn(() => Promise.resolve([])),
     decide: vi.fn(() => Promise.resolve()),
     look: vi.fn(() => Promise.resolve()),
+    split: vi.fn(() => Promise.resolve()),
     setAgent: vi.fn(() => Promise.resolve()),
     clearQueue: vi.fn(() => Promise.resolve()),
     audioStart: vi.fn(),
@@ -81,6 +82,20 @@ describe('createApp effects', () => {
     await createApp(d).start()
     expect(d.api.connect).toHaveBeenCalledTimes(1)
     expect(d.render).toHaveBeenCalled()
+  })
+})
+
+describe('Split effect', () => {
+  it('menu split calls api.split with the card version', async () => {
+    const d = fakes()
+    const app = createApp(d)
+    await app.start()
+    const c = seed().queue.find((x) => (x.parts ?? 1) >= 2)
+    await app.dispatch({ kind: 'queue', queue: c ? [c] : [] })
+    await app.dispatch(tap)
+    await app.dispatch({ kind: 'menu', action: 'split' })
+    expect(d.api.split).toHaveBeenCalledWith(c?.id, c?.version)
+    expect(app.state().screen).toBe('thinking')
   })
 })
 

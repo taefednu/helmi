@@ -85,6 +85,9 @@ export const copy = {
     undoFailed: 'Undo failed, still sending',
     unknown: 'Something went wrong',
     photoUnavailable: 'Photo unavailable',
+    splitUnavailable: 'Split unavailable',
+    /** `stale_card`: карточку успели изменить, пока шло действие из меню. */
+    stale: 'Card changed',
     timeout: 'Took too long',
     notSent: 'Not sent',
     micUnavailable: 'Mic unavailable',
@@ -109,5 +112,7 @@ export const copy = {
     refresh: 'Refresh',
     /** Только на CARD, если у карточки есть фото; анализ фото — лишь по этому действию. */
     look: 'Show photo to AI',
+    /** Только на CARD, если карточка собрана из ≥ 2 сообщений: каждое сообщение — отдельная карточка. */
+    split: 'Split',
   },
 } as const

@@ -1,6 +1,6 @@
 import { copy } from '../copy'
 import type { MenuAction } from '../state/events'
-import { canLook, type AppState } from '../state/machine'
+import { canLook, canSplit, type AppState } from '../state/machine'
 
 /** itemID для SDK: uint32 ≠ 0, фиксированы, чтобы события меню разбирались без состояния. */
 const IDS: Record<MenuAction, number> = {
@@ -10,6 +10,7 @@ const IDS: Record<MenuAction, number> = {
   clear: 4,
   refresh: 5,
   look: 6,
+  split: 7,
 }
 
 export interface MenuItem {
@@ -25,6 +26,7 @@ export const menuIds: Record<number, MenuAction> = Object.fromEntries(
 export function menuItems(s: AppState): MenuItem[] {
   const toggle: MenuAction = s.status.agent === 'paused' ? 'resume' : 'pause'
   const actions: MenuAction[] = ['command', toggle, 'clear', 'refresh']
+  if (canSplit(s)) actions.unshift('split')
   if (canLook(s)) actions.unshift('look')
   return actions.map((a) => ({ itemID: IDS[a], itemName: copy.menu[a] }))
 }

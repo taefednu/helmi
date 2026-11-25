@@ -54,6 +54,36 @@ describe('menu', () => {
     }
   })
 
+  it('Split: only on CARD with a pending card of 2+ messages; photo item goes before it', () => {
+    const base = initialState()
+    const card = (over = {}) => ({
+      id: '1',
+      version: 1,
+      status: 'pending' as const,
+      created_at: '2026-11-26T10:00:00Z',
+      source: 'incoming' as const,
+      from: 'A',
+      gist: 'g',
+      proposal: 'p',
+      preview: 'v',
+      actions: [],
+      ...over,
+    })
+    const names = (c: ReturnType<typeof card>, screen: 'card' | 'idle' = 'card') =>
+      menuItems({ ...base, screen, queue: [c], cardId: c.id }).map((i) => i.itemName)
+    expect(names(card({ parts: 3 }))[0]).toBe(copy.menu.split)
+    expect(names(card({ parts: 2, has_photo: true })).slice(0, 2)).toEqual([
+      copy.menu.look,
+      copy.menu.split,
+    ])
+    expect(names(card({ parts: 1 }))).not.toContain(copy.menu.split)
+    expect(names(card())).not.toContain(copy.menu.split)
+    expect(names(card({ parts: 3 }), 'idle')).not.toContain(copy.menu.split)
+    expect(names(card({ parts: 3, status: 'approved' }))).not.toContain(copy.menu.split)
+    expect(menuIds[7]).toBe('split')
+    expect(isMenuNameWithinLimit(copy.menu.split)).toBe(true)
+  })
+
   it('ids valid, unique, mapped back to actions', () => {
     const s = initialState()
     for (const agent of ['live', 'paused'] as const) {

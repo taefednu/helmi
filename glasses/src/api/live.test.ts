@@ -217,6 +217,17 @@ describe('decisions', () => {
     t.stop()
   })
 
+  it('split sends card.decide split with the version', async () => {
+    const t = setup()
+    await flush()
+    last().push(hello)
+    await t.api.split('c1', 4)
+    expect(last().json()).toEqual([
+      { type: 'card.decide', payload: { card_id: 'c1', decision: 'split', version: 4 } },
+    ])
+    t.stop()
+  })
+
   it('stale_card is passed to the machine and the decision is not retried', async () => {
     const t = setup()
     await flush()

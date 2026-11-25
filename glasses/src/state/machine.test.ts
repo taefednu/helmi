@@ -262,6 +262,61 @@ describe('Show photo to AI', () => {
     expect(done.screen).toBe('card')
     expect(currentCard(done)).toMatchObject({ version: 5, preview: 'seen it' })
   })
+  const multi = (over: Partial<Card> = {}): Card => card('1', { parts: 3, ...over })
+  const onMulti = (): AppState =>
+    run(
+      initialState(),
+      srv({
+        type: 'hello',
+        payload: { ...HELLO, status: status(), queue: [multi({ version: 3 }), card('2')] },
+      }),
+      g('tap'),
+    ).s
+  it('menu split on a card of 3 messages: card.decide split with its version, THINKING', () => {
+    const r = run(onMulti(), menu('split'))
+    expect(r.fx).toEqual([{ kind: 'split', cardId: '1', version: 3 }])
+    expect(r.s).toMatchObject({ screen: 'thinking', thinkingFor: '1', thinkingEdit: true })
+  })
+  it('split: the skipped card update ends the wait on IDLE, new cards arrive as card.new', () => {
+    const s = run(onMulti(), menu('split')).s
+    const r = run(
+      s,
+      srv({ type: 'card.update', payload: multi({ version: 4, status: 'skipped' }) }),
+    )
+    expect(r.s).toMatchObject({ screen: 'idle', thinkingFor: null })
+    expect(r.s.queue.find((c) => c.id === '1')?.status).toBe('skipped')
+  })
+  it('split errors while waiting: FAILED with a clear text, the card stays pending', () => {
+    const s = run(onMulti(), menu('split')).s
+    const fail = (code: 'bad_request' | 'stale_card', message: string) =>
+      run(s, srv({ type: 'error', payload: { code, message } })).s
+    expect(fail('bad_request', 'Split unavailable')).toMatchObject({
+      screen: 'failed',
+      failureText: copy.failed.splitUnavailable,
+    })
+    expect(fail('stale_card', 'stale card').failureText).toBe(copy.failed.stale)
+    expect(fail('bad_request', 'Split unavailable').queue.find((c) => c.id === '1')?.status).toBe(
+      'pending',
+    )
+  })
+  it('split: one message, wrong screen or unsynced card: nothing happens', () => {
+    expect(run(open(2), menu('split'))).toMatchObject({ fx: [], s: { screen: 'card' } })
+    const one = run(onMulti(), { kind: 'queue', queue: [multi({ parts: 1 })] }, menu('split'))
+    expect(one.fx.some((f) => f.kind === 'split')).toBe(false)
+    const idle = run(
+      initialState(),
+      srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [multi()] } }),
+      menu('split'),
+    )
+    expect(idle.fx.some((f) => f.kind === 'split')).toBe(false)
+    const snap = run(
+      initialState(),
+      { kind: 'restored', snapshot: { queue: [multi()] } },
+      g('tap'),
+      menu('split'),
+    )
+    expect(snap.fx.some((f) => f.kind === 'split')).toBe(false)
+  })
   it('no photo, wrong screen or unsynced card: nothing happens', () => {
     expect(run(open(2), menu('look'))).toMatchObject({ fx: [], s: { screen: 'card' } })
     const idleWith = run(

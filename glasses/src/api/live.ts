@@ -286,6 +286,12 @@ export function createLiveApi(o: LiveOptions): NodApi {
       return Promise.resolve()
     },
 
+    split(cardId, version) {
+      return send({ type: 'card.decide', payload: { card_id: cardId, decision: 'split', version } })
+        ? Promise.resolve()
+        : offline()
+    },
+
     look(cardId, version) {
       return send({ type: 'card.look', payload: { card_id: cardId, version } })
         ? Promise.resolve()

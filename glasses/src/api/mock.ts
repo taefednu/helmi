@@ -3,7 +3,13 @@ import { copy } from '../copy'
 import { BUDGET, fit } from '../lib/budget'
 import { seed } from '../mocks/seed'
 import type { NodApi } from './client'
-import { PHOTO_UNAVAILABLE, type Card, type ServerEvent, type Status } from './types'
+import {
+  PHOTO_UNAVAILABLE,
+  SPLIT_UNAVAILABLE,
+  type Card,
+  type ServerEvent,
+  type Status,
+} from './types'
 
 export interface Scheduler {
   /** Запустить fn через ms (реальное время, не clock.now()); вернуть отмену. */
@@ -224,6 +230,36 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
           })),
           { type: 'card.update', payload: looked },
         ],
+        stepMs,
+      )
+      return Promise.resolve()
+    },
+
+    split(cardId, version) {
+      const c = cards.get(cardId)
+      if (c?.status !== 'pending' || (c.parts ?? 1) < 2) {
+        emit({ type: 'error', payload: { code: 'bad_request', message: SPLIT_UNAVAILABLE } })
+        return Promise.resolve()
+      }
+      if (c.version !== version) {
+        emit({ type: 'error', payload: { code: 'stale_card', message: 'stale card' } })
+        emit({ type: 'card.update', payload: c })
+        return Promise.resolve()
+      }
+      // Как сервер: исходная skipped (version+1), затем по карточке на сообщение серии.
+      emit({ type: 'card.update', payload: { ...c, status: 'skipped', version: c.version + 1 } })
+      play(
+        data.splitGists.slice(0, c.parts).map((gist, i): ServerEvent => ({
+          type: 'card.new',
+          payload: {
+            ...c,
+            parts: undefined,
+            id: `${c.id}-${i + 1}`,
+            version: 1,
+            created_at: config.demoNow.toISOString(),
+            gist,
+          },
+        })),
         stepMs,
       )
       return Promise.resolve()

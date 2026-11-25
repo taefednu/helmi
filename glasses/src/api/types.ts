@@ -161,3 +161,5 @@ export type WsEvent = z.infer<typeof WsEvent>
 
 /** Текст `error` бэкенда, когда у карточки нет фото (gateway.PHOTO_UNAVAILABLE). */
 export const PHOTO_UNAVAILABLE = 'Photo unavailable'
+/** Текст `error`, когда Split недоступен: `parts` < 2, перезапуск бэкенда или пауза (gateway.SPLIT_UNAVAILABLE). */
+export const SPLIT_UNAVAILABLE = 'Split unavailable'

@@ -122,6 +122,7 @@ export function seed(now: Date = clockNow()) {
       ...base,
       id: 'seed-composite',
       created_at: ago(26),
+      parts: 3, // серия из трёх сообщений: в меню есть «Split»
       from: 'Madina',
       gist: 'Asks to move the call to 6 pm and to send the agenda before it',
       proposal: 'Reply + send agenda link',
@@ -257,6 +258,12 @@ export function seed(now: Date = clockNow()) {
     failedReason: 'Telegram is unreachable',
     doneSummary: ['Reply sent to Madina'],
     editedReply: 'Works for me, but can we make it 30 minutes?',
+    /** Сообщения серии `seed-composite`: по одному на новую карточку после Split. */
+    splitGists: [
+      'Asks to move the call to 6 pm',
+      'Wants the agenda before the call',
+      'Says thanks in advance',
+    ],
     lookSteps: ['looking at the photo'],
     lookedReply: 'Yes, this is the right contract. Page 2 matches.',
   }

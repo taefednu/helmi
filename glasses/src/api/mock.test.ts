@@ -207,6 +207,26 @@ describe('mock api', () => {
     expect(events.map((e) => e.type)).toEqual(['error'])
   })
 
+  it('split: the card is skipped (version+1), one new card per message; otherwise an error', async () => {
+    const { api, events } = setup({ introMs: 1e9 })
+    const c = seed().queue.find((x) => (x.parts ?? 1) >= 2)
+    expect(c?.parts).toBe(3)
+    events.length = 0
+    await api.split(c?.id ?? '', 99)
+    expect(events.map((e) => e.type)).toEqual(['error', 'card.update'])
+    events.length = 0
+    await api.split(c?.id ?? '', c?.version ?? 0)
+    await vi.advanceTimersByTimeAsync(5_000)
+    const ups = events.filter((e) => e.type === 'card.update').map((e) => e.payload as Card)
+    expect(ups.map((u) => [u.id, u.status, u.version])).toEqual([[c?.id, 'skipped', 2]])
+    const news = events.filter((e) => e.type === 'card.new').map((e) => e.payload as Card)
+    expect(news).toHaveLength(3)
+    expect(news.every((n) => n.status === 'pending' && n.parts === undefined)).toBe(true)
+    events.length = 0
+    await api.split(seed().queue[0]?.id ?? '', 1) // a card without parts
+    expect(events.map((e) => e.type)).toEqual(['error'])
+  })
+
   it('audioCancel emits nothing', async () => {
     const { api, events } = setup({ introMs: 1e9 })
     events.length = 0

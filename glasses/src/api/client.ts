@@ -24,6 +24,8 @@ export interface NodApi {
   decide(cardId: string, decision: 'approve' | 'skip' | 'undo', version: number): Promise<void>
   /** «Show photo to AI»: бэкенд качает фото серии, перерисовывает черновик, шлёт card.update (thinking → pending). */
   look(cardId: string, version: number): Promise<void>
+  /** «Split»: серия из ≥ 2 сообщений → исходная карточка skipped, по сообщению приходят новые card.new. */
+  split(cardId: string, version: number): Promise<void>
   setAgent(state: 'live' | 'paused'): Promise<void>
   clearQueue(): Promise<void>
   /** Голос: start → кадры PCM s16le 16 кГц → end. */
