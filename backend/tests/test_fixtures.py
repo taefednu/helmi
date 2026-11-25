@@ -36,6 +36,11 @@ def test_card_thinking() -> None:
     assert card.gist == "" and card.actions == []
 
 
+def test_card_catch_up() -> None:
+    card = Card.model_validate(load("card-catch-up.json"))
+    assert card.source == "catch_up" and card.status == "pending" and card.actions == []
+
+
 def test_rest_bodies() -> None:
     r = load("rest.json")
     PairStart.model_validate(r["pair_start"])

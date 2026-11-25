@@ -21,7 +21,7 @@ interface Card {
   status: CardStatus;
   created_at: string;
   pending_at?: string;        // ставит сервер, когда статус стал pending; от него считается срок жизни
-  source: 'incoming' | 'command' | 'proactive';  // proactive зарезервирован под S4 (stretch), в MVP не создаётся
+  source: 'incoming' | 'command' | 'proactive' | 'catch_up';  // proactive зарезервирован под S4 (stretch), в MVP не создаётся; catch_up — карточка после Resume, см. «Изменения»
   from: string;               // ≤24, «Amal», «Igor (group)»; заполнен всегда, и при thinking
   gist: string;               // ≤90; при thinking допустима ''
   proposal: string;           // ≤40, глагол: «Reply + add to calendar»; при thinking допустима ''
@@ -83,7 +83,7 @@ interface Status {
 | бинарный кадр | PCM s16le mono 16 кГц, как пришло из `event.audioEvent.audioPcm`; только между `audio.start` и `audio.end`/`audio.cancel` |
 | `audio.end` | `{}` |
 | `audio.cancel` | `{}` — сервер сбрасывает накопленное аудио, карточки не создаёт (для `edit` карточка возвращается из `thinking` в `pending` без смены текста, version+1) |
-| `agent.set` | `{ state: 'live' \| 'paused' }` |
+| `agent.set` | `{ state: 'live' \| 'paused' }` — `paused`: ИИ ничего не читает (решение 26.11); `live` после паузы может породить карточку `catch_up` |
 | `queue.clear` | `{}` |
 | `ping` | `{}` (каждые 15 с; сервер отвечает `pong`) |
 
@@ -141,3 +141,5 @@ interface Status {
 | — | Ревью фазы 2: `hello.recent` и `hello.now`; токен спаривания выдаётся один раз; восстановление после перезапуска; `/pair` и `/api/pair/confirm` только с машины бэкенда (`NOD_PAIR_CONFIRM_HOSTS`, Host, Origin) |
 | — | CP1 1.4, счётчик серии (25.11): `Status.incoming: number` и `Status.incoming_from?: string`. Серия открыта (собирается) → `incoming` ≥ 1; ровно одна открытая серия → `incoming_from` = имя отправителя (≤ 24), иначе поля нет. Серия в триаже/агенте считается в `incoming` без имени. Меняется — сервер шлёт `status`. Карточка новой серии для чата с `pending`-карточкой приходит как `card.update` (version+1), а не `card.new` |
 | — | CP1 1.6, фото по запросу (25.11): `Card.has_photo?: true`; клиент → сервер `card.look {card_id, version}` и REST `POST /api/cards/{id}/look {version}`; новых кодов `error` нет. Без этого действия фото не качается и в ИИ не уходит |
+| — | CP1 1.12, пауза (26.11): `Card.source` += `'catch_up'`. Пауза = бэкенд не читает и не шлёт в ИИ ничего, помнит только число пропущенных сообщений по чатам. `agent.set live` с N > 0 пропущенных → одна карточка `catch_up` (`from` «Nod», `actions: []`; уже висящая обновляется как `card.update`). `approve` = разобрать: бэкенд читает последние сообщения этих чатов (≤ N на чат, политика чатов) и ведёт их как обычные серии; `skip` = ничего не читается. Это не запись во внешний мир: окна отмены и исполнителя нет, после любого решения карточка сразу `skipped` (`card.update`), клиент не показывает SENDING. Фикстура `card-catch-up.json`. «Look at photo» в паузе → 409 `bad_request` |
+| — | CP1 1.12, серия и висящая карточка: обновляя `pending`-карточку чата, агент и триаж получают прежние элементы серии плюс новые (≤ 20). Если по всей серии ничего не предлагается, старая карточка тихо снимается: `skipped` + `card.update`, без `card.failed` |

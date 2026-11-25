@@ -1,0 +1,13 @@
+{
+  "id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VY",
+  "version": 1,
+  "status": "pending",
+  "created_at": "2026-11-26T15:10:00+05:00",
+  "pending_at": "2026-11-26T15:10:00+05:00",
+  "source": "catch_up",
+  "from": "Nod",
+  "gist": "While paused: 7 messages",
+  "proposal": "Go through them?",
+  "preview": "Tap: read and sort them. Double tap: skip, nothing is read.",
+  "actions": []
+}

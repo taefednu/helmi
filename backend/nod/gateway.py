@@ -140,6 +140,10 @@ class Hub:
         # False when the card could not be taken (no longer pending).
         self.has_photo: Callable[[str], bool] | None = None
         self.photo_look: Callable[[str, int], Awaitable[bool]] | None = None
+        # live: pause = the AI reads nothing. resumed() runs on paused -> live; catch_up(go) runs
+        # on the decision for the catch-up card (go = tap). Neither writes to the outside world.
+        self.resumed: Callable[[], Awaitable[None]] | None = None
+        self.catch_up: Callable[[bool], Coroutine[Any, Any, None]] | None = None
         self.agent: Literal["live", "paused"] = "live"
         self._clients: set[Conn] = set()
         self._lock = asyncio.Lock()
@@ -246,6 +250,16 @@ class Hub:
 
     async def decide(self, card_id: str, decision: Decision, version: int) -> DecideResult:
         now = self.now()
+        card = await self.queue.get(card_id)
+        if card is not None and card.source == "catch_up" and decision != "undo":
+            # not a write to the outside: no undo window, no executor; the card just ends
+            res = await self.queue.decide(card_id, "skip", version, now)
+            log.info("decide %s %s -> %s", card_id, decision, res.outcome)
+            if res.card is not None and res.outcome in ("applied", "expired"):
+                await self.card_update(res.card)
+                if res.outcome == "applied" and self.catch_up is not None:
+                    self.spawn(self.catch_up(decision == "approve"))
+            return res
         if decision == "undo":
             res = await self.queue.undo(card_id, version, now)
         else:
@@ -271,6 +285,8 @@ class Hub:
             return "stale", card
         if card.status != "pending":
             return "not_pending", card
+        if self.agent == "paused":  # paused: the AI reads nothing, not even by a tap
+            return "unavailable", card
         if self.has_photo is None or self.photo_look is None or not self.has_photo(card_id):
             return "unavailable", card
         self.spawn(self._look(card_id, card.version, self.photo_look))
@@ -471,8 +487,10 @@ class Hub:
         elif isinstance(p, CardLookPayload):
             await self._ws_look(conn, p)
         elif isinstance(p, AgentSetPayload):
-            self.agent = p.state
+            was, self.agent = self.agent, p.state
             await self.push_status()
+            if was == "paused" and p.state == "live" and self.resumed is not None:
+                await self.resumed()
         elif type_ == "queue.clear":
             for c in await self.queue.clear():
                 await self.card_update(c)

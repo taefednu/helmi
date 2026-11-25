@@ -57,7 +57,7 @@ class Card(_Model):
     status: CardStatus
     created_at: datetime
     pending_at: datetime | None = None
-    source: Literal["incoming", "command", "proactive"]
+    source: Literal["incoming", "command", "proactive", "catch_up"]
     from_: str = Field(alias="from", max_length=24)
     gist: str = Field(max_length=90)
     proposal: str = Field(max_length=40)

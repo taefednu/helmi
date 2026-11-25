@@ -55,6 +55,13 @@ VOICE_LOST = "[voice message, not transcribed]"  # the agent learns a voice came
 NOT_DRAFTED = "New message, not drafted"  # the pending card of a chat whose new series failed
 PHOTO_CARDS_KEEP = 50  # cards whose photo can still be looked at; the oldest are forgotten
 PHOTO_MEDIA_TYPE = "image/jpeg"  # Telegram always re-encodes photos to JPEG
+THOUGHT_KEEP = 20  # items of one thought (earlier series of a chat + the new one) the agent sees
+# Catch-up card after Resume (decision 26.11): shown on the glasses as any card, no actions.
+CATCH_UP_FROM = "Nod"
+CATCH_UP_GIST = "While paused: {n} messages"
+CATCH_UP_GIST_ONE = "While paused: 1 message"
+CATCH_UP_PROPOSAL = "Go through them?"
+CATCH_UP_PREVIEW = "Tap: read and sort them. Double tap: skip, nothing is read."
 
 
 def _cut(s: str, n: int) -> str:
@@ -134,11 +141,17 @@ class LiveIngest:
         self._closing: list[_Series] = []  # closed, still in triage / agent
         self._locks: dict[str, asyncio.Lock] = {}  # one run per chat at a time
         self._photos = OrderedDict[str, _PhotoRef]()  # card id -> its photo
+        self._thoughts = OrderedDict[str, tuple[SeriesItem, ...]]()  # card id -> items so far
+        self._missed: dict[
+            str, int
+        ] = {}  # chat id -> messages that came while paused (counts only)
         self._wake = asyncio.Event()
         self._loop_task: asyncio.Task[None] | None = None
         hub.incoming = self._incoming
         hub.has_photo = self._photos.__contains__
         hub.photo_look = self.look
+        hub.catch_up = self.catch_up
+        hub.resumed = self.resumed
 
     async def attach(self, client: TgClient) -> None:
         """Start receiving once Telegram is connected (called by the link, no restart needed).
@@ -211,6 +224,13 @@ class LiveIngest:
         t0 = time.monotonic()
         try:
             if m.service or not await allowed(m.chat, self.hub.settings, m.is_archived):
+                return
+            if self.hub.agent == "paused":  # the AI does not see it: no series, no download, no STT
+                if self.runtime is not None and (
+                    m.voice_seconds is not None or m.photo or m.text.strip()
+                ):
+                    chat_id = str(m.chat.marked_id)
+                    self._missed[chat_id] = self._missed.get(chat_id, 0) + 1
                 return
             if self.runtime is not None:
                 await self._add(m)
@@ -369,26 +389,36 @@ class LiveIngest:
         items = [i for i in s.items if i is not None]
         if not items or self.runtime is None:
             return
+        if self.hub.agent == "paused":  # paused while the series was open: only the count is kept
+            self._missed[s.chat_id] = self._missed.get(s.chat_id, 0) + len(items)
+            return
         if self._agent is None:  # dev inject without Telegram: nothing can read the chat
             log.info("series chat=%s dropped: no Telegram", s.chat_id)
             return
         t0 = self._clock()
         log.info("series closed chat=%s items=%d in %.1f s", s.chat_id, len(items), t0 - s.first)
+        existing = await self._pending_card(s.chat_id)
+        # one thought: a still-pending card of this chat was drafted from earlier items
+        prior = self._thoughts.get(existing.id, ()) if existing else ()
+        items = [*prior, *items][-THOUGHT_KEEP:]
         inp = InboxInput(s.chat_id, s.title, s.sender, items)
         if self.triage_fn is not None:
             try:
                 if not (await self.triage_fn(inp)).needs_action:
                     log.info("triage chat=%s: no action", s.chat_id)
+                    if existing is not None:
+                        await self._retire(existing.id)
                     return
             except AgentError as e:  # better to show a card than to miss one
                 log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
-        existing = await self._pending_card(s.chat_id)
         cid = existing.id if existing else str(ULID())
         published = False
         try:
             draft = await self._agent.run(inp)  # no step hook: the glasses stay quiet
             if draft is None or not draft.actions:
                 log.info("agent chat=%s proposed nothing", s.chat_id)
+                if existing is not None:  # the whole thought no longer needs the old draft
+                    await self._retire(existing.id)
                 return
             actions: list[Action] = [
                 a.model_copy(update={"reply_to": s.last_msg_id})
@@ -405,6 +435,7 @@ class LiveIngest:
                 new = await self.hub.queue.update_content(existing.id, actions=actions, **fields)
                 if new is not None:
                     published = True
+                    self._remember(new.id, items)
                     self._keep_photo(new.id, s, inp)
                     if new.version != existing.version:
                         await self.hub.card_update(new)
@@ -421,6 +452,7 @@ class LiveIngest:
             )  # fmt: skip
             created = await self.hub.queue.create(card, now)
             published = True
+            self._remember(cid, items)
             self._keep_photo(cid, s, inp)  # before the publish, so the card carries has_photo
             await self.hub.card_new(created)
             log.info("message -> card in %.2f s", self._clock() - t0)
@@ -436,14 +468,81 @@ class LiveIngest:
             else:  # the old draft answers the old message: it must not stay tappable
                 await self._drop_stale(existing.id)
 
-    async def _drop_stale(self, card_id: str) -> None:
+    def _remember(self, card_id: str, items: list[SeriesItem]) -> None:
+        self._thoughts[card_id] = tuple(items)
+        self._thoughts.move_to_end(card_id)
+        while len(self._thoughts) > PHOTO_CARDS_KEEP:
+            self._thoughts.popitem(last=False)
+
+    async def _retire(self, card_id: str) -> bool:
+        """Quietly takes a pending card off the glasses (``skip`` + ``card.update``). False when
+        it was not pending any more."""
+        self._thoughts.pop(card_id, None)
         cur = await self.hub.queue.get(card_id)
         if cur is None or cur.status != "pending":
-            return
+            return False
         res = await self.hub.queue.decide(card_id, "skip", cur.version, self.hub.now())
         if res.outcome == "applied" and res.card is not None:
             await self.hub.card_update(res.card)
-        await self.hub.card_failed(card_id, NOT_DRAFTED)
+        return True
+
+    async def _drop_stale(self, card_id: str) -> None:
+        if await self._retire(card_id):
+            await self.hub.card_failed(card_id, NOT_DRAFTED)
+
+    # ── pause / resume (decision 26.11): paused = the AI reads nothing ───
+    async def resumed(self) -> None:
+        """Resume: if messages came while paused, ONE catch-up card (a pending one is updated).
+        Reading happens only after the tap (``catch_up``)."""
+        n = sum(self._missed.values())
+        if n == 0 or self._agent is None:
+            return
+        fields = {
+            "gist": CATCH_UP_GIST.format(n=n) if n > 1 else CATCH_UP_GIST_ONE,
+            "proposal": CATCH_UP_PROPOSAL,
+            "preview": CATCH_UP_PREVIEW,
+        }
+        try:
+            for c in await self.hub.queue.active():
+                if c.status == "pending" and c.source == "catch_up":
+                    new = await self.hub.queue.update_content(c.id, actions=[], **fields)
+                    if new is not None:
+                        await self.hub.card_update(new)
+                        return
+            now = self.hub.now()
+            card = Card.model_validate(
+                {
+                    "id": str(ULID()), "version": 1, "status": "pending", "created_at": now,
+                    "source": "catch_up", "from": CATCH_UP_FROM, **fields, "actions": [],
+                }
+            )  # fmt: skip
+            await self.hub.card_new(await self.hub.queue.create(card, now))
+        except Exception as e:
+            log.error("catch-up card not created: %s", type(e).__name__)
+
+    async def catch_up(self, go: bool) -> None:
+        """The decision on the catch-up card. ``go``: read the last messages of the chats that
+        wrote while paused (at most the missed number each, chat policy applies) and run them as
+        ordinary series. Not ``go``: forget the counts, read nothing. No write to the outside."""
+        missed, self._missed = self._missed, {}
+        if not go or self._agent is None or self._attached is None:
+            return
+        reader = TelegramChatReader(self._attached, self.hub.settings)
+        for chat_id, n in missed.items():
+            try:
+                got = [m for m in await reader.recent_messages(chat_id, n) if not m.from_me]
+                if not got:
+                    continue
+                title = await self._attached.title(chat_id)
+            except Exception as e:
+                log.error("catch-up chat=%s not read: %s", chat_id, type(e).__name__)
+                continue
+            now = self._clock()
+            items = [SeriesItem("text", m.text, sender=m.sender) for m in got]
+            s = _Series(chat_id, title, got[-1].sender, now, now, list(items))  # pyright: ignore[reportArgumentType]
+            self._closing.append(s)
+            self.hub.spawn(self._process(s))
+        await self.hub.push_status()
 
     async def look(self, card_id: str, version: int) -> bool:
         """ "Look at photo": the ONLY place a photo is downloaded. The card goes ``thinking``, the
