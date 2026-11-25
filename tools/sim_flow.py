@@ -6,6 +6,7 @@ THINKING after a voice command and the context menu (Command, Pause, Resume, Ref
 Frames go to glasses/e2e/__screens__/<nn>_<screen>.png (lit pixels on black).
 Console errors and warnings fail the run (except ALLOWED_WARN).
 Preview frames: `?preview=<screen>` (mock only) -> 60..65_preview_<screen>.png.
+OFFLINE and the replay demo path against the backend: tools/e2e_replay.py.
 Exit 0 = every step ok, 1 = a step failed.
 """
 
@@ -34,15 +35,13 @@ MENU_COMMAND, MENU_PAUSE, MENU_REFRESH = 0, 1, 3  # Command, Pause/Resume, Clear
 PREVIEW_BASE = 60  # preview frames are 60..65: 6N_preview_<screen>.png
 PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "offline"]  # = config.ts
 # Console warnings that are known and harmless; anything else at level warn fails the run.
-LIVE_WARN = "[nod] mode live: live client is not implemented, starting OFFLINE"
-ALLOWED_WARN = {
-    LIVE_WARN: "live client arrives in phase 2; the OFFLINE scenario runs the plugin in live mode",
-}
+ALLOWED_WARN: dict[str, str] = {}
 
 
 class Flow:
-    def __init__(self, client: httpx.Client) -> None:
+    def __init__(self, client: httpx.Client, out: Path = SCREENS) -> None:
         self.client = client
+        self.out = out
         self.n = 0
         self.failed = False
         self.prev: bytes = b""
@@ -74,10 +73,10 @@ class Flow:
         if label is None:
             self.n += 1
             label = f"{self.n:02d}"
-        SCREENS.mkdir(parents=True, exist_ok=True)
+        self.out.mkdir(parents=True, exist_ok=True)
         black = Image.new("RGBA", im.size, (0, 0, 0, 255))
         black.alpha_composite(im)
-        black.save(SCREENS / f"{label}_{screen}.png")
+        black.save(self.out / f"{label}_{screen}.png")
         lit = sum(1 for a in im.getchannel("A").tobytes() if a)
         changed = raw != self.prev
         ok = (lit > 0 or not need_lit) and (changed or not expect_change)
@@ -247,12 +246,6 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.report("simulator alive after double_click", proc.poll() is None)
 
 
-def offline(f: Flow, proc: subprocess.Popen[bytes]) -> None:
-    f.n = 50  # keep the demo frames
-    f.frame("offline")
-    f.report("simulator alive", proc.poll() is None)
-
-
 def preview(index: int, screen: str) -> Scenario:
     def scenario(f: Flow, proc: subprocess.Popen[bytes]) -> None:
         f.n = PREVIEW_BASE + index - 1
@@ -272,15 +265,11 @@ def run(args: argparse.Namespace) -> int:
     failed = False
     scenarios: list[tuple[str, str, int, Scenario, dict[str, str]]] = [
         ("demo", args.url, args.port, demo, {}),
-        ("offline", args.offline_url, args.port + 1, offline, ALLOWED_WARN),
     ]
     for i, screen in enumerate(PREVIEW_SCREENS):
         url = f"{args.url}?preview={screen}"
-        scenarios.append((f"preview_{screen}", url, args.port + 2 + i, preview(i, screen), {}))
+        scenarios.append((f"preview_{screen}", url, args.port + 1 + i, preview(i, screen), {}))
     for name, url, port, scenario, allowed in scenarios:
-        if not url:
-            print("SKIP offline screen: pass --offline-url (dev server with VITE_NOD_MODE=live)")
-            continue
         try:
             httpx.get(url, timeout=3)
         except httpx.HTTPError:
@@ -303,7 +292,6 @@ def run(args: argparse.Namespace) -> int:
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--url", default="http://localhost:5173", help="plugin dev server URL")
-    p.add_argument("--offline-url", default="", help="dev server in live mode (OFFLINE screen)")
     p.add_argument("--port", type=int, default=9898, help="simulator automation port")
     p.add_argument("--timeout", type=float, default=60)
     sys.exit(run(p.parse_args()))
