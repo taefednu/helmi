@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { Card, Status } from '../api/types'
 import type { Card as CardT, Status as StatusT } from '../api/types'
-import { TIMERS } from '../config'
+import { APPROVE_GUARD_MS, TIMERS } from '../config'
 import { copy } from '../copy'
 import type { AppEvent, Effect, MenuAction } from './events'
 
@@ -48,6 +48,8 @@ export interface AppState {
   /** THINKING после голосовой правки thinkingFor: уйти можно только по card.update этой карточки. */
   thinkingEdit: boolean
   slow: boolean
+  /** Мс, сколько текущая карточка стоит на экране без изменений не по жесту (защита от случайного тапа). */
+  guardMs: number
   listening: Listening | null
   level: number
   doneSummary: string[]
@@ -77,6 +79,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     thinkingFor: null,
     thinkingEdit: false,
     slow: false,
+    guardMs: APPROVE_GUARD_MS,
     listening: null,
     level: 0,
     doneSummary: [],
@@ -242,7 +245,7 @@ function gesture(
     case 'card': {
       const card = currentCard(s)
       if (g === 'tap') {
-        if (card?.status !== 'pending') return s
+        if (card?.status !== 'pending' || s.guardMs < APPROVE_GUARD_MS) return s
         fx.push({ kind: 'decide', cardId: card.id, decision: 'approve' })
         return { ...s, queue: setStatus(s.queue, card.id, 'approved') }
       }
@@ -433,7 +436,11 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
 
 function tick(s: AppState, dt: number, fx: Effect[]): AppState {
   const ms = s.screenMs + Math.max(0, dt)
-  const t: AppState = { ...s, screenMs: ms }
+  const t: AppState = {
+    ...s,
+    screenMs: ms,
+    guardMs: Math.min(APPROVE_GUARD_MS, s.guardMs + Math.max(0, dt)),
+  }
   switch (s.screen) {
     case 'listening':
       return ms >= TIMERS.recordMs ? stopListening(t, fx) : t
@@ -505,9 +512,21 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
   }
 }
 
+/** Что пользователь видит как «эту карточку»: смена любой части = другая карточка для тапа. */
+function shown(s: AppState): string | null {
+  const c = s.screen === 'card' ? currentCard(s) : undefined
+  return c ? JSON.stringify([c.id, c.preview, c.actions]) : null
+}
+
 export function reduce(state: AppState, event: AppEvent): { state: AppState; effects: Effect[] } {
   const effects: Effect[] = []
-  const next = settle(step(state, event, effects))
+  let next = settle(step(state, event, effects))
+  // Карточка сменилась сама (THINKING, очередь, update) — тап ждёт защитный интервал.
+  // Свайп и открытие по тапу — действие пользователя, он видел, что нажимает; skip (2×)
+  // показывает следующую карточку сразу под пальцем, поэтому защита включается и там.
+  const byUser = event.kind === 'gesture' && event.gesture !== 'double_tap'
+  if (shown(next) !== null && shown(next) !== shown(state))
+    next = { ...next, guardMs: byUser ? APPROVE_GUARD_MS : 0 }
   // restored сам читает снимок: писать его обратно незачем.
   if (event.kind !== 'restored' && (next.queue !== state.queue || next.token !== state.token)) {
     effects.push({ kind: 'persist' })
