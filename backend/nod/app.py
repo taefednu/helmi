@@ -27,6 +27,18 @@ from nod.tg_web import build_tg_router
 log = logging.getLogger(__name__)
 
 
+def install_app_logging() -> None:
+    """nod.* at INFO next to uvicorn's lines. Every nod log line carries ids, kinds and
+    durations only (tests check there is no message text), so INFO is safe to show."""
+    lg = logging.getLogger("nod")
+    if not any(getattr(h, "_nod", False) for h in lg.handlers):
+        h = logging.StreamHandler()
+        h.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        h._nod = True  # pyright: ignore[reportAttributeAccessIssue]
+        lg.addHandler(h)
+    lg.setLevel(logging.INFO)
+
+
 def build_ports(settings: Settings, link: TelegramLink | None = None) -> Ports:
     """The one place ports are assembled.
 
@@ -70,6 +82,7 @@ def create_app(
 
     link = TelegramLink(tg_client if live else None, on_connected, settings.tg_qr_refresh_seconds)
     install_log_redaction()
+    install_app_logging()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:

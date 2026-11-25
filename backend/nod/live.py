@@ -6,6 +6,7 @@ text, titles or transcripts (spec.md section 6).
 """
 
 import logging
+import time
 
 from ulid import ULID
 
@@ -78,6 +79,7 @@ class LiveIngest:
 
     # ── Telegram ─────────────────────────────────────────────────────────
     async def on_message(self, m: IncomingMessage) -> None:
+        t0 = time.monotonic()
         try:
             if m.service or not await allowed(m.chat, self.hub.settings, m.is_archived):
                 return
@@ -98,6 +100,7 @@ class LiveIngest:
             await self._reply_card(
                 m.sender_name, gist, str(m.chat.marked_id), m.chat_title, m.msg_id
             )
+            log.info("message %s -> card in %.2fs", m.msg_id, time.monotonic() - t0)
         except SttError as e:
             log.error("voice message %s not transcribed: %s", m.msg_id, type(e).__name__)
         except Exception as e:  # a handler error must not kill the Telethon update loop
