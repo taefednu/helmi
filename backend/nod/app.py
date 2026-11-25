@@ -10,32 +10,41 @@ from zoneinfo import ZoneInfo
 from fastapi import FastAPI
 
 from nod.adapters.fake import FakeCalendar, FakeTelegram
+from nod.adapters.telegram import LiveTelegramPort, TelegramLink
+from nod.adapters.tg_client import TelethonClient, TgClient
 from nod.db import open_db
 from nod.executor import Ports
 from nod.gateway import Clock, Cors204, Hub, install_log_redaction, register
 from nod.ingest import Ingest
+from nod.live import LiveIngest
 from nod.queue import Queue
 from nod.replay import ReplayIngest, load_scenario
+from nod.schemas import Integrations
 from nod.settings import Settings, get_settings
+from nod.stt import make_stt
+from nod.tg_web import build_tg_router
 
 log = logging.getLogger(__name__)
 
 
-def build_ports(settings: Settings) -> Ports:
+def build_ports(settings: Settings, link: TelegramLink | None = None) -> Ports:
     """The one place ports are assembled.
 
-    Phase 2: fake ports in EVERY mode. Real Telethon/Calendar adapters arrive in phase 3 and are
-    chosen here by ``settings.mode``.
+    ``link`` (live mode only) gives the real Telegram port; it refuses to send until Telegram is
+    connected. Calendar stays fake until phase 4.
     """
-    return Ports(telegram=FakeTelegram(), calendar=FakeCalendar())
+    telegram = LiveTelegramPort(link, settings) if link is not None else FakeTelegram()
+    return Ports(telegram=telegram, calendar=FakeCalendar())
 
 
 def create_app(
     settings: Settings | None = None,
     now: Clock | None = None,
     ingest_factory: Callable[[Hub], Ingest] | None = None,
+    tg_client: TgClient | None = None,
 ) -> FastAPI:
-    """``now`` is the app clock (replay passes a fixed one); ``ingest_factory`` gets the Hub."""
+    """``now`` is the app clock (replay passes a fixed one); ``ingest_factory`` gets the Hub;
+    ``tg_client`` replaces the Telethon client in live mode (tests)."""
     settings = settings or get_settings()
     tz = ZoneInfo(settings.timezone)
     clock: Clock = now or (lambda: datetime.now(tz))
@@ -45,26 +54,51 @@ def create_app(
         ingest_factory = ingest_factory or (
             lambda hub: ReplayIngest(hub, scenario, settings.replay_time_scale)
         )
+    live = settings.mode == "live"
+    stt = make_stt(settings) if live else None
+    if live and tg_client is None and settings.telegram_api_id:
+        if settings.telegram_api_hash.get_secret_value():
+            tg_client = TelethonClient(settings)
+    if live:
+        ingest_factory = ingest_factory or (lambda hub: LiveIngest(hub, stt))
+
+    async def on_connected(client: TgClient) -> None:  # sign-in or startup: start receiving
+        hub: Hub = app.state.hub
+        if isinstance(hub.ingest, LiveIngest):
+            await hub.ingest.attach(client)
+        await hub.push_status()
+
+    link = TelegramLink(tg_client if live else None, on_connected)
     install_log_redaction()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         # replay is a scripted demo: its own throwaway DB, never the live NOD_DB_PATH
         db = await open_db(":memory:" if settings.mode == "replay" else settings.db_path)
-        hub = Hub(db, Queue(db, settings.card_ttl_minutes), build_ports(settings), settings, clock)
+        ports = build_ports(settings, link if live else None)
+        hub = Hub(db, Queue(db, settings.card_ttl_minutes), ports, settings, clock)
+        if live:
+            hub.integrations = lambda: Integrations(
+                telegram="ok" if link.connected else "down",
+                calendar="ok",
+                stt="ok" if isinstance(hub.ingest, LiveIngest) and hub.ingest.stt else "down",
+            )
         if n := await hub.queue.recover(hub.now()):
             log.warning("recovered %d interrupted cards", n)
         if ingest_factory is not None:
             hub.ingest = ingest_factory(hub)
         app.state.hub = hub
+        await link.start()  # an already signed-in session starts receiving right here
         loop = asyncio.create_task(hub.expiry_loop())
         yield
         loop.cancel()
+        await link.close()
         await hub.close()
         await db.close()
 
     app = FastAPI(title="Nod", lifespan=lifespan)
     app.state.settings = settings
+    app.state.tg_link = link
     app.add_middleware(
         Cors204,
         allow_origins=settings.cors_origins,
@@ -72,6 +106,7 @@ def create_app(
         allow_headers=["*"],
     )
     register(app)
+    app.include_router(build_tg_router())
     return app
 
 

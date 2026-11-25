@@ -127,6 +127,7 @@ class Hub:
         self.settings = settings
         self.now = now
         self.ingest: Ingest | None = None
+        self.integrations: Callable[[], Integrations] | None = None  # live: real states
         self.agent: Literal["live", "paused"] = "live"
         self._clients: set[Conn] = set()
         self._lock = asyncio.Lock()
@@ -152,8 +153,8 @@ class Hub:
         waiting = sum(c.status == "pending" for c in await self.queue.active())
         today = self.now().date()
         done = self._done_n if self._done_day == today else 0
-        # Phase 2: all ports are fake, so integrations are reported ok in every mode.
-        ok = Integrations(telegram="ok", calendar="ok", stt="ok")
+        # mock/replay run on fake ports: everything is ok; live reports the real thing
+        ok = (self.integrations or (lambda: Integrations(telegram="ok", calendar="ok", stt="ok")))()
         return Status(
             agent=self.agent, mode=self.settings.mode, waiting=waiting, done_today=done,
             integrations=ok,
