@@ -1,0 +1,247 @@
+"""Demo path end to end: glasses plugin (simulator) <-> backend in NOD_MODE=replay.
+
+Starts the backend (port 8799, temp DB), vite (5142) and the simulator (automation 9942), walks
+spec.md §7 and checks GET /api/queue and /api/status after every step. Frames: tools/out/e2e/.
+Ends with the backend killed (OFFLINE) and restarted (IDLE again). Everything it started is
+killed at the end, also on failure. Exit 0 = every step ok, 1 = a step failed.
+"""
+
+import argparse
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import httpx
+
+from sim_flow import Flow, console_problems, simulator
+from sim_smoke import stop
+
+ROOT = Path(__file__).resolve().parent.parent
+OUT = Path(__file__).resolve().parent / "out" / "e2e"
+API_PORT, VITE_PORT, SIM_PORT = 8799, 5142, 9942
+API = f"http://127.0.0.1:{API_PORT}"
+HOLD_S = 1.5  # long press before release (the plugin ignores a very short hold)
+STEP_TIMEOUT = 25.0  # replay delays, scaled by --time-scale
+# Console noise caused by killing the backend on purpose (browser logs a failed WebSocket)
+OFFLINE_NOISE = ("WebSocket", "ERR_CONNECTION", "Failed to fetch")
+
+
+def spawn(cmd: list[str], env: dict[str, str], cwd: Path) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(
+        cmd, cwd=cwd, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )  # fmt: skip
+
+
+def wait_http(url: str, timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            httpx.get(url, timeout=2)
+            return True
+        except httpx.HTTPError:
+            time.sleep(0.3)
+    return False
+
+
+class Run:
+    def __init__(self, f: Flow, scale: float) -> None:
+        self.f, self.scale = f, scale
+        self.api = httpx.Client(base_url=API, timeout=10)
+        self.pending: tuple[threading.Thread, list[int], str]
+
+    def state(self) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        return self.api.get("/api/status").json(), self.api.get("/api/queue").json()
+
+    def until(self, name: str, ok: Callable[[dict[str, Any], list[dict[str, Any]]], bool]) -> None:
+        """Wait for the backend state; report with the last state seen."""
+        deadline = time.monotonic() + STEP_TIMEOUT * max(self.scale, 0.2)
+        while True:
+            st, q = self.state()
+            if ok(st, q) or time.monotonic() > deadline:
+                break
+            time.sleep(0.3)
+        pend = [c["from"] for c in q if c["status"] == "pending"]
+        self.f.report(
+            f"api: {name}",
+            ok(st, q),
+            f"waiting={st['waiting']} done_today={st['done_today']} pending={pend}",
+        )
+
+    def inject(self, chat: str, **body: str) -> None:
+        """POST /api/dev/inject in a thread: it answers only after the card, THINKING is shown."""
+        out: list[int] = []
+        t = threading.Thread(
+            target=lambda: out.append(
+                httpx.post(
+                    f"{API}/api/dev/inject", json={"chat": chat, **body}, timeout=60
+                ).status_code
+            )
+        )
+        t.start()
+        self.pending = (t, out, str(body))
+
+    def inject_done(self) -> None:
+        t, out, what = self.pending
+        t.join(30)
+        self.f.report(f"inject {what}", out == [202], f"HTTP {out}")
+
+    def screen_after(self, name: str, timeout: float = 4.0, settle: bool = True) -> None:
+        """Wait for the glasses frame to change (and to stop changing), save it; it must differ."""
+        before = self.f.prev
+        changed = self.f.wait_change(timeout)
+        if settle:
+            self.f.settle(quiet_s=1.0)
+        raw = self.f.frame(name, expect_change=False)
+        self.f.report(f"{name} differs from the previous screen", changed and raw != before)
+
+
+def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[], None]) -> None:
+    f = r.f
+    time.sleep(2)  # hello + queue fetch
+    f.frame("idle_start")
+    r.until("idle, 0 waiting", lambda st, q: st["waiting"] == 0 and st["done_today"] == 0)
+
+    r.inject("100200300", text="встретимся в четверг в 3?")  # Amal
+    f.wait_change(10)
+    f.frame("thinking_amal")
+    r.inject_done()
+    r.until("Amal card pending", lambda st, q: st["waiting"] == 1)
+    r.screen_after("card_amal")
+    f.send("click")  # approve
+    r.until("Amal approved", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
+    r.screen_after("done_amal", settle=False)  # DONE, before it goes back to IDLE
+    r.screen_after("idle_after_amal", timeout=8)
+
+    r.inject("200100", voice_fixture="rustam-voice")
+    f.wait_change(10)
+    f.frame("thinking_rustam")
+    r.inject_done()
+    r.until("Rustam card pending", lambda st, q: st["waiting"] == 1)
+    r.screen_after("card_rustam")
+    f.send("click")
+    r.until("Rustam approved", lambda st, q: st["done_today"] == 2 and st["waiting"] == 0)
+    r.screen_after("done_rustam", settle=False)
+    r.screen_after("idle_after_rustam", timeout=8)
+
+    f.send("long_press")
+    f.frame("listening")
+    time.sleep(HOLD_S)
+    f.send("long_press_release")
+    f.frame("thinking_command")
+    r.until("2 command cards pending", lambda st, q: st["waiting"] == 2)
+    r.screen_after("cards_command")
+    for i in (1, 2):
+        f.send("click")
+        r.until(f"command card {i} approved", lambda st, q, i=i: st["done_today"] == 2 + i)
+        r.screen_after(f"done_command_{i}", settle=i == 1)  # 1st: DONE settles into the 2nd card
+    r.until("end: 0 waiting, 4 done", lambda st, q: st["waiting"] == 0 and st["done_today"] == 4)
+    r.screen_after("idle_end", timeout=8)
+
+    bad = console_problems(f, {})
+    f.report("console has no errors or warnings", not bad, "; ".join(bad))
+
+    kill_backend()
+    time.sleep(3)
+    f.frame("offline")
+    restart_backend()
+    r.api = httpx.Client(base_url=API, timeout=10)
+    time.sleep(18)  # reconnect backoff caps at NET.reconnectMaxMs (15 s)
+    f.frame("idle_reconnected")
+    f.report("api: backend back in replay mode", r.state()[0]["mode"] == "replay")
+    entries = f.client.get("/api/console").json().get("entries", [])
+    bad = [
+        f"{e['level']}: {str(e['message'])[:100]}"
+        for e in entries
+        if e.get("level") in ("error", "warn")
+        and not any(n in str(e["message"]) for n in OFFLINE_NOISE)
+    ]
+    f.report("console after restart: only expected offline noise", not bad, "; ".join(bad))
+
+
+def run(args: argparse.Namespace) -> int:
+    exe = shutil.which("evenhub-simulator")
+    if exe is None:
+        print("FAIL evenhub-simulator not found on PATH")
+        return 1
+    for old in OUT.glob("*.png"):
+        old.unlink()
+    tmp = Path(tempfile.mkdtemp(prefix="nod-e2e-"))
+    base = {k: v for k, v in os.environ.items() if not k.startswith(("NOD_", "VITE_NOD_"))}
+    backend_env = base | {
+        "NOD_MODE": "replay",
+        "NOD_DB_PATH": str(tmp / "nod.sqlite"),
+        "NOD_REPLAY_SCENARIO": str(ROOT / "tools" / "replay" / "demo.jsonl"),
+        "NOD_REPLAY_TIME_SCALE": str(args.time_scale),
+    }
+    meta = json.loads((ROOT / "tools" / "replay" / "demo.jsonl").read_text().splitlines()[0])
+    vite_env = base | {
+        "VITE_NOD_MODE": "replay",
+        "VITE_NOD_DEMO_NOW": meta["now"],  # the plugin clock runs from the scenario clock start
+        "VITE_NOD_API_URL": API,
+        "VITE_NOD_WS_URL": f"ws://localhost:{API_PORT}/ws",
+    }
+    procs: dict[str, subprocess.Popen[bytes]] = {}
+
+    def start_backend() -> None:
+        procs["backend"] = spawn(
+            ["uv", "run", "--directory", str(ROOT / "backend"), "uvicorn", "nod.app:app",
+             "--port", str(API_PORT)],
+            backend_env, ROOT,
+        )  # fmt: skip
+        if not wait_http(f"{API}/api/health", 40):
+            raise RuntimeError("backend did not come up")
+
+    def kill_backend() -> None:
+        stop(procs.pop("backend"))
+
+    failed = True
+    try:
+        start_backend()
+        procs["vite"] = spawn(
+            ["pnpm", "-C", str(ROOT / "glasses"), "exec", "vite", "--port", str(VITE_PORT),
+             "--strictPort"],
+            vite_env, ROOT,
+        )  # fmt: skip
+        url = f"http://localhost:{VITE_PORT}"
+        if not wait_http(url, 40):
+            print("FAIL vite did not come up")
+            return 1
+        with simulator(exe, url, SIM_PORT, 60) as (proc, f):
+            if f is None:
+                return 1
+            f.out = OUT
+            try:
+                walk(Run(f, args.time_scale), start_backend, kill_backend)
+                f.report("simulator alive", proc.poll() is None)
+            except httpx.HTTPError as e:
+                f.report("api/automation", False, repr(e))
+            failed = f.failed
+    except RuntimeError as e:
+        print(f"FAIL {e}")
+    finally:
+        for p in procs.values():
+            stop(p)
+        shutil.rmtree(tmp, ignore_errors=True)
+    print("RESULT:", "FAILED" if failed else "ok")
+    return int(failed)
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--time-scale", type=float, default=1.0, help="NOD_REPLAY_TIME_SCALE")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # run the finally blocks
+    sys.exit(run(p.parse_args()))
+
+
+if __name__ == "__main__":
+    main()
