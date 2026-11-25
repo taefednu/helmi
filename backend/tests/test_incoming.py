@@ -28,3 +28,18 @@ def test_incoming_is_absent_once_memory_is_gone(make_series: Callable[..., Serie
     env.ingest._parts.clear()  # pyright: ignore[reportPrivateUsage]  # as after a restart
     (card,) = env.queue()
     assert "incoming" not in card
+
+
+def test_card_has_voice_only_when_series_had_a_voice(make_series: Callable[..., Series]) -> None:
+    env = make_series(FakeStt("voice words"))
+    env.deliver(msg(msg_id=1, text="", voice_seconds=4))
+    env.clock.t += env.ingest.hub.settings.series_silence_seconds
+    env.close()
+    (card,) = env.queue()
+    assert card["has_voice"] is True
+    env2 = make_series()
+    env2.deliver(msg(msg_id=1, text="hello"))
+    env2.clock.t += env2.ingest.hub.settings.series_silence_seconds
+    env2.close()
+    (plain,) = env2.queue()
+    assert "has_voice" not in plain

@@ -147,6 +147,8 @@ class Hub:
         self.split_series: Callable[[str], None] | None = None
         # live: raw text of the card's series (memory only, INV-5); None after a restart
         self.incoming_text: Callable[[str], str | None] | None = None
+        # live: the card's series had a voice message (memory only)
+        self.has_voice: Callable[[str], bool] | None = None
         # live: pause = the AI reads nothing. resumed() runs on paused -> live; catch_up(go) runs
         # on the decision for the catch-up card (go = tap). Neither writes to the outside world.
         self.resumed: Callable[[], Awaitable[None]] | None = None
@@ -200,9 +202,11 @@ class Hub:
         await self._publish("agent.step", dump(AgentStep(card_id=card_id, text=text)))
 
     def view(self, card: Card) -> dict[str, Any]:
-        """The card as the client sees it: ``has_photo``, ``parts``, ``incoming`` are added here."""
+        """Added here: ``has_photo``, ``has_voice``, ``parts``, ``incoming``."""
         if card.status == "pending" and self.has_photo is not None and self.has_photo(card.id):
             card = card.model_copy(update={"has_photo": True})
+        if card.status == "pending" and self.has_voice is not None and self.has_voice(card.id):
+            card = card.model_copy(update={"has_voice": True})
         if card.status == "pending" and self.parts is not None and (n := self.parts(card.id)) > 1:
             card = card.model_copy(update={"parts": n})
         if card.status == "pending" and self.incoming_text is not None:

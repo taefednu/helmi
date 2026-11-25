@@ -70,6 +70,7 @@ class Card(_Model):
     queue_total: int | None = None
     undo_ms: int | None = Field(default=None, ge=0)  # approved only: ms left in the undo window
     has_photo: bool | None = None  # present (true) only while "Look at photo" can work; not stored
+    has_voice: bool | None = None  # present (true) when the series had a voice message; not stored
     parts: int = Field(default=1, ge=1)  # messages in the card's series; Split needs >= 2
     incoming: str | None = None  # raw text of the series for the glasses; memory + WS only (INV-5)
 

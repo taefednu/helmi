@@ -163,6 +163,7 @@ class LiveIngest:
         hub.parts = lambda cid: len(g[1]) if (g := self._parts.get(cid)) else 0
         hub.split_series = self.split
         hub.incoming_text = self._incoming_text
+        hub.has_voice = self._has_voice
         hub.catch_up = self.catch_up
         hub.resumed = self.resumed
 
@@ -465,6 +466,10 @@ class LiveIngest:
         self._parts.move_to_end(card_id)
         while len(self._parts) > PHOTO_CARDS_KEEP:
             self._parts.popitem(last=False)
+
+    def _has_voice(self, card_id: str) -> bool:
+        got = self._parts.get(card_id)
+        return bool(got) and any(i.kind == "voice" for i, _ in got[1])
 
     def _incoming_text(self, card_id: str) -> str | None:
         got = self._parts.get(card_id)
