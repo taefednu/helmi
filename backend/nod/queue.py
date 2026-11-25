@@ -1,1 +1,255 @@
-"""Card queue: statuses, TTL, ordering."""
+"""Card queue on SQLite: statuses, versions, TTL, idempotent decide.
+
+Time always comes in as ``now`` (aware). The queue never calls the executor
+and never writes outside the database.
+"""
+
+import json
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
+
+import aiosqlite
+from pydantic import TypeAdapter
+
+from nod.schemas import Action, Card, CardStatus
+
+ACTIVE: tuple[CardStatus, ...] = ("thinking", "pending", "approved", "executing")
+_ACTIONS = TypeAdapter(list[Action])
+_COLS = (
+    "id, version, status, created_at, pending_at, source, from_, gist, proposal, preview, actions"
+)
+
+DecideOutcome = Literal["unknown", "stale", "applied", "already", "expired"]
+
+
+@dataclass(frozen=True)
+class DecideResult:
+    outcome: DecideOutcome
+    card: Card | None  # None only for "unknown"; for "stale" it is the current card
+
+
+def _ts(dt: datetime | None) -> str | None:
+    # UTC ISO strings sort lexicographically in time order
+    return None if dt is None else dt.astimezone(UTC).isoformat()
+
+
+def _row_to_card(row: aiosqlite.Row) -> Card:
+    d: dict[str, Any] = dict(row)
+    d["from"] = d.pop("from_")
+    d["actions"] = _ACTIONS.validate_python(json.loads(d["actions"]))
+    return Card.model_validate(d)
+
+
+class Queue:
+    def __init__(self, db: aiosqlite.Connection, ttl_minutes: int) -> None:
+        self._db = db
+        self._ttl = timedelta(minutes=ttl_minutes)
+
+    # ── reads ────────────────────────────────────────────────────────────
+    async def _raw(self, card_id: str) -> Card | None:
+        async with self._db.execute(f"SELECT {_COLS} FROM cards WHERE id=?", (card_id,)) as cur:
+            row = await cur.fetchone()
+        return None if row is None else _row_to_card(row)
+
+    async def _positions(self) -> tuple[list[Card], int]:
+        marks = ",".join("?" * len(ACTIVE))
+        sql = f"SELECT {_COLS} FROM cards WHERE status IN ({marks}) ORDER BY created_at, id"
+        async with self._db.execute(sql, ACTIVE) as cur:
+            cards = [_row_to_card(r) for r in await cur.fetchall()]
+        total = len(cards)
+        for i, c in enumerate(cards, 1):
+            c.queue_pos, c.queue_total = i, total
+        return cards, total
+
+    async def get(self, card_id: str) -> Card | None:
+        card = await self._raw(card_id)
+        if card is None or card.status not in ACTIVE:
+            return card
+        for c in (await self._positions())[0]:
+            if c.id == card_id:
+                return c
+        return card
+
+    async def active(self) -> list[Card]:
+        return (await self._positions())[0]
+
+    # ── writes ───────────────────────────────────────────────────────────
+    async def create(self, card: Card, now: datetime) -> Card:
+        if card.status not in ("thinking", "pending"):
+            raise ValueError(f"cannot create card in status {card.status}")
+        card = card.model_copy(
+            update={
+                "version": 1,
+                "queue_pos": None,
+                "queue_total": None,
+                "pending_at": now if card.status == "pending" else None,
+            }
+        )
+        await self._db.execute(
+            f"INSERT INTO cards ({_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                card.id, card.version, card.status, _ts(card.created_at), _ts(card.pending_at),
+                card.source, card.from_, card.gist, card.proposal, card.preview,
+                _ACTIONS.dump_json(card.actions).decode(),
+            ),
+        )  # fmt: skip
+        await self._db.commit()
+        return await self._need(card.id)
+
+    async def _need(self, card_id: str) -> Card:
+        card = await self.get(card_id)
+        assert card is not None
+        return card
+
+    async def _change(
+        self,
+        card_id: str,
+        from_: tuple[CardStatus, ...],
+        sets: dict[str, Any],
+        bump: bool,
+    ) -> Card | None:
+        """Atomic UPDATE guarded by current status; None if card is missing or in another status."""
+        cols = ", ".join(f"{k}=?" for k in sets)
+        if bump:
+            cols = f"{cols}, version=version+1" if cols else "version=version+1"
+        marks = ",".join("?" * len(from_))
+        cur = await self._db.execute(
+            f"UPDATE cards SET {cols} WHERE id=? AND status IN ({marks})",
+            (*sets.values(), card_id, *from_),
+        )
+        await self._db.commit()
+        return await self._need(card_id) if cur.rowcount == 1 else None
+
+    async def update_content(
+        self,
+        card_id: str,
+        *,
+        gist: str | None = None,
+        proposal: str | None = None,
+        preview: str | None = None,
+        actions: list[Action] | None = None,
+    ) -> Card | None:
+        """Replace content of a thinking/pending card; version+1 only if something changed."""
+        cur = await self._raw(card_id)
+        if cur is None or cur.status not in ("thinking", "pending"):
+            return None
+        new = cur.model_copy(
+            update={
+                k: v
+                for k, v in (("gist", gist), ("proposal", proposal), ("preview", preview),
+                             ("actions", actions))
+                if v is not None
+            }
+        )  # fmt: skip
+        Card.model_validate(new.model_dump(by_alias=True))  # budgets
+        sets = self._content_sets(cur, new)
+        if not sets:
+            return await self._need(card_id)
+        return await self._change(card_id, ("thinking", "pending"), sets, bump=True)
+
+    @staticmethod
+    def _content_sets(old: Card, new: Card) -> dict[str, Any]:
+        sets: dict[str, Any] = {
+            k: getattr(new, k)
+            for k in ("gist", "proposal", "preview")
+            if getattr(new, k) != getattr(old, k)
+        }
+        if new.actions != old.actions:
+            sets["actions"] = _ACTIONS.dump_json(new.actions).decode()
+        return sets
+
+    async def set_pending(
+        self,
+        card_id: str,
+        now: datetime,
+        *,
+        gist: str | None = None,
+        proposal: str | None = None,
+        preview: str | None = None,
+        actions: list[Action] | None = None,
+    ) -> Card | None:
+        """thinking -> pending (after agent or voice edit): optional content, version+1 once."""
+        cur = await self._raw(card_id)
+        if cur is None or cur.status != "thinking":
+            return None
+        new = cur.model_copy(
+            update={
+                k: v
+                for k, v in (("gist", gist), ("proposal", proposal), ("preview", preview),
+                             ("actions", actions))
+                if v is not None
+            }
+        )  # fmt: skip
+        Card.model_validate(new.model_dump(by_alias=True))
+        sets = self._content_sets(cur, new) | {"status": "pending", "pending_at": _ts(now)}
+        return await self._change(card_id, ("thinking",), sets, bump=True)
+
+    async def begin_edit(self, card_id: str) -> Card | None:
+        """pending -> thinking (audio.start edit), version+1."""
+        return await self._change(card_id, ("pending",), {"status": "thinking"}, bump=True)
+
+    async def cancel_edit(self, card_id: str, now: datetime) -> Card | None:
+        """thinking -> pending without text change, version+1, TTL restarts."""
+        return await self._change(
+            card_id, ("thinking",), {"status": "pending", "pending_at": _ts(now)}, bump=True
+        )
+
+    async def mark_executing(self, card_id: str) -> Card | None:
+        return await self._change(card_id, ("approved",), {"status": "executing"}, bump=False)
+
+    async def mark_done(self, card_id: str) -> Card | None:
+        return await self._change(card_id, ("executing",), {"status": "done"}, bump=False)
+
+    async def mark_failed(self, card_id: str) -> Card | None:
+        return await self._change(card_id, ("executing",), {"status": "failed"}, bump=False)
+
+    def _is_due(self, card: Card, now: datetime) -> bool:
+        return card.pending_at is not None and card.pending_at + self._ttl <= now
+
+    async def _expire(self, card_id: str) -> Card | None:
+        return await self._change(card_id, ("pending",), {"status": "expired"}, bump=False)
+
+    async def decide(
+        self, card_id: str, decision: Literal["approve", "skip"], version: int, now: datetime
+    ) -> DecideResult:
+        card = await self.get(card_id)
+        if card is None:
+            return DecideResult("unknown", None)
+        if card.version != version:
+            return DecideResult("stale", card)
+        if card.status != "pending":
+            return DecideResult("already", card)
+        if self._is_due(card, now):
+            return DecideResult("expired", await self._expire(card_id) or card)
+        target = "approved" if decision == "approve" else "skipped"
+        cur = await self._db.execute(
+            "UPDATE cards SET status=? WHERE id=? AND status='pending' AND version=?",
+            (target, card_id, version),
+        )
+        await self._db.commit()
+        applied = cur.rowcount == 1
+        # on a lost race the card is re-read and classified as "already" (or "stale")
+        fresh = await self._need(card_id)
+        if applied:
+            return DecideResult("applied", fresh)
+        return DecideResult("stale" if fresh.version != version else "already", fresh)
+
+    async def expire_due(self, now: datetime) -> list[Card]:
+        async with self._db.execute(f"SELECT {_COLS} FROM cards WHERE status='pending'") as cur:
+            due = [_row_to_card(r) for r in await cur.fetchall()]
+        out: list[Card] = []
+        for c in due:
+            if self._is_due(c, now) and (changed := await self._expire(c.id)) is not None:
+                out.append(changed)
+        return out
+
+    async def clear(self) -> list[Card]:
+        """queue.clear: pending -> skipped. Contract is silent; other statuses are untouched."""
+        async with self._db.execute("SELECT id FROM cards WHERE status='pending'") as cur:
+            ids = [r["id"] for r in await cur.fetchall()]
+        out: list[Card] = []
+        for i in ids:
+            if c := await self._change(i, ("pending",), {"status": "skipped"}, bump=False):
+                out.append(c)
+        return out

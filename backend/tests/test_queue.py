@@ -1,0 +1,166 @@
+import asyncio
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from nod.db import open_db
+from nod.queue import Queue
+from nod.schemas import Card, TgSendMessage
+
+T0 = datetime(2026, 11, 25, 12, 0, tzinfo=UTC)
+TTL = 120
+
+
+def mk(cid: str, status: str = "pending", minutes: int = 0) -> Card:
+    return Card.model_validate(
+        {
+            "id": cid, "version": 7, "status": status,
+            "created_at": T0 + timedelta(minutes=minutes),
+            "source": "incoming", "from": "Amal", "gist": "g", "proposal": "p", "preview": "v",
+            "actions": [],
+        }
+    )  # fmt: skip
+
+
+def act(text: str) -> TgSendMessage:
+    return TgSendMessage(kind="tg.send_message", chat_id="1", chat_title="Amal", text=text)
+
+
+@pytest.fixture
+async def q() -> AsyncIterator[Queue]:
+    db = await open_db(":memory:")
+    yield Queue(db, TTL)
+    await db.close()
+
+
+async def test_create_pending_sets_pending_at_and_version(q: Queue) -> None:
+    c = await q.create(mk("a"), T0)
+    assert (c.version, c.pending_at, c.queue_pos, c.queue_total) == (1, T0, 1, 1)
+    t = await q.create(mk("b", "thinking", 1), T0)
+    assert t.pending_at is None and t.version == 1 and (t.queue_pos, t.queue_total) == (2, 2)
+
+
+async def test_get_unknown_and_actions_roundtrip(q: Queue) -> None:
+    assert await q.get("nope") is None
+    c = mk("a").model_copy(update={"actions": [act("hi")]})
+    got = await q.create(c, T0)
+    assert got.actions == [act("hi")]
+
+
+async def test_decide_unknown(q: Queue) -> None:
+    r = await q.decide("nope", "approve", 1, T0)
+    assert (r.outcome, r.card) == ("unknown", None)
+
+
+async def test_decide_stale_returns_current_card_and_changes_nothing(q: Queue) -> None:
+    await q.create(mk("a"), T0)
+    r = await q.decide("a", "approve", 2, T0)
+    assert r.outcome == "stale" and r.card is not None and r.card.version == 1
+    assert r.card.status == "pending"
+
+
+async def test_decide_applied_approve_and_skip_keep_version(q: Queue) -> None:
+    await q.create(mk("a"), T0)
+    await q.create(mk("b", minutes=1), T0)
+    ra = await q.decide("a", "approve", 1, T0)
+    rb = await q.decide("b", "skip", 1, T0)
+    assert ra.outcome == rb.outcome == "applied"
+    assert ra.card is not None and (ra.card.status, ra.card.version) == ("approved", 1)
+    assert rb.card is not None and (rb.card.status, rb.card.version) == ("skipped", 1)
+
+
+async def test_decide_already_on_repeat(q: Queue) -> None:
+    await q.create(mk("a"), T0)
+    await q.decide("a", "approve", 1, T0)
+    r = await q.decide("a", "approve", 1, T0)
+    assert r.outcome == "already" and r.card is not None and r.card.status == "approved"
+
+
+async def test_concurrent_approve_exactly_one_applied(q: Queue) -> None:
+    await q.create(mk("a"), T0)
+    rs = await asyncio.gather(*(q.decide("a", "approve", 1, T0) for _ in range(5)))
+    assert sorted(r.outcome for r in rs) == ["already"] * 4 + ["applied"]
+
+
+async def test_decide_on_expired_card_does_not_approve(q: Queue) -> None:
+    await q.create(mk("a"), T0)
+    r = await q.decide("a", "approve", 1, T0 + timedelta(minutes=TTL))
+    assert r.outcome == "expired" and r.card is not None and r.card.status == "expired"
+    assert (await q.decide("a", "approve", 1, T0)).outcome == "already"
+
+
+async def test_version_rules(q: Queue) -> None:
+    await q.create(mk("a"), T0)
+    c = await q.update_content("a", gist="new")
+    assert c is not None and c.version == 2 and c.gist == "new"
+    c = await q.update_content("a", gist="new")  # no change
+    assert c is not None and c.version == 2
+    c = await q.update_content("a", actions=[act("x")])
+    assert c is not None and c.version == 3
+    c = await q.begin_edit("a")
+    assert c is not None and (c.status, c.version) == ("thinking", 4)
+    c = await q.cancel_edit("a", T0)
+    assert c is not None and (c.status, c.version, c.gist) == ("pending", 5, "new")
+    await q.begin_edit("a")
+    c = await q.set_pending("a", T0, preview="edited", proposal="Send")
+    assert c is not None and (c.status, c.version, c.preview) == ("pending", 7, "edited")
+
+
+async def test_transitions_guard_status(q: Queue) -> None:
+    await q.create(mk("a"), T0)
+    assert await q.mark_executing("a") is None  # pending, not approved
+    assert await q.cancel_edit("a", T0) is None
+    await q.decide("a", "approve", 1, T0)
+    ex = await q.mark_executing("a")
+    assert ex is not None and ex.status == "executing"
+    done = await q.mark_done("a")
+    assert done is not None and (done.status, done.version, done.queue_pos) == ("done", 1, None)
+
+
+async def test_mark_failed(q: Queue) -> None:
+    await q.create(mk("a"), T0)
+    await q.decide("a", "approve", 1, T0)
+    await q.mark_executing("a")
+    f = await q.mark_failed("a")
+    assert f is not None and f.status == "failed"
+
+
+async def test_expire_due_boundary(q: Queue) -> None:
+    await q.create(mk("a"), T0)
+    assert await q.expire_due(T0 + timedelta(minutes=TTL, seconds=-1)) == []
+    out = await q.expire_due(T0 + timedelta(minutes=TTL))
+    assert [(c.id, c.status) for c in out] == [("a", "expired")]
+    assert await q.expire_due(T0 + timedelta(days=1)) == []
+
+
+async def test_expire_skips_thinking_and_approved(q: Queue) -> None:
+    await q.create(mk("t", "thinking"), T0)
+    await q.create(mk("p", minutes=1), T0)
+    await q.decide("p", "approve", 1, T0)
+    assert await q.expire_due(T0 + timedelta(days=1)) == []
+
+
+async def test_active_filters_and_orders_with_positions(q: Queue) -> None:
+    for i, cid in enumerate(["c", "a", "b", "d", "e"]):
+        await q.create(mk(cid, minutes=i), T0)
+    await q.decide("a", "skip", 1, T0)  # skipped
+    await q.decide("b", "approve", 1, T0)
+    await q.mark_executing("b")
+    await q.mark_done("b")  # done
+    await q.decide("d", "approve", 1, T0)  # approved: still active
+    out = await q.active()
+    got = [(c.id, c.queue_pos, c.queue_total) for c in out]
+    assert got == [("c", 1, 3), ("d", 2, 3), ("e", 3, 3)]
+    await q.expire_due(T0 + timedelta(days=1))  # c and e expire
+    assert [c.id for c in await q.active()] == ["d"]
+
+
+async def test_clear_skips_pending_only(q: Queue) -> None:
+    await q.create(mk("p"), T0)
+    await q.create(mk("t", "thinking", 1), T0)
+    await q.create(mk("x", minutes=2), T0)
+    await q.decide("x", "approve", 1, T0)
+    out = await q.clear()
+    assert [(c.id, c.status) for c in out] == [("p", "skipped")]
+    assert [c.id for c in await q.active()] == ["t", "x"]
