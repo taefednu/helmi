@@ -51,6 +51,10 @@ class FakeTg:
         self.floods: list[int] = []  # FloodWait seconds to raise on the next sends, in order
         self.infos: dict[str, ChatInfo] = {}
         self.archived: set[str] = set()
+        self.own_texts: dict[str, list[str]] = {}  # chat id -> user's texts, newest first
+        self.history_calls: list[tuple[str, int, int]] = []  # (chat_id, limit, scan)
+        self.lookups: list[str] = []  # every chat_id any method was asked about
+        self.media_downloads = 0
         # like Telethon: every add_event_handler call adds one more handler
         self.handlers: list[Callable[[IncomingMessage], Awaitable[None]]] = []
 
@@ -94,6 +98,7 @@ class FakeTg:
         return self.handlers[0] if self.handlers else None
 
     async def chat_info(self, chat_id: str) -> ChatInfo:
+        self.lookups.append(chat_id)
         return self.infos[chat_id]
 
     async def is_archived(self, chat_id: str) -> bool:
@@ -110,3 +115,8 @@ class FakeTg:
 
     async def send_link(self, chat_id: str, url: str, text: str | None) -> int:
         return await self.send_text(chat_id, f"{text} {url}", None)
+
+    async def my_recent_texts(self, chat_id: str, limit: int, scan: int) -> list[str]:
+        self.lookups.append(chat_id)
+        self.history_calls.append((chat_id, limit, scan))
+        return self.own_texts.get(chat_id, [])[:limit]

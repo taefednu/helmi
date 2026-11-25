@@ -70,6 +70,11 @@ class Settings(BaseSettings):
     voice_max_bytes: int = Field(25 * 1024 * 1024, validation_alias="NOD_VOICE_MAX_BYTES")
     voice_max_seconds: int = Field(600, validation_alias="NOD_VOICE_MAX_SECONDS")
 
+    # Style samples (spec.md section 6): the user's own latest texts in the one chat being answered.
+    # ``scan`` caps how many latest messages (both sides) one read looks through.
+    style_max_messages: int = Field(50, validation_alias="NOD_STYLE_MAX_MESSAGES")
+    style_scan_messages: int = Field(200, validation_alias="NOD_STYLE_SCAN_MESSAGES")
+
     # STT: STT_PROVIDER picks the live one; both keys may be set to compare providers.
     stt_provider: Literal["", "groq", "openai"] = Field("", validation_alias="STT_PROVIDER")
     groq_api_key: SecretStr = Field(SecretStr(""), validation_alias="GROQ_API_KEY")

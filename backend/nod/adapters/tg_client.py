@@ -109,6 +109,10 @@ class TgClient(Protocol):
     async def title(self, chat_id: str) -> str: ...
     async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int: ...
     async def send_link(self, chat_id: str, url: str, text: str | None) -> int: ...
+    async def my_recent_texts(self, chat_id: str, limit: int, scan: int) -> list[str]:
+        """The user's own latest plain texts in this one chat, newest first, at most ``limit``,
+        looking at no more than ``scan`` latest messages. Never downloads media."""
+        ...
 
 
 def _peer(chat_id: str) -> int | str:
@@ -261,3 +265,22 @@ class TelethonClient:
             return (await self._c.send_message(_peer(chat_id), body, link_preview=True)).id
         except errors.FloodWaitError as e:
             raise TgFloodWait(e.seconds) from None
+
+    async def my_recent_texts(self, chat_id: str, limit: int, scan: int) -> list[str]:
+        # Telethon (client/messages.py, _MessagesIter): in a private chat Telegram ignores
+        # ``from_user``, so Telethon filters on the client and keeps paging until ``limit`` own
+        # messages are found, which can walk the whole history. So: plain history with a hard
+        # cap of ``scan`` messages (one server request ``limit=scan``), own ones kept here.
+        out: list[str] = []
+        async for m in self._c.iter_messages(_peer(chat_id), limit=scan):
+            # media (even with a caption) and service messages are skipped; a link preview is
+            # not media for this purpose, the typed text is still the user's own
+            if not m.out or m.action is not None:
+                continue
+            if m.media and not isinstance(m.media, types.MessageMediaWebPage):
+                continue
+            if m.raw_text:
+                out.append(m.raw_text)
+                if len(out) >= limit:
+                    break
+        return out

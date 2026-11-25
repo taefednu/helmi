@@ -461,3 +461,8 @@ def test_reconnect_does_not_double_the_cards(make_env: Callable[..., Env]) -> No
         frames_until(ws, "card.new")
     q = env.client.get(f"/api/queue?token={env.token}").json()
     assert len(q) == 1 and len(env.tg.handlers) == 1
+
+
+def test_connecting_telegram_reads_no_history(make_env: Callable[..., Env]) -> None:
+    env = make_env(authorized=True)  # startup: on_connected -> attach (style rule 6)
+    assert env.tg.history_calls == [] and env.tg.lookups == []
