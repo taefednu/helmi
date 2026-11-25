@@ -409,13 +409,20 @@ def test_pair_poll_404_after_expiry_and_after_max_fails(make_env: Callable[..., 
     assert c.get(f"/api/pair/{pid}").status_code == 404
 
 
-def test_pair_start_caps_live_codes_and_prunes_expired(make_env: Callable[..., Env]) -> None:
+def test_pair_start_evicts_oldest_live_code(make_env: Callable[..., Env]) -> None:
     env = make_env()
     c, cap = env.client, env.hub.settings.pair_max_live_codes
+    ids: list[str] = []
     for _ in range(cap):
-        assert c.post("/api/pair/start").status_code == 200
-    r = c.post("/api/pair/start")
-    assert r.status_code == 429 and r.json()["code"] == "bad_request"
+        env.clock.t += timedelta(seconds=1)
+        r = c.post("/api/pair/start")
+        assert r.status_code == 200
+        ids.append(r.json()["pair_id"])
+    env.clock.t += timedelta(seconds=1)
+    assert c.post("/api/pair/start").status_code == 200  # no refusal: the oldest is evicted
+    assert c.get(f"/api/pair/{ids[0]}").status_code == 404
+    assert all(c.get(f"/api/pair/{i}").status_code == 200 for i in ids[1:])
+    assert env.call(lambda: _count(env)) == cap
     env.clock.t += timedelta(minutes=env.hub.settings.pair_code_ttl_minutes + 1)
     assert c.post("/api/pair/start").status_code == 200  # expired rows are pruned
     assert env.call(lambda: _count(env)) == 1

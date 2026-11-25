@@ -255,12 +255,14 @@ class Hub:
                 log.error("card %s could not be failed: %s", cid, type(e2).__name__)
 
     # ── pairing ──────────────────────────────────────────────────────────
-    async def pair_start(self) -> dict[str, str] | None:
-        """None: too many live unpaired codes (anyone can call this, so the table is capped)."""
+    async def pair_start(self) -> dict[str, str]:
+        """Anyone can call this, so live unpaired codes are capped by evicting the oldest."""
         await self.db.execute("DELETE FROM pairs WHERE expires_at <= ?", (_ts(self.now()),))
         await self.db.commit()
-        if len(await self._live_pairs()) >= self.settings.pair_max_live_codes:
-            return None
+        live = sorted(await self._live_pairs(), key=lambda r: (r["expires_at"], r["id"]))
+        for r in live[: max(0, len(live) - self.settings.pair_max_live_codes + 1)]:
+            await self.db.execute("DELETE FROM pairs WHERE id=?", (r["id"],))
+        await self.db.commit()
         async with self.db.execute("SELECT code FROM pairs WHERE token IS NULL") as cur:
             taken = {r["code"] for r in await cur.fetchall()}
         code = f"{secrets.randbelow(10**6):06d}"
@@ -562,10 +564,7 @@ def build_router() -> tuple[APIRouter, APIRouter]:
 
     @public.post("/api/pair/start")
     async def pair_start(hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
-        st = await hub.pair_start()
-        if st is None:
-            return _err(429, "bad_request", "too many pairing codes")
-        return JSONResponse(st)
+        return JSONResponse(await hub.pair_start())
 
     @public.post("/api/pair/confirm", dependencies=[Depends(require_local)])
     async def pair_confirm(  # pyright: ignore[reportUnusedFunction]
