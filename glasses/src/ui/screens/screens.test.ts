@@ -1,0 +1,197 @@
+import { describe, expect, it } from 'vitest'
+import { validateEvenHubPageContainer, TextContainerProperty } from '@evenrealities/even_hub_sdk'
+import type { Card } from '../../api/types'
+import { BUDGET } from '../../lib/budget'
+import { seed } from '../../mocks/seed'
+import { initialState, type AppState, type Screen } from '../../state/machine'
+import { cardScreen } from './card'
+import { pageFor, type PageSpec } from './index'
+import { levelBar } from './listening'
+
+const seg = new Intl.Segmenter()
+const len = (s: string) => Array.from(seg.segment(s)).length
+const long = (n: number) => 'Oʻzbek 😀 مرحبا '.repeat(n)
+const banned = /[✓✕ʻ]/
+
+const SCREENS: Screen[] = [
+  'pairing',
+  'idle',
+  'card',
+  'listening',
+  'thinking',
+  'done',
+  'failed',
+  'offline',
+]
+
+const NOW = new Date('2026-11-26T15:05:00+05:00')
+const base = seed(NOW).queue
+const mk = (i: number, over: Partial<Card> = {}): Card => ({
+  id: `c${i}`,
+  status: 'pending',
+  created_at: new Date(NOW.getTime() - i * 60_000).toISOString(),
+  source: 'incoming',
+  from: 'Amal',
+  gist: 'Asks to meet',
+  proposal: 'Reply',
+  preview: 'Sure',
+  actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'Amal', text: 'Sure' }],
+  ...over,
+})
+const nasty = mk(0, {
+  from: long(30),
+  gist: long(30),
+  proposal: long(30),
+  preview: long(30) + '\n\n\n\n' + long(5),
+  actions: [
+    { kind: 'tg.send_message', chat_id: '1', chat_title: long(9), text: long(30) },
+    {
+      kind: 'tg.send_link',
+      chat_id: '1',
+      chat_title: 'x',
+      url: 'https://e.com/' + 'a'.repeat(300),
+    },
+    { kind: 'cal.create_event', title: long(30), start: 'x', end: 'y' },
+    { kind: 'reminder.create', text: long(30), at: 'z' },
+  ],
+})
+const composite = mk(0, {
+  proposal: 'Reply + event',
+  actions: [
+    { kind: 'tg.send_message', chat_id: '1', chat_title: 'Amal', text: 'Yes, Thursday works' },
+    { kind: 'cal.create_event', title: 'Pitch review', start: 'x', end: 'y' },
+  ],
+})
+
+const QUEUES: Record<string, Card[]> = {
+  empty: [],
+  one: [mk(1)],
+  fifty: Array.from({ length: 50 }, (_, i) => mk(i)),
+  nasty: [nasty],
+  composite: [composite],
+  seed: base,
+}
+
+function stateOf(screen: Screen, queue: Card[], paused: boolean): AppState {
+  const s = initialState('idle')
+  return {
+    ...s,
+    screen,
+    queue,
+    cardId: queue[0]?.id ?? null,
+    index: 0,
+    steps: [long(3), long(3), long(3), long(3)],
+    slow: true,
+    level: 1,
+    listening: { via: 'menu', purpose: 'command', returnTo: 'idle' },
+    doneSummary: [long(3), long(3), long(3), long(3)],
+    failureText: long(10),
+    offlinePrev: 'idle',
+    pairing: { code: long(5), url: 'https://' + 'a'.repeat(300) },
+    status: { ...s.status, agent: paused ? 'paused' : 'live', done_today: 99999 },
+  }
+}
+
+/** Бюджеты по имени контейнера (графемы): строка + запас на служебные знаки шаблонов. */
+const LIMITS: Record<string, number> = {
+  hdr: 20,
+  ftr: 60,
+  meta: BUDGET.from + 20,
+  gist: BUDGET.gist,
+  prop: BUDGET.proposal + 2,
+  prev: BUDGET.preview,
+  hint: 40,
+  main: BUDGET.screen,
+}
+
+function check(p: PageSpec, label: string) {
+  const cs = p.containers
+  expect(cs.length, label).toBeLessThanOrEqual(8)
+  expect(cs.filter((c) => c.capture).length, label).toBe(1)
+  expect(new Set(cs.map((c) => c.id)).size, label).toBe(cs.length)
+  expect(new Set(cs.map((c) => c.name)).size, label).toBe(cs.length)
+  for (const c of cs) {
+    expect(
+      c.x >= 0 && c.y >= 0 && c.x + c.w <= 576 && c.y + c.h <= 288,
+      `${label} ${c.name} bounds`,
+    ).toBe(true)
+    expect(c.name.length).toBeLessThanOrEqual(16)
+    expect(c.content, `${label} ${c.name}`).not.toMatch(banned)
+    expect(len(c.content), `${label} ${c.name} budget`).toBeLessThanOrEqual(LIMITS[c.name] ?? 0)
+  }
+  for (const [i, a] of cs.entries())
+    for (const b of cs.slice(i + 1))
+      expect(
+        a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h,
+        `${label} ${a.name}/${b.name} overlap`,
+      ).toBe(false)
+  expect(len(cs.map((c) => c.content).join('\n')), `${label} page`).toBeLessThanOrEqual(
+    BUDGET.screen,
+  )
+  const sdk = validateEvenHubPageContainer({
+    textObject: cs.map(
+      (c) => new TextContainerProperty({ containerID: c.id, textColor: c.brightness }),
+    ),
+  })
+  expect(sdk.valid, label).toBe(true)
+}
+
+describe('screens', () => {
+  for (const screen of SCREENS)
+    for (const [qn, queue] of Object.entries(QUEUES))
+      for (const paused of [false, true])
+        it(`${screen} / ${qn} / ${paused ? 'paused' : 'live'}`, () => {
+          const s = stateOf(screen, queue, paused)
+          check(pageFor(s), `${screen}/${qn}`)
+          // offline поверх каждого экрана
+          check(
+            pageFor({
+              ...s,
+              screen: 'offline',
+              offlinePrev: screen === 'offline' ? 'idle' : screen,
+            }),
+            `offline over ${screen}`,
+          )
+        })
+
+  it('empty idle shows 0 waiting and no review prompt', () => {
+    const c = pageFor(stateOf('idle', [], false)).containers.find((x) => x.name === 'main')
+    expect(c?.content).toBe('0 waiting\n\nHold to give a command')
+  })
+
+  it('composite card: one preview line per action, kinds in proposal', () => {
+    const p = cardScreen(stateOf('card', [composite], false), NOW)
+    const get = (n: string) => p.containers.find((c) => c.name === n)?.content
+    expect(get('prop')).toBe('▶ 2 actions: reply, event')
+    expect(get('prev')).toBe('reply: Yes, Thursday works\nevent: Pitch review')
+    expect(get('meta')).toBe('1/1 · Amal · now')
+  })
+
+  it('card age and held hint', () => {
+    const c = mk(1, {
+      status: 'executing',
+      created_at: new Date(NOW.getTime() - 125 * 60_000).toISOString(),
+    })
+    const p = cardScreen(stateOf('card', [c], false), NOW)
+    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe('1/1 · Amal · 2h')
+    expect(p.containers.find((x) => x.name === 'hint')?.content).toContain('sending')
+  })
+
+  it('menu only where it makes sense, listening level grows', () => {
+    expect(pageFor(stateOf('idle', [], false)).menu).toBe(true)
+    expect(pageFor(stateOf('card', [mk(1)], false)).menu).toBe(true)
+    expect(pageFor(stateOf('listening', [], false)).menu).toBe(false)
+    expect(levelBar(0)).toBe('▁')
+    expect(levelBar(1)).toBe('▁▂▃▅▆')
+  })
+
+  it('thinking shows at most 3 steps and the slow hint', () => {
+    const c = pageFor(stateOf('thinking', [], false)).containers[0]
+    expect(c?.content.split('\n').length).toBe(5)
+  })
+
+  it('failed with empty reason falls back', () => {
+    const c = pageFor({ ...stateOf('failed', [], false), failureText: '' }).containers[0]
+    expect(c?.content).toBe('Failed\nSomething went wrong')
+  })
+})

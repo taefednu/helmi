@@ -19,10 +19,33 @@ export const copy = {
       `${pos}/${total} · ${fit(from, BUDGET.from)} · ${age}`,
     proposal: (text: string) => `▶ ${fit(text, BUDGET.proposal)}`,
     hint: 'tap: do it · 2×: skip · swipe: next',
+    /** Карточка уже не ждёт тапа (approved/executing/expired): подсказка вместо `hint`. */
+    held: {
+      approved: 'approved · 2×: close',
+      executing: 'sending… · 2×: close',
+      expired: 'expired · 2×: close',
+    },
+    age: {
+      now: 'now',
+      unknown: '?',
+      min: (n: number) => `${n}m`,
+      hour: (n: number) => `${n}h`,
+      day: (n: number) => `${n}d`,
+    },
+    /** Составная карточка (2+ действий одному человеку): `proposal` и строки `preview`. */
+    kind: {
+      'tg.send_message': 'reply',
+      'tg.send_link': 'link',
+      'cal.create_event': 'event',
+      'reminder.create': 'reminder',
+    },
+    composite: (kinds: string[]) => `${kinds.length} actions: ${kinds.join(', ')}`,
+    actionLine: (kind: string, body: string) => `${kind}: ${body}`,
   },
   listening: {
     title: '● Listening…',
     release: 'release to send',
+    tapToSend: 'tap to send',
     level: ['▁', '▂', '▃', '▅', '▆'],
   },
   thinking: {
@@ -35,6 +58,12 @@ export const copy = {
     sentTo: (name: string) => `Sent to ${fit(name, BUDGET.from)}`,
     event: (when: string) => `Event: ${fit(when, BUDGET.from)}`,
   },
+  failed: {
+    title: 'Failed',
+    unknown: 'Something went wrong',
+    /** Причина от бэкенда ≤ 40 (контракт card.failed.error). */
+    reason: (text: string) => fit(text, BUDGET.proposal),
+  },
   offline: {
     title: "Can't reach Nod",
     retrying: 'retrying…',
@@ -43,6 +72,7 @@ export const copy = {
     title: 'Pair Nod',
     open: (url: string) => `Open ${fit(url, BUDGET.url)} on your laptop`,
     code: (code: string) => `Code: ${fit(code, BUDGET.code)}`,
+    waiting: 'Waiting for code…',
   },
   menu: {
     command: 'Command',

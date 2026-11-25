@@ -1,0 +1,121 @@
+import {
+  CreateStartUpPageContainer,
+  MenuContainerProperty,
+  MenuItemProperty,
+  RebuildPageContainer,
+  StartUpPageCreateResult,
+  TextContainerProperty,
+  TextContainerUpgrade,
+  type EvenAppBridge,
+} from '@evenrealities/even_hub_sdk'
+import type { AppState } from '../state/machine'
+import { menuItems } from './menu'
+import { pageFor, type ContainerSpec, type PageSpec } from './screens'
+
+export type RenderBridge = Pick<
+  EvenAppBridge,
+  'createStartUpPageContainer' | 'rebuildPageContainer' | 'textContainerUpgrade'
+>
+
+const property = (c: ContainerSpec) =>
+  new TextContainerProperty({
+    xPosition: c.x,
+    yPosition: c.y,
+    width: c.w,
+    height: c.h,
+    borderWidth: c.borderWidth ?? 0,
+    borderColor: 5,
+    borderRadius: c.borderRadius ?? 0,
+    paddingLength: c.padding,
+    containerID: c.id,
+    containerName: c.name,
+    isEventCapture: c.capture ? 1 : 0,
+    content: c.content,
+    textColor: c.brightness,
+  })
+
+/** Раскладка без текста: если она не изменилась, хватит textContainerUpgrade. */
+const layoutKey = (p: PageSpec, menu: string): string =>
+  JSON.stringify([p.containers.map((c) => ({ ...c, content: '' })), p.menu ? menu : null])
+
+/** Логируем код/операцию, но не тексты карточек (приватность). */
+const logFail = (op: string, code: unknown) => console.error('[nod] render failed', op, code)
+
+export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => PageSpec = pageFor) {
+  let created = false
+  /** Что сейчас на очках; null = неизвестно (после сбоя), следующий render пересоберёт страницу. */
+  let shown: { page: PageSpec; key: string } | null = null
+  let latest: AppState | null = null
+  let queue: Promise<void> = Promise.resolve()
+
+  async function apply(state: AppState): Promise<void> {
+    const page = screen(state)
+    const items = menuItems(state)
+    const key = layoutKey(page, JSON.stringify(items))
+    const menuObject = page.menu
+      ? new MenuContainerProperty({ menuItems: items.map((i) => new MenuItemProperty(i)) })
+      : undefined
+    const build = {
+      containerTotalNum: page.containers.length,
+      textObject: page.containers.map(property),
+    }
+
+    if (!created) {
+      const code = await bridge.createStartUpPageContainer(
+        new CreateStartUpPageContainer({ ...build, menuObject }),
+      )
+      if (code !== StartUpPageCreateResult.success) return logFail('create', code)
+      created = true
+    } else if (shown?.key === key) {
+      const before = shown.page.containers
+      for (const c of page.containers) {
+        const old = before.find((b) => b.id === c.id)?.content ?? ''
+        if (old === c.content) continue
+        const ok = await bridge.textContainerUpgrade(
+          new TextContainerUpgrade({
+            containerID: c.id,
+            containerName: c.name,
+            contentOffset: 0,
+            // UTF-16 длина ≥ числа символов: замена всего старого текста
+            contentLength: Math.max(old.length, c.content.length),
+            content: c.content,
+          }),
+        )
+        if (!ok) {
+          shown = null
+          return logFail('upgrade', c.name)
+        }
+      }
+    } else {
+      const ok = await bridge.rebuildPageContainer(
+        new RebuildPageContainer({ ...build, menuObject }),
+      )
+      if (!ok) {
+        shown = null
+        return logFail('rebuild', false)
+      }
+    }
+    shown = { page, key }
+  }
+
+  async function flush(): Promise<void> {
+    const state = latest
+    latest = null
+    if (!state) return // более новый render уже отрисован
+    try {
+      await apply(state)
+    } catch (e) {
+      shown = null
+      logFail('throw', e instanceof Error ? e.name : typeof e)
+    }
+  }
+
+  return {
+    /** Вызовы моста идут строго по очереди; промежуточные состояния отбрасываются. */
+    render(state: AppState): Promise<void> {
+      latest = state
+      queue = queue.then(flush)
+      return queue
+    },
+  }
+}
