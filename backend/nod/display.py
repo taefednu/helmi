@@ -57,8 +57,18 @@ def graphemes(s: str) -> list[str]:
 
 
 def _cut(s: str, n: int) -> str:
+    """At most ``n`` graphemes AND ``n`` code points: the Card schema counts code points."""
     g = graphemes(s)
-    return s if len(g) <= n else "".join(g[: n - 1]).rstrip() + ELLIPSIS
+    if len(g) <= n and len(s) <= n:
+        return s
+    out: list[str] = []
+    cp = 0
+    for x in g[: n - 1]:
+        if cp + len(x) > n - 1:
+            break
+        out.append(x)
+        cp += len(x)
+    return "".join(out).rstrip() + ELLIPSIS
 
 
 def _lines(s: str, links: bool) -> list[str]:
@@ -96,7 +106,7 @@ def gist(s: str) -> str:
     if not lines:
         return ""
     text = "\n".join(lines[:GIST_LINES])
-    if len(lines) <= GIST_LINES and len(graphemes(text)) <= GIST_MAX:
+    if len(lines) <= GIST_LINES and len(graphemes(text)) <= GIST_MAX and len(text) <= GIST_MAX:
         return text
     head = _SENTENCE.split(lines[0], maxsplit=1)[0]
     return _cut(head + ELLIPSIS, GIST_MAX)

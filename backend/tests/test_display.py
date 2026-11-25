@@ -65,9 +65,20 @@ def test_empty_and_blank() -> None:
 
 
 def test_from_cut_by_graphemes_not_codepoints() -> None:
-    # combining marks must not be split from their base
-    out = d.from_("é" * 30)
-    assert out == "é" * 23 + "…"
+    # combining marks must not be split from their base; the code points fit the limit too
+    out = d.from_("e\u0301" * 30)
+    assert out == "e\u0301" * 11 + "…"
+    assert len(out) <= d.FROM_MAX
+
+
+def test_from_fits_the_card_schema_in_code_points() -> None:
+    name = "प्रियंका शर्मा कृष्णमूर्ति श्रीनिवासन"  # 22 graphemes, 37 code points
+    out = d.from_(name)
+    assert len(d.graphemes(out)) <= d.FROM_MAX and len(out) <= d.FROM_MAX
+    assert out.endswith("…") and name.startswith(out[:-1])
+    for f, n in ((d.proposal, d.PROPOSAL_MAX), (d.preview, d.PREVIEW_MAX)):
+        assert len(f(name * 8)) <= n
+    assert len(d.gist(name * 4)) <= d.GIST_MAX
 
 
 def test_proposal_and_preview_limits() -> None:
