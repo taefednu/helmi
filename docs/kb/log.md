@@ -2,6 +2,14 @@
 
 Свежие записи сверху. Одна запись на фазу: что сделано, коммиты, тег, что осталось.
 
+## 25.11.2026 — Фаза 0, решения Илиана и закрытие расхождений
+- Окружение: обёртка `~/.local/bin/evenhub-simulator` и `~/.local/opt/webkit` (+ `webkit-debs`, `wk41`) удалены, симулятор работает на системной `libwebkit2gtk-4.1-0`. Песочница проверена (PID namespace, `.env` замаскирован, запись вне проекта и сеть вне allowlist закрыты), `failIfUnavailable: true`, `UV_CACHE_DIR=.uv-cache`.
+- `pnpm smoke` зелёный: `OK: ready, frame lit (902 px), changed after double_click, simulator alive`. Новая проверка «процесс жив» краснеет, если убить нативный процесс симулятора.
+- Push: обычный — сам после зелёных проверок; `guard-bash` пропускает только `git push [-u] [origin [ref]]` (пять раундов замечаний security review, пробы 31+12+4). Remote не настроен.
+- Документы: ⚠ со стека и языка сняты, Р1–Р16 закрыты (таблица — `decisions.md` §Расхождения), STT-домен в allowlist песочницы — `open-questions.md` #3.
+- Проверки в песочнице: glasses typecheck/lint/test, backend ruff/pyright/pytest (19), tools ruff — зелёные.
+- Осталось: #5 (Кристина в демо?) — Илиану; `audio.cancel` — к ревью контракта фазы 2; `'` в шрифте очков — скриншот в фазе 1. Дальше `/phase 1`.
+
 ## 25.11.2026 — Фаза 0, доводка харнесса по проверке безопасности
 - `guard-bash`: закрыты обходы чтения `.env` (`<.env`, `{.env,}`) и вывода окружения (`env | grep`, `sudo env`, `export -p`, `declare -x`, `set`, `/proc/*/environ`, `find` с удалением/exec); проба 50/50. Хук — страховка от ошибок агента, не граница безопасности.
 - По решению Илиана защита секретов перенесена в `.claude/settings.json`: deny `Read` на секреты + `sandbox.enabled` (распространяет запреты на Bash), сеть песочницы — реестры, GitHub, api.anthropic.com. Широкие разрешения сужены (голые интерпретаторы, `find`, `curl`, `git branch`); команды вне песочницы — через `ask`.
