@@ -75,6 +75,14 @@ export function createStore(bridge: StoreBridge) {
       }
     },
 
+    async clearToken(): Promise<void> {
+      try {
+        await bridge.setLocalStorage(TOKEN_KEY, '') // loadToken читает '' как «токена нет»
+      } catch (e) {
+        warn('token clear failed', e)
+      }
+    },
+
     async saveToken(token: string): Promise<void> {
       try {
         await bridge.setLocalStorage(TOKEN_KEY, token)

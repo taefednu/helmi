@@ -1,12 +1,22 @@
 import type { Card, ServerEvent } from './types'
 
+/** Спаривание (только live): код и адрес для экрана PAIRING; code=null — код ещё запрашивается. */
+export interface PairingInfo {
+  code: string | null
+  url: string
+}
+
 /**
  * Клиент бэкенда. Одна форма для mock (`mock.ts`, фаза 1) и live (`live.ts`, фаза 2):
  * машина состояний и main.ts не знают, какой из них работает.
  */
 export interface NodApi {
   /** Подключиться; первым событием всегда приходит `hello`. Возвращает отписку. */
-  connect(onEvent: (event: ServerEvent) => void, onConnection: (up: boolean) => void): () => void
+  connect(
+    onEvent: (event: ServerEvent) => void,
+    onConnection: (up: boolean) => void,
+    onPairing?: (info: PairingInfo) => void,
+  ): () => void
   /** Перечитать очередь (все активные: thinking, pending, approved, executing): `Refresh` в меню и возврат из фона. */
   fetchQueue(): Promise<Card[]>
   decide(cardId: string, decision: 'approve' | 'skip', version: number): Promise<void>

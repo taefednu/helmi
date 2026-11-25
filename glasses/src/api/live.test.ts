@@ -1,0 +1,288 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NET } from '../config'
+import { seed } from '../mocks/seed'
+import { createLiveApi, type LiveTokenStore, type WsLike } from './live'
+import type { ServerEvent } from './types'
+
+class FakeWs implements WsLike {
+  static all: FakeWs[] = []
+  readyState = 1
+  sent: (string | Uint8Array)[] = []
+  closed = false
+  onmessage: ((ev: { data: unknown }) => void) | null = null
+  onclose: (() => void) | null = null
+  onerror: (() => void) | null = null
+  constructor(readonly url: string) {
+    FakeWs.all.push(this)
+  }
+  send(d: string | Uint8Array): void {
+    this.sent.push(d)
+  }
+  close(): void {
+    this.closed = true
+  }
+  push(e: unknown): void {
+    this.onmessage?.({ data: JSON.stringify(e) })
+  }
+  /** Отправленные JSON-сообщения (без бинарных кадров). */
+  json(): { type: string; payload: Record<string, unknown> }[] {
+    return this.sent.filter((x): x is string => typeof x === 'string').map((x) => JSON.parse(x))
+  }
+}
+
+const s = seed()
+const hello = { type: 'hello', payload: { status: s.status, queue: s.queue } }
+const flush = async (): Promise<void> => void (await vi.advanceTimersByTimeAsync(0))
+
+function setup(
+  opts: { token?: string | null; mode?: 'live' | 'replay'; fetch?: typeof fetch } = {},
+) {
+  let stored: string | null = opts.token === undefined ? 'tok' : opts.token
+  const tokens: LiveTokenStore = {
+    loadToken: () => Promise.resolve(stored),
+    saveToken: (t) => Promise.resolve(void (stored = t)),
+    clearToken: () => Promise.resolve(void (stored = null)),
+  }
+  const events: ServerEvent[] = []
+  const conn: boolean[] = []
+  const pairs: { code: string | null; url: string }[] = []
+  const fetchFn = vi.fn(opts.fetch ?? (() => Promise.resolve(new Response('{}', { status: 200 }))))
+  const api = createLiveApi({
+    mode: opts.mode ?? 'live',
+    apiUrl: 'http://api.test',
+    wsUrl: 'ws://api.test/ws',
+    tokens,
+    createSocket: (url) => new FakeWs(url),
+    fetch: (u, i) => fetchFn(u, i),
+  })
+  const stop = api.connect(
+    (e) => events.push(e),
+    (up) => conn.push(up),
+    (p) => pairs.push(p),
+  )
+  return { api, stop, events, conn, pairs, fetchFn, stored: () => stored }
+}
+const last = (): FakeWs => {
+  const w = FakeWs.all.at(-1)
+  if (!w) throw new Error('no socket')
+  return w
+}
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  FakeWs.all = []
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+describe('connection', () => {
+  it('opens ws with token and is up only after hello', async () => {
+    const t = setup()
+    await flush()
+    expect(last().url).toBe('ws://api.test/ws?token=tok')
+    expect(t.conn).toEqual([])
+    last().push(hello)
+    expect(t.conn).toEqual([true])
+    expect(t.events[0]?.type).toBe('hello')
+    t.stop()
+  })
+
+  it('skips invalid messages and anything before hello', async () => {
+    const t = setup()
+    await flush()
+    last().onmessage?.({ data: 'not json' })
+    last().push({ type: 'card.new', payload: { nope: 1 } })
+    last().push({ type: 'status', payload: s.status })
+    expect(t.events).toEqual([])
+    expect(console.warn).toHaveBeenCalledWith('[nod]', 'invalid server message skipped')
+    t.stop()
+  })
+
+  it('reconnects with backoff after close and reports down once', async () => {
+    const t = setup()
+    await flush()
+    last().push(hello)
+    last().onclose?.()
+    last().onerror?.() // дубль от того же сокета игнорируется
+    expect(t.conn).toEqual([true, false])
+    expect(FakeWs.all).toHaveLength(1)
+    await vi.advanceTimersByTimeAsync(NET.reconnectBaseMs)
+    expect(FakeWs.all).toHaveLength(2)
+    last().onclose?.() // не дошёл до hello → задержка растёт
+    await vi.advanceTimersByTimeAsync(NET.reconnectBaseMs)
+    expect(FakeWs.all).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(NET.reconnectBaseMs)
+    expect(FakeWs.all).toHaveLength(3)
+    last().push(hello)
+    expect(t.conn.at(-1)).toBe(true)
+    t.stop()
+  })
+
+  it('pings every 15 s while up', async () => {
+    const t = setup()
+    await flush()
+    last().push(hello)
+    await vi.advanceTimersByTimeAsync(NET.pingMs * 2)
+    expect(
+      last()
+        .json()
+        .filter((m) => m.type === 'ping'),
+    ).toHaveLength(2)
+    t.stop()
+  })
+
+  it('replay: no token, no pairing', async () => {
+    const t = setup({ mode: 'replay', token: null })
+    await flush()
+    expect(last().url).toBe('ws://api.test/ws')
+    expect(t.pairs).toEqual([])
+    t.stop()
+  })
+})
+
+describe('decisions', () => {
+  it('offline decision is sent once after next hello', async () => {
+    const t = setup()
+    await flush()
+    await t.api.decide('c1', 'approve', 3) // связи ещё нет
+    expect(last().json()).toEqual([])
+    last().push(hello)
+    expect(last().json()).toEqual([
+      { type: 'card.decide', payload: { card_id: 'c1', decision: 'approve', version: 3 } },
+    ])
+    last().onclose?.()
+    await vi.advanceTimersByTimeAsync(NET.reconnectBaseMs)
+    last().push(hello)
+    expect(last().json()).toEqual([]) // повторно не уходит
+    t.stop()
+  })
+
+  it('stale_card is passed to the machine and the decision is not retried', async () => {
+    const t = setup()
+    await flush()
+    await t.api.decide('c1', 'approve', 1)
+    last().push(hello)
+    last().push({ type: 'error', payload: { code: 'stale_card', message: 'stale' } })
+    last().push({ type: 'card.update', payload: { ...s.queue[0], version: 2 } })
+    expect(t.events.map((e) => e.type)).toEqual(['hello', 'error', 'card.update'])
+    last().onclose?.()
+    await vi.advanceTimersByTimeAsync(NET.reconnectBaseMs)
+    last().push(hello)
+    expect(
+      last()
+        .json()
+        .filter((m) => m.type === 'card.decide'),
+    ).toEqual([])
+    t.stop()
+  })
+})
+
+describe('audio', () => {
+  it('start, frames, end / cancel', async () => {
+    const t = setup()
+    await flush()
+    last().push(hello)
+    t.api.audioStart('edit', 'c1')
+    t.api.audioFrame(new Uint8Array([1, 2]))
+    t.api.audioEnd()
+    t.api.audioFrame(new Uint8Array([3])) // после end кадры не шлём
+    t.api.audioStart('command')
+    t.api.audioCancel()
+    const w = last()
+    expect(
+      w.sent.map((x) => (typeof x === 'string' ? (JSON.parse(x) as { type: string }).type : 'pcm')),
+    ).toEqual(['audio.start', 'pcm', 'audio.end', 'audio.start', 'audio.cancel'])
+    expect(w.json()[0]?.payload).toEqual({ purpose: 'edit', card_id: 'c1', sample_rate: 16000 })
+    t.stop()
+  })
+})
+
+describe('REST and 401', () => {
+  it('fetchQueue sends Bearer', async () => {
+    const t = setup({ fetch: () => Promise.resolve(Response.json(s.queue)) })
+    await flush()
+    expect(await t.api.fetchQueue()).toHaveLength(s.queue.length)
+    expect(t.fetchFn).toHaveBeenCalledWith('http://api.test/api/queue', {
+      headers: { Authorization: 'Bearer tok' },
+    })
+    t.stop()
+  })
+
+  it('401 erases the token and starts pairing', async () => {
+    const t = setup({
+      fetch: (u) =>
+        Promise.resolve(
+          String(u).endsWith('/api/queue')
+            ? new Response('', { status: 401 })
+            : Response.json({ pair_id: 'p1', code: '123456' }),
+        ),
+    })
+    await flush()
+    last().push(hello)
+    await expect(t.api.fetchQueue()).rejects.toThrow('unauthorized')
+    await flush()
+    expect(t.stored()).toBeNull()
+    expect(last().closed).toBe(true)
+    expect(t.pairs.at(-1)).toEqual({ code: '123456', url: 'http://api.test/pair' })
+    t.stop()
+  })
+
+  it('ws closed before hello + 401 on /api/status → pairing', async () => {
+    const t = setup({ fetch: () => Promise.resolve(new Response('', { status: 401 })) })
+    await flush()
+    last().onclose?.()
+    await flush()
+    expect(t.stored()).toBeNull()
+    expect(t.pairs[0]).toEqual({ code: null, url: 'http://api.test/pair' })
+    t.stop()
+  })
+})
+
+describe('pairing', () => {
+  it('no token: start, poll waiting then paired, token saved, ws opened with it', async () => {
+    let polls = 0
+    const t = setup({
+      token: null,
+      fetch: (u) => {
+        const url = String(u)
+        if (url.endsWith('/api/pair/start'))
+          return Promise.resolve(Response.json({ pair_id: 'p1', code: '482915' }))
+        polls++
+        return Promise.resolve(
+          Response.json(polls < 2 ? { status: 'waiting' } : { status: 'paired', token: 'new' }),
+        )
+      },
+    })
+    await flush()
+    expect(t.pairs.at(-1)).toEqual({ code: '482915', url: 'http://api.test/pair' })
+    expect(FakeWs.all).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(NET.pairPollMs)
+    expect(FakeWs.all).toHaveLength(0)
+    await vi.advanceTimersByTimeAsync(NET.pairPollMs)
+    expect(t.stored()).toBe('new')
+    expect(last().url).toBe('ws://api.test/ws?token=new')
+    t.stop()
+  })
+
+  it('expired code (poll 404) requests a new one', async () => {
+    let starts = 0
+    const t = setup({
+      token: null,
+      fetch: (u) => {
+        if (String(u).endsWith('/api/pair/start')) {
+          starts++
+          return Promise.resolve(Response.json({ pair_id: `p${starts}`, code: `00000${starts}` }))
+        }
+        return Promise.resolve(new Response('', { status: 404 }))
+      },
+    })
+    await flush()
+    await vi.advanceTimersByTimeAsync(NET.pairPollMs)
+    expect(starts).toBe(2)
+    expect(t.pairs.at(-1)?.code).toBe('000002')
+    t.stop()
+  })
+})

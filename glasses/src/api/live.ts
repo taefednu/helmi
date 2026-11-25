@@ -1,0 +1,281 @@
+import { z } from 'zod'
+import { AUDIO_SAMPLE_RATE, NET } from '../config'
+import type { NodApi, PairingInfo } from './client'
+import { Card, PairStart, PairStatus, ServerEvent, type ClientEvent } from './types'
+
+/** Срез WebSocket, нужный клиенту; тесты подсовывают фейк. */
+export interface WsLike {
+  readyState: number
+  send(data: string | Uint8Array): void
+  close(): void
+  onmessage: ((ev: { data: unknown }) => void) | null
+  onclose: (() => void) | null
+  onerror: (() => void) | null
+}
+
+export interface LiveTokenStore {
+  loadToken(): Promise<string | null>
+  saveToken(token: string): Promise<void>
+  clearToken(): Promise<void>
+}
+
+export interface LiveOptions {
+  /** replay: без токена и спаривания. */
+  mode: 'live' | 'replay'
+  apiUrl: string
+  wsUrl: string
+  tokens: LiveTokenStore
+  createSocket?: (url: string) => WsLike
+  fetch?: (url: string, init?: RequestInit) => Promise<Response>
+}
+
+const WS_OPEN = 1
+type Decide = Extract<ClientEvent, { type: 'card.decide' }>
+
+// В логи — только факт: сообщения сервера содержат переписку.
+const warn = (what: string): void => console.warn('[nod]', what)
+
+export function createLiveApi(o: LiveOptions): NodApi {
+  const live = o.mode === 'live'
+  const doFetch = o.fetch ?? ((url, init) => fetch(url, init))
+  const openSocket = o.createSocket ?? ((url) => new WebSocket(url) as unknown as WsLike) // структурно совместим, типы обработчиков DOM шире
+  const pairUrl = `${o.apiUrl}/pair`
+
+  let token: string | null = null
+  let ws: WsLike | null = null
+  let up = false
+  let reported: boolean | null = null
+  let stopped = true
+  let attempt = 0
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let pingTimer: ReturnType<typeof setInterval> | null = null
+  let recording = false
+  let pairing = false
+  let sink: ((e: ServerEvent) => void) | null = null
+  let onConn: ((up: boolean) => void) | null = null
+  let onPair: ((p: PairingInfo) => void) | null = null
+  // Решения, принятые без связи: уходят один раз после следующего hello.
+  const outbox: Decide[] = []
+
+  const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+  const auth = (): Record<string, string> => (token ? { Authorization: `Bearer ${token}` } : {})
+
+  function report(next: boolean): void {
+    if (reported === next) return
+    reported = next
+    onConn?.(next)
+  }
+
+  function send(e: ClientEvent): boolean {
+    if (!ws || !up || ws.readyState !== WS_OPEN) return false
+    ws.send(JSON.stringify(e))
+    return true
+  }
+
+  const stopPing = (): void => {
+    if (pingTimer) clearInterval(pingTimer)
+    pingTimer = null
+  }
+  const clearReconnect = (): void => {
+    if (reconnectTimer) clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
+
+  function schedule(): void {
+    if (stopped || reconnectTimer) return
+    const delay = Math.min(NET.reconnectMaxMs, NET.reconnectBaseMs * 2 ** attempt++)
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      open()
+    }, delay)
+  }
+
+  /** Токен отозван или неверен: стереть, показать экран спаривания. */
+  async function unpair(): Promise<void> {
+    if (!live) return
+    const s = ws
+    ws = null
+    up = false
+    reported = null
+    stopPing()
+    clearReconnect()
+    s?.close()
+    token = null
+    await o.tokens.clearToken()
+    void pairLoop()
+  }
+
+  /** WS без hello мог закрыть сервер из-за токена; в браузере причины не видно — спросим REST. */
+  async function probeAuth(): Promise<void> {
+    try {
+      const res = await doFetch(`${o.apiUrl}/api/status`, { headers: auth() })
+      if (res.status === 401) await unpair()
+    } catch {
+      // сети нет — обычное переподключение
+    }
+  }
+
+  function open(): void {
+    if (stopped) return
+    const url = new URL(o.wsUrl)
+    if (token) url.searchParams.set('token', token)
+    const sock = openSocket(url.toString())
+    ws = sock
+    let gotHello = false
+
+    sock.onmessage = (ev) => {
+      if (sock !== ws || typeof ev.data !== 'string') return
+      let raw: unknown = null
+      try {
+        raw = JSON.parse(ev.data)
+      } catch {
+        // невалидный JSON обработает safeParse ниже
+      }
+      const p = ServerEvent.safeParse(raw)
+      if (!p.success) {
+        warn('invalid server message skipped')
+        return
+      }
+      const e = p.data
+      if (e.type === 'hello') {
+        gotHello = true
+        up = true
+        attempt = 0
+        stopPing()
+        pingTimer = setInterval(() => send({ type: 'ping', payload: {} }), NET.pingMs)
+        report(true)
+        sink?.(e)
+        for (const d of outbox.splice(0)) send(d)
+        return
+      }
+      if (!gotHello) return
+      if (e.type === 'error' && e.payload.code === 'unauthorized') {
+        void unpair()
+        return
+      }
+      sink?.(e)
+    }
+    const down = (): void => {
+      if (sock !== ws) return
+      ws = null
+      up = false
+      stopPing()
+      report(false)
+      try {
+        sock.close()
+      } catch {
+        // уже закрыт
+      }
+      if (!gotHello && live && token) void probeAuth()
+      schedule()
+    }
+    sock.onclose = down
+    sock.onerror = down
+  }
+
+  async function pairLoop(): Promise<void> {
+    if (pairing) return
+    pairing = true
+    try {
+      while (!stopped) {
+        onPair?.({ code: null, url: pairUrl })
+        try {
+          const started = await doFetch(`${o.apiUrl}/api/pair/start`, { method: 'POST' })
+          if (!started.ok) throw new Error('pair start')
+          const { pair_id, code } = PairStart.parse(await started.json())
+          onPair?.({ code, url: pairUrl })
+          for (;;) {
+            await sleep(NET.pairPollMs)
+            if (stopped) return
+            const res = await doFetch(`${o.apiUrl}/api/pair/${encodeURIComponent(pair_id)}`)
+            if (!res.ok) break // 404: код истёк (10 мин) — запросим новый
+            const st = PairStatus.parse(await res.json())
+            if (st.status === 'paired') {
+              token = st.token
+              await o.tokens.saveToken(st.token)
+              open()
+              return
+            }
+          }
+        } catch {
+          await sleep(NET.reconnectBaseMs)
+        }
+      }
+    } finally {
+      pairing = false
+    }
+  }
+
+  const offline = (): Promise<never> => Promise.reject(new Error('offline'))
+
+  return {
+    connect(onEvent, onConnection, onPairing) {
+      sink = onEvent
+      onConn = onConnection
+      onPair = onPairing ?? null
+      stopped = false
+      reported = null
+      attempt = 0
+      void (async () => {
+        if (live) {
+          token = await o.tokens.loadToken()
+          if (stopped) return
+          if (!token) {
+            void pairLoop()
+            return
+          }
+        }
+        open()
+      })()
+      return () => {
+        stopped = true
+        clearReconnect()
+        stopPing()
+        const s = ws
+        ws = null
+        up = false
+        s?.close()
+        sink = onConn = onPair = null
+      }
+    },
+
+    async fetchQueue() {
+      if (live && !token) throw new Error('unpaired')
+      const res = await doFetch(`${o.apiUrl}/api/queue`, { headers: auth() })
+      if (res.status === 401) {
+        void unpair()
+        throw new Error('unauthorized')
+      }
+      if (!res.ok) throw new Error('queue')
+      return z.array(Card).parse(await res.json())
+    },
+
+    decide(cardId, decision, version) {
+      const d: Decide = { type: 'card.decide', payload: { card_id: cardId, decision, version } }
+      if (!send(d)) outbox.push(d)
+      return Promise.resolve()
+    },
+
+    setAgent: (state) =>
+      send({ type: 'agent.set', payload: { state } }) ? Promise.resolve() : offline(),
+    clearQueue: () => (send({ type: 'queue.clear', payload: {} }) ? Promise.resolve() : offline()),
+
+    audioStart(purpose, cardId) {
+      recording = send({
+        type: 'audio.start',
+        payload: { purpose, card_id: cardId, sample_rate: AUDIO_SAMPLE_RATE },
+      })
+    },
+    audioFrame(pcm) {
+      if (recording && ws && up && ws.readyState === WS_OPEN) ws.send(pcm)
+    },
+    audioEnd() {
+      if (recording) send({ type: 'audio.end', payload: {} })
+      recording = false
+    },
+    audioCancel() {
+      if (recording) send({ type: 'audio.cancel', payload: {} })
+      recording = false
+    },
+  }
+}
