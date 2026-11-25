@@ -17,7 +17,7 @@ from nod.agent.runtime import AgentError, Draft, Image, Limits, StepHook, Tool
 from nod.agent.triage import TriageResult
 from nod.app import create_app
 from nod.chat_policy import ChatInfo
-from nod.live import NOT_DRAFTED, VOICE_LOST, LiveIngest
+from nod.live import VOICE_LOST, LiveIngest
 from nod.settings import Settings
 from tests.fake_tg import FakeTg
 from tests.test_live import Env, FakeStt, frames_until, msg
@@ -229,7 +229,7 @@ def test_counter_names_the_one_writer(make_series: Callable[..., Series]) -> Non
     assert st["incoming"] == 0 and st["waiting"] == 1
 
 
-def test_new_series_updates_the_pending_card_and_old_tap_is_stale(
+def test_message_after_the_card_makes_a_second_card_and_leaves_the_first(
     make_series: Callable[..., Series],
 ) -> None:
     env = make_series()
@@ -243,14 +243,14 @@ def test_new_series_updates_the_pending_card_and_old_tap_is_stale(
         env.deliver(msg(msg_id=9, text="second"))
         env.clock.t = 60
         env.close()
-        upd = frames_until(ws, "card.update")[-1]["payload"]
-        assert (upd["id"], upd["version"], upd["preview"]) == (old["id"], 2, "no, 6 pm")
-        assert upd["actions"][0]["reply_to"] == 9
-        r = env.client.post(
-            f"/api/cards/{old['id']}/approve?token={env.token}", json={"version": old["version"]}
-        )
-        assert r.status_code == 409
-    assert len(env.queue()) == 1 and env.tg.sent == []
+        new = frames_until(ws, "card.new")[-1]["payload"]
+        assert new["id"] != old["id"] and new["preview"] == "no, 6 pm"
+        assert new["actions"][0]["reply_to"] == 9
+    cards = {c["id"]: c for c in env.queue()}
+    assert cards[old["id"]]["version"] == old["version"] == 1
+    assert cards[old["id"]]["status"] == "pending" and cards[old["id"]]["preview"] == old["preview"]
+    assert [i.text for i in env.triaged[-1].items] == ["second"]  # no merge into the old thought
+    assert env.tg.sent == []
 
 
 def test_approved_card_gets_a_new_card_not_an_update(make_series: Callable[..., Series]) -> None:
@@ -306,7 +306,9 @@ def test_agent_error_fails_the_card_and_sends_nothing(
     assert "series closed chat=7 items=1" in caplog.text
 
 
-def test_failed_agent_drops_the_old_pending_card(make_series: Callable[..., Series]) -> None:
+def test_failed_agent_on_a_new_series_fails_only_the_new_card(
+    make_series: Callable[..., Series],
+) -> None:
     env = make_series()
     with env.ws() as ws:
         ws.receive_json()
@@ -319,12 +321,99 @@ def test_failed_agent_drops_the_old_pending_card(make_series: Callable[..., Seri
         env.clock.t = 60
         env.close()
         got = frames_until(ws, "card.failed")
-        assert got[-1]["payload"] == {"card_id": old["id"], "error": NOT_DRAFTED}
-        assert len(NOT_DRAFTED) <= 40 and "second" not in NOT_DRAFTED
-        env.client.post(  # too late: the card is no longer pending
-            f"/api/cards/{old['id']}/approve?token={env.token}", json={"version": old["version"]}
+        assert got[-1]["payload"]["card_id"] != old["id"]
+    (kept,) = env.queue()
+    assert kept["id"] == old["id"] and kept["status"] == "pending" and kept["version"] == 1
+    assert env.tg.sent == []
+
+
+def _split(env: Series, card: dict[str, Any], version: int | None = None) -> Any:
+    return env.client.post(
+        f"/api/cards/{card['id']}/split?token={env.token}",
+        json={"version": card["version"] if version is None else version},
+    )
+
+
+def _series_card(env: Series, ws: Any, *texts: str) -> dict[str, Any]:
+    for k, t in enumerate(texts, 1):
+        env.deliver(msg(msg_id=k, text=t))
+    env.clock.t += 25
+    env.close()
+    return frames_until(ws, "card.new")[-1]["payload"]
+
+
+def test_split_makes_a_card_per_message_and_sends_nothing(
+    make_series: Callable[..., Series],
+) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = _series_card(env, ws, "one", "two", "three")
+        assert card["parts"] == 3
+        assert _split(env, card).status_code == 200
+        env.clock.t += 25
+        env.close()  # the three one-message series run as spawned tasks; let them finish
+        env.client.portal.call(asyncio.sleep, 0.05)  # pyright: ignore[reportOptionalMemberAccess]
+        frames = [f for f in frames_until(ws, "card.new")]
+        assert frames[0]["type"] == "card.update" and frames[0]["payload"]["status"] == "skipped"
+    cards = env.queue()
+    assert len(cards) == 3 and all(c["parts"] == 1 for c in cards)
+    assert sorted(i.items[0].text for i in env.triaged[1:]) == ["one", "three", "two"]
+    assert all(len(i.items) == 1 for i in env.triaged[1:])
+    assert sorted(c["actions"][0]["reply_to"] for c in cards) == [1, 2, 3]
+    assert env.tg.sent == []
+
+
+def test_split_part_that_triage_rejects_stays_silent(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = _series_card(env, ws, "one", "thanks")
+        env.verdict.extend([True, False])
+        assert _split(env, card).status_code == 200
+        env.client.portal.call(asyncio.sleep, 0.05)  # pyright: ignore[reportOptionalMemberAccess]
+    assert len(env.queue()) == 1
+
+
+def test_split_stale_version_and_single_message_are_refused(
+    make_series: Callable[..., Series],
+) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = _series_card(env, ws, "one", "two")
+        assert _split(env, card, version=card["version"] + 1).status_code == 409
+        assert env.queue()[0]["status"] == "pending"  # nothing changed
+        single = _series_card(env, ws, "alone")
+        assert single["parts"] == 1
+        r = _split(env, single)
+        assert r.status_code == 409 and r.json()["message"] == "Split unavailable"
+    assert {c["status"] for c in env.queue()} == {"pending"} and env.tg.sent == []
+
+
+def test_split_after_restart_is_unavailable(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = _series_card(env, ws, "one", "two")
+        env.ingest._parts.clear()  # pyright: ignore[reportPrivateUsage]
+        assert _split(env, card).status_code == 409
+    assert env.queue()[0]["status"] == "pending"
+
+
+def test_ws_split_decision(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    with env.ws() as ws:
+        ws.receive_json()
+        card = _series_card(env, ws, "one", "two")
+        ws.send_json(
+            {
+                "type": "card.decide",
+                "payload": {"card_id": card["id"], "decision": "split", "version": 1},
+            }
         )
-    assert env.queue() == [] and env.tg.sent == []
+        got = frames_until(ws, "card.update")
+        assert got[-1]["payload"]["status"] == "skipped"
 
 
 def test_failed_agent_with_a_photo_does_not_remember_it(
@@ -541,12 +630,8 @@ def test_look_after_the_card_changed_is_refused(make_series: Callable[..., Serie
     with env.ws() as ws:
         ws.receive_json()
         card = photo_series(env, ws)
-        env.deliver(msg(msg_id=50, text="and one more"))
-        env.clock.t = 60
-        env.close()  # the series updates the card: its version moves on
-        frames_until(ws, "card.update")
         ok = env.client.portal.call(  # pyright: ignore[reportOptionalMemberAccess]
-            env.ingest.look, card["id"], card["version"]
+            env.ingest.look, card["id"], card["version"] + 1  # the card moved on meanwhile
         )
     assert ok is False and env.tg.photo_calls == []
     (now,) = env.queue()

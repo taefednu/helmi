@@ -52,10 +52,8 @@ ERROR_MAX = 40  # card.failed error budget
 AGENT_FAILED = "Agent: {code}"  # code is short and never carries chat text
 Triage = Callable[[InboxInput], Awaitable[TriageResult]]
 VOICE_LOST = "[voice message, not transcribed]"  # the agent learns a voice came in
-NOT_DRAFTED = "New message, not drafted"  # the pending card of a chat whose new series failed
 PHOTO_CARDS_KEEP = 50  # cards whose photo can still be looked at; the oldest are forgotten
 PHOTO_MEDIA_TYPE = "image/jpeg"  # Telegram always re-encodes photos to JPEG
-THOUGHT_KEEP = 20  # items of one thought (earlier series of a chat + the new one) the agent sees
 # Catch-up card after Resume (decision 26.11): shown on the glasses as any card, no actions.
 CATCH_UP_READ_MAX = 50  # messages read per chat on a catch-up tap
 CATCH_UP_FROM = "Nod"
@@ -116,6 +114,7 @@ class _Series:
     first_msg_id: int | None = None  # for the pause: which ids this series covers
     busy: int = 0  # voice messages still being transcribed
     photo_msg: int | None = None  # the last photo message of the series (id only, no bytes)
+    ids: list[int | None] = field(default_factory=lambda: list[int | None]())  # msg id per item
 
 
 @dataclass(frozen=True)
@@ -150,7 +149,8 @@ class LiveIngest:
         self._closing: list[_Series] = []  # closed, still in triage / agent
         self._locks: dict[str, asyncio.Lock] = {}  # one run per chat at a time
         self._photos = OrderedDict[str, _PhotoRef]()  # card id -> its photo
-        self._thoughts = OrderedDict[str, tuple[SeriesItem, ...]]()  # card id -> items so far
+        # card id -> (series, its items and message ids): what Split needs; text stays in memory
+        self._parts = OrderedDict[str, tuple[_Series, list[tuple[SeriesItem, int | None]]]]()
         self._missed: dict[
             str, int
         ] = {}  # chat id -> messages that came while paused (counts only)
@@ -160,6 +160,8 @@ class LiveIngest:
         hub.incoming = self._incoming
         hub.has_photo = self._photos.__contains__
         hub.photo_look = self.look
+        hub.parts = lambda cid: len(g[1]) if (g := self._parts.get(cid)) else 0
+        hub.split_series = self.split
         hub.catch_up = self.catch_up
         hub.resumed = self.resumed
 
@@ -302,6 +304,7 @@ class LiveIngest:
             s = self._series(chat_id, m.chat_title, m.sender_name, m.msg_id)
             slot = len(s.items)
             s.items.append(None)  # keeps the order while the audio is transcribed
+            s.ids.append(m.msg_id)
             s.busy += 1
             await self.hub.push_status()
             try:
@@ -329,6 +332,7 @@ class LiveIngest:
         if m.photo:
             s.photo_msg = m.msg_id
         s.items.append(item)
+        s.ids.append(m.msg_id)
         await self.hub.push_status()
 
     def _deadline(self, s: _Series) -> float:
@@ -382,15 +386,6 @@ class LiveIngest:
                 self._closing.remove(s)
                 await self.hub.push_status()
 
-    async def _pending_card(self, chat_id: str) -> Card | None:
-        found: Card | None = None
-        for c in await self.hub.queue.active():
-            if c.status == "pending" and any(
-                isinstance(a, TgSendMessage) and a.chat_id == chat_id for a in c.actions
-            ):
-                found = c
-        return found
-
     def _keep_photo(self, card_id: str, s: _Series, inp: InboxInput) -> None:
         """Remember the photo of the series for this card (before the card is published, so it
         carries ``has_photo``). A series without a photo keeps the card's older photo."""
@@ -416,28 +411,19 @@ class LiveIngest:
             return
         t0 = self._clock()
         log.info("series closed chat=%s items=%d in %.1f s", s.chat_id, len(items), t0 - s.first)
-        existing = await self._pending_card(s.chat_id)
-        # one thought: a still-pending card of this chat was drafted from earlier items
-        prior = self._thoughts.get(existing.id, ()) if existing else ()
-        items = [*prior, *items][-THOUGHT_KEEP:]
         inp = InboxInput(s.chat_id, s.title, s.sender, items)
         if self.triage_fn is not None:
             try:
                 if not (await self.triage_fn(inp)).needs_action:
                     log.info("triage chat=%s: no action", s.chat_id)
-                    if existing is not None:
-                        await self._retire(existing.id)
                     return
             except AgentError as e:  # better to show a card than to miss one
                 log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
-        cid = existing.id if existing else str(ULID())
-        published = False
+        cid = str(ULID())
         try:
             draft = await self._agent.run(inp)  # no step hook: the glasses stay quiet
             if draft is None or not draft.actions:
                 log.info("agent chat=%s proposed nothing", s.chat_id)
-                if existing is not None:  # the whole thought no longer needs the old draft
-                    await self._retire(existing.id)
                 return
             actions: list[Action] = [
                 a.model_copy(update={"reply_to": s.last_msg_id})
@@ -450,17 +436,6 @@ class LiveIngest:
                 "proposal": display.proposal(draft.proposal),
                 "preview": display.preview(draft.preview),
             }
-            if existing is not None:
-                new = await self.hub.queue.update_content(existing.id, actions=actions, **fields)
-                if new is not None:
-                    published = True
-                    self._remember(new.id, items)
-                    self._keep_photo(new.id, s, inp)
-                    if new.version != existing.version:
-                        await self.hub.card_update(new)
-                    log.info("series chat=%s -> card %s updated", s.chat_id, new.id)
-                    return
-                cid = str(ULID())  # it was decided meanwhile: a new card
             now = self.hub.now()
             card = Card.model_validate(
                 {
@@ -470,46 +445,42 @@ class LiveIngest:
                 }
             )  # fmt: skip
             created = await self.hub.queue.create(card, now)
-            published = True
-            self._remember(cid, items)
+            self._remember(cid, s)
             self._keep_photo(cid, s, inp)  # before the publish, so the card carries has_photo
             await self.hub.card_new(created)
             log.info("message -> card in %.2f s", self._clock() - t0)
         except Exception as e:  # AgentError, a bad draft, a DB error: never leave thinking open
             code = e.code if isinstance(e, AgentError) else type(e).__name__
             log.error("series %s -> no card: %s", s.chat_id, code)
-            if published:
-                return
-            if existing is None:  # the user must learn that something came in and was not read
-                await self.hub.card_thinking(cid, display.from_(s.sender))
-                msg = AGENT_FAILED.format(code=e.code) if isinstance(e, AgentError) else "Failed"
-                await self.hub.card_failed(cid, msg[:ERROR_MAX])
-            else:  # the old draft answers the old message: it must not stay tappable
-                await self._drop_stale(existing.id)
+            self._parts.pop(cid, None)
+            # the user must learn that something came in and was not read
+            await self.hub.card_thinking(cid, display.from_(s.sender))
+            msg = AGENT_FAILED.format(code=e.code) if isinstance(e, AgentError) else "Failed"
+            await self.hub.card_failed(cid, msg[:ERROR_MAX])
 
-    def _remember(self, card_id: str, items: list[SeriesItem]) -> None:
-        self._thoughts[card_id] = tuple(items)
-        self._thoughts.move_to_end(card_id)
-        while len(self._thoughts) > PHOTO_CARDS_KEEP:
-            self._thoughts.popitem(last=False)
+    def _remember(self, card_id: str, s: _Series) -> None:
+        pairs = [(i, m) for i, m in zip(s.items, s.ids, strict=True) if i is not None]
+        self._parts[card_id] = (s, pairs)
+        self._parts.move_to_end(card_id)
+        while len(self._parts) > PHOTO_CARDS_KEEP:
+            self._parts.popitem(last=False)
 
-    async def _retire(self, card_id: str) -> bool:
-        """Quietly takes a pending card off the glasses (``skip`` + ``card.update``). False when
-        it was not pending any more."""
-        self._thoughts.pop(card_id, None)
-        cur = await self.hub.queue.get(card_id)
-        if cur is None or cur.status != "pending":
-            return False
-        res = await self.hub.queue.decide(card_id, "skip", cur.version, self.hub.now())
-        if res.outcome != "applied":  # lost a race: someone else ended it
-            return False
-        if res.card is not None:
-            await self.hub.card_update(res.card)
-        return True
-
-    async def _drop_stale(self, card_id: str) -> None:
-        if await self._retire(card_id):
-            await self.hub.card_failed(card_id, NOT_DRAFTED)
+    def split(self, card_id: str) -> None:
+        """Split (decision 26.11): every message of the card's series becomes a series of its own
+        and goes the ordinary way (triage -> agent -> card). The caller has skipped the card."""
+        got = self._parts.pop(card_id, None)
+        if got is None:
+            return
+        s, pairs = got
+        now = self._clock()
+        for item, msg_id in pairs:
+            sender = item.sender or s.sender
+            one = _Series(s.chat_id, s.title, sender, now, now, [item], ids=[msg_id])
+            one.last_msg_id = one.first_msg_id = msg_id
+            if item.kind == "photo":
+                one.photo_msg = msg_id
+            self._closing.append(one)
+            self.hub.spawn(self._process(one))
 
     # ── pause / resume (decision 26.11): paused = the AI reads nothing ───
     async def resumed(self) -> None:
@@ -566,6 +537,7 @@ class LiveIngest:
             now = self._clock()
             items = [SeriesItem("text", m.text, sender=m.sender) for m in got]
             s = _Series(chat_id, title, got[-1].sender, now, now, list(items), got[-1].msg_id)  # pyright: ignore[reportArgumentType]
+            s.ids = [m.msg_id for m in got]
             self._closing.append(s)
             self.hub.spawn(self._process(s))
         await self.hub.push_status()
@@ -630,7 +602,9 @@ class LiveIngest:
         if self.runtime is None:
             await self._reply_card(chat, body, chat, chat, None)
             return
-        self._series(chat, chat, chat, None).items.append(SeriesItem("text", body, sender=chat))
+        s = self._series(chat, chat, chat, None)
+        s.items.append(SeriesItem("text", body, sender=chat))
+        s.ids.append(None)
         await self.hub.push_status()
 
     async def command(self, text: str) -> None:

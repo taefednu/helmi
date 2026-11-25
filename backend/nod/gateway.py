@@ -52,6 +52,7 @@ Clock = Callable[[], datetime]
 Decision = Literal["approve", "skip", "undo"]
 LookOutcome = Literal["started", "unknown", "stale", "not_pending", "unavailable"]
 PHOTO_UNAVAILABLE = "Photo unavailable"
+SPLIT_UNAVAILABLE = "Split unavailable"
 _WINDOW_SLACK = 0.05  # s: the timer wakes just after run_at, so the claim sees the window over
 
 
@@ -140,6 +141,10 @@ class Hub:
         # False when the card could not be taken (no longer pending).
         self.has_photo: Callable[[str], bool] | None = None
         self.photo_look: Callable[[str, int], Awaitable[bool]] | None = None
+        # live: Split. parts(card_id) = messages of the card's series (0: not known, e.g. after a
+        # restart); split_series(card_id) starts one new series per message.
+        self.parts: Callable[[str], int] | None = None
+        self.split_series: Callable[[str], None] | None = None
         # live: pause = the AI reads nothing. resumed() runs on paused -> live; catch_up(go) runs
         # on the decision for the catch-up card (go = tap). Neither writes to the outside world.
         self.resumed: Callable[[], Awaitable[None]] | None = None
@@ -196,6 +201,8 @@ class Hub:
         """The card as the client sees it: ``has_photo`` is not stored, so it is added here."""
         if card.status == "pending" and self.has_photo is not None and self.has_photo(card.id):
             card = card.model_copy(update={"has_photo": True})
+        if card.status == "pending" and self.parts is not None and (n := self.parts(card.id)) > 1:
+            card = card.model_copy(update={"parts": n})
         return dump(card)
 
     async def card_new(self, card: Card) -> None:
@@ -284,6 +291,29 @@ class Hub:
                 if t := self._timers.pop(card_id, None):
                     t.cancel()
         return res
+
+    async def split(self, card_id: str, version: int) -> tuple[LookOutcome, Card | None]:
+        """Split a card built from a series of >= 2 messages: the card is skipped and each message
+        goes through triage and the agent on its own. Writes nothing to the outside world."""
+        card = await self.queue.get(card_id)
+        if card is None:
+            return "unknown", None
+        if card.version != version:
+            return "stale", card
+        if card.status != "pending":
+            return "not_pending", card
+        if self.agent == "paused" or self.parts is None or self.split_series is None:
+            return "unavailable", card
+        if self.parts(card_id) < 2:
+            return "unavailable", card
+        res = await self.queue.decide(card_id, "skip", version, self.now())
+        log.info("split %s -> %s", card_id, res.outcome)
+        if res.outcome != "applied":  # lost a race with another decision
+            return ("stale" if res.outcome == "stale" else "not_pending"), res.card
+        assert res.card is not None
+        await self.card_update(res.card)
+        self.split_series(card_id)
+        return "started", res.card
 
     async def look(self, card_id: str, version: int) -> tuple[LookOutcome, Card | None]:
         """ "Look at photo" (explicit user action). Checks now; on ``started`` the run goes on in
@@ -513,7 +543,23 @@ class Hub:
         elif type_ == "audio.cancel":
             await self._audio_abort(conn)
 
+    async def _ws_split(self, conn: Conn, p: CardDecidePayload) -> None:
+        outcome, card = await self.split(p.card_id, p.version)
+        if outcome == "unknown":
+            await conn.error("unknown_card", "unknown card")
+        elif outcome == "stale":
+            await conn.error("stale_card", "stale card")
+        elif outcome == "not_pending":
+            await conn.error("bad_request", "cannot split")
+        elif outcome == "unavailable":
+            await conn.error("bad_request", SPLIT_UNAVAILABLE)
+        if card is not None and outcome in ("stale", "not_pending"):
+            await conn.send("card.update", self.view(card))
+
     async def _ws_decide(self, conn: Conn, p: CardDecidePayload) -> None:
+        if p.decision == "split":
+            return await self._ws_split(conn, p)
+        assert p.decision != "split"
         res = await self.decide(p.card_id, p.decision, p.version)
         if res.outcome == "unknown":
             await conn.error("unknown_card", "unknown card")
@@ -743,6 +789,18 @@ def build_router() -> tuple[APIRouter, APIRouter]:
     @private.post("/api/cards/{card_id}/undo")
     async def undo(card_id: str, body: DecideRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
         return await rest_decide(hub, card_id, "undo", body.version)
+
+    @private.post("/api/cards/{card_id}/split")
+    async def split(card_id: str, body: DecideRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        outcome, card = await hub.split(card_id, body.version)
+        if outcome == "unknown":
+            return _err(404, "unknown_card", "unknown card")
+        if outcome == "unavailable":
+            return _err(409, "bad_request", SPLIT_UNAVAILABLE)
+        if outcome in ("stale", "not_pending") and card is not None:
+            return JSONResponse(hub.view(card), status_code=409)
+        assert card is not None
+        return JSONResponse(hub.view(card), status_code=200)
 
     @private.post("/api/cards/{card_id}/look")
     async def look(card_id: str, body: DecideRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]

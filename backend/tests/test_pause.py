@@ -8,10 +8,7 @@ from typing import Any
 import pytest
 
 from nod.adapters.tg_client import RecentMessage
-from nod.agent.inbox import InboxInput
-from nod.agent.runtime import Draft, StepHook
-from nod.live import CATCH_UP_FROM, CATCH_UP_READ_MAX, THOUGHT_KEEP
-from nod.queue import DecideResult
+from nod.live import CATCH_UP_FROM, CATCH_UP_READ_MAX
 from tests.test_live import FakeStt, frames_until, msg
 from tests.test_series import Series, quiet
 from tests.test_series import make_series as make_series  # fixture re-export
@@ -217,76 +214,3 @@ def test_look_at_photo_is_refused_while_paused(make_series: Callable[..., Series
         f"/api/cards/{card['id']}/look?token={env.token}", json={"version": card["version"]}
     )
     assert r.status_code == 409 and env.tg.photo_calls == []
-
-
-# ── a stale pending card (B) ────────────────────────────────────────────────
-@pytest.mark.parametrize("who", ["triage", "agent"])
-def test_whole_thought_needing_nothing_retires_the_old_card(
-    make_series: Callable[..., Series], who: str
-) -> None:
-    env = make_series()
-    seen: list[InboxInput] = []
-    with env.ws() as ws:
-        ws.receive_json()
-        env.deliver(msg(msg_id=1, text="can you come at 5?"))
-        env.clock.t = 25
-        env.close()
-        old = frames_until(ws, "card.new")[-1]["payload"]
-        if who == "triage":
-            env.verdict.append(False)
-        else:
-
-            async def nothing(inp: InboxInput, step: StepHook | None = None) -> Draft | None:
-                seen.append(inp)
-                return None
-
-            env.ingest._agent.run = nothing  # type: ignore[method-assign, union-attr]  # pyright: ignore
-        env.deliver(msg(msg_id=2, text="never mind"))
-        env.clock.t = 60
-        env.close()
-        got = [f for f in frames_until(ws, "card.update")]
-        assert [f["type"] for f in got] == ["card.update"]
-        assert got[0]["payload"]["id"] == old["id"] and got[0]["payload"]["status"] == "skipped"
-        assert quiet(ws) == []  # no card.failed, no error screen
-    # the agent / triage saw the whole thought, old item first
-    inp = env.triaged[-1]
-    assert [i.text for i in inp.items] == ["can you come at 5?", "never mind"]
-    if who == "agent":
-        assert [i.text for i in seen[0].items] == ["can you come at 5?", "never mind"]
-    assert env.queue() == [] and env.tg.sent == []
-
-
-def test_thought_is_capped(make_series: Callable[..., Series]) -> None:
-    env = make_series()
-    env.deliver(msg(msg_id=1, text="t0"))
-    env.clock.t = 25
-    env.close()
-    for k in range(1, THOUGHT_KEEP + 5):
-        env.deliver(msg(msg_id=1 + k, text=f"t{k}"))
-        env.clock.t += 25
-        env.close()
-    assert len(env.triaged[-1].items) == THOUGHT_KEEP
-    assert env.triaged[-1].items[-1].text == f"t{THOUGHT_KEEP + 4}"
-
-
-def test_lost_race_on_retire_sends_nothing(
-    make_series: Callable[..., Series], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    env = make_series()
-    with env.ws() as ws:
-        ws.receive_json()
-        env.deliver(msg(msg_id=1, text="can you come at 5?"))
-        env.clock.t = 25
-        env.close()
-        old = frames_until(ws, "card.new")[-1]["payload"]
-        env.verdict.append(False)
-        queue = env.ingest.hub.queue
-
-        async def lost(*_: Any, **__: Any) -> DecideResult:  # somebody else ended it first
-            return DecideResult("already", await queue.get(old["id"]))
-
-        monkeypatch.setattr(queue, "decide", lost)
-        env.deliver(msg(msg_id=2, text="never mind"))
-        env.clock.t = 60
-        env.close()
-        assert quiet(ws) == []  # no card.update, no card.failed
