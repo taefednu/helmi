@@ -1,7 +1,13 @@
 import { z } from 'zod'
-import { Card, Status } from '../api/types'
+import { Card, PHOTO_UNAVAILABLE, Status } from '../api/types'
 import type { Card as CardT, Status as StatusT } from '../api/types'
-import { APPROVE_GUARD_MS, MENU_BACKGROUND_GRACE_MS, TIMERS, config } from '../config'
+import {
+  APPROVE_GUARD_MS,
+  MENU_BACKGROUND_GRACE_MS,
+  TIMERS,
+  UNDO_RESERVE_MS,
+  config,
+} from '../config'
 import { copy } from '../copy'
 import type { AppEvent, Effect, MenuAction } from './events'
 
@@ -57,6 +63,8 @@ export interface AppState {
   slow: boolean
   /** SENDING: мс до конца окна отмены (от undo_ms карточки, считаем по tick); null — сервер ещё не прислал. */
   undoLeftMs: number | null
+  /** SENDING: undo отправлен, ждём pending (v+1) от сервера; жесты не действуют. */
+  undoing: boolean
   /** Мс, сколько текущая карточка стоит на экране без изменений не по жесту (защита от случайного тапа). */
   guardMs: number
   /** Мс с последнего клика по меню (tick). Симулятор шлёт FOREGROUND_EXIT сразу после клика. */
@@ -95,6 +103,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     thinkingEdit: false,
     slow: false,
     undoLeftMs: null,
+    undoing: false,
     guardMs: APPROVE_GUARD_MS,
     menuMs: MENU_BACKGROUND_GRACE_MS,
     listening: null,
@@ -178,6 +187,7 @@ function go(s: AppState, screen: Screen): AppState {
     screen,
     screenMs: 0,
     slow: false,
+    undoing: false,
     level: 0,
     listening: screen === 'listening' ? s.listening : null,
   }
@@ -312,17 +322,13 @@ function gesture(
     }
     case 'sending': {
       const card = currentCard(s)
-      // Отмена — только пока окно открыто и сервер держит карточку; после окна жесты не нужны.
-      if ((g !== 'tap' && g !== 'double_tap') || card?.status !== 'approved') return s
-      if (s.undoLeftMs !== null && s.undoLeftMs <= 0) return s
+      // Отмена — только пока окно открыто с запасом на сеть (сервер считает окно с момента approve,
+      // а undo_ms доходит позже) и пока undo ещё не отправлен.
+      if ((g !== 'tap' && g !== 'double_tap') || card?.status !== 'approved' || s.undoing) return s
+      if (s.undoLeftMs !== null && s.undoLeftMs <= UNDO_RESERVE_MS) return s
       fx.push({ kind: 'decide', cardId: card.id, decision: 'undo', version: card.version })
-      // Сервер вернёт pending с version+1; пока ждём, версия та же: защитный интервал не даёт случайный approve.
-      const back = s.queue.map((c) =>
-        c.id === card.id
-          ? { ...c, status: 'pending' as const, undo_ms: undefined, version: c.version + 1 }
-          : c,
-      )
-      return { ...go(s, 'card'), queue: back, guardMs: 0 }
+      // Без оптимистичного возврата: на CARD уходим только по pending (v+1) от сервера.
+      return { ...s, undoing: true }
     }
     case 'listening': {
       if (g === 'long_release' && s.listening?.via === 'hold') return stopListening(s, fx)
@@ -472,10 +478,15 @@ function failWait(s: AppState, text: string): AppState {
 }
 
 /** SENDING берёт остаток окна у карточки: undo_ms пришёл с approved; executing = окно кончилось. */
+/** undo отправлен, но сервер уже исполняет: сообщение уйдёт. */
+function undoTooLate(s: AppState): AppState {
+  return interrupt(s, 'failed', (x) => ({ ...x, failureText: copy.failed.undoFailed }))
+}
+
 function syncUndo(s: AppState): AppState {
   if (s.screen !== 'sending') return s
   const c = s.queue.find((x) => x.id === s.cardId)
-  if (c?.status === 'executing') return { ...s, undoLeftMs: 0 }
+  if (c?.status === 'executing') return s.undoing ? undoTooLate(s) : { ...s, undoLeftMs: 0 }
   return c?.status === 'approved' && c.undo_ms !== undefined ? { ...s, undoLeftMs: c.undo_ms } : s
 }
 
@@ -508,6 +519,8 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
       return syncUndo(withQueue(s, normalize(s.queue.map((c) => (c.id === p.id ? p : c))), p.id))
     }
     case 'card.done':
+      if (s.screen === 'sending' && s.undoing && s.cardId === ev.payload.card_id)
+        return undoTooLate({ ...s, queue: setStatus(s.queue, ev.payload.card_id, 'done') })
       return transient(s, ev.payload.card_id, 'done', (x) => ({
         ...x,
         doneSummary: ev.payload.summary,
@@ -524,7 +537,14 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     case 'agent.step':
       return { ...s, steps: [...s.steps, ev.payload.text].slice(-STEPS_SHOWN) }
     case 'error': // вне THINKING UI для ошибок сервера нет; видимая ошибка — card.failed
-      return s.screen === 'thinking' ? failWait(s, copy.failed.unknown) : s
+      return s.screen === 'thinking'
+        ? failWait(
+            s,
+            ev.payload.message === PHOTO_UNAVAILABLE
+              ? copy.failed.photoUnavailable
+              : copy.failed.unknown,
+          )
+        : s
     case 'pong':
       return s
   }

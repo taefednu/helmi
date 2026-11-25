@@ -50,6 +50,17 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
           payload: { ...s.incoming, status: 'approved', undo_ms: TIMERS.mockUndoMs },
         }),
       ]
+    case 'undoing':
+      return [
+        queue,
+        { kind: 'gesture', gesture: 'tap' }, // открыть карточку
+        { kind: 'gesture', gesture: 'tap' }, // approve → SENDING
+        server({
+          type: 'card.update',
+          payload: { ...s.incoming, status: 'approved', undo_ms: TIMERS.mockUndoMs },
+        }),
+        { kind: 'gesture', gesture: 'tap' }, // undo → «Undoing…», ответа сервера нет
+      ]
     case 'incoming':
       return [
         { kind: 'queue', queue: [] },

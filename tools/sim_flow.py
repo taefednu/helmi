@@ -35,9 +35,9 @@ APPROVE_GUARD_S = 1.0  # APPROVE_GUARD_MS (glasses/src/config.ts) + margin
 SETTLE_S = 0.5  # time for the plugin to react to an input
 COMMAND_CARDS = 2  # seed().commands: cards a voice command produces
 MENU_COMMAND, MENU_PAUSE, MENU_REFRESH = 0, 1, 3  # Command, Pause/Resume, Clear queue, Refresh
-PREVIEW_BASE = 60  # preview frames are 60..66: 6N_preview_<screen>.png
+PREVIEW_BASE = 60  # preview frames are 60..67: 6N_preview_<screen>.png
 # = PREVIEW_SCREENS in glasses/src/config.ts
-PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "sending", "offline"]
+PREVIEW_SCREENS = ["listening", "thinking", "pairing", "failed", "done", "sending", "offline", "undoing"]
 # Console warnings that are known and harmless; anything else at level warn fails the run.
 ALLOWED_WARN: dict[str, str] = {}
 

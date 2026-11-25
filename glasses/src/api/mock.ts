@@ -3,7 +3,7 @@ import { copy } from '../copy'
 import { BUDGET, fit } from '../lib/budget'
 import { seed } from '../mocks/seed'
 import type { NodApi } from './client'
-import type { Card, ServerEvent, Status } from './types'
+import { PHOTO_UNAVAILABLE, type Card, type ServerEvent, type Status } from './types'
 
 export interface Scheduler {
   /** Запустить fn через ms (реальное время, не clock.now()); вернуть отмену. */
@@ -198,7 +198,7 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
     look(cardId, version) {
       const c = cards.get(cardId)
       if (c?.status !== 'pending' || c.has_photo !== true) {
-        emit({ type: 'error', payload: { code: 'bad_request', message: 'Photo unavailable' } })
+        emit({ type: 'error', payload: { code: 'bad_request', message: PHOTO_UNAVAILABLE } })
         return Promise.resolve()
       }
       if (c.version !== version) {

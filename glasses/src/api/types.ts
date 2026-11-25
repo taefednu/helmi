@@ -157,3 +157,6 @@ export type Status = z.infer<typeof Status>
 export type ServerEvent = z.infer<typeof ServerEvent>
 export type ClientEvent = z.infer<typeof ClientEvent>
 export type WsEvent = z.infer<typeof WsEvent>
+
+/** Текст `error` бэкенда, когда у карточки нет фото (gateway.PHOTO_UNAVAILABLE). */
+export const PHOTO_UNAVAILABLE = 'Photo unavailable'

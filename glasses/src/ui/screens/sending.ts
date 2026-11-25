@@ -1,3 +1,4 @@
+import { UNDO_RESERVE_MS } from '../../config'
 import { copy } from '../../copy'
 import { currentCard, type AppState } from '../../state/machine'
 import { cardPreview, recipientOf } from './card'
@@ -13,7 +14,11 @@ export function sendingScreen(s: AppState): PageSpec {
       to !== null && copy.sending.to(to),
       card ? cardPreview(card) : '',
       '',
-      left !== null && left > 0 ? copy.sending.countdown(Math.ceil(left / 1000)) : copy.sending.now,
+      s.undoing
+        ? copy.sending.undoing
+        : left !== null && left > UNDO_RESERVE_MS
+          ? copy.sending.countdown(Math.ceil(left / 1000))
+          : copy.sending.now,
     ),
   )
 }

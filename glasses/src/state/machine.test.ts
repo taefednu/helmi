@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Card, ServerEvent, Status } from '../api/types'
 import type { AppEvent, Effect, MenuAction } from './events'
-import { APPROVE_GUARD_MS, MENU_BACKGROUND_GRACE_MS, TIMERS } from '../config'
+import { APPROVE_GUARD_MS, MENU_BACKGROUND_GRACE_MS, TIMERS, UNDO_RESERVE_MS } from '../config'
 import { copy } from '../copy'
+import { pageFor } from '../ui/screens'
 import {
   type AppState,
   currentCard,
@@ -244,7 +245,16 @@ describe('Look at photo', () => {
       srv({ type: 'error', payload: { code: 'bad_request', message: 'Photo unavailable' } }),
     )
     expect(r.s.screen).toBe('failed')
+    expect(r.s.failureText).toBe(copy.failed.photoUnavailable)
+    expect(copy.failed.photoUnavailable).toBe('Photo unavailable')
     expect(r.s.queue.find((c) => c.id === '1')?.status).toBe('pending')
+  })
+  it('any other server error while waiting: generic text', () => {
+    const r = run(
+      run(onPhoto(), menu('look')).s,
+      srv({ type: 'error', payload: { code: 'internal', message: 'boom' } }),
+    )
+    expect(r.s.failureText).toBe(copy.failed.unknown)
   })
 })
 
@@ -358,24 +368,44 @@ describe('undo window (SENDING)', () => {
   })
 
   for (const gesture of ['tap', 'double_tap'] as const)
-    it(`${gesture} in the window = undo: back to the same card as pending, version+1`, () => {
+    it(`${gesture} in the window = undo: SENDING Undoing…, no optimistic return`, () => {
       const r = run(sending(), tick(2000), g(gesture))
       expect(decides(r.fx)).toEqual([{ kind: 'decide', cardId: '1', decision: 'undo', version: 1 }])
-      expect(r.s.screen).toBe('card')
-      expect(r.s.cardId).toBe('1')
-      expect(currentCard(r.s)).toMatchObject({ status: 'pending', version: 2 })
+      expect([r.s.screen, r.s.undoing]).toEqual(['sending', true])
+      expect(currentCard(r.s)).toMatchObject({ status: 'approved', version: 1 })
+      expect(decides(run(r.s, g('tap')).fx)).toEqual([]) // second undo is not sent
     })
 
-  it('right after undo a tap does not approve again (guard), later it approves version 2', () => {
-    const back = run(
-      sending(),
-      g('tap'),
-      srv({ type: 'card.update', payload: card('1', { version: 2 }) }),
-    ).s
+  it('undo inside the reserve is not sent; the screen already says Sending…', () => {
+    const s = run(sending(), tick(5000 - UNDO_RESERVE_MS)).s
+    expect(s.undoLeftMs).toBe(UNDO_RESERVE_MS)
+    expect(decides(run(s, g('tap')).fx)).toEqual([])
+    expect(pageFor(s).containers[0]?.content).toMatch(/Sending…$/)
+    const before = run(sending(), tick(5000 - UNDO_RESERVE_MS - 1)).s
+    expect(decides(run(before, g('tap')).fx)).toHaveLength(1)
+  })
+
+  it('undo -> Undoing… -> pending v+1 -> CARD, tap guarded then approves v2', () => {
+    const u = run(sending(), g('tap')).s
+    expect(pageFor(u).containers[0]?.content).toMatch(/Undoing…$/)
+    const back = run(u, srv({ type: 'card.update', payload: card('1', { version: 2 }) })).s
+    expect([back.screen, back.undoing, back.cardId]).toEqual(['card', false, '1'])
     expect(decides(run(back, g('tap')).fx)).toEqual([])
     expect(decides(run(back, tick(APPROVE_GUARD_MS), g('tap')).fx)).toEqual([
       { kind: 'decide', cardId: '1', decision: 'approve', version: 2 },
     ])
+  })
+
+  it('undo -> executing: FAILED undoFailed (the message is going out)', () => {
+    const u = run(sending(), g('tap')).s
+    const s = run(u, srv({ type: 'card.update', payload: card('1', { status: 'executing' }) })).s
+    expect([s.screen, s.failureText, s.undoing]).toEqual(['failed', copy.failed.undoFailed, false])
+  })
+
+  it('undo -> done: FAILED undoFailed too', () => {
+    const u = run(sending(), g('tap')).s
+    const s = run(u, srv({ type: 'card.done', payload: { card_id: '1', summary: ['ok'] } })).s
+    expect([s.screen, s.failureText]).toEqual(['failed', copy.failed.undoFailed])
   })
 
   it('after the window gestures do nothing; the result takes the screen', () => {

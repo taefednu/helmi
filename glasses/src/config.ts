@@ -10,6 +10,7 @@ export const PREVIEW_SCREENS = [
   'sending',
   'offline',
   'incoming',
+  'undoing',
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
 
@@ -39,6 +40,9 @@ export const AUDIO_SAMPLE_RATE = 16_000 as const
 export const TICK_MS = 200
 /** Тап одобряет карточку, только если она стоит на экране без изменений столько мс. */
 export const APPROVE_GUARD_MS = 800
+
+/** Запас до конца окна отмены (мс): позже undo сервер уже может отклонить, поэтому тап не принимаем. */
+export const UNDO_RESERVE_MS = 1_000
 
 /** FOREGROUND_EXIT в течение стольких мс после клика по меню — побочка меню (симулятор), не уход в фон. */
 export const MENU_BACKGROUND_GRACE_MS = 500

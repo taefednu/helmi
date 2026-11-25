@@ -75,11 +75,14 @@ export const copy = {
     countdown: (n: number) => `Sending in ${n}… tap to undo`,
     /** Окно кончилось (или счёт ещё не пришёл): отменять уже нельзя. */
     now: 'Sending…',
+    /** undo отправлен, ждём ответ сервера. */
+    undoing: 'Undoing…',
   },
   failed: {
     title: 'Failed',
     undoFailed: 'Undo failed, still sending',
     unknown: 'Something went wrong',
+    photoUnavailable: 'Photo unavailable',
     timeout: 'Took too long',
     notSent: 'Not sent',
     micUnavailable: 'Mic unavailable',

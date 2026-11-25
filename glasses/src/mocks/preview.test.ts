@@ -13,12 +13,18 @@ const run = (screen: (typeof PREVIEW_SCREENS)[number]): AppState =>
 
 describe('preview', () => {
   it.each(PREVIEW_SCREENS)('%s reaches its own screen', (screen) => {
-    expect(run(screen).screen).toBe(screen === 'incoming' ? 'idle' : screen)
+    const own = { incoming: 'idle', undoing: 'sending' } as const
+    expect(run(screen).screen).toBe(
+      screen === 'incoming' || screen === 'undoing' ? own[screen] : screen,
+    )
   })
   it('incoming is the home screen with the series counter', () => {
     const s = run('incoming')
     expect(s.status.incoming).toBe(1)
     expect(s.status.incoming_from).toBeTruthy()
+  })
+  it('undoing is SENDING with the undo already sent', () => {
+    expect(run('undoing').undoing).toBe(true)
   })
   it('listening shows a level, thinking shows 3 steps, failed has a reason', () => {
     expect(run('listening').level).toBeGreaterThan(0)
