@@ -1,3 +1,4 @@
+import { config } from '../config'
 import { copy } from '../copy'
 import { BUDGET, fit } from '../lib/budget'
 import { seed } from '../mocks/seed'
@@ -125,7 +126,7 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
 
   const hello = (): ServerEvent => ({
     type: 'hello',
-    payload: { status: status(), queue: queue() },
+    payload: { status: status(), queue: queue(), recent: [], now: config.demoNow.toISOString() },
   })
 
   return {

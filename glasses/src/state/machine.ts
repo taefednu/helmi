@@ -415,10 +415,20 @@ function failWait(s: AppState, text: string): AppState {
 function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event']): AppState {
   switch (ev.type) {
     case 'hello': {
-      const next = withQueue(
+      // Итоги из recent показываем только для карточек, которые клиент уже отправил на выполнение.
+      const sent = new Set(
+        s.queue.filter((c) => c.status === 'approved' || c.status === 'executing').map((c) => c.id),
+      )
+      let next = withQueue(
         { ...s, status: ev.payload.status, unsynced: [] },
         normalize(ev.payload.queue),
       )
+      for (const r of ev.payload.recent) {
+        if (!sent.has(r.card_id)) continue
+        next = r.ok
+          ? transient(next, r.card_id, 'done', (x) => ({ ...x, doneSummary: r.summary }))
+          : transient(next, r.card_id, 'failed', (x) => ({ ...x, failureText: r.error }))
+      }
       return next.screen === 'pairing' ? go(next, 'idle') : next
     }
     case 'status':
