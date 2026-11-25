@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { Card, Status } from '../api/types'
-import { edgeCases, seed } from './seed'
+import { Card, Item, Status } from '../api/types'
+import { edgeCases, seed, seedItems } from './seed'
 
 describe('seed', () => {
   const s = seed(new Date('2026-11-26T10:05:00Z'))
@@ -32,5 +32,23 @@ describe('seed', () => {
     expect(many).toHaveLength(50)
     expect(new Set(many.map((c) => c.id)).size).toBe(50)
     for (const c of many) expect(() => Card.parse(c)).not.toThrow()
+  })
+})
+
+describe('seedItems', () => {
+  const items = seedItems(new Date('2026-11-26T10:05:00Z'))
+  it('every item parses, ids are unique, three agents are covered', () => {
+    for (const i of items) expect(() => Item.parse(i)).not.toThrow()
+    expect(new Set(items.map((i) => i.id)).size).toBe(items.length)
+    expect([...new Set(items.map((i) => i.agent_id))].sort()).toEqual([
+      'clients',
+      'errands',
+      'pitcher',
+    ])
+  })
+  it('covers all five states', () => {
+    expect([...new Set(items.map((i) => i.state))].sort()).toEqual(
+      ['done', 'failed', 'needs_you', 'waiting', 'working'].sort(),
+    )
   })
 })

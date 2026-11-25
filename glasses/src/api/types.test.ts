@@ -4,6 +4,7 @@ import {
   Card,
   ClientEvent,
   DecideRequest,
+  Item,
   PairConfirmRequest,
   PairStart,
   PairStatus,
@@ -43,6 +44,16 @@ describe('contract fixtures', () => {
     expect(PairStatus.parse(r['pair_paired']).status).toBe('paired')
     DecideRequest.parse(r['decide_request'])
     Card.parse(r['stale_response'])
+  })
+  it('item.json is a list of Items, round trip', () => {
+    const items = fixture('item.json') as unknown[]
+    expect(items.length).toBeGreaterThanOrEqual(3)
+    for (const i of items) expect(Item.parse(i)).toEqual(i)
+  })
+  it('Item rejects an unknown state and a title over 46', () => {
+    const ok = (fixture('item.json') as Record<string, unknown>[])[0]
+    expect(() => Item.parse({ ...ok, state: 'sleeping' })).toThrow()
+    expect(() => Item.parse({ ...ok, title: 'x'.repeat(47) })).toThrow()
   })
   it('status.json is a Status', () => {
     expect(() => Status.parse(fixture('status.json'))).not.toThrow()

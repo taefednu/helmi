@@ -1,5 +1,5 @@
 import { now as clockNow } from '../lib/clock'
-import type { Card, Status } from '../api/types'
+import type { Card, Item, Status } from '../api/types'
 
 const MIN = 60_000
 
@@ -280,4 +280,92 @@ export const edgeCases = {
       return { ...c, id: `${c.id}-${i}` }
     })
   },
+}
+
+/**
+ * Дела агентов для S6/S7 (CP1.5, только моки): errands, clients, pitcher. Тексты — данные, не UI-копирайт.
+ * Первые три — `docs/product/fixtures/item.json`. Время относительно `now` (по умолчанию config.demoNow).
+ */
+export function seedItems(now: Date = clockNow()): Item[] {
+  const ago = (min: number) => new Date(now.getTime() - min * MIN).toISOString()
+  return [
+    {
+      id: 'seed-item-errands-alina',
+      agent_id: 'errands',
+      title: 'Встреча с Alina в субботу',
+      line: 'Alina ответила — нужно твоё ок',
+      state: 'needs_you',
+      was: 'Ты просил договориться на субботу.',
+      now: 'Alina предлагает субботу 14:00, но там спортзал. После 16:00 ты свободен.',
+      ask: 'Предложить ей 16:30 и поставить в календарь?',
+      card_id: 'seed-card-alina',
+      updated_at: ago(3),
+    },
+    {
+      id: 'seed-item-errands-acts',
+      agent_id: 'errands',
+      title: 'Акты от Client X',
+      line: 'Написал в 11:30, пока не прочитали',
+      state: 'waiting',
+      was: 'Ты просил забрать акты за ноябрь.',
+      now: 'Я написал им в 11:30. Пока не прочитали.',
+      ask: 'Напомнить им сейчас?',
+      updated_at: ago(95),
+    },
+    {
+      id: 'seed-item-errands-invoice',
+      agent_id: 'errands',
+      title: 'Счёт от Amal',
+      line: 'Отправлено в 10:01, Amal прочитал',
+      state: 'done',
+      was: 'Ты просил отправить Amal счёт.',
+      now: 'Отправлено в 10:01. Amal прочитал.',
+      receipt_id: 'seed-receipt-amal',
+      updated_at: ago(300),
+    },
+    {
+      id: 'seed-item-clients-contract',
+      agent_id: 'clients',
+      title: 'Договор для Rustam',
+      line: 'Rustam просит правки в пункте 4',
+      state: 'needs_you',
+      was: 'Ты отправил Rustam договор вчера.',
+      now: 'Rustam просит убрать штраф в пункте 4 и ответить до пятницы.',
+      ask: 'Ответить, что штраф уберём?',
+      card_id: 'seed-card-rustam',
+      updated_at: ago(12),
+    },
+    {
+      id: 'seed-item-clients-invoice',
+      agent_id: 'clients',
+      title: 'Счёт для Madina',
+      line: 'Не получилось отправить',
+      state: 'failed',
+      was: 'Ты просил выставить Madina счёт за октябрь.',
+      now: 'Не получилось отправить: Telegram не отвечает.',
+      ask: 'Повторить отправку?',
+      updated_at: ago(40),
+    },
+    {
+      id: 'seed-item-pitcher-deck',
+      agent_id: 'pitcher',
+      title: 'Письма инвесторам',
+      line: 'Готовлю список из пяти фондов',
+      state: 'working',
+      was: 'Ты просил найти фонды для раунда.',
+      now: 'Нашёл три фонда из пяти. Ищу контакты.',
+      updated_at: ago(8),
+    },
+    {
+      id: 'seed-item-pitcher-warm',
+      agent_id: 'pitcher',
+      title: 'Знакомство с Dilnoza',
+      line: 'Написал вчера, пока не ответила',
+      state: 'waiting',
+      was: 'Ты просил познакомиться с Dilnoza из фонда.',
+      now: 'Я написал ей вчера в 18:20. Ответа пока нет.',
+      ask: 'Напомнить ей сейчас?',
+      updated_at: ago(1200),
+    },
+  ]
 }

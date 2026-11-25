@@ -55,6 +55,23 @@ export const Card = z.object({
   parts: z.number().int().min(1).optional(), // сообщений в серии; нет = 1; Split при ≥ 2
 })
 
+export const ItemState = z.enum(['needs_you', 'working', 'waiting', 'done', 'failed'])
+
+/** Дело агента: единица экранов S6 (список) и S7 (дело). Пока только моки очков, на проводе с CP2. */
+export const Item = z.object({
+  id: z.string(),
+  agent_id: z.string(), // 'inbox' | 'errands' | id кастомного агента
+  title: z.string().max(46),
+  line: z.string().max(46),
+  state: ItemState,
+  was: z.string(),
+  now: z.string(),
+  ask: z.string().optional(),
+  card_id: z.string().optional(),
+  receipt_id: z.string().optional(),
+  updated_at: z.string(),
+})
+
 export const AgentStep = z.object({ card_id: z.string(), text: z.string().max(32) })
 
 const Health = z.enum(['ok', 'down'])
@@ -153,6 +170,8 @@ export const DecideRequest = z.object({ version: z.number().int().min(1) })
 export type CardStatus = z.infer<typeof CardStatus>
 export type Action = z.infer<typeof Action>
 export type Card = z.infer<typeof Card>
+export type ItemState = z.infer<typeof ItemState>
+export type Item = z.infer<typeof Item>
 export type AgentStep = z.infer<typeof AgentStep>
 export type Status = z.infer<typeof Status>
 export type ServerEvent = z.infer<typeof ServerEvent>
