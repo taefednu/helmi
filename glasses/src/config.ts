@@ -20,6 +20,15 @@ export const TIMERS = {
   doneMs: 1_000,
   failedMs: 2_000,
 } as const
+/** Сеть live-клиента (мс). */
+export const NET = {
+  pingMs: 15_000,
+  reconnectBaseMs: 1_000,
+  reconnectMaxMs: 15_000,
+  pairPollMs: 2_000,
+} as const
+/** PCM s16le mono, контракт `audio.start`. */
+export const AUDIO_SAMPLE_RATE = 16_000 as const
 /** Шаг tick-таймера в main.ts. */
 export const TICK_MS = 200
 /** Тап одобряет карточку, только если она стоит на экране без изменений столько мс. */

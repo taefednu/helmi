@@ -59,6 +59,13 @@ describe('store', () => {
     expect(await s.loadToken()).toBe('tok')
   })
 
+  it('clearToken makes loadToken return null', async () => {
+    const s = createStore(fakeBridge())
+    await s.saveToken('tok')
+    await s.clearToken()
+    expect(await s.loadToken()).toBeNull()
+  })
+
   it('returns null for missing keys', async () => {
     const s = createStore(fakeBridge())
     expect(await s.load()).toBeNull()
