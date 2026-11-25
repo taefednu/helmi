@@ -81,7 +81,7 @@ def make_env(monkeypatch: pytest.MonkeyPatch) -> Generator[Callable[..., Env]]:
     def make(mode: str = "live") -> Env:
         clock, ingest = Clock(), FakeIngest()
         app = create_app(_settings(monkeypatch, mode), clock, lambda _h: ingest)
-        client = TestClient(app, client=("127.0.0.1", 50000))
+        client = TestClient(app, base_url="http://localhost:8787", client=("127.0.0.1", 50000))
         client.__enter__()
         stack.append(client)
         return Env(client, app.state.hub, clock, ingest)
@@ -244,7 +244,9 @@ def test_audio_end_delegates_pcm(make_env: Callable[..., Env]) -> None:
 
 
 def test_no_ingest_503_and_audio_internal_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    with TestClient(create_app(_settings(monkeypatch, "replay"))) as c:
+    app = create_app(_settings(monkeypatch, "replay"))
+    with TestClient(app) as c:
+        app.state.hub.ingest = None  # replay would otherwise install ReplayIngest
         assert c.post("/api/command", json={"text": "x"}).status_code == 503
         assert c.post("/api/dev/inject", json={"chat": "c", "text": "x"}).status_code == 503
         with c.websocket_connect("/ws") as ws:
@@ -323,4 +325,11 @@ def test_pair_confirm_only_from_backend_host(make_env: Callable[..., Env]) -> No
     remote = TestClient(env.client.app, client=("192.168.1.50", 50000))
     assert remote.get("/pair").status_code == 403
     assert remote.post("/api/pair/confirm", json={"code": st["code"]}).status_code == 403
-    assert env.client.get(f"/api/pair/{st['pair_id']}").json() == {"status": "waiting"}
+    # a web page open in the laptop's browser: loopback peer, but foreign Origin or rebound Host
+    evil = {"code": st["code"]}
+    c = env.client
+    for bad in ({"origin": "http://evil.test"}, {"host": "evil.test:8787"}):
+        assert c.post("/api/pair/confirm", json=evil, headers=bad).status_code == 403
+    assert c.get(f"/api/pair/{st['pair_id']}").json() == {"status": "waiting"}
+    same = {"origin": "http://localhost:8787"}
+    assert c.post("/api/pair/confirm", json=evil, headers=same).status_code == 204

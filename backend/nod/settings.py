@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     replay_scenario: Path = Field(
         Path("../tools/replay/demo.jsonl"), validation_alias="NOD_REPLAY_SCENARIO"
     )
+    replay_time_scale: float = Field(1.0, validation_alias="NOD_REPLAY_TIME_SCALE")  # 0 = no delays
     cors_origins: CsvList = Field(
         default_factory=lambda: ["*"], validation_alias="NOD_CORS_ORIGINS"
     )
