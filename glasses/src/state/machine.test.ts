@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { Card, ServerEvent, Status } from '../api/types'
 import type { AppEvent, Effect, MenuAction } from './events'
-import { APPROVE_GUARD_MS, MENU_BACKGROUND_GRACE_MS, TIMERS, UNDO_RESERVE_MS } from '../config'
+import {
+  APPROVE_GUARD_MS,
+  EXIT_GUARD_MS,
+  MENU_BACKGROUND_GRACE_MS,
+  TIMERS,
+  UNDO_RESERVE_MS,
+} from '../config'
 import { copy } from '../copy'
 import { pageFor } from '../ui/screens'
 import {
@@ -116,6 +122,24 @@ describe('initial and idle', () => {
     expect(run(s0, g('tap')).s.cardId).toBe('2')
   })
   it('double tap on idle shuts down', () => {
+    expect(run(initialState(), g('double_tap')).fx).toEqual([{ kind: 'shutdown' }])
+  })
+  it('skip then 2x at once on IDLE is not an exit; after the window it is', () => {
+    const skipped = run(withQueue(1), g('tap'), g('double_tap')).s
+    expect(skipped.screen).toBe('idle')
+    expect(run(skipped, g('double_tap')).fx).toEqual([])
+    expect(run(skipped, tick(EXIT_GUARD_MS - 1), g('double_tap')).fx).toEqual([])
+    expect(run(skipped, tick(EXIT_GUARD_MS), g('double_tap')).fx).toEqual([{ kind: 'shutdown' }])
+  })
+  it('leaving DONE/FAILED for IDLE opens the same exit window', () => {
+    for (const screen of ['done', 'failed'] as const) {
+      const s = { ...open(1), screen }
+      const idle = run(s, g('double_tap')).s
+      expect(idle.screen).toBe('idle')
+      expect(run(idle, g('double_tap')).fx).toEqual([])
+    }
+  })
+  it('a fresh start (no work screen before) exits at once', () => {
     expect(run(initialState(), g('double_tap')).fx).toEqual([{ kind: 'shutdown' }])
   })
   it('double tap elsewhere never shuts down', () => {

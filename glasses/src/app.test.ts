@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createApp, type AppDeps } from './app'
 import type { NodApi } from './api/client'
+import { EXIT_GUARD_MS } from './config'
 import { seed } from './mocks/seed'
 
 function fakes() {
@@ -70,6 +71,7 @@ describe('createApp effects', () => {
     expect(d.shutdown).not.toHaveBeenCalled()
     await app.dispatch({ kind: 'queue', queue: [] })
     expect(app.state().screen).toBe('idle')
+    await app.dispatch({ kind: 'tick', elapsedMs: EXIT_GUARD_MS })
     await app.dispatch(dbl)
     expect(d.shutdown).toHaveBeenCalledTimes(1)
   })

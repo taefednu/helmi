@@ -3,6 +3,7 @@ import { Card, PHOTO_UNAVAILABLE, Status } from '../api/types'
 import type { Card as CardT, Status as StatusT } from '../api/types'
 import {
   APPROVE_GUARD_MS,
+  EXIT_GUARD_MS,
   MENU_BACKGROUND_GRACE_MS,
   TIMERS,
   UNDO_RESERVE_MS,
@@ -67,6 +68,8 @@ export interface AppState {
   undoing: boolean
   /** Мс, сколько текущая карточка стоит на экране без изменений не по жесту (защита от случайного тапа). */
   guardMs: number
+  /** Мс с ухода на IDLE с карточки/SENDING/DONE/FAILED; меньше EXIT_GUARD_MS → двойной тап на IDLE не закрывает плагин. */
+  exitGuardMs: number
   /** Мс с последнего клика по меню (tick). Симулятор шлёт FOREGROUND_EXIT сразу после клика. */
   menuMs: number
   listening: Listening | null
@@ -105,6 +108,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     undoLeftMs: null,
     undoing: false,
     guardMs: APPROVE_GUARD_MS,
+    exitGuardMs: EXIT_GUARD_MS,
     menuMs: MENU_BACKGROUND_GRACE_MS,
     listening: null,
     level: 0,
@@ -182,9 +186,12 @@ const setStatus = (queue: CardT[], id: string, status: CardT['status']): CardT[]
 // --- переходы ---
 
 function go(s: AppState, screen: Screen): AppState {
+  const fromWork =
+    s.screen === 'card' || s.screen === 'sending' || s.screen === 'done' || s.screen === 'failed'
   return {
     ...s,
     screen,
+    exitGuardMs: screen === 'idle' && fromWork ? 0 : s.exitGuardMs,
     screenMs: 0,
     slow: false,
     undoing: false,
@@ -281,6 +288,8 @@ function gesture(
         return first ? { ...go(s, 'card'), cardId: first.id } : { ...s, peekMs: 0 }
       }
       if (g === 'double_tap') {
+        // Двойной тап «пропустить» только что привёл сюда: второй не должен закрыть плагин.
+        if (s.exitGuardMs < EXIT_GUARD_MS) return s
         fx.push({ kind: 'shutdown' })
         return s
       }
@@ -559,6 +568,7 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
     ...s,
     screenMs: ms,
     guardMs: Math.min(APPROVE_GUARD_MS, s.guardMs + Math.max(0, dt)),
+    exitGuardMs: Math.min(EXIT_GUARD_MS, s.exitGuardMs + Math.max(0, dt)),
     menuMs: Math.min(MENU_BACKGROUND_GRACE_MS, s.menuMs + Math.max(0, dt)),
     peekMs: Math.min(TIMERS.idlePeekMs, s.peekMs + Math.max(0, dt)),
   }
