@@ -30,6 +30,7 @@ interface Card {
   queue_pos?: number;         // 1-based, заполняет сервер при отдаче очереди
   queue_total?: number;
   undo_ms?: number;           // только у approved: сколько мс осталось в окне отмены на момент отправки карточки; клиент считает обратный отсчёт по своим тикам
+  parts?: number;            // сообщений в серии карточки (int ≥1, нет = 1); Split доступен при ≥ 2 и pending; в БД не хранится
   has_photo?: true;           // только если в серии карточки было фото и «Look at photo» сейчас сработает; в БД не хранится
 }
 
@@ -77,7 +78,7 @@ interface Status {
 
 | type | payload |
 |---|---|
-| `card.decide` | `{ card_id, decision: 'approve' \| 'skip' \| 'undo', version }`; `undo` — отмена в окне после approve (см. «Окно отмены») |
+| `card.decide` | `{ card_id, decision: 'approve' \| 'skip' \| 'undo' \| 'split', version }`; `undo` — отмена в окне после approve (см. «Окно отмены»); `split` — разделить карточку серии (см. «Изменения», 26.11) |
 | `card.look` | `{ card_id, version }` — «Look at photo» (явное действие пользователя, CP1 1.6): только по нему бэкенд качает фото серии и показывает его модели |
 | `audio.start` | `{ purpose: 'command' \| 'edit', card_id?: string, sample_rate: 16000 }` |
 | бинарный кадр | PCM s16le mono 16 кГц, как пришло из `event.audioEvent.audioPcm`; только между `audio.start` и `audio.end`/`audio.cancel` |
@@ -97,6 +98,7 @@ interface Status {
 | POST | `/api/cards/{id}/approve` | тело `{ version }` → 202, дальше `card.done`; версия не совпала → 409 с текущей `Card` |
 | POST | `/api/cards/{id}/undo` | тело `{ version }` → 200, карточка снова `pending` (version+1); окно кончилось или версия не совпала → 409 с текущей `Card` |
 | POST | `/api/cards/{id}/skip` | тело `{ version }` → 200; версия не совпала → 409 с текущей `Card` |
+| POST | `/api/cards/{id}/split` | тело `{ version }` → 200 с исходной `Card` (уже `skipped`); версия не совпала или карточка не `pending` → 409 с текущей `Card`; нет такой → 404; `parts` < 2, память сервера пуста (перезапуск) или пауза → 409 `{code:'bad_request', message:'Split unavailable'}` |
 | POST | `/api/cards/{id}/look` | тело `{ version }` → 202 (дальше `card.update` thinking, `card.update` pending); версия не совпала или карточка не `pending` → 409 с текущей `Card`; нет такой → 404; фото недоступно → 409 `{code:'bad_request', message:'Photo unavailable'}` |
 | POST | `/api/command` | `{ text }` — команда текстом (для тестов без микрофона) |
 | POST | `/api/dev/inject` | `{ chat, text \| voice_fixture }` — только `live`-dev и `replay`: сымитировать входящее |
@@ -139,7 +141,8 @@ interface Status {
 | — | Коды `error`: `stale_card`, `unknown_card`, `bad_request`, `unauthorized`, `internal` |
 | — | CP1 1.9, окно отмены (25.11): `card.decide.decision` += `'undo'`; REST `POST /api/cards/{id}/undo`; `Card.undo_ms?` (оставшееся окно у `approved`); перезапуск в окне: `approved` → `pending`, а не `failed` |
 | — | Ревью фазы 2: `hello.recent` и `hello.now`; токен спаривания выдаётся один раз; восстановление после перезапуска; `/pair` и `/api/pair/confirm` только с машины бэкенда (`NOD_PAIR_CONFIRM_HOSTS`, Host, Origin) |
-| — | CP1 1.4, счётчик серии (25.11): `Status.incoming: number` и `Status.incoming_from?: string`. Серия открыта (собирается) → `incoming` ≥ 1; ровно одна открытая серия → `incoming_from` = имя отправителя (≤ 24), иначе поля нет. Серия в триаже/агенте считается в `incoming` без имени. Меняется — сервер шлёт `status`. Карточка новой серии для чата с `pending`-карточкой приходит как `card.update` (version+1), а не `card.new` |
+| — | CP1 1.4, счётчик серии (25.11): `Status.incoming: number` и `Status.incoming_from?: string`. Серия открыта (собирается) → `incoming` ≥ 1; ровно одна открытая серия → `incoming_from` = имя отправителя (≤ 24), иначе поля нет. Серия в триаже/агенте считается в `incoming` без имени. Меняется — сервер шлёт `status`. Карточка новой серии для чата с `pending`-карточкой приходит как `card.update` (version+1), а не `card.new` ⚠️ УСТАРЕЛО (26.11): теперь всегда `card.new`, см. «склейка и Split» |
 | — | CP1 1.6, фото по запросу (25.11): `Card.has_photo?: true`; клиент → сервер `card.look {card_id, version}` и REST `POST /api/cards/{id}/look {version}`; новых кодов `error` нет. Без этого действия фото не качается и в ИИ не уходит |
 | — | CP1 1.12, пауза (26.11): `Card.source` += `'catch_up'`. Пауза = бэкенд не читает и не шлёт в ИИ ничего, помнит только число пропущенных сообщений по чатам. `agent.set live` с N > 0 пропущенных → одна карточка `catch_up` (`from` «Nod», `actions: []`; уже висящая обновляется как `card.update`). `approve` = разобрать: бэкенд читает последние сообщения этих чатов (≤ N на чат, политика чатов) и ведёт их как обычные серии; `skip` = ничего не читается. Это не запись во внешний мир: окна отмены и исполнителя нет, после любого решения карточка сразу `skipped` (`card.update`), клиент не показывает SENDING. Фикстура `card-catch-up.json`. «Look at photo» в паузе → 409 `bad_request` |
-| — | CP1 1.12, серия и висящая карточка: обновляя `pending`-карточку чата, агент и триаж получают прежние элементы серии плюс новые (≤ 20). Если по всей серии ничего не предлагается, старая карточка тихо снимается: `skipped` + `card.update`, без `card.failed` |
+| — | CP1 1.12, серия и висящая карточка: обновляя `pending`-карточку чата, агент и триаж получают прежние элементы серии плюс новые (≤ 20). Если по всей серии ничего не предлагается, старая карточка тихо снимается: `skipped` + `card.update`, без `card.failed` ⚠️ УСТАРЕЛО (26.11): старая карточка не трогается |
+| — | CP1 1.12, склейка и Split (26.11): склейка серии только до показа карточки. Карточка уже создана (`card.new`) → любое следующее сообщение чата открывает новую серию и даёт новую `card.new`; старая карточка не меняется (`card.update` по серии больше не приходит). `Card.parts?: number` (сообщений в серии, нет = 1; в БД не хранится); `card.decide.decision` += `'split'`, REST `POST /api/cards/{id}/split {version}`. Split при `parts ≥ 2` и `pending`: исходная карточка → `skipped` (`card.update`), каждое сообщение серии идёт отдельной серией через триаж и агента (триаж «нет» — тихо, поэтому карточек может быть меньше N). Ничего не отправляется. Элементы серии бэкенд держит только в памяти: после перезапуска `error {code:'bad_request', message:'Split unavailable'}`, карточка остаётся. Устаревшая `version` → `stale_card` |

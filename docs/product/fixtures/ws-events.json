@@ -233,6 +233,14 @@
     }
   },
   {
+    "type": "card.decide",
+    "payload": {
+      "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VW",
+      "decision": "split",
+      "version": 3
+    }
+  },
+  {
     "type": "card.look",
     "payload": {
       "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VW",

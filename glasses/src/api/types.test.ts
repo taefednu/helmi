@@ -21,6 +21,12 @@ describe('contract fixtures', () => {
   it('card.json is a Card', () => {
     expect(Card.parse(fixture('card.json'))).toEqual(fixture('card.json'))
   })
+  it('card.json carries parts, and a split decision validates', () => {
+    expect(Card.parse(fixture('card.json')).parts).toBe(3)
+    const events = fixture('ws-events.json') as { type: string; payload: { decision?: string } }[]
+    const split = events.find((e) => e.payload.decision === 'split')
+    expect(ClientEvent.parse(split)).toEqual(split)
+  })
   it('card-thinking.json is a thinking Card with empty text and no actions', () => {
     const c = Card.parse(fixture('card-thinking.json'))
     expect(c).toMatchObject({ status: 'thinking', gist: '', actions: [] })
