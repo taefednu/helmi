@@ -571,7 +571,8 @@ class Hub:
     async def _ws_decide(self, conn: Conn, p: CardDecidePayload) -> None:
         if p.decision == "split":
             return await self._ws_split(conn, p)
-        assert p.decision != "split"
+        if p.decision == "retry":  # CP2 C2 brings the retry; nothing is retryable yet
+            return await conn.error("bad_request", "cannot retry")
         res = await self.decide(p.card_id, p.decision, p.version)
         if res.outcome == "unknown":
             await conn.error("unknown_card", "unknown card")
@@ -596,6 +597,9 @@ class Hub:
     # ── audio ────────────────────────────────────────────────────────────
     async def _audio_start(self, conn: Conn, p: AudioStartPayload) -> None:
         if self.ingest is None:
+            await conn.error("internal", "audio not available")
+            return
+        if p.purpose == "agent":  # CP2 G2/C5 bring agent voice; accepted, not recorded yet
             await conn.error("internal", "audio not available")
             return
         await self._audio_abort(conn)

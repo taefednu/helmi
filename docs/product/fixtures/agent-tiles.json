@@ -1,0 +1,24 @@
+[
+  {
+    "id": "inbox",
+    "name": "Входящие",
+    "icon_key": "inbox",
+    "line": "Amal ждёт ответа",
+    "needs_you": 1
+  },
+  {
+    "id": "errands",
+    "name": "Поручения",
+    "icon_key": "errands",
+    "line": "Alina ответила — нужно твоё ок",
+    "needs_you": 1
+  },
+  {
+    "id": "clients",
+    "name": "Клиенты",
+    "icon_key": "clients",
+    "line": "Всё спокойно",
+    "needs_you": 0,
+    "paused": true
+  }
+]
