@@ -63,7 +63,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         x: 0,
         y: 0,
         w: 576,
-        h: 32,
+        h: 36,
         content: card
           ? copy.card.meta(
               s.index + 1,
@@ -92,7 +92,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         x: 0,
         y: 104,
         w: 576,
-        h: 32,
+        h: 36,
         content: card ? copy.card.proposal(shown.proposal) : '',
         brightness: 4,
       },
