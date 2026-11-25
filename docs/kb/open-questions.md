@@ -14,6 +14,7 @@
 ## Ручные шаги Илиана (по `product/setup-manual.md`)
 | Шаг | К фазе |
 |---|---|
+| `sudo apt install bubblewrap socat` в WSL — без них песочница Claude Code не стартует (настройка уже в `.claude/settings.json`) | сейчас |
 | Второй номер Telegram (не основной) | 3 |
 | `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` (my.telegram.org) → `backend/.env` | 3 |
 | Вход `uv run --directory backend python -m nod.tg_login` (код из Telegram) | 3 |
