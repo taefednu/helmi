@@ -12,7 +12,7 @@
 | 6 | Google Calendar: проект в Google Cloud Console → включить Calendar API → OAuth consent screen (External, тестовый пользователь — твой Gmail) → Credentials → OAuth client ID → тип **Desktop app** → скачать JSON в `backend/secrets/google_client.json` | https://console.cloud.google.com | фаза 4 |
 | 7 | Первый вход в Google: `uv run python -m nod.google_login` → откроется браузер → разрешить | ноутбук | фаза 4 |
 | 8 | Allowlist чатов: в `backend/.env` → `NOD_CHAT_ALLOWLIST` (username или id через запятую) | `.env` | фаза 3 |
-| 9 | Согласие людей, которые попадут в демо (Амаль, Игорь, Кристина) | лично | до фазы 6 |
+| 9 | Согласие людей, которые попадут в демо (Амаль — встреча; друг с голосовым — любой согласившийся, имя не фиксируем; Игорь — получатель голосовой команды) | лично | до фазы 6 |
 | 10 | Сдача на DoraHacks: Submit Build, ссылка на репо, видео, описание | dorahacks.io | 29.11 |
 
 Если очки появятся: Even Realities App → включить режим разработчика (Even Hub → Scan QR), телефон и ноутбук в одной сети без изоляции клиентов.
