@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { Card, Status } from '../api/types'
 import type { Card as CardT, Status as StatusT } from '../api/types'
-import { APPROVE_GUARD_MS, MENU_BACKGROUND_GRACE_MS, TIMERS } from '../config'
+import { APPROVE_GUARD_MS, MENU_BACKGROUND_GRACE_MS, TIMERS, config } from '../config'
 import { copy } from '../copy'
 import type { AppEvent, Effect, MenuAction } from './events'
 
@@ -35,6 +35,10 @@ export interface AppState {
   screen: Screen
   /** Мс на текущем экране (копится из tick, сбрасывается при смене экрана). */
   screenMs: number
+  /** Часы плагина (lib/clock) на момент последнего события; ставит app.dispatch, редьюсер сам времени не читает. */
+  nowMs: number
+  /** Мс с тапа на главном экране; меньше TIMERS.idlePeekMs → показаны подсказки и статусы. */
+  peekMs: number
   queue: CardT[]
   /** id карточек из снимка: только показ, пока сервер (hello/queue) не подтвердил очередь. */
   unsynced: string[]
@@ -68,6 +72,8 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
   return {
     screen,
     screenMs: 0,
+    nowMs: config.demoNow.getTime(),
+    peekMs: TIMERS.idlePeekMs,
     queue: [],
     unsynced: [],
     status: {
@@ -240,7 +246,8 @@ function gesture(
     case 'idle': {
       if (g === 'tap') {
         const first = s.queue.find((c) => c.status === 'pending')
-        return first ? { ...go(s, 'card'), cardId: first.id } : s
+        // Очередь пуста: тап на главном экране показывает подсказки и статусы на время.
+        return first ? { ...go(s, 'card'), cardId: first.id } : { ...s, peekMs: 0 }
       }
       if (g === 'double_tap') {
         fx.push({ kind: 'shutdown' })
@@ -470,6 +477,7 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
     screenMs: ms,
     guardMs: Math.min(APPROVE_GUARD_MS, s.guardMs + Math.max(0, dt)),
     menuMs: Math.min(MENU_BACKGROUND_GRACE_MS, s.menuMs + Math.max(0, dt)),
+    peekMs: Math.min(TIMERS.idlePeekMs, s.peekMs + Math.max(0, dt)),
   }
   switch (s.screen) {
     case 'listening':

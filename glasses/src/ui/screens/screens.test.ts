@@ -96,6 +96,7 @@ function stateOf(screen: Screen, queue: Card[], paused: boolean): AppState {
 /** Бюджеты по имени контейнера (графемы): строка + запас на служебные знаки шаблонов. */
 const LIMITS: Record<string, number> = {
   hdr: 20,
+  clock: 5,
   ftr: 60,
   meta: BUDGET.from + 20,
   gist: BUDGET.gist,
@@ -155,9 +156,44 @@ describe('screens', () => {
           )
         })
 
-  it('empty idle shows 0 waiting and no review prompt', () => {
+  it('dim home: time, waiting count, nothing else; brightness 1-2', () => {
+    const s = { ...stateOf('idle', [mk(1)], false), nowMs: new Date(2026, 10, 26, 9, 5).getTime() }
+    const p = pageFor(s)
+    const get = (n: string) => p.containers.find((c) => c.name === n)
+    expect(get('clock')?.content).toBe('09:05')
+    expect(get('main')?.content).toBe('1 waiting\n▶ Tap to review')
+    for (const n of ['hdr', 'hint', 'ftr']) expect(get(n)?.content, n).toBe('')
+    for (const n of ['clock', 'main']) expect(get(n)?.brightness, n).toBeLessThanOrEqual(2)
+    expect(get('main')?.content).not.toContain('Hold')
+  })
+
+  it('empty dim home: just 0 waiting', () => {
     const c = pageFor(stateOf('idle', [], false)).containers.find((x) => x.name === 'main')
-    expect(c?.content).toBe('0 waiting\n\nHold to give a command')
+    expect(c?.content).toBe('0 waiting')
+  })
+
+  it('peek shows header, hint and statuses; layout does not change', () => {
+    const dim = stateOf('idle', [], false)
+    const peek = { ...dim, peekMs: 0 }
+    const get = (s: AppState, n: string) => pageFor(s).containers.find((c) => c.name === n)
+    expect(get(peek, 'hdr')?.content).toBe('NOD  ● live')
+    expect(get(peek, 'hint')?.content).toBe('Hold to give a command')
+    expect(get(peek, 'ftr')?.content).toBe('99999 done today · TG ○ · CAL ○')
+    const geom = (s: AppState) => pageFor(s).containers.map((c) => ({ ...c, content: '' }))
+    expect(geom(peek)).toEqual(geom(dim))
+    check(pageFor(peek), 'idle peek')
+  })
+
+  it('integration down draws ○, ok draws ●', () => {
+    const s = { ...stateOf('idle', [], false), peekMs: 0 }
+    const ftr = (tg: 'ok' | 'down', cal: 'ok' | 'down') =>
+      pageFor({
+        ...s,
+        status: { ...s.status, integrations: { telegram: tg, calendar: cal, stt: 'ok' } },
+      }).containers.find((c) => c.name === 'ftr')?.content
+    expect(ftr('down', 'down')).toContain('TG ○ · CAL ○')
+    expect(ftr('ok', 'down')).toContain('TG ● · CAL ○')
+    expect(ftr('ok', 'ok')).toContain('TG ● · CAL ●')
   })
 
   it('composite card: one preview line per action, kinds in proposal', () => {

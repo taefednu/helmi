@@ -8,6 +8,9 @@ export const copy = {
   },
   idle: {
     header: (paused: boolean) => (paused ? 'NOD  ○ paused' : 'NOD  ● live'),
+    /** Часы главного экрана: местное время устройства, 24 ч. */
+    clock: (d: Date) =>
+      `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
     waiting: (n: number) => `${n} waiting`,
     tapToReview: '▶ Tap to review',
     holdToCommand: 'Hold to give a command',

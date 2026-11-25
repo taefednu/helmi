@@ -68,6 +68,30 @@ const withQueue = (n: number, base = initialState()): AppState =>
 const open = (n: number): AppState => run(withQueue(n), g('tap')).s
 const ids = (s: AppState): string[] => visibleCards(s).map((c) => c.id)
 
+describe('idle home peek', () => {
+  const peeking = (s: AppState): boolean => s.peekMs < TIMERS.idlePeekMs
+
+  it('starts dim; tap with empty queue peeks, timer returns to dim', () => {
+    expect(peeking(initialState())).toBe(false)
+    const a = run(initialState(), g('tap'))
+    expect(a.s.screen).toBe('idle')
+    expect(peeking(a.s)).toBe(true)
+    expect(peeking(run(a.s, tick(TIMERS.idlePeekMs - 1)).s)).toBe(true)
+    expect(peeking(run(a.s, tick(TIMERS.idlePeekMs)).s)).toBe(false)
+  })
+
+  it('tap with pending cards still opens the review', () => {
+    const s = run(initialState(), srv({ type: 'card.new', payload: card('a') })).s
+    expect(run(s, g('tap')).s.screen).toBe('card')
+  })
+
+  it('double tap closes and long press records, also while peeking', () => {
+    const a = run(initialState(), g('tap')).s
+    expect(run(a, g('double_tap')).fx).toEqual([{ kind: 'shutdown' }])
+    expect(run(a, g('long_press')).s.screen).toBe('listening')
+  })
+})
+
 describe('initial and idle', () => {
   it('starts on idle (mock) or pairing, empty queue counts 0', () => {
     expect(initialState().screen).toBe('idle')

@@ -85,7 +85,7 @@ export function createApp(deps: AppDeps) {
   }
 
   function dispatch(event: AppEvent): Promise<void> {
-    const r = reduce(state, event)
+    const r = reduce({ ...state, nowMs: deps.now().getTime() }, event)
     state = r.state
     r.effects.forEach(run)
     return deps.render(state)

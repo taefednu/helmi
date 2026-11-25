@@ -1,10 +1,18 @@
 import { waitingCount, type AppState } from '../../state/machine'
+import { TIMERS } from '../../config'
 import { copy } from '../../copy'
 import { join, type PageSpec } from './page'
 
+/**
+ * Главный экран: тусклый (яркость 1–2), живёт весь день. Подсказки и статусы — только в окне
+ * «peek» после тапа. Раскладка одна для обоих режимов: меняется текст, а не контейнеры, поэтому
+ * переход идёт через textContainerUpgrade, без пересборки страницы и мерцания.
+ * Размера шрифта нет (SDK): «крупное» время — это самая яркая строка экрана.
+ */
 export function idleScreen(s: AppState): PageSpec {
   const waiting = waitingCount(s)
   const { integrations, done_today, agent } = s.status
+  const peek = s.peekMs < TIMERS.idlePeekMs
   return {
     menu: true,
     containers: [
@@ -15,26 +23,46 @@ export function idleScreen(s: AppState): PageSpec {
         y: 0,
         w: 576,
         h: 40,
-        content: copy.idle.header(agent === 'paused'),
+        content: peek ? copy.idle.header(agent === 'paused') : '',
         capture: false,
         brightness: 3,
         padding: 4,
       },
       {
+        id: 4,
+        name: 'clock',
+        x: 0,
+        y: 48,
+        w: 576,
+        h: 56,
+        content: copy.idle.clock(new Date(s.nowMs)),
+        capture: false,
+        brightness: 2,
+        padding: 4,
+      },
+      // y=104..144 занято под «следующую встречу»: данных нет (в контракте нет поля), контейнер появится с ними.
+      {
         id: 2,
         name: 'main',
         x: 0,
-        y: 56,
+        y: 148,
         w: 576,
-        h: 168,
-        content: join(
-          copy.idle.waiting(waiting),
-          '',
-          waiting > 0 && copy.idle.tapToReview,
-          copy.idle.holdToCommand,
-        ),
+        h: 56,
+        content: join(copy.idle.waiting(waiting), waiting > 0 && copy.idle.tapToReview),
         capture: true,
-        brightness: 4,
+        brightness: 1,
+        padding: 4,
+      },
+      {
+        id: 5,
+        name: 'hint',
+        x: 0,
+        y: 208,
+        w: 576,
+        h: 40,
+        content: peek ? copy.idle.holdToCommand : '',
+        capture: false,
+        brightness: 3,
         padding: 4,
       },
       {
@@ -44,11 +72,13 @@ export function idleScreen(s: AppState): PageSpec {
         y: 248,
         w: 576,
         h: 40,
-        content: copy.idle.footer(
-          done_today,
-          integrations.telegram === 'ok',
-          integrations.calendar === 'ok',
-        ),
+        content: peek
+          ? copy.idle.footer(
+              done_today,
+              integrations.telegram === 'ok',
+              integrations.calendar === 'ok',
+            )
+          : '',
         capture: false,
         brightness: 2,
         padding: 4,

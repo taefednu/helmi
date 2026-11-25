@@ -45,7 +45,7 @@ describe('renderer', () => {
     await createRenderer(f.bridge).render(idle())
     expect(f.calls).toEqual(['create'])
     const page = f.args[0] as { containerTotalNum: number; menuObject?: { menuItems: unknown[] } }
-    expect(page.containerTotalNum).toBe(3)
+    expect(page.containerTotalNum).toBe(5)
     expect(page.menuObject?.menuItems.length).toBe(4)
   })
 

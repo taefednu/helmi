@@ -19,6 +19,8 @@ export const TIMERS = {
   thinkingTimeoutMs: 45_000,
   doneMs: 1_000,
   failedMs: 2_000,
+  /** Главный экран (IDLE) после тапа показывает подсказки и статусы столько мс, потом снова тусклый. */
+  idlePeekMs: 4_000,
 } as const
 /** Сеть live-клиента (мс). */
 export const NET = {

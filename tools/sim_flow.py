@@ -28,6 +28,7 @@ from sim_smoke import READY_MARK, stop, wait_ready
 Scenario = Callable[["Flow", subprocess.Popen[bytes]], None]
 SCREENS = Path(__file__).resolve().parent.parent / "glasses" / "e2e" / "__screens__"
 SEED_CARDS = 8  # seed().queue (7) + the incoming card at ~3 s; keep in sync with mocks/seed.ts
+IDLE_PEEK_S = 4.5  # TIMERS.idlePeekMs (glasses/src/config.ts) + margin
 HOLD_S = 1.0  # a release right after the press is ignored by the plugin (observed, 0.5 s)
 SETTLE_S = 0.5  # time for the plugin to react to an input
 COMMAND_CARDS = 2  # seed().commands: cards a voice command produces
@@ -231,9 +232,12 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
         f.send("double_click")  # skip card
         f.frame(f"skip_{i + 1}")
     menu_pick(f, MENU_PAUSE)
-    f.frame("paused")  # header says "paused"
+    f.send("click")  # queue is empty: the tap peeks at the hints and statuses
+    f.frame("paused")  # header says "paused" (only visible while peeking)
     menu_pick(f, MENU_PAUSE)  # the row is now "Resume agent"
+    f.send("click")
     f.frame("resumed")
+    time.sleep(IDLE_PEEK_S)  # back to the dim home screen
     menu_pick(f, MENU_REFRESH)
     f.frame("refreshed", expect_change=False)
     voice(f, "hold")
