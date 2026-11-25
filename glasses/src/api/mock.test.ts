@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { edgeCases, seed } from '../mocks/seed'
+import { TIMERS } from '../config'
 import { createMockApi } from './mock'
 import { Card, ServerEvent } from './types'
 
@@ -54,12 +55,12 @@ describe('mock api', () => {
   })
 
   it('approve -> card.done + status; second decide is a no-op', async () => {
-    const { api, events } = setup({ queue: edgeCases.manyCards(3) })
+    const { api, events } = setup({ queue: edgeCases.manyCards(3), introMs: 60_000 }) // без сценарной карточки
     const id = events[0]?.type === 'hello' ? (events[0].payload.queue[0]?.id ?? '') : ''
     await api.decide(id, 'approve', 1)
     await api.decide(id, 'approve', 1)
     await api.decide(id, 'skip', 1)
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(TIMERS.mockUndoMs + 1_000)
     const done = events.filter((e) => e.type === 'card.done')
     expect(done).toHaveLength(1)
     const st = events.filter((e) => e.type === 'status').at(-1)
@@ -67,6 +68,48 @@ describe('mock api', () => {
     const d = done[0]
     expect(d?.type === 'card.done' && d.payload.summary.length).toBeLessThanOrEqual(3)
     expect((await api.fetchQueue()).map((c) => c.id)).not.toContain(id)
+  })
+
+  it('approve opens the undo window; no card.done until it is over', async () => {
+    const { api, events } = setup({ queue: edgeCases.manyCards(2) })
+    const id = edgeCases.manyCards(2)[0]?.id ?? ''
+    await api.decide(id, 'approve', 1)
+    const upd = events.filter((e) => e.type === 'card.update').at(-1)
+    expect(upd?.type === 'card.update' && [upd.payload.status, upd.payload.undo_ms]).toEqual([
+      'approved',
+      TIMERS.mockUndoMs,
+    ])
+    await vi.advanceTimersByTimeAsync(TIMERS.mockUndoMs - 1)
+    expect(types(events)).not.toContain('card.done')
+  })
+
+  it('undo in the window: pending again (version+1), nothing is ever done', async () => {
+    const { api, events } = setup({ queue: edgeCases.manyCards(2) })
+    const id = edgeCases.manyCards(2)[0]?.id ?? ''
+    await api.decide(id, 'approve', 1)
+    await vi.advanceTimersByTimeAsync(2_000)
+    await api.decide(id, 'undo', 1)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(types(events)).not.toContain('card.done')
+    const upd = events.filter((e) => e.type === 'card.update').at(-1)
+    expect(upd?.type === 'card.update' && [upd.payload.status, upd.payload.version]).toEqual([
+      'pending',
+      2,
+    ])
+    expect((await api.fetchQueue()).map((c) => c.id)).toContain(id)
+    await api.decide(id, 'undo', 2) // already pending: no-op
+  })
+
+  it('undo after the window is a no-op', async () => {
+    const { api, events } = setup({ queue: edgeCases.manyCards(2) })
+    const id = edgeCases.manyCards(2)[0]?.id ?? ''
+    await api.decide(id, 'approve', 1)
+    await vi.advanceTimersByTimeAsync(TIMERS.mockUndoMs + 1_000)
+    await api.decide(id, 'undo', 1)
+    expect(types(events)).toContain('card.done')
+    expect(events.filter((e) => e.type === 'card.update').at(-1)).toMatchObject({
+      payload: { status: 'executing' },
+    })
   })
 
   it('done summary is grapheme-safe: no lone surrogates for emoji / long names', async () => {
@@ -83,7 +126,7 @@ describe('mock api', () => {
     }
     const { api, events } = setup({ queue: [card] })
     await api.decide(card.id, 'approve', 1)
-    await vi.advanceTimersByTimeAsync(1_000)
+    await vi.advanceTimersByTimeAsync(TIMERS.mockUndoMs + 1_000)
     const d = events.find((e) => e.type === 'card.done')
     const summary = d?.type === 'card.done' ? d.payload.summary : []
     expect(summary).toHaveLength(3)

@@ -14,7 +14,8 @@ import type { AppEvent, Effect, MenuAction } from './events'
  * - Свайп вверх = предыдущая карточка, вниз = следующая; на краях clamp (без кольца).
  * - Запись, начатая long press, кончается на long_release; начатая из меню (отпускать нечем) —
  *   на tap. Таймаут записи отправляет запись как отпускание, а не отменяет.
- * - Тап на CARD = approve, карточка остаётся на экране в статусе approved до card.done.
+ * - Тап на CARD = approve → экран SENDING (окно отмены, сервер держит карточку approved):
+ *   тап/двойной тап там = undo, пока окно открыто. Дальше card.done/card.failed, как раньше.
  * - Прерывают экран только card.done/card.failed (с idle, card, thinking, done, failed),
  *   card.thinking (только с idle) и первая готовая карточка из THINKING.
  *   LISTENING, OFFLINE и PAIRING события лишь обновляют данные.
@@ -23,7 +24,7 @@ import type { AppEvent, Effect, MenuAction } from './events'
 const STEPS_SHOWN = 3
 
 export type Screen =
-  'pairing' | 'idle' | 'card' | 'listening' | 'thinking' | 'done' | 'failed' | 'offline'
+  'pairing' | 'idle' | 'card' | 'sending' | 'listening' | 'thinking' | 'done' | 'failed' | 'offline'
 
 export interface Listening {
   via: 'hold' | 'menu'
@@ -54,6 +55,8 @@ export interface AppState {
   /** THINKING после голосовой правки thinkingFor: уйти можно только по card.update этой карточки. */
   thinkingEdit: boolean
   slow: boolean
+  /** SENDING: мс до конца окна отмены (от undo_ms карточки, считаем по tick); null — сервер ещё не прислал. */
+  undoLeftMs: number | null
   /** Мс, сколько текущая карточка стоит на экране без изменений не по жесту (защита от случайного тапа). */
   guardMs: number
   /** Мс с последнего клика по меню (tick). Симулятор шлёт FOREGROUND_EXIT сразу после клика. */
@@ -90,6 +93,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     thinkingFor: null,
     thinkingEdit: false,
     slow: false,
+    undoLeftMs: null,
     guardMs: APPROVE_GUARD_MS,
     menuMs: MENU_BACKGROUND_GRACE_MS,
     listening: null,
@@ -176,6 +180,11 @@ function dropCurrent(s: AppState): AppState {
 
 /** Приводит cardId/index в порядок после любого изменения очереди. */
 function settle(s: AppState): AppState {
+  // SENDING живёт, пока сервер держит карточку (approved/executing); иначе (undo, рестарт → pending) назад.
+  if (s.screen === 'sending') {
+    const c = s.queue.find((x) => x.id === s.cardId)
+    if (c?.status !== 'approved' && c?.status !== 'executing') return settle(go(s, 'card'))
+  }
   const v = visibleCards(s)
   const at = v.findIndex((c) => c.id === s.cardId)
   if (at >= 0) return s.index === at ? s : { ...s, index: at }
@@ -266,7 +275,11 @@ function gesture(
       if (g === 'tap') {
         if (card?.status !== 'pending' || s.guardMs < APPROVE_GUARD_MS) return s
         fx.push({ kind: 'decide', cardId: card.id, decision: 'approve', version: card.version })
-        return { ...s, queue: setStatus(s.queue, card.id, 'approved') }
+        return {
+          ...go(s, 'sending'),
+          queue: setStatus(s.queue, card.id, 'approved'),
+          undoLeftMs: null,
+        }
       }
       if (g === 'double_tap') {
         if (card?.status === 'pending') {
@@ -284,6 +297,20 @@ function gesture(
       if (g === 'long_press' && card?.status === 'pending')
         return startListening(s, 'edit', 'hold', fx)
       return s
+    }
+    case 'sending': {
+      const card = currentCard(s)
+      // Отмена — только пока окно открыто и сервер держит карточку; после окна жесты не нужны.
+      if ((g !== 'tap' && g !== 'double_tap') || card?.status !== 'approved') return s
+      if (s.undoLeftMs !== null && s.undoLeftMs <= 0) return s
+      fx.push({ kind: 'decide', cardId: card.id, decision: 'undo', version: card.version })
+      // Сервер вернёт pending с version+1; пока ждём, версия та же: защитный интервал не даёт случайный approve.
+      const back = s.queue.map((c) =>
+        c.id === card.id
+          ? { ...c, status: 'pending' as const, undo_ms: undefined, version: c.version + 1 }
+          : c,
+      )
+      return { ...go(s, 'card'), queue: back, guardMs: 0 }
     }
     case 'listening': {
       if (g === 'long_release' && s.listening?.via === 'hold') return stopListening(s, fx)
@@ -375,7 +402,7 @@ function withQueue(s: AppState, queue: CardT[], updated: string | null = null): 
   return resolveThinking({ ...s, queue }, s.queue, updated)
 }
 
-const INTERRUPTIBLE: readonly Screen[] = ['idle', 'card', 'thinking', 'done', 'failed']
+const INTERRUPTIBLE: readonly Screen[] = ['idle', 'card', 'sending', 'thinking', 'done', 'failed']
 
 /** Показывает DONE/FAILED поверх interruptible-экрана; возврат по `resume`. */
 function interrupt(
@@ -384,7 +411,12 @@ function interrupt(
   apply: (s: AppState) => AppState,
 ): AppState {
   if (!INTERRUPTIBLE.includes(s.screen)) return s
-  const resume = s.screen === 'done' || s.screen === 'failed' ? s.resume : s.screen
+  const resume =
+    s.screen === 'done' || s.screen === 'failed'
+      ? s.resume
+      : s.screen === 'sending'
+        ? 'card'
+        : s.screen
   return { ...go(apply(s), status), resume }
 }
 
@@ -419,6 +451,14 @@ function failWait(s: AppState, text: string): AppState {
   }
 }
 
+/** SENDING берёт остаток окна у карточки: undo_ms пришёл с approved; executing = окно кончилось. */
+function syncUndo(s: AppState): AppState {
+  if (s.screen !== 'sending') return s
+  const c = s.queue.find((x) => x.id === s.cardId)
+  if (c?.status === 'executing') return { ...s, undoLeftMs: 0 }
+  return c?.status === 'approved' && c.undo_ms !== undefined ? { ...s, undoLeftMs: c.undo_ms } : s
+}
+
 function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event']): AppState {
   switch (ev.type) {
     case 'hello': {
@@ -436,7 +476,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
           ? transient(next, r.card_id, 'done', (x) => ({ ...x, doneSummary: r.summary }))
           : transient(next, r.card_id, 'failed', (x) => ({ ...x, failureText: r.error }))
       }
-      return next.screen === 'pairing' ? go(next, 'idle') : next
+      return syncUndo(next.screen === 'pairing' ? go(next, 'idle') : next)
     }
     case 'status':
       return { ...s, status: ev.payload }
@@ -445,7 +485,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     case 'card.update': {
       const p = ev.payload
       if (!s.queue.some((c) => c.id === p.id)) return s
-      return withQueue(s, normalize(s.queue.map((c) => (c.id === p.id ? p : c))), p.id)
+      return syncUndo(withQueue(s, normalize(s.queue.map((c) => (c.id === p.id ? p : c))), p.id))
     }
     case 'card.done':
       return transient(s, ev.payload.card_id, 'done', (x) => ({
@@ -485,6 +525,10 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
     case 'thinking':
       if (ms >= TIMERS.thinkingTimeoutMs) return failWait(t, copy.failed.timeout)
       return ms >= TIMERS.thinkingSlowMs && !s.slow ? { ...t, slow: true } : t
+    case 'sending':
+      return s.undoLeftMs === null
+        ? t
+        : { ...t, undoLeftMs: Math.max(0, s.undoLeftMs - Math.max(0, dt)) }
     case 'done':
       return ms >= TIMERS.doneMs ? leaveTransient(t) : t
     case 'failed':
@@ -503,7 +547,7 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     case 'server':
       return server(s, e.event)
     case 'queue':
-      return withQueue({ ...s, unsynced: [] }, normalize(e.queue))
+      return syncUndo(withQueue({ ...s, unsynced: [] }, normalize(e.queue)))
     case 'pairing': {
       if (s.screen === 'listening') fx.push({ kind: 'mic_cancel' })
       const base = s.screen === 'pairing' ? s : go(s, 'pairing')
@@ -529,6 +573,21 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     }
     case 'decide_failed': {
       const c = s.queue.find((x) => x.id === e.cardId)
+      if (e.decision === 'undo') {
+        // Отмена не дошла: сообщение уйдёт. Возвращаем approved и говорим об этом.
+        const kept =
+          c?.status === 'pending'
+            ? s.queue.map((x) =>
+                x.id === e.cardId
+                  ? { ...x, status: 'approved' as const, version: x.version - 1 }
+                  : x,
+              )
+            : s.queue
+        return interrupt({ ...s, queue: kept }, 'failed', (x) => ({
+          ...x,
+          failureText: copy.failed.undoFailed,
+        }))
+      }
       const back =
         c?.status === 'approved' || c?.status === 'skipped'
           ? { ...s, queue: setStatus(s.queue, e.cardId, 'pending') }
@@ -576,7 +635,9 @@ export function reduce(state: AppState, event: AppEvent): { state: AppState; eff
   // Карточка сменилась сама (THINKING, очередь, update) — тап ждёт защитный интервал.
   // Свайп и открытие по тапу — действие пользователя, он видел, что нажимает; skip (2×)
   // показывает следующую карточку сразу под пальцем, поэтому защита включается и там.
-  const byUser = event.kind === 'gesture' && event.gesture !== 'double_tap'
+  // Из SENDING (отмена) защита нужна: человек не видел карточку, на которую вернулся.
+  const byUser =
+    event.kind === 'gesture' && event.gesture !== 'double_tap' && state.screen !== 'sending'
   if (shown(next) !== null && shown(next) !== shown(state))
     next = { ...next, guardMs: byUser ? APPROVE_GUARD_MS : 0 }
   // restored сам читает снимок: писать его обратно незачем.

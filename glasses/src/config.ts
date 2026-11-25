@@ -7,6 +7,7 @@ export const PREVIEW_SCREENS = [
   'pairing',
   'failed',
   'done',
+  'sending',
   'offline',
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
@@ -21,6 +22,8 @@ export const TIMERS = {
   failedMs: 2_000,
   /** Главный экран (IDLE) после тапа показывает подсказки и статусы столько мс, потом снова тусклый. */
   idlePeekMs: 4_000,
+  /** Только mock: окно отмены после тапа. Настоящее держит сервер (NOD_UNDO_SECONDS) и присылает остаток в undo_ms. */
+  mockUndoMs: 5_000,
 } as const
 /** Сеть live-клиента (мс). */
 export const NET = {

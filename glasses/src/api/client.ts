@@ -21,7 +21,7 @@ export interface NodApi {
   probe?(): void
   /** Перечитать очередь (все активные: thinking, pending, approved, executing): `Refresh` в меню и возврат из фона. */
   fetchQueue(): Promise<Card[]>
-  decide(cardId: string, decision: 'approve' | 'skip', version: number): Promise<void>
+  decide(cardId: string, decision: 'approve' | 'skip' | 'undo', version: number): Promise<void>
   setAgent(state: 'live' | 'paused'): Promise<void>
   clearQueue(): Promise<void>
   /** Голос: start → кадры PCM s16le 16 кГц → end. */

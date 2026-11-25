@@ -7,6 +7,7 @@ import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
 import type { PageSpec } from './page'
 import { pairingScreen } from './pairing'
+import { sendingScreen } from './sending'
 import { thinkingScreen } from './thinking'
 
 export type { ContainerSpec, PageSpec } from './page'
@@ -18,6 +19,8 @@ export function pageFor(s: AppState): PageSpec {
       return idleScreen(s)
     case 'card':
       return cardScreen(s)
+    case 'sending':
+      return sendingScreen(s)
     case 'listening':
       return listeningScreen(s)
     case 'thinking':

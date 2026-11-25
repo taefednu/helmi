@@ -1,5 +1,7 @@
 import { BUDGET, fit } from './lib/budget'
 
+const toLine = (chat: string): string => `To: ${fit(chat, BUDGET.from)}`
+
 /** Все строки очков. Бюджеты длины — docs/product/glasses-ux.md. Знаки ✓ ✕ ʻ в шрифте очков не рисуются. */
 export const copy = {
   common: {
@@ -20,6 +22,9 @@ export const copy = {
   card: {
     meta: (pos: number, total: number, from: string, age: string) =>
       `${pos}/${total} · ${fit(from, BUDGET.from)} · ${age}`,
+    /** Получатель вместо отправителя в `meta`: карточка с tg.send_* (глагол «To»). */
+    metaTo: (pos: number, total: number, chat: string, age: string) =>
+      `${pos}/${total} · ${toLine(chat)} · ${age}`,
     proposal: (text: string) => `▶ ${fit(text, BUDGET.proposal)}`,
     hint: 'tap: do it · 2×: skip · swipe: next',
     /** Карточка уже не ждёт тапа (approved/executing/expired): подсказка вместо `hint`. */
@@ -61,8 +66,16 @@ export const copy = {
     sentTo: (name: string) => `Sent to ${fit(name, BUDGET.from)}`,
     event: (when: string) => `Event: ${fit(when, BUDGET.from)}`,
   },
+  /** Окно отмены после тапа: сервер держит карточку NOD_UNDO_SECONDS до исполнителя. */
+  sending: {
+    to: toLine,
+    countdown: (n: number) => `Sending in ${n}… tap to undo`,
+    /** Окно кончилось (или счёт ещё не пришёл): отменять уже нельзя. */
+    now: 'Sending…',
+  },
   failed: {
     title: 'Failed',
+    undoFailed: 'Undo failed, still sending',
     unknown: 'Something went wrong',
     timeout: 'Took too long',
     notSent: 'Not sent',

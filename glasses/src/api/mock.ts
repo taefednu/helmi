@@ -1,4 +1,4 @@
-import { config } from '../config'
+import { TIMERS, config } from '../config'
 import { copy } from '../copy'
 import { BUDGET, fit } from '../lib/budget'
 import { seed } from '../mocks/seed'
@@ -47,6 +47,8 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
   let rec: { purpose: 'command' | 'edit'; cardId?: string; frames: number } | null = null
   let runSeq = 0
   const cancels = new Set<() => void>()
+  /** Окно отмены по карточке: пока оно открыто, card.done не придёт. */
+  const windows = new Map<string, () => void>()
 
   const queue = (): Card[] => {
     const q = [...cards.values()].filter((c) => c.status === 'pending' || c.status === 'thinking')
@@ -144,6 +146,7 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       return () => {
         for (const c of cancels) c()
         cancels.clear()
+        windows.clear()
         sink = null
         onConn = null
       }
@@ -153,16 +156,41 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
 
     decide(cardId, decision) {
       const c = cards.get(cardId)
+      if (decision === 'undo') {
+        const cancel = windows.get(cardId)
+        if (c?.status !== 'approved' || !cancel) return Promise.resolve() // окно кончилось
+        cancel()
+        cancels.delete(cancel)
+        windows.delete(cardId)
+        const rest = { ...c, undo_ms: undefined }
+        emit({
+          type: 'card.update',
+          payload: { ...rest, status: 'pending', version: c.version + 1 },
+        })
+        emitStatus()
+        return Promise.resolve()
+      }
       if (c?.status !== 'pending') return Promise.resolve() // идемпотентно
       if (decision === 'skip') {
         cards.delete(cardId)
         emitStatus()
       } else {
-        cards.set(cardId, { ...c, status: 'approved' })
-        later(() => {
-          emit({ type: 'card.done', payload: { card_id: cardId, summary: summary(c) } })
-          emitStatus()
-        }, stepMs)
+        emit({
+          type: 'card.update',
+          payload: { ...c, status: 'approved', undo_ms: TIMERS.mockUndoMs },
+        })
+        emitStatus()
+        const cancel = sched.after(() => {
+          windows.delete(cardId)
+          cancels.delete(cancel)
+          emit({ type: 'card.update', payload: { ...c, status: 'executing' } })
+          later(() => {
+            emit({ type: 'card.done', payload: { card_id: cardId, summary: summary(c) } })
+            emitStatus()
+          }, stepMs)
+        }, TIMERS.mockUndoMs)
+        windows.set(cardId, cancel)
+        cancels.add(cancel)
       }
       return Promise.resolve()
     },

@@ -17,6 +17,7 @@ const SCREENS: Screen[] = [
   'pairing',
   'idle',
   'card',
+  'sending',
   'listening',
   'thinking',
   'done',
@@ -201,7 +202,7 @@ describe('screens', () => {
     const get = (n: string) => p.containers.find((c) => c.name === n)?.content
     expect(get('prop')).toBe('▶ 2 actions: reply, event')
     expect(get('prev')).toBe('reply: Yes, Thursday works\nevent: Pitch review')
-    expect(get('meta')).toBe('1/1 · Amal · now')
+    expect(get('meta')).toBe('1/1 · To: Amal · now')
   })
 
   it('card age and held hint', () => {
@@ -210,8 +211,26 @@ describe('screens', () => {
       created_at: new Date(NOW.getTime() - 125 * 60_000).toISOString(),
     })
     const p = cardScreen(stateOf('card', [c], false), NOW)
-    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe('1/1 · Amal · 2h')
+    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe('1/1 · To: Amal · 2h')
     expect(p.containers.find((x) => x.name === 'hint')?.content).toContain('sending')
+  })
+
+  it('card without a chat action shows the sender, not a recipient', () => {
+    const c = mk(1, {
+      actions: [{ kind: 'cal.create_event', title: 'Sync', start: 'x', end: 'y' }],
+    })
+    const p = cardScreen(stateOf('card', [c], false), NOW)
+    expect(p.containers.find((x) => x.name === 'meta')?.content).toBe('1/1 · Amal · 1m')
+  })
+
+  it('sending: recipient, exact text and the countdown', () => {
+    const c = mk(1, { status: 'approved', preview: 'See you at 15:00', undo_ms: 5000 })
+    const s = { ...stateOf('sending', [c], false), undoLeftMs: 3200 }
+    expect(pageFor(s).containers[0]?.content).toBe(
+      'To: Amal\nSee you at 15:00\n\nSending in 4… tap to undo',
+    )
+    expect(pageFor({ ...s, undoLeftMs: 0 }).containers[0]?.content).toMatch(/Sending…$/)
+    expect(pageFor({ ...s, undoLeftMs: null }).containers[0]?.content).toMatch(/Sending…$/)
   })
 
   it('menu only where it makes sense, listening level grows', () => {

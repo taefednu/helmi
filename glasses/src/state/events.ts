@@ -17,13 +17,13 @@ export type AppEvent =
   | { kind: 'audio_level'; level: number } // 0..1, для индикатора в LISTENING
   | { kind: 'tick'; elapsedMs: number } // таймеры экранов: DONE ~1 с, THINKING 15 с, запись 20 с
   | { kind: 'background' } // плагин ушёл с переднего плана: запись микрофона надо оборвать
-  | { kind: 'decide_failed'; cardId: string } // api.decide отклонён: карточка снова pending
+  | { kind: 'decide_failed'; cardId: string; decision: 'approve' | 'skip' | 'undo' } // api.decide отклонён
   | { kind: 'mic_failed' } // микрофон не стартовал
   | { kind: 'restored'; snapshot: unknown } // снимок из localStorage при старте
 
 /** Побочные эффекты: машина состояний их только возвращает, исполняет main.ts. */
 export type Effect =
-  | { kind: 'decide'; cardId: string; decision: 'approve' | 'skip'; version: number }
+  | { kind: 'decide'; cardId: string; decision: 'approve' | 'skip' | 'undo'; version: number }
   | { kind: 'agent'; state: 'live' | 'paused' }
   | { kind: 'clear_queue' }
   | { kind: 'fetch_queue' }

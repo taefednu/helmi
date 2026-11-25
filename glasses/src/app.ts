@@ -33,7 +33,7 @@ export function createApp(deps: AppDeps) {
       case 'decide':
         api.decide(fx.cardId, fx.decision, fx.version).catch((e: unknown) => {
           logFail('decide failed', e)
-          void dispatch({ kind: 'decide_failed', cardId: fx.cardId })
+          void dispatch({ kind: 'decide_failed', cardId: fx.cardId, decision: fx.decision })
         })
         break
       case 'agent':

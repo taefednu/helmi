@@ -122,14 +122,14 @@ describe('initial and idle', () => {
 })
 
 describe('card screen', () => {
-  it('tap approves once, optimistic status, second tap has no effect', () => {
+  it('tap approves once and opens SENDING (optimistic approved)', () => {
     const a = run(open(2), g('tap'))
     expect(a.fx).toEqual([
       { kind: 'decide', cardId: '1', decision: 'approve', version: 1 },
       { kind: 'persist' },
     ])
     expect(currentCard(a.s)?.status).toBe('approved')
-    expect(run(a.s, g('tap')).fx).toEqual([])
+    expect(a.s.screen).toBe('sending')
   })
   it('does not double decide on executing', () => {
     const s = run(
@@ -155,10 +155,14 @@ describe('card screen', () => {
     expect(b.s.screen).toBe('idle')
     expect(waitingCount(b.s)).toBe(0)
   })
-  it('double tap on approved card goes back without a decision', () => {
-    const r = run(open(2), g('tap'), g('double_tap'))
+  it('double tap on a card the server already holds goes on without a decision', () => {
+    const r = run(
+      open(2),
+      srv({ type: 'card.update', payload: card('1', { status: 'executing' }) }),
+      g('double_tap'),
+    )
     expect(r.s.cardId).toBe('2')
-    expect(r.fx.filter((f) => f.kind === 'decide')).toHaveLength(1)
+    expect(r.fx.filter((f) => f.kind === 'decide')).toHaveLength(0)
   })
   it('swipe: up = prev, down = next, clamped at both ends', () => {
     const s = open(3)
@@ -279,11 +283,86 @@ describe('thinking always ends', () => {
   })
 })
 
+describe('undo window (SENDING)', () => {
+  const approved = (undo_ms = 5000): AppEvent =>
+    srv({ type: 'card.update', payload: card('1', { status: 'approved', undo_ms }) })
+  /** Тап на карточке 1 из двух, сервер подтвердил окно. */
+  const sending = (): AppState => run(open(2), g('tap'), approved()).s
+  const decides = (fx: Effect[]) => fx.filter((f) => f.kind === 'decide')
+
+  it('countdown starts from the server value and runs on ticks', () => {
+    const s = sending()
+    expect([s.screen, s.undoLeftMs]).toEqual(['sending', 5000])
+    expect(run(s, tick(2000)).s.undoLeftMs).toBe(3000)
+    expect(run(s, tick(9000)).s.undoLeftMs).toBe(0)
+  })
+
+  for (const gesture of ['tap', 'double_tap'] as const)
+    it(`${gesture} in the window = undo: back to the same card as pending, version+1`, () => {
+      const r = run(sending(), tick(2000), g(gesture))
+      expect(decides(r.fx)).toEqual([{ kind: 'decide', cardId: '1', decision: 'undo', version: 1 }])
+      expect(r.s.screen).toBe('card')
+      expect(r.s.cardId).toBe('1')
+      expect(currentCard(r.s)).toMatchObject({ status: 'pending', version: 2 })
+    })
+
+  it('right after undo a tap does not approve again (guard), later it approves version 2', () => {
+    const back = run(
+      sending(),
+      g('tap'),
+      srv({ type: 'card.update', payload: card('1', { version: 2 }) }),
+    ).s
+    expect(decides(run(back, g('tap')).fx)).toEqual([])
+    expect(decides(run(back, tick(APPROVE_GUARD_MS), g('tap')).fx)).toEqual([
+      { kind: 'decide', cardId: '1', decision: 'approve', version: 2 },
+    ])
+  })
+
+  it('after the window gestures do nothing; the result takes the screen', () => {
+    const late = run(sending(), tick(5000)).s
+    expect(decides(run(late, g('tap')).fx)).toEqual([])
+    expect(decides(run(late, g('double_tap')).fx)).toEqual([])
+    const ex = run(
+      late,
+      srv({ type: 'card.update', payload: card('1', { status: 'executing' }) }),
+    ).s
+    expect([ex.screen, ex.undoLeftMs]).toEqual(['sending', 0])
+    expect(decides(run(ex, g('tap')).fx)).toEqual([])
+    const done = run(ex, srv({ type: 'card.done', payload: { card_id: '1', summary: ['ok'] } })).s
+    expect(done.screen).toBe('done')
+    expect(run(done, tick(TIMERS.doneMs)).s.screen).toBe('card')
+  })
+
+  it('without the server value the gesture still undoes (the window may be open)', () => {
+    const r = run(open(2), g('tap'), g('tap'))
+    expect(decides(r.fx).map((f) => f.kind === 'decide' && f.decision)).toEqual(['approve', 'undo'])
+  })
+
+  it('server returns the card to pending (restart in the window): leave SENDING', () => {
+    const r = run(sending(), srv({ type: 'card.update', payload: card('1', { version: 2 }) }))
+    expect(r.s.screen).toBe('card')
+    expect(decides(r.fx)).toEqual([])
+  })
+
+  it('failed undo: the card stays approved and FAILED says it is still sending', () => {
+    const s = run(sending(), g('tap'), { kind: 'decide_failed', cardId: '1', decision: 'undo' }).s
+    expect(s.screen).toBe('failed')
+    expect(s.failureText).toBe(copy.failed.undoFailed)
+    expect(s.queue.find((c) => c.id === '1')).toMatchObject({ status: 'approved', version: 1 })
+  })
+
+  it('failed approve from SENDING: pending again, FAILED, then back to the card', () => {
+    const s = run(open(2), g('tap'), { kind: 'decide_failed', cardId: '1', decision: 'approve' }).s
+    expect([s.screen, s.failureText]).toEqual(['failed', copy.failed.notSent])
+    expect(run(s, tick(TIMERS.failedMs)).s.screen).toBe('card')
+  })
+})
+
 describe('decide and mic failures', () => {
   it('decide_failed: approved card is pending again and FAILED shows, then back to the card', () => {
     const s = run(open(2), g('tap')).s
     expect(currentCard(s)?.status).toBe('approved')
-    const r = run(s, { kind: 'decide_failed', cardId: '1' }).s
+    const r = run(s, { kind: 'decide_failed', cardId: '1', decision: 'approve' }).s
     expect(r.screen).toBe('failed')
     expect(r.failureText).toBe(copy.failed.notSent)
     expect(r.queue.find((c) => c.id === '1')?.status).toBe('pending')
@@ -293,7 +372,7 @@ describe('decide and mic failures', () => {
   })
   it('decide_failed after skip restores the skipped card', () => {
     const s = run(open(2), g('double_tap')).s
-    const r = run(s, { kind: 'decide_failed', cardId: '1' }).s
+    const r = run(s, { kind: 'decide_failed', cardId: '1', decision: 'skip' }).s
     expect(r.queue.find((c) => c.id === '1')?.status).toBe('pending')
   })
   it('mic_failed on LISTENING shows FAILED and returns to the origin', () => {

@@ -1,4 +1,4 @@
-import type { PreviewScreen } from '../config'
+import { TIMERS, type PreviewScreen } from '../config'
 import type { AppEvent } from '../state/events'
 import { seed } from './seed'
 
@@ -39,6 +39,16 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
       return [
         queue,
         server({ type: 'card.done', payload: { card_id: id, summary: s.doneSummary } }),
+      ]
+    case 'sending':
+      return [
+        queue,
+        { kind: 'gesture', gesture: 'tap' }, // открыть карточку
+        { kind: 'gesture', gesture: 'tap' }, // approve → SENDING
+        server({
+          type: 'card.update',
+          payload: { ...s.incoming, status: 'approved', undo_ms: TIMERS.mockUndoMs },
+        }),
       ]
     case 'offline':
       return [{ kind: 'connection', up: false }]

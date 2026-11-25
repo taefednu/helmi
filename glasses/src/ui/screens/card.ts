@@ -31,6 +31,16 @@ const bodyOf = (a: Action): string => {
   }
 }
 
+/** Получатель: чат первого действия tg.send_*; без него (календарь) null. */
+export function recipientOf(c: Card): string | null {
+  for (const a of c.actions)
+    if (a.kind === 'tg.send_message' || a.kind === 'tg.send_link') return a.chat_title
+  return null
+}
+
+/** Точный текст, который уйдёт (preview, у составной — по строке на действие). */
+export const cardPreview = (c: Card): string => proposalAndPreview(c).preview
+
 function proposalAndPreview(c: Card): { proposal: string; preview: string } {
   if (c.actions.length < 2) return { proposal: c.proposal, preview: fit(c.preview, BUDGET.preview) }
   return {
@@ -41,6 +51,16 @@ function proposalAndPreview(c: Card): { proposal: string; preview: string } {
       PREVIEW_LINE,
     ),
   }
+}
+
+/** `1/3 · To: Amal · 2m`; карточка без отправки в чат (календарь) показывает отправителя. */
+function meta(s: AppState, card: Card, now: Date): string {
+  const pos = s.index + 1
+  const total = visibleCards(s).length
+  const to = recipientOf(card)
+  return to === null
+    ? copy.card.meta(pos, total, card.from, age(card.created_at, now))
+    : copy.card.metaTo(pos, total, to, age(card.created_at, now))
 }
 
 type Held = keyof typeof copy.card.held
@@ -64,14 +84,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 0,
         w: 576,
         h: 36,
-        content: card
-          ? copy.card.meta(
-              s.index + 1,
-              visibleCards(s).length,
-              card.from,
-              age(card.created_at, now),
-            )
-          : '',
+        content: card ? meta(s, card, now) : '',
         brightness: 2,
       },
       {
