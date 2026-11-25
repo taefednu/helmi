@@ -49,7 +49,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
-        db = await open_db(settings.db_path)
+        # replay is a scripted demo: its own throwaway DB, never the live NOD_DB_PATH
+        db = await open_db(":memory:" if settings.mode == "replay" else settings.db_path)
         hub = Hub(db, Queue(db, settings.card_ttl_minutes), build_ports(settings), settings, clock)
         if n := await hub.queue.recover(hub.now()):
             log.warning("recovered %d interrupted cards", n)
