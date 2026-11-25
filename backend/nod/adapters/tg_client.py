@@ -1,0 +1,199 @@
+# pyright: basic
+"""The thin Telethon layer. Telethon ships no type hints, so every call into it lives here, behind
+the small ``TgClient`` protocol; tests swap in a fake and never touch the network.
+
+Logs: error type names only (never message text, urls, tokens or passwords).
+"""
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from telethon import TelegramClient, errors, events, functions, types, utils
+
+from nod.chat_policy import ChatInfo, IsArchived
+from nod.settings import Settings
+
+TELEGRAM_SERVICE_USER_ID = 777000  # "Telegram" account that sends login codes and notices
+ARCHIVE_FOLDER_ID = 1
+
+
+class TgFloodWait(Exception):
+    def __init__(self, seconds: int) -> None:
+        super().__init__("flood wait")
+        self.seconds = seconds
+
+
+class PasswordNeeded(Exception):
+    """The account has 2FA: the QR scan worked, the cloud password is still required."""
+
+
+class WrongPassword(Exception):
+    pass
+
+
+@dataclass
+class IncomingMessage:
+    chat: ChatInfo
+    chat_title: str
+    sender_name: str
+    msg_id: int
+    text: str
+    voice_seconds: int | None  # None = not a voice message
+    service: bool  # joins, calls, pins, ...
+    is_archived: IsArchived
+    download_voice: Callable[[], Awaitable[bytes]]  # into memory, never to disk
+
+
+class QrSession(Protocol):
+    @property
+    def url(self) -> str: ...
+
+    async def wait(self) -> None:
+        """Until the code is scanned. ``TimeoutError`` = expired (call ``recreate``);
+        ``PasswordNeeded`` = scanned, 2FA password required."""
+        ...
+
+    async def recreate(self) -> None: ...
+
+
+class TgClient(Protocol):
+    async def connect(self) -> None: ...
+    async def disconnect(self) -> None: ...
+    async def is_authorized(self) -> bool: ...
+    async def qr_login(self) -> QrSession: ...
+    async def sign_in_password(self, password: str) -> None:
+        """Raises ``WrongPassword``."""
+        ...
+
+    def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None: ...
+    async def chat_info(self, chat_id: str) -> ChatInfo: ...
+    async def is_archived(self, chat_id: str) -> bool: ...
+    async def title(self, chat_id: str) -> str: ...
+    async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int: ...
+    async def send_link(self, chat_id: str, url: str, text: str | None) -> int: ...
+
+
+def _peer(chat_id: str) -> int | str:
+    try:
+        return int(chat_id)
+    except ValueError:
+        return chat_id  # username
+
+
+def chat_info_of(entity: Any) -> ChatInfo:
+    """Telethon entity -> ChatInfo. ``Channel.megagroup`` is a group; only ``broadcast`` is a
+    channel (note ``event.is_channel`` is True for supergroups too)."""
+    names = [getattr(entity, "username", None)]
+    names += [u.username for u in getattr(entity, "usernames", None) or []]
+    is_self = bool(getattr(entity, "is_self", False))
+    if isinstance(entity, types.User):
+        if entity.id == TELEGRAM_SERVICE_USER_ID:
+            kind = "service"
+        else:
+            kind = "bot" if entity.bot else "private"
+    elif isinstance(entity, types.Channel):
+        kind = "channel" if entity.broadcast else "group"
+    else:
+        kind = "group"
+    return ChatInfo(
+        kind, entity.id, utils.get_peer_id(entity), tuple(n for n in names if n), is_self
+    )
+
+
+class _Qr:
+    def __init__(self, qr: Any) -> None:
+        self._qr = qr
+
+    @property
+    def url(self) -> str:
+        return self._qr.url
+
+    async def wait(self) -> None:
+        try:
+            await self._qr.wait()
+        except errors.SessionPasswordNeededError:
+            raise PasswordNeeded from None
+
+    async def recreate(self) -> None:
+        await self._qr.recreate()
+
+
+class TelethonClient:
+    def __init__(self, settings: Settings) -> None:
+        path = settings.telegram_session_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # flood_sleep_threshold=0: Telethon would otherwise sleep through any FloodWait up to 60 s
+        # by itself, hiding it from tg_floodwait_max_seconds (telegrambaseclient.py, default 60).
+        self._c = TelegramClient(
+            str(path),
+            int(settings.telegram_api_id),
+            settings.telegram_api_hash.get_secret_value(),
+            flood_sleep_threshold=0,
+        )
+
+    async def connect(self) -> None:
+        await self._c.connect()
+
+    async def disconnect(self) -> None:
+        await self._c.disconnect()  # pyright: ignore[reportGeneralTypeIssues]
+
+    async def is_authorized(self) -> bool:
+        return await self._c.is_user_authorized()
+
+    async def qr_login(self) -> QrSession:
+        return _Qr(await self._c.qr_login())
+
+    async def sign_in_password(self, password: str) -> None:
+        try:
+            await self._c.sign_in(password=password)
+        except errors.PasswordHashInvalidError:
+            raise WrongPassword from None
+
+    def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
+        async def cb(event: Any) -> None:
+            chat = await event.get_chat()
+            if chat is None:
+                return
+            sender = await event.get_sender()
+            msg = event.message
+            peer = utils.get_peer_id(chat)
+            await handler(
+                IncomingMessage(
+                    chat=chat_info_of(chat),
+                    chat_title=utils.get_display_name(chat),
+                    sender_name=utils.get_display_name(sender or chat),
+                    msg_id=msg.id,
+                    text=msg.raw_text or "",
+                    voice_seconds=(msg.file.duration or 0) if msg.voice else None,
+                    service=msg.action is not None,
+                    is_archived=lambda: self.is_archived(str(peer)),
+                    download_voice=lambda: msg.download_media(file=bytes),
+                )
+            )
+
+        self._c.add_event_handler(cb, events.NewMessage(incoming=True))
+
+    async def chat_info(self, chat_id: str) -> ChatInfo:
+        return chat_info_of(await self._c.get_entity(_peer(chat_id)))
+
+    async def is_archived(self, chat_id: str) -> bool:
+        peer = types.InputDialogPeer(await self._c.get_input_entity(_peer(chat_id)))
+        res = await self._c(functions.messages.GetPeerDialogsRequest([peer]))
+        return bool(res.dialogs) and res.dialogs[0].folder_id == ARCHIVE_FOLDER_ID
+
+    async def title(self, chat_id: str) -> str:
+        return utils.get_display_name(await self._c.get_entity(_peer(chat_id)))
+
+    async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int:
+        try:
+            return (await self._c.send_message(_peer(chat_id), text, reply_to=reply_to)).id  # pyright: ignore[reportArgumentType]
+        except errors.FloodWaitError as e:
+            raise TgFloodWait(e.seconds) from None
+
+    async def send_link(self, chat_id: str, url: str, text: str | None) -> int:
+        try:
+            body = f"{text}\n{url}" if text else url
+            return (await self._c.send_message(_peer(chat_id), body, link_preview=True)).id
+        except errors.FloodWaitError as e:
+            raise TgFloodWait(e.seconds) from None

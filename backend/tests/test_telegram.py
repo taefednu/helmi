@@ -1,0 +1,171 @@
+import asyncio
+import logging
+from typing import Any
+
+import pytest
+
+from nod.adapters.telegram import LiveTelegramPort, TelegramLink, TelegramNotConnected
+from nod.adapters.tg_client import TgClient, TgFloodWait
+from nod.chat_policy import ChatInfo
+from nod.settings import Settings
+from tests.fake_tg import FakeTg
+
+
+def cfg(**kw: Any) -> Settings:
+    return Settings(_env_file=None, **kw)  # pyright: ignore[reportCallIssue]
+
+
+async def connected_port(fake: FakeTg, **kw: Any) -> tuple[LiveTelegramPort, list[float]]:
+    link = TelegramLink(fake)
+    await link.start()
+    sleeps: list[float] = []
+
+    async def sleep(s: float) -> None:
+        sleeps.append(s)
+
+    return LiveTelegramPort(link, cfg(**kw), sleep=sleep), sleeps
+
+
+async def test_pause_before_every_send_within_bounds() -> None:
+    fake = FakeTg(authorized=True)
+    port, sleeps = await connected_port(fake, tg_send_delay_min_ms=500, tg_send_delay_max_ms=1500)
+    for _ in range(20):
+        await port.send_message("1", "hi", 5)
+    assert len(sleeps) == 20 and all(0.5 <= s <= 1.5 for s in sleeps)
+    assert fake.sent[0] == ("1", "hi", 5)
+
+
+async def test_short_flood_wait_retries_once() -> None:
+    fake = FakeTg(authorized=True)
+    fake.floods = [7]
+    port, sleeps = await connected_port(fake, tg_floodwait_max_seconds=30)
+    await port.send_message("1", "hi")
+    assert sleeps[1] == 7 and len(fake.sent) == 1  # paused, waited 7 s, sent
+
+
+async def test_second_flood_wait_is_not_retried() -> None:
+    fake = FakeTg(authorized=True)
+    fake.floods = [3, 3]
+    port, _ = await connected_port(fake)
+    with pytest.raises(TgFloodWait):
+        await port.send_message("1", "hi")
+    assert fake.sent == []
+
+
+async def test_long_flood_wait_raises_without_waiting() -> None:
+    fake = FakeTg(authorized=True)
+    fake.floods = [31]
+    port, sleeps = await connected_port(fake, tg_floodwait_max_seconds=30)
+    with pytest.raises(TgFloodWait):
+        await port.send_message("1", "hi")
+    assert len(sleeps) == 1  # only the human pause
+
+
+async def test_not_connected_port_raises_a_clear_reason() -> None:
+    port = LiveTelegramPort(TelegramLink(None), cfg())
+    for call in (
+        port.send_message("1", "x"),
+        port.is_chat_allowed("1"),
+        port.resolve_chat_title("1"),
+    ):
+        with pytest.raises(TelegramNotConnected, match="Telegram not connected"):
+            await call
+    fake = FakeTg()  # configured but not signed in
+    with pytest.raises(TelegramNotConnected):
+        await LiveTelegramPort(TelegramLink(fake), cfg()).send_message("1", "x")
+    assert fake.sent == []
+
+
+async def test_is_chat_allowed_uses_the_policy() -> None:
+    fake = FakeTg(authorized=True)
+    fake.infos = {
+        "1": ChatInfo("private", 1, 1),
+        "2": ChatInfo("group", 2, -2, ("team",)),
+        "3": ChatInfo("private", 3, 3),
+    }
+    fake.archived = {"3"}
+    port, _ = await connected_port(fake)
+    assert await port.is_chat_allowed("1")
+    assert not await port.is_chat_allowed("2")  # group not in the allowlist
+    assert not await port.is_chat_allowed("3")  # archived
+
+
+async def settle() -> None:
+    for _ in range(5):
+        await asyncio.sleep(0)
+
+
+async def test_qr_flow_expiry_recreates_then_authorizes() -> None:
+    fake = FakeTg()
+    seen: list[TgClient] = []
+
+    async def on_connected(c: TgClient) -> None:
+        seen.append(c)
+
+    link = TelegramLink(fake, on_connected)
+    await link.start()
+    assert link.state == "login"
+    await link.begin_login()
+    await link.begin_login()  # idempotent: still one task
+    await settle()
+    assert link.qr_url == "tg://login?token=T1"
+    fake.outcomes.put_nowait("timeout")
+    await settle()
+    assert fake.qr.recreated == 1 and link.qr_url == "tg://login?token=T2"
+    fake.outcomes.put_nowait("ok")
+    await settle()
+    assert link.connected and link.qr_url is None and seen == [fake]
+
+
+async def test_qr_flow_asks_for_2fa_password() -> None:
+    fake = FakeTg()
+    link = TelegramLink(fake)
+    await link.start()
+    await link.begin_login()
+    fake.outcomes.put_nowait("password")
+    await settle()
+    assert link.state == "password"
+    assert not await link.submit_password("wrong") and link.state == "password"
+    assert await link.submit_password("right") and link.connected
+
+
+async def test_already_authorized_session_connects_on_start() -> None:
+    link = TelegramLink(FakeTg(authorized=True))
+    await link.start()
+    assert link.connected
+
+
+async def test_password_and_qr_url_never_logged(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    fake = FakeTg()
+    fake.password = "s3cret-pw"
+    link = TelegramLink(fake)
+    await link.start()
+    await link.begin_login()
+    fake.outcomes.put_nowait("password")
+    await settle()
+    await link.submit_password("s3cret-wrong")
+    await link.submit_password("s3cret-pw")
+    assert "s3cret" not in caplog.text and "token=T" not in caplog.text
+
+
+def test_telethon_entities_map_to_chat_kinds() -> None:
+    from telethon import types  # pyright: ignore[reportMissingTypeStubs]
+
+    from nod.adapters.tg_client import chat_info_of
+
+    def user(**kw: Any) -> ChatInfo:
+        return chat_info_of(types.User(id=kw.pop("id", 5), **kw))
+
+    assert user(username="amal").kind == "private" and user(username="amal").usernames == ("amal",)
+    assert user(bot=True).kind == "bot"
+    assert user(id=777000).kind == "service"
+    assert user(is_self=True).is_self
+    chan = types.Channel(id=9, title="c", photo=types.ChatPhotoEmpty(), date=None, broadcast=True)
+    mega = types.Channel(id=9, title="g", photo=types.ChatPhotoEmpty(), date=None, megagroup=True)
+    assert chat_info_of(chan).kind == "channel" and chat_info_of(chan).marked_id == -1000000000009
+    assert chat_info_of(mega).kind == "group"  # event.is_channel would say True here
+    old = types.Chat(
+        id=4, title="o", photo=types.ChatPhotoEmpty(), participants_count=2, date=None, version=1
+    )
+    assert chat_info_of(old).kind == "group" and chat_info_of(old).marked_id == -4
