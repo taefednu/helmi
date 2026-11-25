@@ -37,6 +37,13 @@ type Action =
   | { kind: 'cal.create_event'; title: string; start: string; end: string; attendees?: string[] }
   | { kind: 'reminder.create'; text: string; at: string };   // stretch
 
+interface RecentResult {    // итог карточки, пришедший, пока клиента не было
+  card_id: string;
+  ok: boolean;
+  summary: string[];          // ok: строки экрана DONE; failed: []
+  error: string;              // failed: ≤40; ok: ''
+}
+
 interface AgentStep { card_id: string; text: string }          // ≤32, «checking calendar»
 
 interface Status {
@@ -52,7 +59,7 @@ interface Status {
 
 | type | payload | когда |
 |---|---|---|
-| `hello` | `{ status: Status, queue: Card[] }` | всегда первое сообщение сервера после принятия WS, и после каждого переподключения; `queue` — все активные карточки (thinking, pending, approved, executing). Клиент считает связь установленной, только когда пришёл `hello` |
+| `hello` | `{ status: Status, queue: Card[], recent: RecentResult[], now: string }` | всегда первое сообщение сервера после принятия WS, и после каждого переподключения; `queue` — все активные карточки (thinking, pending, approved, executing); `recent` — карточки, завершённые (done/failed) за последние `NOD_RECENT_RESULT_MINUTES` (10); `now` — часы сервера (в `replay` клиент ведёт свои часы от них). Клиент считает связь установленной, только когда пришёл `hello` |
 | `status` | `Status` | изменился счётчик/режим/интеграция |
 | `card.thinking` | `{ card_id, from }` | агент начал разбирать |
 | `agent.step` | `AgentStep` | шаг агента (для экрана THINKING) |
@@ -88,12 +95,12 @@ interface Status {
 | POST | `/api/dev/inject` | `{ chat, text \| voice_fixture }` — только `live`-dev и `replay`: сымитировать входящее |
 | POST | `/api/pair/start` | → `{ pair_id, code }` (код 6 цифр, живёт 10 мин) |
 | GET | `/pair` | страница-форма для ноутбука (отдаёт бэкенд): ввод кода |
-| POST | `/api/pair/confirm` | `{ code }` → 204 |
+| POST | `/api/pair/confirm` | `{ code }` → 204; только с машины бэкенда (`NOD_PAIR_CONFIRM_HOSTS`, проверка Host и Origin), иначе 403 |
 | GET | `/api/pair/{pair_id}` | `{ status: 'waiting' }` или `{ status: 'paired', token }` |
 
 ## Спаривание (только `live`)
 
-Очки: `POST /api/pair/start` → показывают `code` и адрес `<backend>/pair`, опрашивают `GET /api/pair/{pair_id}`. Пользователь на ноутбуке открывает `/pair`, вводит код → `POST /api/pair/confirm`. Опрос возвращает `paired` + `token` (32 случайных байта, urlsafe, без срока; отзыв — удалить строку в БД). `mock` и `replay` спаривание пропускают.
+Очки: `POST /api/pair/start` → показывают `code` и адрес `<backend>/pair`, опрашивают `GET /api/pair/{pair_id}`. Пользователь на ноутбуке открывает `/pair`, вводит код → `POST /api/pair/confirm`. Опрос возвращает `paired` + `token` один раз (32 случайных байта, urlsafe, без срока; отзыв — удалить строку в БД). `mock` и `replay` спаривание пропускают.
 
 ## Идемпотентность и гонки
 
@@ -101,7 +108,10 @@ interface Status {
 - Карточка в `pending` дольше `NOD_CARD_TTL_MINUTES` (по умолчанию 120) с момента `pending_at` → сервер ставит `expired` и шлёт `card.update`; исполнять нельзя.
 - Версия: `card.decide` / REST approve|skip с `version` ≠ текущей → сервер ничего не делает, шлёт `error {code:'stale_card'}` и `card.update` с текущей карточкой (REST: 409 с текущей карточкой). Повторный approve с той же версией — 200 без повторного выполнения (approve версию не меняет).
 - `audio.start` с `purpose: 'edit'` → сервер ставит карточку в `thinking` (version+1, `card.update`), после правки — `pending` (version+1).
-- Если клиент отключился посреди `executing` — исполнение продолжается, результат придёт в `hello` после переподключения.
+- Если клиент отключился посреди `executing` — исполнение продолжается, результат придёт в `hello.recent` после переподключения: клиент показывает DONE/FAILED для своих карточек, которые до обрыва были `approved`/`executing`.
+- Бэкенд перезапустился: карточки `approved`/`executing` становятся `failed` (error «Unknown result») без повтора — отправка не идемпотентна; `thinking` правки возвращается в `pending`, `thinking` без содержимого — `failed`.
+- Исполнитель проверяет политику всех чатов карточки до первой отправки; если часть действий уже выполнена и следующее упало, `error` начинается с «Sent part;».
+- Токен спаривания отдаётся `GET /api/pair/{pair_id}` один раз; после выдачи, истечения кода или исчерпания попыток — 404.
 
 ## Изменения v1
 
@@ -118,3 +128,4 @@ interface Status {
 | 18 | `Card.version`; `card.decide` и REST approve/skip несут `version`; несовпадение → `stale_card` / 409; `audio.start edit` → `thinking` |
 | 15 | Спаривание: `/api/pair/start`, `/pair`, `/api/pair/confirm`, `/api/pair/{id}`; Bearer-токен на WS и REST; старый `POST /api/pair {code}` удалён |
 | — | Коды `error`: `stale_card`, `unknown_card`, `bad_request`, `unauthorized`, `internal` |
+| — | Ревью фазы 2: `hello.recent` и `hello.now`; токен спаривания выдаётся один раз; восстановление после перезапуска; `/pair` и `/api/pair/confirm` только с машины бэкенда (`NOD_PAIR_CONFIRM_HOSTS`, Host, Origin) |

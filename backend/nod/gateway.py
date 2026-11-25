@@ -239,9 +239,9 @@ class Hub:
                 "card %s executed ok=%s in %.0f ms", cid, res.ok, (time.monotonic() - t0) * 1e3
             )
             if res.ok:
-                if await self.queue.mark_done(cid) is not None:
+                if await self.queue.mark_done(cid, self.now(), res.summary) is not None:
                     await self.card_done(cid, res.summary)
-            elif await self.queue.mark_failed(cid) is not None:
+            elif await self.queue.mark_failed(cid, self.now(), res.error) is not None:
                 await self.card_failed(cid, res.error)
         except Exception as e:
             log.error("card %s execution task failed: %s", cid, type(e).__name__)
@@ -325,7 +325,16 @@ class Hub:
             st = await self.status()
             self._last_status = dump(st)
             queue = await self.queue.active()
-            await conn.send("hello", {"status": dump(st), "queue": [dump(c) for c in queue]})
+            recent = await self.queue.recent(self.now(), self.settings.recent_result_minutes)
+            await conn.send(
+                "hello",
+                {
+                    "status": dump(st),
+                    "queue": [dump(c) for c in queue],
+                    "recent": [dump(r) for r in recent],
+                    "now": _ts(self.now()),
+                },
+            )
             self._clients.add(conn)
         try:
             while True:
