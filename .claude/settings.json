@@ -63,16 +63,6 @@
       "Bash(curl * -d @*)",
       "Bash(curl * --data-binary @*)",
       "Bash(curl * -F *)"
-    ],
-    "ask": [
-      "Bash(evenhub-simulator *)",
-      "Bash(pnpm dev)",
-      "Bash(pnpm sim)",
-      "Bash(pnpm smoke)",
-      "Bash(pnpm -C glasses dev)",
-      "Bash(uv run --directory tools python sim_smoke.py *)",
-      "Bash(uv run --directory backend uvicorn *)",
-      "Bash(uv run --directory backend python -m *)"
     ]
   },
   "sandbox": {
@@ -101,6 +91,8 @@
       "pnpm dev",
       "pnpm sim",
       "pnpm smoke",
+      "pnpm flow *",
+      "pnpm flow",
       "pnpm -C glasses dev",
       "uv run --directory tools python sim_smoke.py *",
       "uv run --directory backend uvicorn *",
