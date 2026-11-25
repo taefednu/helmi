@@ -14,6 +14,7 @@ from nod.executor import Ports
 from nod.gateway import Clock, Cors204, Hub, install_log_redaction, register
 from nod.ingest import Ingest
 from nod.queue import Queue
+from nod.replay import ReplayIngest, load_scenario
 from nod.settings import Settings, get_settings
 
 
@@ -35,6 +36,12 @@ def create_app(
     settings = settings or get_settings()
     tz = ZoneInfo(settings.timezone)
     clock: Clock = now or (lambda: datetime.now(tz))
+    if settings.mode == "replay":  # fail at startup on a bad scenario; time starts at meta.now
+        scenario = load_scenario(settings.replay_scenario)
+        clock = now or scenario.clock()
+        ingest_factory = ingest_factory or (
+            lambda hub: ReplayIngest(hub, scenario, settings.replay_time_scale)
+        )
     install_log_redaction()
 
     @asynccontextmanager
