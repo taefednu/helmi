@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { copy } from '../copy'
 import { fit, lines } from './budget'
 
 const seg = new Intl.Segmenter()
@@ -66,13 +67,47 @@ describe('fit', () => {
   })
 
   it('never splits a grapheme', () => {
-    expect(fit('👨‍👩‍👧‍👦👨‍👩‍👧‍👦👨‍👩‍👧‍👦', 2)).toBe('👨‍👩‍👧‍👦…')
+    expect(fit('Z͢͠͡Z͢͠͡Z͢͠͡', 2)).toBe('Z͢͠͡…')
     expect(fit('ééé', 2)).toBe('é…')
   })
 
   it('normalizes whitespace, controls and ʻ', () => {
     expect(fit('a\n\tb  c', 10)).toBe('a b c')
     expect(fit('Oʻzbek', 10)).toBe("O'zbek")
+  })
+})
+
+describe('emoji and missing glyphs', () => {
+  const emoji = copy.common.emojiOnly
+  const pict =
+    /[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}✓✕]|\u200D|\uFE0F|\u20E3/u
+
+  it('emoji-only input becomes the emojiOnly token', () => {
+    for (const s of ['🔥🔥🙌', '👨‍👩‍👧‍👦', '🇺🇿', '🇺🇿🇯🇵', '1️⃣', '👍🏽', '✓✕', ' 🙌 \n🔥 ', '🏳️‍🌈'])
+      expect(fit(s, 90), s).toBe(emoji)
+  })
+
+  it('strips emoji from mixed text and collapses spaces', () => {
+    expect(fit('Sent only emoji: 🔥🔥🙌', 90)).toBe('Sent only emoji:')
+    expect(fit('ok 👍🏽 see you 👨‍👩‍👧‍👦 at 🇺🇿 5 1️⃣ ✓done✕', 90)).toBe('ok see you at 5 done')
+    expect(fit('a🔥b', 90)).toBe('ab')
+    expect(fit('Oʻzbek ʻ🔥', 90)).toBe("O'zbek '")
+  })
+
+  it('keeps our own glyphs and plain text', () => {
+    expect(fit('▶ ● ○ ━ ▁▂▃▅▆ · … Привет عالم', 90)).toBe('▶ ● ○ ━ ▁▂▃▅▆ · … Привет عالم')
+  })
+
+  it('whitespace/control-only input stays empty, not the token', () => {
+    expect(fit('\u0000 \n', 9)).toBe('')
+  })
+
+  it('lines handles emoji per line', () => {
+    expect(lines('hi 🔥\n🙌\nx', 3, 20)).toBe(`hi\n${emoji}\nx`)
+  })
+
+  it('no emoji survive on the whole corpus', () => {
+    for (const s of corpus) expect(fit(s, 400)).not.toMatch(pict)
   })
 })
 
