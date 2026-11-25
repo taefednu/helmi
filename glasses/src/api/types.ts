@@ -52,6 +52,7 @@ export const Card = z.object({
   queue_total: z.number().int().optional(),
   undo_ms: z.number().int().min(0).optional(),
   has_photo: z.literal(true).optional(),
+  has_voice: z.literal(true).optional(), // в серии было голосовое (метка в строке who)
   parts: z.number().int().min(1).optional(), // сообщений в серии; нет = 1; Split при ≥ 2
   incoming: z.string().optional(), // сырой текст входящей серии (только память бэкенда); нет → очки показывают gist
 })
@@ -63,6 +64,7 @@ export const Item = z.object({
   id: z.string(),
   agent_id: z.string(), // 'inbox' | 'errands' | id кастомного агента
   title: z.string().max(46),
+  with: z.string().max(20).optional(), // с кем дело; шапка S7 «Агент · with»
   line: z.string().max(46),
   state: ItemState,
   was: z.string(),

@@ -233,12 +233,22 @@ describe('screens', () => {
     expect(p.containers.find((x) => x.name === 'hint')?.content).toContain('Sending…')
   })
 
+  it('S2 has the inbox icon at 0,4 and hdr at x=26, one input, images <= 4', () => {
+    const p = cardScreen(stateOf('card', [mk(1)], false), NOW)
+    expect(p.images).toEqual([
+      { id: 7, name: 'icon', x: 0, y: 4, w: 20, h: 20, icon: 'inbox', tone: 'dim' },
+    ])
+    expect(p.containers.find((x) => x.name === 'hdr')?.x).toBe(26)
+    expect(p.containers.filter((x) => x.capture)).toHaveLength(1)
+  })
+
   it('who: sender; recipient only when it differs; photo mark', () => {
     const who = (c: Card) =>
       cardScreen(stateOf('card', [c], false), NOW).containers.find((x) => x.name === 'who')?.content
     expect(who(mk(1))).toBe('Amal')
     expect(who(mk(1, { from: 'Igor' }))).toBe('Igor · To: Amal')
     expect(who(mk(1, { has_photo: true }))).toBe('Amal · photo')
+    expect(who(mk(1, { has_voice: true }))).toBe('Amal · voice')
     const cal = mk(1, {
       actions: [{ kind: 'cal.create_event', title: 'Sync', start: 'x', end: 'y' }],
     })

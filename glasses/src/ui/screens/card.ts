@@ -28,11 +28,11 @@ export const cardPreview = renderText
 type Held = keyof typeof copy.card.held
 
 /** Строка `who`: отправитель, получатель (если другой) и пометка фото. */
-const whoLine = (c: Card): string => copy.card.who(c.from, recipientOf(c), c.has_photo === true)
+const whoLine = (c: Card): string =>
+  copy.card.who(c.from, recipientOf(c), c.has_photo === true, c.has_voice === true)
 
 /**
- * S2 (glasses-ux-v2): hdr, pos, who, msg, reply, hint. Иконки Входящих (icon) нет до CP2 (нужен
- * image-контейнер), поэтому hdr начинается с x=0. Строки `prop` нет: у составной карточки
+ * S2 (glasses-ux-v2): icon, hdr, pos, who, msg, reply, hint. Строки `prop` нет: у составной карточки
  * глаголы стоят в строках ответа («reply: …»), у календарной — в подсказке «Tap — do».
  * Чтение идёт шагами: сначала листается `msg`, потом `reply`; тап отправляет после последнего.
  */
@@ -53,14 +53,15 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
   const box = { padding: 1, capture: false } as const
   return {
     menu: true,
+    images: [{ id: 7, name: 'icon', x: 0, y: 4, w: 20, h: 20, icon: 'inbox', tone: 'dim' }],
     containers: [
       {
         ...box,
         id: 1,
         name: 'hdr',
-        x: 0,
+        x: 26,
         y: 0,
-        w: 446,
+        w: 420,
         h: 30,
         content: card ? copy.card.header(age(card.created_at, now)) : '',
         brightness: 2,

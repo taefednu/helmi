@@ -58,9 +58,10 @@ const en = {
     header: (age: string): string => `Inbox · ${age}`,
     pos: (pos: number, total: number): string => `${pos} of ${total}`,
     /** Строка `who`: отправитель, получатель (если это не он) и пометка фото. */
-    who: (from: string, to: string | null, photo: boolean): string =>
+    who: (from: string, to: string | null, photo: boolean, voice: boolean): string =>
       [fit(from, WHO_NAME), to !== null && to !== from ? `To: ${fit(to, WHO_NAME)}` : '']
         .filter(Boolean)
+        .concat(voice ? ['voice'] : [])
         .concat(photo ? ['photo'] : [])
         .join(' · '),
     /** Последняя видимая строка длинного входящего. */
@@ -159,8 +160,9 @@ const en = {
     /** Вторая строка дела: одна фраза агента под знаком состояния. */
     rowLine: (line: string): string => `   ${fit(line, BUDGET.line - 3)}`,
     empty: 'All done. Nothing new.',
-    /** Шапка S7: агент и дело, влезает в BUDGET.header. */
-    itemHeader: (agent: string, title: string): string => fit(`${agent} · ${title}`, BUDGET.header),
+    /** Шапка S7: агент и, если есть, с кем дело; влезает в BUDGET.header. */
+    itemHeader: (agent: string, who?: string): string =>
+      fit(who ? `${agent} · ${who}` : agent, BUDGET.header),
     /** Действие дела, которое ждёт тапа. */
     act: (ask: string): string => `▶ ${fit(ask, BUDGET.gist)}`,
     /** «Сейчас» у сделанного дела. */
@@ -213,9 +215,10 @@ const ru: Copy = {
     title: 'Входящие',
     header: (age) => `Входящие · ${age}`,
     pos: (pos, total) => `${pos} из ${total}`,
-    who: (from, to, photo) =>
+    who: (from, to, photo, voice) =>
       [fit(from, WHO_NAME), to !== null && to !== from ? `Кому: ${fit(to, WHO_NAME)}` : '']
         .filter(Boolean)
+        .concat(voice ? ['голосовое'] : [])
         .concat(photo ? ['фото'] : [])
         .join(' · '),
     moreLines: (n) => `… ещё ${n} ${plural(n, 'строка', 'строки', 'строк')}`,
