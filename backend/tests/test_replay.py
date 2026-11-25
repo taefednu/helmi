@@ -123,3 +123,17 @@ def test_clock_starts_at_meta_now(client: TestClient) -> None:
     assert t0.isoformat().startswith("2026-11-25T10:00:0")
     time.sleep(0.05)
     assert hub.now() - t0 >= timedelta(milliseconds=40)
+
+
+def test_replay_never_touches_the_live_db_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    live = tmp_path / "live.sqlite"
+    monkeypatch.setenv("NOD_MODE", "replay")
+    monkeypatch.setenv("NOD_DB_PATH", str(live))
+    monkeypatch.setenv("NOD_REPLAY_SCENARIO", str(DEMO))
+    monkeypatch.setenv("NOD_REPLAY_TIME_SCALE", "0")
+    monkeypatch.setenv("NOD_EXPIRY_CHECK_SECONDS", "3600")
+    with TestClient(create_app(Settings(_env_file=None))):  # pyright: ignore[reportCallIssue]
+        pass
+    assert not live.exists()
