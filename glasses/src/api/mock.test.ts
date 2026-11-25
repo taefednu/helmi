@@ -69,6 +69,32 @@ describe('mock api', () => {
     expect((await api.fetchQueue()).map((c) => c.id)).not.toContain(id)
   })
 
+  it('done summary is grapheme-safe: no lone surrogates for emoji / long names', async () => {
+    const base = edgeCases.manyCards(1)[0]
+    if (!base) throw new Error('seed')
+    const tg = { kind: 'tg.send_message' as const, chat_id: '1', text: 't' }
+    const card: Card = {
+      ...base,
+      actions: [
+        { ...tg, chat_title: `${'a'.repeat(23)}😀😀😀` },
+        { ...tg, chat_title: '😀'.repeat(40) },
+        { kind: 'reminder.create', text: `${'b'.repeat(31)}😀😀`, at: '2026-11-26T09:00:00Z' },
+      ],
+    }
+    const { api, events } = setup({ queue: [card] })
+    await api.decide(card.id, 'approve')
+    await vi.advanceTimersByTimeAsync(1_000)
+    const d = events.find((e) => e.type === 'card.done')
+    const summary = d?.type === 'card.done' ? d.payload.summary : []
+    expect(summary).toHaveLength(3)
+    for (const line of summary) {
+      expect(line).not.toMatch(
+        /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/,
+      )
+      expect([...new Intl.Segmenter().segment(line)].length).toBeLessThanOrEqual(32)
+    }
+  })
+
   it('skip removes card and updates status', async () => {
     const { api, events } = setup({ queue: edgeCases.manyCards(2) })
     await api.decide(edgeCases.manyCards(2)[0]?.id ?? '', 'skip')
