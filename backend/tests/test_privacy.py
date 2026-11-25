@@ -62,7 +62,9 @@ def test_canary_in_text_voice_and_photo_is_nowhere_in_logs_or_db(
     series(10)
     series(20)
     first, second = sorted(env.queue(), key=lambda c: c["id"])
-    assert all(CANARY not in str(c) for c in (first, second))  # the agent did not echo it
+    for c in (first, second):  # the client gets the raw text (memory only), nothing else has it
+        assert CANARY in c["incoming"]
+        assert CANARY not in str({k: v for k, v in c.items() if k != "incoming"})
     assert call(lambda: hub.decide(first["id"], "approve", 1)).outcome == "applied"
     assert call(lambda: hub.decide(first["id"], "undo", 1)).outcome == "applied"  # undone
     assert call(lambda: hub.decide(second["id"], "approve", 1)).outcome == "applied"

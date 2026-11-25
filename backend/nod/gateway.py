@@ -145,6 +145,8 @@ class Hub:
         # restart); split_series(card_id) starts one new series per message.
         self.parts: Callable[[str], int] | None = None
         self.split_series: Callable[[str], None] | None = None
+        # live: raw text of the card's series (memory only, INV-5); None after a restart
+        self.incoming_text: Callable[[str], str | None] | None = None
         # live: pause = the AI reads nothing. resumed() runs on paused -> live; catch_up(go) runs
         # on the decision for the catch-up card (go = tap). Neither writes to the outside world.
         self.resumed: Callable[[], Awaitable[None]] | None = None
@@ -198,11 +200,14 @@ class Hub:
         await self._publish("agent.step", dump(AgentStep(card_id=card_id, text=text)))
 
     def view(self, card: Card) -> dict[str, Any]:
-        """The card as the client sees it: ``has_photo`` is not stored, so it is added here."""
+        """The card as the client sees it: ``has_photo``, ``parts``, ``incoming`` are added here."""
         if card.status == "pending" and self.has_photo is not None and self.has_photo(card.id):
             card = card.model_copy(update={"has_photo": True})
         if card.status == "pending" and self.parts is not None and (n := self.parts(card.id)) > 1:
             card = card.model_copy(update={"parts": n})
+        if card.status == "pending" and self.incoming_text is not None:
+            if (text := self.incoming_text(card.id)) is not None:
+                card = card.model_copy(update={"incoming": text})
         return dump(card)
 
     async def card_new(self, card: Card) -> None:

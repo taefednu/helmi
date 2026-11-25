@@ -162,6 +162,7 @@ class LiveIngest:
         hub.photo_look = self.look
         hub.parts = lambda cid: len(g[1]) if (g := self._parts.get(cid)) else 0
         hub.split_series = self.split
+        hub.incoming_text = self._incoming_text
         hub.catch_up = self.catch_up
         hub.resumed = self.resumed
 
@@ -464,6 +465,10 @@ class LiveIngest:
         self._parts.move_to_end(card_id)
         while len(self._parts) > PHOTO_CARDS_KEEP:
             self._parts.popitem(last=False)
+
+    def _incoming_text(self, card_id: str) -> str | None:
+        got = self._parts.get(card_id)
+        return "\n".join(i.text for i, _ in got[1] if i.text) if got else None
 
     def split(self, card_id: str) -> None:
         """Split (decision 26.11): every message of the card's series becomes a series of its own

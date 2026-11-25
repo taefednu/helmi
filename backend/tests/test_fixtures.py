@@ -29,6 +29,7 @@ def test_card() -> None:
     assert card.from_ == raw["from"]
     assert card.has_photo is True and raw["has_photo"] is True
     assert card.parts == raw["parts"] == 3
+    assert card.incoming == raw["incoming"]
     assert card.model_dump(by_alias=True, mode="json", exclude_none=True)["from"] == raw["from"]
 
 
