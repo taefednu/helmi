@@ -1,12 +1,13 @@
-# Nod — контракт плагин ↔ бэкенд (v0)
+# Nod — контракт плагин ↔ бэкенд (v1)
 
-Единственный источник формата. Изменение контракта = задача, меняющая общую систему → ревью Opus после неё. Типы TS живут в `glasses/src/api/types.ts`, модели Pydantic — в `backend/nod/schemas.py`; они обязаны совпадать (тест на совпадение по JSON-фикстурам `docs/product/fixtures/*.json` — создать в фазе 0).
+Единственный источник формата. Изменение контракта = задача, меняющая общую систему → ревью Opus после неё. Типы TS живут в `glasses/src/api/types.ts`, модели Pydantic — в `backend/nod/schemas.py`; они обязаны совпадать (тест на совпадение по JSON-фикстурам `docs/product/fixtures/*.json`: `glasses/src/api/types.test.ts` и `backend/tests/test_fixtures.py`).
 
 ## Транспорт
 
-- WebSocket `GET /ws?token=<pair_token>` — основной канал: сервер пушит события, клиент шлёт решения и аудио.
+- WebSocket `GET /ws?token=<pair_token>` — основной канал: сервер пушит события, клиент шлёт решения и аудио. Каждое сообщение — JSON `{type, payload}`; бинарные кадры — только PCM между `audio.start` и `audio.end`/`audio.cancel`.
 - REST `/api/*` — то же самое для отладки и тестов (curl) и фолбэк, если WS упал.
 - JSON, `snake_case`, время — ISO-8601 с часовым поясом.
+- Авторизация (только `live`; `mock`/`replay` пропускают): все REST и WS требуют `Authorization: Bearer <token>` (или `?token=`), иначе 401 / закрытие WS. Исключения: `/api/health`, `/api/pair/*`, `/pair`. Токен выдаёт спаривание (ниже).
 - CORS: разрешить origin симулятора и `*` в dev; preflight OPTIONS 204.
 
 ## Сущности
@@ -16,14 +17,16 @@ type CardStatus = 'thinking' | 'pending' | 'approved' | 'executing' | 'done' | '
 
 interface Card {
   id: string;                 // ulid
+  version: number;            // int ≥1; сервер +1 при каждом изменении gist/proposal/preview/actions и при status thinking→pending после правки
   status: CardStatus;
   created_at: string;
-  source: 'incoming' | 'command' | 'proactive';
-  from: string;               // ≤24, «Amal», «Igor (group)»
-  gist: string;               // ≤90
-  proposal: string;           // ≤40, глагол: «Reply + add to calendar»
-  preview: string;            // ≤140, что именно уйдёт
-  actions: Action[];          // для исполнителя; очки показывают только количество
+  pending_at?: string;        // ставит сервер, когда статус стал pending; от него считается срок жизни
+  source: 'incoming' | 'command' | 'proactive';  // proactive зарезервирован под S4 (stretch), в MVP не создаётся
+  from: string;               // ≤24, «Amal», «Igor (group)»; заполнен всегда, и при thinking
+  gist: string;               // ≤90; при thinking допустима ''
+  proposal: string;           // ≤40, глагол: «Reply + add to calendar»; при thinking допустима ''
+  preview: string;            // ≤140, что именно уйдёт; при thinking допустима ''
+  actions: Action[];          // для исполнителя; очки показывают только количество; при thinking допустим []
   queue_pos?: number;         // 1-based, заполняет сервер при отдаче очереди
   queue_total?: number;
 }
@@ -49,7 +52,7 @@ interface Status {
 
 | type | payload | когда |
 |---|---|---|
-| `hello` | `{ status: Status, queue: Card[] }` | сразу после подключения и после переподключения |
+| `hello` | `{ status: Status, queue: Card[] }` | всегда первое сообщение сервера после принятия WS, и после каждого переподключения; `queue` — все активные карточки (thinking, pending, approved, executing). Клиент считает связь установленной, только когда пришёл `hello` |
 | `status` | `Status` | изменился счётчик/режим/интеграция |
 | `card.thinking` | `{ card_id, from }` | агент начал разбирать |
 | `agent.step` | `AgentStep` | шаг агента (для экрана THINKING) |
@@ -57,16 +60,17 @@ interface Status {
 | `card.update` | `Card` | правка голосом, смена статуса |
 | `card.done` | `{ card_id, summary: string[] }` | исполнено, строки для экрана DONE |
 | `card.failed` | `{ card_id, error: string }` | короткая причина ≤40 |
-| `error` | `{ code, message }` | ошибка протокола |
+| `error` | `{ code, message }` | ошибка; `code` ∈ `stale_card`, `unknown_card`, `bad_request`, `unauthorized`, `internal` |
 
 ## Клиент → сервер (WS)
 
 | type | payload |
 |---|---|
-| `card.decide` | `{ card_id, decision: 'approve' \| 'skip' }` |
+| `card.decide` | `{ card_id, decision: 'approve' \| 'skip', version }` |
 | `audio.start` | `{ purpose: 'command' \| 'edit', card_id?: string, sample_rate: 16000 }` |
-| бинарный кадр | PCM s16le mono 16 кГц, как пришло из `event.audioEvent.audioPcm` |
+| бинарный кадр | PCM s16le mono 16 кГц, как пришло из `event.audioEvent.audioPcm`; только между `audio.start` и `audio.end`/`audio.cancel` |
 | `audio.end` | `{}` |
+| `audio.cancel` | `{}` — сервер сбрасывает накопленное аудио, карточки не создаёт (для `edit` карточка возвращается из `thinking` в `pending` без смены текста, version+1) |
 | `agent.set` | `{ state: 'live' \| 'paused' }` |
 | `queue.clear` | `{}` |
 | `ping` | `{}` (каждые 15 с; сервер отвечает `pong`) |
@@ -77,15 +81,40 @@ interface Status {
 |---|---|---|
 | GET | `/api/health` | `{ ok: true, mode }` |
 | GET | `/api/status` | `Status` |
-| GET | `/api/queue` | `Card[]` (pending + thinking) |
-| POST | `/api/cards/{id}/approve` | → 202, дальше `card.done` |
-| POST | `/api/cards/{id}/skip` | → 200 |
+| GET | `/api/queue` | `Card[]` — все активные (thinking, pending, approved, executing; не done/failed/skipped/expired) |
+| POST | `/api/cards/{id}/approve` | тело `{ version }` → 202, дальше `card.done`; версия не совпала → 409 с текущей `Card` |
+| POST | `/api/cards/{id}/skip` | тело `{ version }` → 200; версия не совпала → 409 с текущей `Card` |
 | POST | `/api/command` | `{ text }` — команда текстом (для тестов без микрофона) |
 | POST | `/api/dev/inject` | `{ chat, text \| voice_fixture }` — только `live`-dev и `replay`: сымитировать входящее |
-| POST | `/api/pair` | `{ code }` → `{ token }` |
+| POST | `/api/pair/start` | → `{ pair_id, code }` (код 6 цифр, живёт 10 мин) |
+| GET | `/pair` | страница-форма для ноутбука (отдаёт бэкенд): ввод кода |
+| POST | `/api/pair/confirm` | `{ code }` → 204 |
+| GET | `/api/pair/{pair_id}` | `{ status: 'waiting' }` или `{ status: 'paired', token }` |
+
+## Спаривание (только `live`)
+
+Очки: `POST /api/pair/start` → показывают `code` и адрес `<backend>/pair`, опрашивают `GET /api/pair/{pair_id}`. Пользователь на ноутбуке открывает `/pair`, вводит код → `POST /api/pair/confirm`. Опрос возвращает `paired` + `token` (32 случайных байта, urlsafe, без срока; отзыв — удалить строку в БД). `mock` и `replay` спаривание пропускают.
 
 ## Идемпотентность и гонки
 
 - `approve` дважды → второй раз 200 без повторного выполнения (статус уже не `pending`).
-- Карточка `pending` старше 2 часов → `expired`, исполнять нельзя.
+- Карточка в `pending` дольше `NOD_CARD_TTL_MINUTES` (по умолчанию 120) с момента `pending_at` → сервер ставит `expired` и шлёт `card.update`; исполнять нельзя.
+- Версия: `card.decide` / REST approve|skip с `version` ≠ текущей → сервер ничего не делает, шлёт `error {code:'stale_card'}` и `card.update` с текущей карточкой (REST: 409 с текущей карточкой). Повторный approve с той же версией — 200 без повторного выполнения (approve версию не меняет).
+- `audio.start` с `purpose: 'edit'` → сервер ставит карточку в `thinking` (version+1, `card.update`), после правки — `pending` (version+1).
 - Если клиент отключился посреди `executing` — исполнение продолжается, результат придёт в `hello` после переподключения.
+
+## Изменения v1
+
+Закрыты вопросы `docs/kb/open-questions.md` №8–12, 15, 17–19 (решение оркестратора, 25.11).
+
+| № | Что |
+|---|---|
+| 8 | Все WS-сообщения — `{type, payload}`; бинарные кадры только PCM между `audio.start` и `audio.end`/`audio.cancel` |
+| 9 | `thinking`: `gist`/`proposal`/`preview` могут быть `''`, `actions` — `[]`, `from` заполнен; бюджеты — максимумы, минимум 0 |
+| 10 | `source: 'proactive'` остаётся в enum, зарезервирован под S4, в MVP не создаётся |
+| 11 | Срок жизни `pending` = `NOD_CARD_TTL_MINUTES` (120) от `pending_at`; новое поле `Card.pending_at?` |
+| 12, 19 | `hello.queue` и `GET /api/queue` — все активные карточки; `hello` всегда первое; связь «up» только по `hello` |
+| 17 | Новое клиентское сообщение `audio.cancel {}` |
+| 18 | `Card.version`; `card.decide` и REST approve/skip несут `version`; несовпадение → `stale_card` / 409; `audio.start edit` → `thinking` |
+| 15 | Спаривание: `/api/pair/start`, `/pair`, `/api/pair/confirm`, `/api/pair/{id}`; Bearer-токен на WS и REST; старый `POST /api/pair {code}` удалён |
+| — | Коды `error`: `stale_card`, `unknown_card`, `bad_request`, `unauthorized`, `internal` |
