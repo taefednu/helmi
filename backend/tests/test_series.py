@@ -133,10 +133,11 @@ def test_three_texts_make_one_card(make_series: Callable[..., Series]) -> None:
         for i, t in enumerate(("hi", "are you free", "tomorrow at 5?")):
             env.clock.t = i * 3
             env.deliver(msg(msg_id=10 + i, text=t))
-        env.clock.t = 6 + 24
+        quiet = env.ingest.hub.settings.series_silence_seconds
+        env.clock.t = 6 + quiet - 1
         env.close()
-        assert env.queue() == []  # 24 s of quiet is not enough
-        env.clock.t = 6 + 25
+        assert env.queue() == []  # just short of the silence is not enough
+        env.clock.t = 6 + quiet
         env.close()
         got = frames_until(ws, "card.new")
         kinds = [m["type"] for m in got]
