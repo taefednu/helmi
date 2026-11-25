@@ -81,7 +81,7 @@ def make_env(monkeypatch: pytest.MonkeyPatch) -> Generator[Callable[..., Env]]:
     def make(mode: str = "live") -> Env:
         clock, ingest = Clock(), FakeIngest()
         app = create_app(_settings(monkeypatch, mode), clock, lambda _h: ingest)
-        client = TestClient(app)
+        client = TestClient(app, client=("127.0.0.1", 50000))
         client.__enter__()
         stack.append(client)
         return Env(client, app.state.hub, clock, ingest)
@@ -315,3 +315,12 @@ def test_access_log_token_redacted() -> None:
     assert RedactTokenFilter().filter(rec)
     out = rec.getMessage()
     assert "abc" not in out and "token=***&x=1" in out
+
+
+def test_pair_confirm_only_from_backend_host(make_env: Callable[..., Env]) -> None:
+    env = make_env("live")
+    st = env.client.post("/api/pair/start").json()
+    remote = TestClient(env.client.app, client=("192.168.1.50", 50000))
+    assert remote.get("/pair").status_code == 403
+    assert remote.post("/api/pair/confirm", json={"code": st["code"]}).status_code == 403
+    assert env.client.get(f"/api/pair/{st['pair_id']}").json() == {"status": "waiting"}
