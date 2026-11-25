@@ -51,7 +51,8 @@ class FakeTg:
         self.floods: list[int] = []  # FloodWait seconds to raise on the next sends, in order
         self.infos: dict[str, ChatInfo] = {}
         self.archived: set[str] = set()
-        self.handler: Callable[[IncomingMessage], Awaitable[None]] | None = None
+        # like Telethon: every add_event_handler call adds one more handler
+        self.handlers: list[Callable[[IncomingMessage], Awaitable[None]]] = []
 
     async def connect(self) -> None:
         pass
@@ -86,7 +87,11 @@ class FakeTg:
         self.authorized = True
 
     def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
-        self.handler = handler
+        self.handlers.append(handler)
+
+    @property
+    def handler(self) -> Callable[[IncomingMessage], Awaitable[None]] | None:
+        return self.handlers[0] if self.handlers else None
 
     async def chat_info(self, chat_id: str) -> ChatInfo:
         return self.infos[chat_id]

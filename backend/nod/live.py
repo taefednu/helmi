@@ -35,10 +35,16 @@ def _cut(s: str, n: int) -> str:
 class LiveIngest:
     def __init__(self, hub: Hub, stt: Stt | None) -> None:
         self.hub, self.stt = hub, stt
+        self._attached: TgClient | None = None
 
     async def attach(self, client: TgClient) -> None:
-        """Start receiving once Telegram is connected (called by the link, no restart needed)."""
+        """Start receiving once Telegram is connected (called by the link, no restart needed).
+        Idempotent: every handler Telethon holds sees each update, so a second subscription
+        after a repeated sign-in event would turn one message into two cards."""
+        if self._attached is client:
+            return
         client.on_message(self.on_message)
+        self._attached = client
 
     # ── cards ────────────────────────────────────────────────────────────
     async def _card(

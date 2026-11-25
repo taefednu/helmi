@@ -58,8 +58,9 @@ class Env:
         self.client, self.tg, self.stt, self.token = client, tg, stt, token
 
     def deliver(self, m: IncomingMessage) -> None:
-        assert self.tg.handler is not None
-        self.client.portal.call(self.tg.handler, m)  # pyright: ignore[reportOptionalMemberAccess]
+        assert self.tg.handlers
+        for h in self.tg.handlers:  # every registered handler sees the update, as in Telethon
+            self.client.portal.call(h, m)  # pyright: ignore[reportOptionalMemberAccess]
 
     def ws(self) -> Any:
         return self.client.websocket_connect(f"/ws?token={self.token}")
@@ -446,3 +447,17 @@ def test_qr_sign_in_with_expiry_and_2fa(
     assert env.client.get("/api/telegram/status").json()["state"] == "connected"
     assert env.tg.handler is not None  # receiving without a restart
     assert "pw-123-secret" not in caplog.text and "nope" not in caplog.text
+
+
+def test_reconnect_does_not_double_the_cards(make_env: Callable[..., Env]) -> None:
+    """Live bug 25.11: every sign-in event re-subscribed, one message gave two cards."""
+    env = make_env()
+    app = cast("FastAPI", env.client.app)
+    ingest = cast("LiveIngest", app.state.hub.ingest)
+    env.client.portal.call(ingest.attach, env.tg)  # pyright: ignore[reportOptionalMemberAccess]
+    with env.ws() as ws:
+        ws.receive_json()  # hello
+        env.deliver(msg())
+        frames_until(ws, "card.new")
+    q = env.client.get(f"/api/queue?token={env.token}").json()
+    assert len(q) == 1 and len(env.tg.handlers) == 1
