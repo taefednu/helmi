@@ -1,0 +1,7 @@
+{
+  "agent": "live",
+  "mode": "mock",
+  "waiting": 2,
+  "done_today": 5,
+  "integrations": { "telegram": "ok", "calendar": "ok", "stt": "down" }
+}
