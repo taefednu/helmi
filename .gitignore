@@ -30,3 +30,7 @@ Thumbs.db
 *.swo
 *~
 .playwright-mcp/
+
+# v2 pack inbox
+_inbox/
+nod-v2-pack.zip

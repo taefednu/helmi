@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nod — кликабельный прототип v3 (26.11.2026)</title>
+<style>
+:root{--font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;--font-mono:ui-monospace,Menlo,Consolas,monospace;--text-primary:#e8e8e8;--text-secondary:#9a9a9a;--border-color:#3a3a3a}
+body{background:#161616;color:var(--text-primary);font-family:var(--font-sans);margin:0;padding:24px;max-width:900px}
+h1{font-size:18px;font-weight:500;margin:0 0 4px}
+.note{font-size:13px;color:var(--text-secondary);margin-bottom:16px;line-height:1.5}
+button{background:#232323;color:var(--text-primary);border:1px solid var(--border-color);border-radius:8px;padding:6px 10px;cursor:pointer;font-family:inherit}
+button:hover{background:#2c2c2c}
+.tabs{display:flex;gap:8px;margin-bottom:12px}.tabs button{font-size:14px}.tabs button.on{border-color:var(--text-primary)}
+.g{background:#000;border-radius:10px;aspect-ratio:2/1;width:100%;max-width:560px;color:#3dff6a;font-family:var(--font-sans);font-size:12.5px;line-height:1.6;padding:3.5% 4.5%;box-sizing:border-box;position:relative;overflow:hidden}
+.b{color:#b0ffc2}.d{color:#2bc952}.dd{color:#17782f}
+.r{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ft{position:absolute;bottom:4%;left:4.5%;right:4.5%;font-size:11px;display:flex;justify-content:space-between}
+.hd{display:flex;align-items:center;gap:6px}.sub{padding-left:17px;font-size:11.5px}
+.tiles{display:flex;gap:8px;margin-top:4%}.tile{flex:1;border:1px solid #17782f;border-radius:8px;padding:6px 3px;text-align:center;font-size:11px;line-height:1.4}.tile.sel{border:2px solid #b0ffc2}.tile svg{display:block;margin:0 auto 3px}
+.pop{position:absolute;left:4%;right:4%;top:26%;border:2px solid #b0ffc2;border-radius:8px;padding:7px 10px;background:#000}
+.box{border:1px solid #2bc952;border-radius:8px;padding:5px 10px;margin-top:3%}
+.grp{font-size:12px;color:var(--text-secondary);margin:10px 0 4px}.btns{display:flex;gap:6px;flex-wrap:wrap}.btns button{font-size:13px}
+.cap{font-size:13px;color:var(--text-secondary);margin-top:10px;min-height:40px;line-height:1.5}
+.wrap{display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start}.nav{display:flex;flex-direction:column;gap:6px;min-width:150px}.nav button{font-size:13px;text-align:left}.nav button.on{border-color:var(--text-primary)}
+.ph{width:270px;border-radius:28px;background:#111;border:6px solid #2a2a2a;padding:16px 14px 18px;color:#eee;font-size:12px;box-sizing:border-box;min-height:540px;position:relative}
+.pt{font-size:18px;font-weight:500;margin:4px 0 2px;display:flex;align-items:center;gap:8px}.ps{color:#9a9a9a;font-size:11px}
+.sec{font-size:11px;color:#9a9a9a;margin:13px 0 5px;text-transform:uppercase;letter-spacing:.04em}
+.row{display:flex;gap:10px;align-items:center;background:#1c1c1c;border-radius:12px;padding:9px 10px;margin-top:6px}
+.ic{width:30px;height:30px;border-radius:8px;background:#0f2a17;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.lg{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:12px;flex-shrink:0;background:#2b2b2b}
+.tg{width:30px;height:16px;border-radius:9px;background:#2bc952;margin-left:auto;position:relative;flex-shrink:0}.tg:after{content:"";position:absolute;right:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff}.tg.off{background:#444}.tg.off:after{right:auto;left:2px}
+.pbtn{background:#2bc952;color:#04140a;border-radius:12px;padding:10px;text-align:center;font-weight:500;margin-top:12px;font-size:13px}
+.chip{display:inline-block;background:#1c1c1c;border-radius:14px;padding:5px 9px;margin:3px 3px 0 0;font-size:11px}
+.bub{background:#1c1c1c;border-radius:12px;padding:9px 10px;margin-top:8px;line-height:1.45}.me{background:#164a24;margin-left:30px}
+.k{color:#2bc952}.ok{color:#2bc952;margin-left:auto;font-size:11px}.pbox{background:#1c1c1c;border-radius:12px;padding:10px;line-height:1.5}
+.seg{display:flex;gap:6px}.seg div{flex:1;background:#1c1c1c;border-radius:10px;padding:7px 4px;text-align:center;font-size:11px;border:1px solid transparent}.seg .on{border-color:#2bc952;color:#2bc952}
+.mini{background:#000;border-radius:6px;aspect-ratio:2/1;margin-top:6px;padding:6px 8px;color:#3dff6a;font-size:9.5px;line-height:1.5;box-sizing:border-box}
+.tree{font-family:var(--font-mono);font-size:11px;line-height:1.7;background:#1c1c1c;border-radius:12px;padding:10px}
+.inp{position:absolute;left:14px;right:14px;bottom:16px;background:#1c1c1c;border-radius:20px;padding:9px 12px;color:#777;display:flex;justify-content:space-between}
+</style>
+</head>
+<body>
+<h1>Nod — кликабельный прототип v3</h1>
+<div class="note">Референс поведения и текста для реализации. Источник правды по деталям — <code>glasses-ux-v2.md</code> и <code>phone-ux-v2.md</code>. Размеры шрифта здесь условные: на очках шрифт один, выделение только яркостью. Заглушки прототипа (например, «Две новые заявки») в продукте должны открывать экран дела.</div>
+<div class="tabs"><button id="t1" class="on" onclick="tab(1)">Очки</button><button id="t2" onclick="tab(2)">Телефон</button></div>
+
+<div id="pg1">
+<div class="g" id="hud"></div>
+<div class="grp">Дужка</div>
+<div class="btns">
+<button onclick="G('tap')">Тап</button><button onclick="G('dbl')">Двойной тап</button><button onclick="G('fwd')">Свайп вперёд</button><button onclick="G('back')">Свайп назад</button><button onclick="G('hold')">Удерживай и говори</button><button onclick="G('menu')">Тап + удержать</button>
+</div>
+<div class="grp">Голова и мир</div>
+<div class="btns"><button onclick="G('head')" id="hb">Поднять голову</button><button onclick="G('notif')">Тебе написали в Telegram</button><button onclick="R()">Сброс</button></div>
+<div class="cap" id="cap"></div>
+</div>
+
+<div id="pg2" style="display:none"><div class="wrap"><div class="nav" id="nav"></div><div class="ph" id="ph"></div></div></div>
+
+<script>
+const IC={inbox:'<rect x="5" y="9" width="24" height="17" rx="3"/><path d="M5 18h7l2 4h6l2-4h7"/>',err:'<path d="M7 11l3 3 5-5M7 22l3 3 5-5"/><path d="M19 11h9M19 22h9"/>',cli:'<circle cx="13" cy="12" r="5"/><path d="M4 28c1-6 5-9 9-9s8 3 9 9M22 9a4 4 0 010 8M25 20c3 1 5 4 5 8"/>',pitch:'<path d="M17 5l3.5 8 8.5 1-6.5 5.5 2 8.5-7.5-4.5-7.5 4.5 2-8.5L5 14l8.5-1z"/>'};
+const ic=(k,c,s)=>`<svg width="${s}" height="${s}" viewBox="0 0 34 34" fill="none" stroke="${c}" stroke-width="${s<20?3.2:2.4}">${IC[k]}</svg>`;
+function tab(n){document.getElementById('pg1').style.display=n===1?'':'none';document.getElementById('pg2').style.display=n===2?'':'none';document.getElementById('t1').className=n===1?'on':'';document.getElementById('t2').className=n===2?'on':''}
+const M0=[{who:'Amal',f:'Work',t:'Давай в четверг созвонимся по пилоту?',a:'Да, в четверг в 15:00 удобно. Скину ссылку утром.',a2:'Да, чт 15:00. Ссылку скину.',sum:'встреча в четверг'},
+{who:'Client X',f:'Work',t:'Счёт оплатили. Когда пришлёте акты?',a:'Спасибо! Акты пришлю завтра до 12:00.',a2:'Акты завтра до 12.',sum:'ждёт акты'},
+{who:'Alina',f:'Personal',t:'Ты в субботу свободен? Хочу показать одно место',a:'Да, в субботу после 14 свободен. Куда идём?',a2:'Да, сб после 14. Куда?',sum:'суббота?'}];
+const AG=[{k:'inbox',n:'Входящие'},{k:'err',n:'Поручения'},{k:'cli',n:'Клиенты'},{k:'pitch',n:'Питчер'}];
+const PITCH=['Проблема. Люди тонут в Telegram: сорок сообщений в день, а отвечать на ходу неудобно.','Решение. Nod — команда ИИ-агентов в твоих очках. Они читают, готовят ответы и решения, а ты только киваешь тапом.','Как работает. Создаёшь агента голосом — он появляется в очках и сразу работает на тебя.','Почему мы. Без тапа ничего не уходит, память лежит на твоём Google Диске.','Просьба. Ищем пилот с командами, которые живут в Telegram.'];
+let S,tm=null;
+function R(){clearInterval(tm);S={up:false,scr:'off',w:0,ai:3,h:0,mode:0,mi:0,cur:0,li:0,filt:null,msgs:[],short:false,err:[{id:'alina',t:'Встреча с Alina в субботу',s:'Alina ответила — нужно твоё ок',hot:1},{id:'cx',t:'Акты от Client X',s:'Написал в 11:30, пока не прочитали',hot:0}],ei:0,alinaAlt:false,cli:[{id:'cy',t:'Client Y недоволен, что сроки сдвинулись',s:'Подготовил извинение и предложил пятницу. Посмотришь?',hot:1},{id:'lead',t:'Две новые заявки с сайта',s:'Ответил обеим по шаблону и отправил прайс.',hot:0}],ci:0,harsh:false,pl:0,undo:0,pend:null,toast:null,unread:0};D()}
+const hot=()=>S.msgs.length+S.err.filter(e=>e.hot).length+S.cli.filter(c=>c.hot).length;
+function tileSub(k){if(k==='inbox')return S.msgs.length?S.msgs.length+' ждут':'всё тихо';if(k==='err')return S.err.some(e=>e.hot)?'Alina ответила':S.err.length+' в работе';if(k==='cli')return S.cli.some(c=>c.hot)?'нужно твоё ок':'всё спокойно';return 'питч завтра'}
+function tileHot(k){if(k==='inbox')return S.msgs.length>0;if(k==='err')return S.err.some(e=>e.hot);if(k==='cli')return S.cli.some(c=>c.hot);return false}
+const hdr=(k,n,right)=>`<div class="r"><span class="hd d">${ic(k,'#2bc952',15)}${n}</span><span class="dd">${right||'14:32'}</span></div>`;
+function listScr(k,n,items,idx){let x=hdr(k,n)+'<div style="height:3%"></div>';items.slice(0,2).forEach((it,i)=>{const sel=i===idx;x+=`<div class="${sel||it.hot?'b':'d'}">${sel?'▶ ':'&nbsp;&nbsp;&nbsp;'}${it.hot?'★ ':'◐ '}${it.t}</div><div class="sub ${it.hot?'b':'dd'}">${it.s}</div>`});if(!items.length)x+='<div class="d" style="margin-top:5%">Всё сделано. Новых дел нет.</div>';return x+`<div class="ft dd"><span>Тап — открыть</span><span>Удерживай — сказать агенту</span></div>`}
+function D(){const h=document.getElementById('hud'),c=document.getElementById('cap');document.getElementById('hb').textContent=S.up?'Опустить голову':'Поднять голову';let x='',cap='';const s=S.scr;
+if(s==='off'){if(S.up){x=`<div style="display:grid;grid-template-columns:38% 1fr;gap:4%"><div><div class="b" style="font-size:20px">14:32</div><div class="d">Чт, 26 нояб</div><div class="d">21° · ▮78%</div><div class="${S.unread?'b':'dd'}">● ${S.unread} непрочит.</div></div><div>${[['Календарь',S.cal||'15:00 Созвон'],['Список дел','купить кабель'],['Новости','…']].map((w,i)=>`<div class="box" style="margin-top:${i?4:0}px;padding:3px 8px;${i===S.w?'border-width:2px;border-color:#b0ffc2':''}"><span class="dd">${w[0]}</span><br>${w[1]}</div>`).join('')}</div></div>`;cap='Системный дашборд Even (реконструкция). Nod сюда не встроен, но его встречи попадают в Календарь.'}else{cap='Экран пустой. Начни: «Тебе написали» или «Тап + удержать» — меню приложений.'}}
+else if(s==='apps'){x=['Even AI','Перевод','Суфлёр','Nod'].map((a,i)=>`<div class="${i===S.ai?'b':'d'}">${i===S.ai?'▶ ':'&nbsp;&nbsp;&nbsp;'}${a}</div>`).join('')+`<div class="ft dd"><span>Свайп — выбрать</span><span>Тап — открыть</span></div>`;cap='Меню приложений очков. Nod — одно из них.'}
+else if(s==='home'){const n=hot();x=`<div class="r"><span class="b">Nod${n?' · тебя ждут: '+n:' · всё спокойно'}</span><span class="dd">14:32</span></div><div class="tiles">${AG.map((a,i)=>{const hh=tileHot(a.k);return `<div class="tile ${i===S.h?'sel':''}">${ic(a.k,hh?'#b0ffc2':'#2bc952',30)}<div class="${hh?'b':'d'}">${a.n}</div><div class="${hh?'b':'dd'}">${tileSub(a.k)}</div></div>`}).join('')}</div><div class="ft dd"><span>Свайп — агент · Тап — открыть</span><span>Удерживай — сказать</span></div>`;cap='S1 Главный. Яркая плитка — там ждут тебя. Удерживай здесь — создашь агента голосом.'}
+else if(s==='inbox'){const C=S.filt?S.msgs.filter(m=>m.who===S.filt):S.msgs;
+ if(S.mode===1&&!S.filt){const p={};S.msgs.forEach(m=>{(p[m.who]=p[m.who]||[]).push(m)});const L=Object.keys(p);x=hdr('inbox','Входящие · по людям',S.msgs.length+' ждут')+'<div style="height:3%"></div>'+(L.length?L.map((k,i)=>`<div class="r"><span class="${i===S.li?'b':'d'}">${i===S.li?'▶ ':'&nbsp;&nbsp;&nbsp;'}${k}</span><span class="dd">${p[k][0].sum}</span></div>`).join(''):'<div class="d">Всё разобрано.</div>')+`<div class="ft dd"><span>Тап — открыть</span><span>Тап + удержание — режим</span></div>`;cap='S4 Режим «по людям».'}
+ else if(!C.length){x=hdr('inbox','Входящие')+`<div class="d" style="margin-top:6%">Всё разобрано.</div><div class="dd">Сегодня скрыл 37 сообщений, которые не требуют тебя.</div><div class="ft dd"><span>Двойной тап — назад</span></div>`;cap='Пусто. Nod показывает, сколько шума съел.'}
+ else{const i=Math.min(S.cur,C.length-1),m=C[i];x=hdr('inbox','Входящие'+(S.filt?' · '+S.filt:''),(i+1)+' из '+C.length)+`<div class="b" style="margin-top:2%">${m.who}</div><div class="d">«${m.t}»</div><div class="b" style="margin-top:2%">▶ Ответить: «${S.short?m.a2:m.a}»</div><div class="ft dd"><span>Тап — отправить · Свайп — дальше</span><span>Удерживай — сказать агенту</span></div>`;cap='S2 Карточка: сообщение и ответ целиком. Удерживай — «пиши короче», агент запомнит.'}}
+else if(s==='imenu'){x=hdr('inbox','Входящие · меню')+`<div class="box">${['По важности','По людям'].map((m,i)=>`<div class="${i===S.mi?'b':'d'}">${i===S.mi?'▶ ':'&nbsp;&nbsp;&nbsp;'}${m}${i===S.mode?'  ●':''}</div>`).join('')}</div><div class="ft dd"><span>Свайп — выбор · Тап — ок</span><span>Двойной тап — закрыть</span></div>`;cap='S3 Внутреннее меню (в продукте — системное контекстное меню, там же «Разделить», «Показать фото ИИ», «Пауза»).'}
+else if(s==='errands'){x=listScr('err','Поручения',S.err,S.ei);cap='S6 Универсальный экран агента.'}
+else if(s==='alina'){x=hdr('err','Поручения · Alina')+`<div class="dd" style="margin-top:2%">Ты просил договориться на субботу.</div><div class="d">Alina предлагает ${S.alinaAlt?'воскресенье 12:00. Ты свободен.':'субботу 14:00, но там спортзал. После 16:00 ты свободен.'}</div><div class="b" style="margin-top:3%">▶ ${S.alinaAlt?'Согласиться и поставить в календарь?':'Предложить ей 16:30 и поставить в календарь?'}</div><div class="ft dd"><span>Тап — да</span><span>Удерживай — сказать иначе</span></div>`;cap='S7 Проблема сразу с решением.'}
+else if(s==='cx'){x=hdr('err','Поручения · Client X')+`<div class="d" style="margin-top:3%">Ты попросил узнать, когда подпишут акты.</div><div class="d">Я написал им в 11:30. Пока не прочитали.</div><div class="b" style="margin-top:3%">▶ Напомнить им сейчас?</div><div class="ft dd"><span>Тап — напомнить</span><span>Двойной тап — назад</span></div>`;cap='S7 Ожидание.'}
+else if(s==='clients'){x=listScr('cli','Клиенты',S.cli,S.ci);cap='Агент, созданный словами — тот же универсальный экран.'}
+else if(s==='cy'){x=hdr('cli','Клиенты · Client Y')+`<div class="d" style="margin-top:2%">«Вы обещали в среду, уже четверг. Что происходит?»</div><div class="b" style="margin-top:2%">▶ Ответить: «${S.harsh?'Сдвинули из-за правок. Сдадим в пятницу до 18:00.':'Простите за задержку — нашли ошибку и исправляем. Сдадим в пятницу до 18:00.'}»</div><div class="ft dd"><span>Тап — отправить</span><span>Удерживай — поправить агента</span></div>`;cap='Удерживай «без извинений» — агент перепишет и запомнит.'}
+else if(s==='pitch'){x=hdr('pitch','Питчер · завтра 11:00',(S.pl+1)+' из '+PITCH.length)+`<div class="b" style="margin-top:3%;font-size:13.5px;line-height:1.65">${PITCH[S.pl]}</div><div class="ft dd"><span>Свайп — дальше</span><span>Удерживай — репетиция вслух</span></div>`;cap='S14 Вид «Суфлёр».'}
+else if(s==='listen'){x=hdr('pitch','Питчер · репетиция')+`<div class="b" style="margin-top:6%">● Слушаю. Говори питч…</div><div class="dd" id="tmr">0:00</div>`;cap='Микрофон очков пишет прогон.'}
+else if(s==='feedback'){x=hdr('pitch','Питчер · разбор')+`<div class="b" style="margin-top:2%">3:40 — на 40 секунд дольше регламента.</div><div class="d">Не сказал, как зарабатываем. 12 раз «короче».</div><div class="b" style="margin-top:2%">▶ Вопрос как от YC: «Почему Even не сделает это сами?»</div><div class="ft dd"><span>Удерживай — ответить</span><span>Двойной тап — назад</span></div>`;cap='Разбор и жёсткий вопрос (COULD).'}
+else if(s==='voice'){x=`<div class="d">${S.vh||'Nod'}</div><div class="b" style="margin-top:6%">● Слушаю…</div><div class="d" id="vt"></div>`;cap='S10 Держишь дужку — говоришь.'}
+else if(s==='create'){x=`<div class="d">Новый агент · «Клиенты 2»</div><div class="b" style="margin-top:2%">Понял так:</div><div class="d">Слежу за чатами из папки «Работа» (предположил).</div><div class="d">Про цены и сроки отвечаю сам, но сначала показываю тебе.</div><div class="d">Жалобы и спорное — сразу тебе.</div><div class="ft dd"><span>Тап — создать</span><span>Удерживай — поправить</span></div>`;cap='S11 Пересказ анкеты словами.'}
+else if(s==='sent'){x=`<div class="d">${S.pend.where}</div><div class="b" style="margin-top:6%">■ ${S.pend.label}</div><div class="d">${S.pend.text}</div><div class="ft"><span class="b">Тап — отменить</span><span class="b">${S.undo}</span></div>`;cap='S5 5 секунд на отмену.'}
+else if(s==='exit'){x=`<div class="pop"><div class="b">Выйти из Nod?</div><div class="dd">Тап — да · Двойной тап — нет</div></div>`;cap='Системный вопрос при выходе.'}
+if(S.toast)x+=`<div class="pop"><div class="dd">${S.toast[0]}</div><div class="b">${S.toast[1]}</div></div>`;
+h.innerHTML=x;c.textContent=cap}
+function T(a,b,ms){S.toast=[a,b];D();setTimeout(()=>{S.toast=null;D()},ms||2200)}
+function send(where,label,text,back,done){S.pend={where,label,text,back};S.scr='sent';S.undo=5;D();clearInterval(tm);tm=setInterval(()=>{S.undo--;if(S.undo<=0){clearInterval(tm);done();S.scr=back}D()},1000)}
+function voice(head,said,after){S.vh=head;S.scr='voice';D();setTimeout(()=>{const v=document.getElementById('vt');if(v)v.textContent='«'+said+'»'},800);setTimeout(after,1900)}
+function G(a){const s=S.scr;
+if(a==='notif'){if(S.msgs.length<3){S.msgs.push({...M0[S.msgs.length]})}S.unread=1;if(['off','apps'].includes(s)){const m=S.msgs[0];T('Telegram · Nod',m.who+': '+m.sum+' — ответ готов',2600)}else D();return}
+if(a==='head'){S.up=!S.up;return D()}
+if(s==='sent'){if(a==='tap'){clearInterval(tm);S.scr=S.pend.back;T('Nod','Отменил, ничего не ушло',1400)}return}
+if(a==='menu'){if(s==='off'){S.scr='apps';S.ai=3}else if(s==='inbox'){S.scr='imenu';S.mi=S.mode}return D()}
+if(s==='off'){if(S.up){if(a==='fwd')S.w=(S.w+1)%3;if(a==='back')S.w=(S.w+2)%3}}
+else if(s==='apps'){if(a==='fwd')S.ai=(S.ai+1)%4;if(a==='back')S.ai=(S.ai+3)%4;if(a==='dbl')S.scr='off';if(a==='tap'){if(S.ai===3){S.scr='home';S.unread=0}else T('Меню','Это не наше приложение',1200)}}
+else if(s==='home'){if(a==='fwd')S.h=(S.h+1)%4;if(a==='back')S.h=(S.h+3)%4;if(a==='dbl')S.scr='exit';
+ if(a==='tap'){S.scr=['inbox','errands','clients','pitch'][S.h];S.cur=0;S.li=0;S.filt=null;S.ei=0;S.ci=0;S.pl=0}
+ if(a==='hold')return voice('Nod · новый агент','Сделай агента, который отвечает клиентам про цены и сроки, спорное показывай мне',()=>{S.scr='create';D()})}
+else if(s==='create'){if(a==='tap'){S.scr='home';T('Nod','Агент создан. Настроить подробно можно в телефоне.',2400);return}if(a==='dbl')S.scr='home'}
+else if(s==='exit'){if(a==='tap')S.scr='off';if(a==='dbl')S.scr='home'}
+else if(s==='imenu'){if(a==='fwd'||a==='back')S.mi=1-S.mi;if(a==='tap'){S.mode=S.mi;S.scr='inbox';S.cur=0;S.li=0;S.filt=null}if(a==='dbl')S.scr='inbox'}
+else if(s==='inbox'){const C=S.filt?S.msgs.filter(m=>m.who===S.filt):S.msgs;
+ if(a==='hold')return voice('Входящие','Пиши короче, без лишних слов',()=>{S.short=true;S.scr='inbox';T('Запомнил для «Входящих»','Отвечать короче',2400)});
+ if(S.mode===1&&!S.filt){const L=[...new Set(S.msgs.map(m=>m.who))];if(a==='fwd')S.li=Math.min(S.li+1,Math.max(L.length-1,0));if(a==='back')S.li=Math.max(S.li-1,0);if(a==='tap'&&L.length){S.filt=L[S.li];S.cur=0}if(a==='dbl')S.scr='home'}
+ else{if(a==='fwd')S.cur=Math.min(S.cur+1,Math.max(C.length-1,0));if(a==='back')S.cur=Math.max(S.cur-1,0);if(a==='dbl'){if(S.filt){S.filt=null;S.cur=0}else S.scr='home'}
+ if(a==='tap'&&C.length){const m=C[Math.min(S.cur,C.length-1)];return send('Входящие','Отправлено: '+m.who,'«'+(S.short?m.a2:m.a)+'»','inbox',()=>{S.msgs=S.msgs.filter(x=>x!==m);S.cur=0;if(S.filt&&!S.msgs.some(x=>x.who===S.filt))S.filt=null})}}}
+else if(s==='errands'){if(a==='fwd')S.ei=Math.min(S.ei+1,S.err.length-1);if(a==='back')S.ei=Math.max(S.ei-1,0);if(a==='dbl')S.scr='home';if(a==='tap'&&S.err.length)S.scr=S.err[S.ei].id;
+ if(a==='hold')return voice('Поручения','Договорись с Client Z о встрече на следующей неделе',()=>{S.err.push({id:'cx',t:'Встреча с Client Z',s:'Черновик первого сообщения ждёт твоего ок',hot:1});S.scr='errands';T('Новое поручение','Подготовил сообщение Client Z — посмотри',2200)})}
+else if(s==='alina'){if(a==='dbl')S.scr='errands';
+ if(a==='hold')return voice('Поручения · Alina','Нет, предложи воскресенье',()=>{S.alinaAlt=true;S.scr='alina';D()});
+ if(a==='tap')return send('Поручения · Alina','Отправлено Alina + в календарь',S.alinaAlt?'«Давай в воскресенье в 12:00!»':'«Давай в 16:30? До этого занят»','errands',()=>{S.err=S.err.filter(e=>e.id!=='alina');S.ei=0;S.cal=S.alinaAlt?'Вс 12:00 Alina':'Сб 16:30 Alina'})}
+else if(s==='cx'){if(a==='dbl')S.scr='errands';if(a==='tap')return send('Поручения · Client X','Напоминание отправлено','«Добрый день! Напомню про акты»','errands',()=>{S.err.forEach(e=>{if(e.id==='cx')e.s='Напомнил в 14:32, жду ответ'})})}
+else if(s==='clients'){if(a==='fwd')S.ci=Math.min(S.ci+1,S.cli.length-1);if(a==='back')S.ci=Math.max(S.ci-1,0);if(a==='dbl')S.scr='home';if(a==='tap'&&S.cli.length){if(S.cli[S.ci].id==='cy')S.scr='cy';else T('Клиенты','(в продукте — экран дела с чеками)',2000)}
+ if(a==='hold')return voice('Клиенты','Будь посуше, без извинений',()=>{S.harsh=true;S.scr='clients';T('Запомнил для «Клиентов»','Писать сухо, без извинений',2200)})}
+else if(s==='cy'){if(a==='dbl')S.scr='clients';if(a==='hold')return voice('Клиенты · Client Y','Без извинений, просто факты',()=>{S.harsh=true;S.scr='cy';T('Запомнил','Клиентам — без извинений, только факты',2000)});
+ if(a==='tap')return send('Клиенты · Client Y','Отправлено Client Y',S.harsh?'«Сдвинули из-за правок. Сдадим в пятницу до 18:00.»':'«Простите за задержку… Сдадим в пятницу до 18:00.»','clients',()=>{S.cli=S.cli.filter(c=>c.id!=='cy');S.ci=0})}
+else if(s==='pitch'){if(a==='fwd')S.pl=Math.min(S.pl+1,PITCH.length-1);if(a==='back')S.pl=Math.max(S.pl-1,0);if(a==='dbl')S.scr='home';
+ if(a==='hold'){S.scr='listen';D();let t=0;const iv=setInterval(()=>{t++;const e=document.getElementById('tmr');if(e)e.textContent='0:0'+t+' … (ускорено)';if(t>=3){clearInterval(iv);S.scr='feedback';D()}},700);return}}
+else if(s==='feedback'){if(a==='dbl')S.scr='pitch';if(a==='hold')return voice('Питчер','Потому что мы живём в Telegram, а Even делает платформу',()=>{S.scr='feedback';T('Питчер','Звучит как «нам повезло». Добавь цифру про удержание.',2800)})}
+D()}
+R();
+const agRow=(k,n,s,on)=>`<div class="row"><div class="ic">${ic(k,'#3dff6a',18)}</div><div><div style="font-weight:500;font-size:13px">${n}</div><div class="ps">${s}</div></div><div class="tg ${on?'':'off'}"></div></div>`;
+const P={
+'P1 Главная':`<div class="ps">Even · Nod</div><div class="pt">Твои агенты</div><div class="ps">Telegram ● · Google ●</div>${agRow('inbox','Входящие','сегодня: скрыл 37, ответил 6',1)}${agRow('err','Поручения','2 в работе',1)}${agRow('cli','Клиенты','создан голосом · ответил 3',1)}${agRow('pitch','Питчер','3 репетиции',1)}<div class="pbtn">+ Новый агент</div><div class="sec">Можно включить</div><span class="chip">☀ Утренняя сводка</span><span class="chip">✎ Пост в канал</span><span class="chip">✂ Записи к мастерам</span><div class="sec">Ещё</div><div class="ps">База знаний · Подключения · Исключения · Приватность</div>`,
+'P2 Новый агент':`<div class="ps">‹ Агенты</div><div class="pt">Новый агент</div><div class="bub">Что должен делать агент? Скажи или напиши, как другу.</div><div class="bub me">Отвечай клиентам про цены и сроки, спорное показывай мне</div><div class="bub">Понял так:<br>• <b>Где:</b> папка «Работа» <span class="ps">(предположил)</span> <span class="k">изменить</span><br>• <b>Делает:</b> отвечает про цены и сроки<br>• <b>Зовёт тебя:</b> жалобы и спорное<br>• <b>Без тапа не отправляет</b><br><br>Вчера он ответил бы 4 раза. <span class="k">Показать</span></div><div class="pbtn">Создать «Клиенты»</div><div class="inp"><span>Поправить…</span><span class="k">🎙</span></div>`,
+'P3 Агент изнутри':`<div class="ps">‹ Агенты</div><div class="pt">${ic('pitch','#3dff6a',20)}Питчер</div><div class="ps">работает · 3 репетиции · создан голосом</div><div class="sec">Как себя ведёт</div><div class="pbox">Готовит питчи по моим проектам из памяти. На репетиции слушает, считает время и слова-паразиты, потом задаёт жёсткие вопросы как партнёр YC. Хвалит редко. <span class="k">Изменить</span></div><div class="row"><span>Свои правила</span><span class="ok">2 ›</span></div><div class="row"><span>История изменений</span><span class="ok">«будь жёстче» — вчера ›</span></div><div class="sec">Как выглядит в очках</div><div class="seg"><div>Коротко</div><div>Карточки</div><div class="on">Суфлёр</div></div><div class="mini">Проблема. Люди тонут в Telegram: сорок сообщений в день, а отвечать на ходу неудобно…</div><div class="sec">Что ему доступно</div><div class="row"><span>База знаний · Проекты</span><div class="tg"></div></div><div class="row"><span>Google Диск · питчи</span><div class="tg"></div></div><div class="row"><span>Микрофон очков</span><div class="tg"></div></div><div class="row"><span>+ Подключить ещё</span><span class="ok">›</span></div>`,
+'P4 Подключения':`<div class="ps">‹ Nod</div><div class="pt">Подключения</div><div class="ps">Откуда агенты берут данные и где действуют</div><div class="sec">Основное</div><div class="row"><div class="lg" style="background:#1d4f73">TG</div><div><div>Telegram</div><div class="ps">3 чата в исключениях</div></div><span class="ok">● Есть</span></div><div class="row"><div class="lg" style="background:#3b3b3b">G</div><div><div>Google</div><div class="ps">Календарь, Диск (только папка Nod)</div></div><span class="ok">● Есть</span></div><div class="sec">Ещё</div><div class="row"><div class="lg">✉</div><div>Gmail</div><span class="ok">Подключить</span></div><div class="row"><div class="lg">N</div><div>Notion</div><span class="ok">скоро</span></div><div class="row"><div class="lg">⌕</div><div>Веб-поиск</div><span class="ok">● Вкл</span></div><div class="row"><div class="lg">+</div><div><div>Свой MCP-сервер</div><div class="ps">для продвинутых</div></div><span class="ok">скоро</span></div>`,
+'P5 Telegram':`<div class="ps">‹ Подключения</div><div class="pt">Подключить Telegram</div><div class="ps" style="margin-top:6px;line-height:1.5">Nod видит новые сообщения, чтобы готовить ответы. Отправляет только после твоего тапа в очках.</div><div class="sec">Что делает</div><div style="line-height:1.6">✓ читает новые личные сообщения и твои ответы<br>✓ готовит черновики ответов<br>✓ отправляет только после тапа</div><div class="sec">Чего не делает</div><div style="line-height:1.6">✗ не хранит переписку<br>✗ не отправляет фото в ИИ<br>✗ не видит чаты-исключения</div><div class="pbtn">Открыть Telegram и разрешить</div><div class="ps" style="text-align:center;margin-top:10px">Telegram на другом устройстве? Показать QR</div><div class="sec">Исключения</div><div class="row"><span>Чаты, которые Nod не видит</span><span class="ok">3 ›</span></div>`,
+'P6 База знаний':`<div class="ps">‹ Nod</div><div class="pt">База знаний</div><div class="ps" style="line-height:1.5">Всё, что Nod знает о тебе. Лежит на твоём Google Диске — видишь, правишь, удаляешь сам.</div><div class="sec">Папка на Диске</div><div class="tree">📁 Nod Memory<br>&nbsp;├ Обо мне<br>&nbsp;├ Как я пишу<br>&nbsp;├ 📁 Люди <span class="k">12</span><br>&nbsp;├ 📁 Проекты <span class="k">3</span><br>&nbsp;└ 📁 Агенты <span class="k">4</span></div><div class="sec">Что Nod узнал недавно</div><div class="row"><div><div>Amal — партнёр по пилоту</div><div class="ps">из переписки · вчера</div></div><span class="ok">✓ ✗</span></div><div class="row"><div><div>Питч проекта — 3 минуты + Q&amp;A</div><div class="ps">ты сказал Питчеру</div></div><span class="ok">✓ ✗</span></div><div class="pbtn">Открыть в Google Диске</div><div class="ps" style="text-align:center;margin-top:8px">Нет базы? Nod создаст структуру сам</div>`};
+let cur='P1 Главная';
+function PN(){document.getElementById('nav').innerHTML=Object.keys(P).map(k=>`<button class="${k===cur?'on':''}" onclick="cur='${k}';PN()">${k}</button>`).join('');document.getElementById('ph').innerHTML=P[cur]}
+PN();
+</script>
+</body>
+</html>
