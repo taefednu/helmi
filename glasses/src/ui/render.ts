@@ -67,10 +67,10 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
   let latest: AppState | null = null
   let queue: Promise<void> = Promise.resolve()
 
-  /** Данные картинок шлём только после create/rebuild: контейнеры при создании пустые. false = сбой, страницу пересоберём. */
-  async function sendImages(page: PageSpec): Promise<boolean> {
+  /** Данные картинок шлём только после create/rebuild: контейнеры при создании пустые. сбой не критичен. */
+  async function sendImages(page: PageSpec): Promise<void> {
     for (const i of page.images ?? []) {
-      if (!bridge.updateImageRawData) return true
+      if (!bridge.updateImageRawData) return
       const r = await bridge.updateImageRawData(
         new ImageRawDataUpdate({
           containerID: i.id,
@@ -78,13 +78,9 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
           imageData: iconData(i.icon, i.tone),
         }),
       )
-      if (r !== ImageRawDataUpdateResult.success) {
-        shown = null
-        logFail('image', r)
-        return false
-      }
+      // Иконка — украшение: сбой логируем один раз и страницу не пересобираем (иначе мигание на каждом тике).
+      if (r !== ImageRawDataUpdateResult.success) logFail('image', r)
     }
-    return true
   }
 
   async function apply(state: AppState): Promise<void> {
@@ -106,7 +102,7 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
       )
       if (code !== StartUpPageCreateResult.success) return logFail('create', code)
       created = true
-      if (!(await sendImages(page))) return
+      await sendImages(page)
     } else if (shown?.key === key) {
       const before = shown.page.containers
       for (const c of page.containers) {
@@ -135,7 +131,7 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
         shown = null
         return logFail('rebuild', false)
       }
-      if (!(await sendImages(page))) return
+      await sendImages(page)
     }
     shown = { page, key }
   }

@@ -84,4 +84,18 @@ describe('renderer: images', () => {
     await createRenderer(f.bridge, () => page('a')).render(s)
     expect(f.calls).toEqual(['create'])
   })
+
+  it('a failed image update is logged once and does not trigger rebuild loops', async () => {
+    const f = fake(true)
+    const bridge: RenderBridge = {
+      ...f.bridge,
+      updateImageRawData: () => {
+        f.calls.push('image')
+        return Promise.resolve(ImageRawDataUpdateResult.imageException)
+      },
+    }
+    const r = createRenderer(bridge, () => page('a'))
+    for (let i = 0; i < 5; i++) await r.render(s)
+    expect(f.calls).toEqual(['create', 'image'])
+  })
 })
