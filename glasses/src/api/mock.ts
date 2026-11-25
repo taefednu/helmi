@@ -1,3 +1,5 @@
+import { copy } from '../copy'
+import { BUDGET, fit } from '../lib/budget'
 import { seed } from '../mocks/seed'
 import type { NodApi } from './client'
 import type { Card, ServerEvent, Status } from './types'
@@ -112,11 +114,11 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       switch (a.kind) {
         case 'tg.send_message':
         case 'tg.send_link':
-          return `Sent to ${a.chat_title}`.slice(0, 32)
+          return copy.done.sentTo(a.chat_title) // ≤ 8 + 24 = 32 = BUDGET.step
         case 'cal.create_event':
-          return 'Event added'
+          return copy.done.event(a.title)
         case 'reminder.create':
-          return 'Reminder set'
+          return fit(a.text, BUDGET.step)
       }
     })
 
