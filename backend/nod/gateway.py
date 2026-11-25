@@ -16,6 +16,7 @@ from collections.abc import Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 import aiosqlite
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket
@@ -462,9 +463,22 @@ class _Unauthorized(Exception):
 
 
 async def require_local(request: Request) -> None:
-    """Pairing confirm only from the backend's own machine (NOD_PAIR_CONFIRM_HOSTS)."""
-    host = request.client.host if request.client else ""
-    if host not in request.app.state.settings.pair_confirm_hosts:
+    """Pairing confirm only from the backend's own machine (NOD_PAIR_CONFIRM_HOSTS).
+
+    Loopback alone is not enough: any web page open in the laptop's browser also comes from
+    loopback. So the Host header must name an allowed host (blocks DNS rebinding) and a
+    browser Origin, if sent, must be the backend itself (blocks cross-site requests).
+    """
+    allowed = {*request.app.state.settings.pair_confirm_hosts, "localhost"}
+    peer = request.client.host if request.client else ""
+    host_header = request.headers.get("host", "")
+    name = urlsplit(f"//{host_header}").hostname or ""
+    origin = request.headers.get("origin")
+    if (
+        peer not in allowed
+        or name not in allowed
+        or (origin is not None and origin != f"{request.url.scheme}://{host_header}")
+    ):
         raise HTTPException(status_code=403)
 
 
