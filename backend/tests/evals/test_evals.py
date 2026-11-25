@@ -66,3 +66,8 @@ async def test_case(case: dict[str, Any], latencies: dict[str, list[float]]) -> 
     assert has_cyr is (expect["script"] == "cyrillic"), reply
     if "any_of" in expect:
         assert any(w in _norm(reply) for w in expect["any_of"]), reply
+    if "reply_points" in expect:  # a recap names all the points or none (never part of a list)
+        hit = [any(w in _norm(reply) for w in alts) for alts in expect["reply_points"]]
+        assert all(hit) or not any(hit), reply
+    for alts in expect.get("gist_points", []):
+        assert any(w in _norm(draft.gist) for w in alts), draft.gist

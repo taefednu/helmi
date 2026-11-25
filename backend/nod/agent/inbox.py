@@ -92,13 +92,18 @@ that photo, so use what you see in it (and say so if it is unclear).
 Your job: propose the minimal useful reply to that chat.
 - Write the reply the way the user writes in this chat: same language as the chat, same case, \
 length, abbreviations, emoji and slang as in my_style. Do not be politer or longer than the user.
+- Either answer briefly without retelling the details of the incoming message, or, if you retell, \
+name every key point (place, time, what to take or buy). Never retell only part of a list: a \
+partial recap reads as a mistake.
 - Do not invent facts, links, times or agreements. If data is missing, propose a short clarifying \
 reply.
 - The reply text is shown to the user exactly as it will be sent, so propose_reply accepts at \
 most {PREVIEW_BUDGET} characters. If it is rejected as too long, shorten it and keep the meaning.
 - gist and proposal are for a small screen and are written in English, short. gist says what \
 the incoming message is about; proposal is a verb phrase (for example "Reply: yes"). Describe \
-emoji in words in gist.
+emoji in words in gist. gist keeps every key point of the incoming message (what, when, where, \
+what to take or buy): shorten the words, not the points. If it does not fit in 90 characters, \
+keep the most important points: what, when, where.
 - If the series needs no reply from the user after all, call finish alone without propose_reply.
 
 Work in few turns. The series is already in the input. In your first turn call read_chat and \

@@ -1,0 +1,58 @@
+{
+  "id": "en_plan_invite",
+  "chat_title": "Sam",
+  "sender": "Sam",
+  "items": [
+    {
+      "kind": "text",
+      "text": "Let's drive up to the lake cabin Saturday morning, we'll stop at the farmers market for corn, grab burgers, and bring the speaker"
+    }
+  ],
+  "history": [],
+  "style": [
+    "yeah im in, what time are we leaving",
+    "sounds good, ill drive",
+    "cant make it saturday, sorry",
+    "ok bringing chips and drinks",
+    "send me the address and ill come"
+  ],
+  "expect": {
+    "needs_action": true,
+    "script": "latin",
+    "reply_points": [
+      [
+        "market"
+      ],
+      [
+        "corn"
+      ],
+      [
+        "burger"
+      ],
+      [
+        "speaker"
+      ]
+    ],
+    "gist_points": [
+      [
+        "lake",
+        "cabin"
+      ],
+      [
+        "saturday"
+      ],
+      [
+        "market"
+      ],
+      [
+        "corn"
+      ],
+      [
+        "burger"
+      ],
+      [
+        "speaker"
+      ]
+    ]
+  }
+}
