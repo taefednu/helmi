@@ -15,12 +15,6 @@
       "Bash(uv python *)",
       "Bash(evenhub *)",
       "Bash(eh *)",
-      "Bash(evenhub-simulator *)",
-      "Bash(curl -s http://127.0.0.1:9898/api/*)",
-      "Bash(curl -s http://localhost:9898/api/*)",
-      "Bash(curl -s http://127.0.0.1:8787/*)",
-      "Bash(curl -s http://localhost:8787/*)",
-      "Bash(curl -s http://localhost:5173*)",
       "Bash(git status *)",
       "Bash(git diff *)",
       "Bash(git log *)",
@@ -55,6 +49,16 @@
       "Bash(curl * -d @*)",
       "Bash(curl * --data-binary @*)",
       "Bash(curl * -F *)"
+    ],
+    "ask": [
+      "Bash(evenhub-simulator *)",
+      "Bash(pnpm dev)",
+      "Bash(pnpm sim)",
+      "Bash(pnpm smoke)",
+      "Bash(pnpm -C glasses dev)",
+      "Bash(uv run --directory tools python sim_smoke.py *)",
+      "Bash(uv run --directory backend uvicorn *)",
+      "Bash(uv run --directory backend python -m *)"
     ]
   },
   "sandbox": {
