@@ -12,11 +12,15 @@ from fastapi import FastAPI
 from nod.adapters.fake import FakeCalendar, FakeTelegram
 from nod.adapters.telegram import LiveTelegramPort, TelegramLink
 from nod.adapters.tg_client import TelethonClient, TgClient
+from nod.agent.claude import ClaudeRuntime, make_client
+from nod.agent.inbox import InboxInput
+from nod.agent.runtime import AgentRuntime
+from nod.agent.triage import TriageResult, triage
 from nod.db import open_db
 from nod.executor import Ports
 from nod.gateway import Clock, Cors204, Hub, install_log_redaction, register
 from nod.ingest import Ingest
-from nod.live import LiveIngest
+from nod.live import LiveIngest, Triage
 from nod.queue import Queue
 from nod.replay import ReplayIngest, load_scenario
 from nod.schemas import Integrations
@@ -49,6 +53,20 @@ def build_ports(settings: Settings, link: TelegramLink | None = None) -> Ports:
     return Ports(telegram=telegram, calendar=FakeCalendar())
 
 
+def _brain(settings: Settings) -> tuple[AgentRuntime | None, Triage | None]:
+    """Claude engine and triage; without an Anthropic key the template card stays (fallback)."""
+    key = settings.anthropic_api_key.get_secret_value()
+    if not key:
+        log.warning("no ANTHROPIC_API_KEY: incoming messages get the template card, no agent")
+        return None, None
+    client = make_client(key)
+
+    async def run_triage(inp: InboxInput) -> TriageResult:
+        return await triage(client, settings.triage_model, inp, settings.triage_timeout_seconds)
+
+    return ClaudeRuntime(client, settings.agent_model), run_triage
+
+
 def create_app(
     settings: Settings | None = None,
     now: Clock | None = None,
@@ -72,7 +90,7 @@ def create_app(
         if settings.telegram_api_hash.get_secret_value():
             tg_client = TelethonClient(settings)
     if live:
-        ingest_factory = ingest_factory or (lambda hub: LiveIngest(hub, stt))
+        ingest_factory = ingest_factory or (lambda hub: LiveIngest(hub, stt, *_brain(settings)))
 
     async def on_connected(client: TgClient) -> None:  # sign-in or startup: start receiving
         hub: Hub = app.state.hub

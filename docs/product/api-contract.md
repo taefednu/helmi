@@ -52,6 +52,8 @@ interface Status {
   mode: 'mock' | 'live' | 'replay';
   waiting: number;
   done_today: number;
+  incoming: number; // серий в сборе или в работе (счётчик IDLE)
+  incoming_from?: string; // отправитель, если открыта ровно одна серия; иначе нет
   integrations: { telegram: 'ok' | 'down'; calendar: 'ok' | 'down'; stt: 'ok' | 'down' };
 }
 ```
@@ -133,3 +135,4 @@ interface Status {
 | — | Коды `error`: `stale_card`, `unknown_card`, `bad_request`, `unauthorized`, `internal` |
 | — | CP1 1.9, окно отмены (25.11): `card.decide.decision` += `'undo'`; REST `POST /api/cards/{id}/undo`; `Card.undo_ms?` (оставшееся окно у `approved`); перезапуск в окне: `approved` → `pending`, а не `failed` |
 | — | Ревью фазы 2: `hello.recent` и `hello.now`; токен спаривания выдаётся один раз; восстановление после перезапуска; `/pair` и `/api/pair/confirm` только с машины бэкенда (`NOD_PAIR_CONFIRM_HOSTS`, Host, Origin) |
+| — | CP1 1.4, счётчик серии (25.11): `Status.incoming: number` и `Status.incoming_from?: string`. Серия открыта (собирается) → `incoming` ≥ 1; ровно одна открытая серия → `incoming_from` = имя отправителя (≤ 24), иначе поля нет. Серия в триаже/агенте считается в `incoming` без имени. Меняется — сервер шлёт `status`. Карточка новой серии для чата с `pending`-карточкой приходит как `card.update` (version+1), а не `card.new` |

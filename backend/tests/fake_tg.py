@@ -8,6 +8,7 @@ from nod.adapters.tg_client import (
     CodeExpired,
     IncomingMessage,
     PasswordNeeded,
+    RecentMessage,
     TgFloodWait,
     WrongCode,
     WrongPassword,
@@ -55,6 +56,8 @@ class FakeTg:
         self.history_calls: list[tuple[str, int, int]] = []  # (chat_id, limit, scan)
         self.lookups: list[str] = []  # every chat_id any method was asked about
         self.media_downloads = 0
+        self.history: dict[str, list[RecentMessage]] = {}  # chat id -> messages, oldest first
+        self.typing_handlers: list[Callable[[str], Awaitable[None]]] = []
         # like Telethon: every add_event_handler call adds one more handler
         self.handlers: list[Callable[[IncomingMessage], Awaitable[None]]] = []
 
@@ -93,6 +96,9 @@ class FakeTg:
     def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
         self.handlers.append(handler)
 
+    def on_typing(self, handler: Callable[[str], Awaitable[None]]) -> None:
+        self.typing_handlers.append(handler)
+
     @property
     def handler(self) -> Callable[[IncomingMessage], Awaitable[None]] | None:
         return self.handlers[0] if self.handlers else None
@@ -120,3 +126,7 @@ class FakeTg:
         self.lookups.append(chat_id)
         self.history_calls.append((chat_id, limit, scan))
         return self.own_texts.get(chat_id, [])[:limit]
+
+    async def recent_messages(self, chat_id: str, limit: int) -> list[RecentMessage]:
+        self.lookups.append(chat_id)
+        return self.history.get(chat_id, [])[-limit:]

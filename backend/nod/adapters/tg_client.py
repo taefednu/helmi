@@ -18,6 +18,7 @@ from nod.settings import Settings
 
 TELEGRAM_SERVICE_USER_ID = 777000  # "Telegram" account that sends login codes and notices
 ARCHIVE_FOLDER_ID = 1
+VOICE_MARK, PHOTO_MARK = "[voice]", "[photo]"
 
 
 def lock_session(path: Path) -> None:
@@ -70,6 +71,14 @@ class IncomingMessage:
     is_archived: IsArchived
     download_voice: Callable[[], Awaitable[bytes]]  # into memory, never to disk
     voice_bytes: int = 0  # size announced by Telegram, checked before downloading
+    photo: bool = False  # `text` is then the caption; there is deliberately no way to fetch it
+
+
+@dataclass(frozen=True)
+class RecentMessage:
+    sender: str  # "" when Telegram gave no name
+    text: str  # text with a [voice] / [photo] mark; media bytes are never fetched
+    from_me: bool
 
 
 class QrSession(Protocol):
@@ -104,6 +113,10 @@ class TgClient(Protocol):
         ...
 
     def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None: ...
+    def on_typing(self, handler: Callable[[str], Awaitable[None]]) -> None:
+        """``handler(chat_id)`` whenever someone types or records a voice message in a chat."""
+        ...
+
     async def chat_info(self, chat_id: str) -> ChatInfo: ...
     async def is_archived(self, chat_id: str) -> bool: ...
     async def title(self, chat_id: str) -> str: ...
@@ -112,6 +125,11 @@ class TgClient(Protocol):
     async def my_recent_texts(self, chat_id: str, limit: int, scan: int) -> list[str]:
         """The user's own latest plain texts in this one chat, newest first, at most ``limit``,
         looking at no more than ``scan`` latest messages. Never downloads media."""
+        ...
+
+    async def recent_messages(self, chat_id: str, limit: int) -> list[RecentMessage]:
+        """The last ``limit`` messages of this one chat, oldest first: text and [voice] /
+        [photo] marks only. Never downloads media."""
         ...
 
 
@@ -234,6 +252,7 @@ class TelethonClient:
                     text=msg.raw_text or "",
                     voice_seconds=(msg.file.duration or 0) if msg.voice else None,
                     voice_bytes=(msg.file.size or 0) if msg.voice else 0,
+                    photo=bool(msg.photo),
                     service=msg.action is not None,
                     is_archived=lambda: self.is_archived(str(peer)),
                     download_voice=lambda: msg.download_media(file=bytes),
@@ -241,6 +260,13 @@ class TelethonClient:
             )
 
         self._c.add_event_handler(cb, events.NewMessage(incoming=True))
+
+    def on_typing(self, handler: Callable[[str], Awaitable[None]]) -> None:
+        async def cb(event: Any) -> None:
+            if event.typing or event.recording:  # `chat_id` is the marked id, as in chat_info_of
+                await handler(str(event.chat_id))
+
+        self._c.add_event_handler(cb, events.UserUpdate())
 
     async def chat_info(self, chat_id: str) -> ChatInfo:
         return chat_info_of(await self._c.get_entity(_peer(chat_id)))
@@ -284,3 +310,19 @@ class TelethonClient:
                 if len(out) >= limit:
                     break
         return out
+
+    async def recent_messages(self, chat_id: str, limit: int) -> list[RecentMessage]:
+        out: list[RecentMessage] = []
+        async for m in self._c.iter_messages(_peer(chat_id), limit=limit):
+            if m.action is not None:
+                continue
+            text = m.raw_text or ""
+            if m.voice:
+                text = f"{VOICE_MARK} {text}".strip()
+            elif m.photo:
+                text = f"{PHOTO_MARK} {text}".strip()
+            if not text:
+                continue  # sticker, file without caption, ...
+            name = utils.get_display_name(m.sender) if m.sender else ""
+            out.append(RecentMessage(name, text, bool(m.out)))
+        return out[::-1]

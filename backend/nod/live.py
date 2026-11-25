@@ -1,21 +1,42 @@
-"""Live ingest (phase 3): Telegram messages and glasses voice -> template cards, no agent yet.
+"""Live ingest: Telegram messages and glasses voice -> cards.
+
+With an agent runtime, messages of one chat are buffered into a series (one thought): it closes
+after ``series_silence_seconds`` of quiet (typing counts as activity) or ``series_max_seconds``
+after the first message, goes through triage and the Inbox agent, and becomes ONE card per chat
+(a still-pending card is updated instead). Without a runtime (no Anthropic key) the phase-3
+template card stays as the fallback.
 
 Every incoming message goes through ``chat_policy.allowed`` first. Voice audio stays in memory and
 is dropped after transcription. Logs carry ids, sizes and error type names only: never message
 text, titles or transcripts (spec.md section 6).
 """
 
+import asyncio
 import logging
 import time
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
 
 from ulid import ULID
 
+from nod import display
 from nod.adapters.tg_client import IncomingMessage, TgClient
+from nod.agent.inbox import (
+    READ_CHAT_MAX,
+    ChatMessage,
+    InboxAgent,
+    InboxInput,
+    SeriesItem,
+)
+from nod.agent.runtime import AgentError, AgentRuntime
+from nod.agent.triage import TriageResult
 from nod.chat_policy import allowed
 from nod.gateway import Hub
 from nod.ingest import Purpose
 from nod.schemas import Action, Card, TgSendMessage
+from nod.settings import Settings
 from nod.stt import Stt, SttError, pcm_to_wav
+from nod.style import style_samples
 
 log = logging.getLogger(__name__)
 
@@ -26,6 +47,10 @@ COMMAND_PROPOSAL = "Noted"
 COMMAND_GIST = "You asked: "
 VOICE_GIST = "Voice {m}:{s:02d}: "
 FROM_MAX, GIST_MAX, PREVIEW_MAX = 24, 90, 140  # Card budgets
+STEP_MAX, ERROR_MAX = 32, 40  # AgentStep.text and card.failed error budgets
+AGENT_FAILED = "Agent: {code}"  # code is short and never carries chat text
+NO_REPLY = "No reply needed"
+Triage = Callable[[InboxInput], Awaitable[TriageResult]]
 
 
 def _cut(s: str, n: int) -> str:
@@ -33,10 +58,68 @@ def _cut(s: str, n: int) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
+def _norm(s: str) -> str:
+    return s.strip().lstrip("@").lower()
+
+
+class TelegramChatReader:
+    """``ChatReader`` for the agent: ONE chat, only if the chat policy lets the agent read it
+    (a blocklisted chat costs no request at all, as in ``style_samples``)."""
+
+    def __init__(self, client: TgClient, settings: Settings) -> None:
+        self._c, self._s = client, settings
+
+    async def _readable(self, chat_id: str) -> bool:
+        if _norm(chat_id) in {_norm(e) for e in self._s.chat_blocklist}:
+            return False
+        info = await self._c.chat_info(chat_id)
+        return await allowed(info, self._s, lambda: self._c.is_archived(chat_id))
+
+    async def recent_messages(self, chat_id: str, limit: int) -> list[ChatMessage]:
+        if not await self._readable(chat_id):
+            return []
+        got = await self._c.recent_messages(chat_id, min(limit, READ_CHAT_MAX))
+        return [ChatMessage(m.sender, m.text, m.from_me) for m in got]
+
+    async def my_style(self, chat_id: str) -> list[str]:
+        return await style_samples(self._c, chat_id, self._s)
+
+
+@dataclass
+class _Series:
+    chat_id: str
+    title: str
+    sender: str
+    first: float
+    last: float
+    items: list[SeriesItem | None] = field(default_factory=lambda: list[SeriesItem | None]())
+    last_msg_id: int | None = None
+    busy: int = 0  # voice messages still being transcribed
+
+
 class LiveIngest:
-    def __init__(self, hub: Hub, stt: Stt | None) -> None:
+    def __init__(
+        self,
+        hub: Hub,
+        stt: Stt | None,
+        runtime: AgentRuntime | None = None,
+        triage_fn: Triage | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        run_loop: bool = True,
+    ) -> None:
+        """``clock`` is injected so tests never sleep; ``run_loop=False`` lets a test close
+        series by hand with ``close_due``."""
         self.hub, self.stt = hub, stt
+        self.runtime, self.triage_fn = runtime, triage_fn
+        self._clock, self._run_loop = clock, run_loop
         self._attached: TgClient | None = None
+        self._agent: InboxAgent | None = None
+        self._open: dict[str, _Series] = {}
+        self._closing: list[_Series] = []  # closed, still in triage / agent
+        self._locks: dict[str, asyncio.Lock] = {}  # one run per chat at a time
+        self._wake = asyncio.Event()
+        self._loop_task: asyncio.Task[None] | None = None
+        hub.incoming = self._incoming
 
     async def attach(self, client: TgClient) -> None:
         """Start receiving once Telegram is connected (called by the link, no restart needed).
@@ -45,6 +128,14 @@ class LiveIngest:
         if self._attached is client:
             return
         client.on_message(self.on_message)
+        if self.runtime is not None:
+            client.on_typing(self.on_typing)
+            self._agent = InboxAgent(
+                self.runtime, TelegramChatReader(client, self.hub.settings), self.hub.settings,
+                self.hub.now,
+            )
+            if self._run_loop:
+                self._loop_task = asyncio.create_task(self._loop())
         self._attached = client
 
     # ── cards ────────────────────────────────────────────────────────────
@@ -78,21 +169,33 @@ class LiveIngest:
         await self._card("incoming", from_, gist, REPLY_PROPOSAL, REPLY_TEXT, [send])
 
     # ── Telegram ─────────────────────────────────────────────────────────
+    def _voice_allowed(self, m: IncomingMessage) -> bool:
+        if self.stt is None:
+            log.info("voice message %s skipped: STT not configured", m.msg_id)
+            return False
+        cfg = self.hub.settings
+        if (m.voice_seconds or 0) > cfg.voice_max_seconds or m.voice_bytes > cfg.voice_max_bytes:
+            log.info("voice message %s skipped: over the size limit", m.msg_id)
+            return False  # not downloaded, no card
+        return True
+
+    async def _transcribe_voice(self, m: IncomingMessage) -> str:
+        assert self.stt is not None
+        return await self.stt.transcribe(await m.download_voice(), "voice.ogg")
+
     async def on_message(self, m: IncomingMessage) -> None:
         t0 = time.monotonic()
         try:
             if m.service or not await allowed(m.chat, self.hub.settings, m.is_archived):
                 return
+            if self.runtime is not None:
+                await self._add(m)
+                return
             gist = m.text
             if m.voice_seconds is not None:
-                if self.stt is None:
-                    log.info("voice message %s skipped: STT not configured", m.msg_id)
+                if not self._voice_allowed(m):
                     return
-                cfg = self.hub.settings
-                if m.voice_seconds > cfg.voice_max_seconds or m.voice_bytes > cfg.voice_max_bytes:
-                    log.info("voice message %s skipped: over the size limit", m.msg_id)
-                    return  # not downloaded, no card
-                text = await self.stt.transcribe(await m.download_voice(), "voice.ogg")
+                text = await self._transcribe_voice(m)
                 mins, secs = divmod(m.voice_seconds, 60)
                 gist = VOICE_GIST.format(m=mins, s=secs) + text
             if not gist.strip():
@@ -106,10 +209,186 @@ class LiveIngest:
         except Exception as e:  # a handler error must not kill the Telethon update loop
             log.error("incoming message %s failed: %s", m.msg_id, type(e).__name__)
 
+    async def on_typing(self, chat_id: str) -> None:
+        """Typing or recording in a chat extends the wait of its open series (never past max)."""
+        if s := self._open.get(chat_id):
+            s.last = self._clock()
+            self._wake.set()
+
+    # ── series ───────────────────────────────────────────────────────────
+    def _series(self, chat_id: str, title: str, sender: str, msg_id: int | None) -> _Series:
+        now = self._clock()
+        s = self._open.get(chat_id)
+        if s is None:
+            s = self._open[chat_id] = _Series(chat_id, title, sender, now, now)
+        s.last, s.last_msg_id = now, msg_id if msg_id is not None else s.last_msg_id
+        self._wake.set()
+        return s
+
+    async def _add(self, m: IncomingMessage) -> None:
+        """One incoming message -> one series item. Photos are never downloaded: only the caption
+        reaches the series. Stickers and the like make no item (and open no series)."""
+        chat_id = str(m.chat.marked_id)
+        if m.voice_seconds is not None:
+            if not self._voice_allowed(m):
+                return
+            s = self._series(chat_id, m.chat_title, m.sender_name, m.msg_id)
+            slot = len(s.items)
+            s.items.append(None)  # keeps the order while the audio is transcribed
+            s.busy += 1
+            await self.hub.push_status()
+            try:
+                text = await self._transcribe_voice(m)
+                s.items[slot] = SeriesItem("voice", text, m.voice_seconds)
+            finally:
+                s.busy -= 1
+                s.last = self._clock()
+                self._wake.set()
+            return
+        if m.photo:
+            item = SeriesItem("photo", m.text)
+        elif m.text.strip():
+            item = SeriesItem("text", m.text)
+        else:
+            return
+        self._series(chat_id, m.chat_title, m.sender_name, m.msg_id).items.append(item)
+        await self.hub.push_status()
+
+    def _deadline(self, s: _Series) -> float:
+        cfg = self.hub.settings
+        return min(s.last + cfg.series_silence_seconds, s.first + cfg.series_max_seconds)
+
+    def _pop_due(self) -> list[_Series]:
+        now = self._clock()
+        due = [s for s in self._open.values() if s.busy == 0 and now >= self._deadline(s)]
+        for s in due:
+            del self._open[s.chat_id]
+            self._closing.append(s)
+        return due
+
+    async def close_due(self) -> None:
+        """Close every series whose time is up and wait until its card (or nothing) is made."""
+        due = self._pop_due()
+        if due:
+            await self.hub.push_status()
+        await asyncio.gather(*(self._process(s) for s in due))
+
+    async def _loop(self) -> None:
+        while True:
+            self._wake.clear()
+            due = self._pop_due()
+            if due:
+                await self.hub.push_status()
+            for s in due:
+                self.hub.spawn(self._process(s))
+            ready = [self._deadline(s) for s in self._open.values() if s.busy == 0]
+            wait = max(min(ready) - self._clock(), 0) if ready else None
+            try:
+                await asyncio.wait_for(self._wake.wait(), wait)
+            except TimeoutError:
+                pass
+
+    def _incoming(self) -> tuple[int, str | None]:
+        """For the IDLE counter: how many series are being collected or worked on, and the sender
+        when it is exactly one still-open series."""
+        n = len(self._open) + len(self._closing)
+        one = next(iter(self._open.values())) if n == 1 and self._open else None
+        return n, display.from_(one.sender) if one else None
+
+    async def _process(self, s: _Series) -> None:
+        async with self._locks.setdefault(s.chat_id, asyncio.Lock()):
+            try:
+                await self._handle(s)
+            except Exception as e:  # never kill the loop; a thinking card is ended in _handle
+                log.error("series %s failed: %s", s.chat_id, type(e).__name__)
+            finally:
+                self._closing.remove(s)
+                await self.hub.push_status()
+
+    async def _pending_card(self, chat_id: str) -> Card | None:
+        found: Card | None = None
+        for c in await self.hub.queue.active():
+            if c.status == "pending" and any(
+                isinstance(a, TgSendMessage) and a.chat_id == chat_id for a in c.actions
+            ):
+                found = c
+        return found
+
+    async def _handle(self, s: _Series) -> None:
+        items = [i for i in s.items if i is not None]
+        if not items or self.runtime is None or self._agent is None:
+            return
+        t0 = self._clock()
+        log.info("series closed chat=%s items=%d in %.1f s", s.chat_id, len(items), t0 - s.first)
+        inp = InboxInput(s.chat_id, s.title, s.sender, items)
+        if self.triage_fn is not None:
+            try:
+                if not (await self.triage_fn(inp)).needs_action:
+                    log.info("triage chat=%s: no action", s.chat_id)
+                    return
+            except AgentError as e:  # better to show a card than to miss one
+                log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
+        existing = await self._pending_card(s.chat_id)
+        cid = existing.id if existing else str(ULID())
+        async def step(text: str) -> None:
+            await self.hub.agent_step(cid, text[:STEP_MAX])
+
+        if existing is None:
+            await self.hub.card_thinking(cid, display.from_(s.sender))
+
+        try:
+            draft = await self._agent.run(inp, step if existing is None else None)
+            if draft is None or not draft.actions:
+                log.info("agent chat=%s proposed nothing", s.chat_id)
+                if existing is None:
+                    await self.hub.card_failed(cid, NO_REPLY)
+                return
+            actions: list[Action] = [
+                a.model_copy(update={"reply_to": s.last_msg_id})
+                if isinstance(a, TgSendMessage)
+                else a
+                for a in draft.actions
+            ]
+            fields = {
+                "gist": display.gist(draft.gist),
+                "proposal": display.proposal(draft.proposal),
+                "preview": display.preview(draft.preview),
+            }
+            if existing is not None:
+                new = await self.hub.queue.update_content(existing.id, actions=actions, **fields)
+                if new is not None:
+                    if new.version != existing.version:
+                        await self.hub.card_update(new)
+                    log.info("series chat=%s -> card %s updated", s.chat_id, new.id)
+                    return
+                cid = str(ULID())  # it was decided meanwhile: a new card
+            now = self.hub.now()
+            card = Card.model_validate(
+                {
+                    "id": cid, "version": 1, "status": "pending", "created_at": now,
+                    "source": "incoming", "from": display.from_(s.sender), **fields,
+                    "actions": [a.model_dump() for a in actions],
+                }
+            )  # fmt: skip
+            await self.hub.card_new(await self.hub.queue.create(card, now))
+            log.info("message -> card in %.2f s", self._clock() - t0)
+        except Exception as e:  # AgentError, a bad draft, a DB error: never leave thinking open
+            code = e.code if isinstance(e, AgentError) else type(e).__name__
+            log.error("series %s -> no card: %s", s.chat_id, code)
+            if existing is None:
+                msg = AGENT_FAILED.format(code=e.code) if isinstance(e, AgentError) else "Failed"
+                await self.hub.card_failed(cid, msg[:ERROR_MAX])
+
     # ── Ingest protocol ──────────────────────────────────────────────────
     async def inject(self, chat: str, text: str | None, voice_fixture: str | None) -> None:
-        """Dev only: the same template card without Telegram (a fixture name is used as text)."""
-        await self._reply_card(chat, text or voice_fixture or "", chat, chat, None)
+        """Dev only: the same flow without Telegram (a fixture name is used as text); with an
+        agent the text goes through a series, triage and the agent like a real message."""
+        body = text or voice_fixture or ""
+        if self.runtime is None:
+            await self._reply_card(chat, body, chat, chat, None)
+            return
+        self._series(chat, chat, chat, None).items.append(SeriesItem("text", body))
+        await self.hub.push_status()
 
     async def command(self, text: str) -> None:
         await self._card("command", "You", COMMAND_GIST + text, COMMAND_PROPOSAL, text, [])

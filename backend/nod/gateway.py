@@ -131,6 +131,7 @@ class Hub:
         self.queue.clock = now  # approved cards carry the time left in the undo window
         self.ingest: Ingest | None = None
         self.integrations: Callable[[], Integrations] | None = None  # live: real states
+        self.incoming: Callable[[], tuple[int, str | None]] | None = None  # live: open series
         self.agent: Literal["live", "paused"] = "live"
         self._clients: set[Conn] = set()
         self._lock = asyncio.Lock()
@@ -159,9 +160,10 @@ class Hub:
         done = self._done_n if self._done_day == today else 0
         # mock/replay run on fake ports: everything is ok; live reports the real thing
         ok = (self.integrations or (lambda: Integrations(telegram="ok", calendar="ok", stt="ok")))()
+        n, who = self.incoming() if self.incoming else (0, None)
         return Status(
             agent=self.agent, mode=self.settings.mode, waiting=waiting, done_today=done,
-            integrations=ok,
+            incoming=n, incoming_from=who, integrations=ok,
         )  # fmt: skip
 
     async def push_status(self) -> None:

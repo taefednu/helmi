@@ -84,6 +84,8 @@ class Status(_Model):
     mode: Literal["mock", "live", "replay"]
     waiting: int
     done_today: int
+    incoming: int  # series being collected or worked on (IDLE counter, decisions 25.11)
+    incoming_from: str | None = None  # sender when exactly one series is still open, else absent
     integrations: Integrations
 
 
