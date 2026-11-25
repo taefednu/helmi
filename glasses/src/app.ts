@@ -31,7 +31,10 @@ export function createApp(deps: AppDeps) {
   function run(fx: Effect): void {
     switch (fx.kind) {
       case 'decide':
-        api.decide(fx.cardId, fx.decision).catch((e: unknown) => logFail('decide failed', e))
+        api.decide(fx.cardId, fx.decision).catch((e: unknown) => {
+          logFail('decide failed', e)
+          void dispatch({ kind: 'decide_failed', cardId: fx.cardId })
+        })
         break
       case 'agent':
         api.setAgent(fx.state).catch((e: unknown) => logFail('agent failed', e))
@@ -45,7 +48,17 @@ export function createApp(deps: AppDeps) {
       case 'mic':
         if (fx.on) {
           api.audioStart(fx.purpose ?? 'command', fx.cardId)
-          void deps.mic.start()
+          const failed = (): void => {
+            api.audioCancel()
+            void dispatch({ kind: 'mic_failed' })
+          }
+          deps.mic
+            .start()
+            .then((ok) => ok || failed())
+            .catch((e: unknown) => {
+              logFail('mic failed', e)
+              failed()
+            })
         } else {
           void deps.mic.stop()
           api.audioEnd()
