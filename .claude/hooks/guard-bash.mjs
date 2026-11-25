@@ -12,7 +12,8 @@ const cmd = d?.tool_input?.command || '';
 const PUSH_OK = /^(-u )?(origin( [A-Za-z0-9_][\w.\/-]*(:[A-Za-z0-9_][\w.\/-]*)?)?)?$/;
 const SAFE_SUB = new Set(['commit', 'log', 'show', 'tag', 'status', 'diff', 'add', 'grep']);
 const isGit = (x) => x === 'git' || x.endsWith('/git');
-for (const seg of cmd.replace(/['"\\]/g, '').split(/[;&|\n()`]/)) {
+// `\` + перевод строки — продолжение команды: склеиваем до разбора, иначе `main \⏎--force` уходит в другой сегмент.
+for (const seg of cmd.replace(/\\\r?\n/g, ' ').replace(/['"\\]/g, '').split(/[;&|\n()`]/)) {
   if (!/\bpush\b/.test(seg)) continue;
   const t = seg.trim().split(/\s+/);
   if (!t.some(isGit)) continue;
