@@ -174,6 +174,9 @@ CREATE TABLE IF NOT EXISTS nudges (
 _LATE_COLUMNS = {
     "cards": ("run_at", "finished_at", "summary", "error", "agent_id", "retry"),
     "pairs": ("client",),
+    # born_at: when an errand/promise first appeared; the 14-day cap counts from it (INV-5)
+    "items": ("born_at",),
+    "promises": ("born_at",),
     # access_sections: JSON list of memory sections, NULL = the default; scope/triggers/
     # allowed_actions: JSON, NULL = a base agent's role; when_to_call: text (CP4, F11)
     "agents": ("access_sections", "scope", "triggers", "allowed_actions", "when_to_call"),

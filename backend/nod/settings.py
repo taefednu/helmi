@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     recent_result_minutes: int = Field(10, validation_alias="NOD_RECENT_RESULT_MINUTES")
     # INV-5: how long card, receipt and errand texts stay in SQLite before they are deleted
     text_retention_hours: int = Field(48, validation_alias="NOD_TEXT_RETENTION_HOURS")
+    # INV-5 (27.11): an open errand or promise keeps its text at most this long, then it is closed
+    open_text_max_days: int = Field(14, validation_alias="NOD_OPEN_TEXT_MAX_DAYS")
     expiry_check_seconds: float = Field(30, validation_alias="NOD_EXPIRY_CHECK_SECONDS")
     pair_code_ttl_minutes: int = Field(10, validation_alias="NOD_PAIR_CODE_TTL_MINUTES")
     pair_max_live_codes: int = Field(5, validation_alias="NOD_PAIR_MAX_LIVE_CODES")

@@ -428,7 +428,62 @@ class Hub:
             tm.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
+    async def close_open_texts(self, cutoff: datetime | None, erase: bool = False) -> int:
+        """INV-5: close open errands and promises born before ``cutoff`` (None: all of them).
+
+        An errand goes ``done`` (it leaves the tiles, nudges and the wait for an answer; the
+        glasses get ``item.upsert``), a promise goes ``dismissed`` with ``due_at`` = now, which
+        the 48 h purge counts from. ``erase``: delete the closed rows right away. A promise takes
+        its errand with it. Returns how many items and promises were closed.
+        """
+        now = self.now()
+        c = None if cutoff is None else cutoff.astimezone(UTC).isoformat()
+        async with self.db.execute(
+            "SELECT id, item_id FROM promises WHERE state IN ('open','overdue') "
+            "AND (? IS NULL OR COALESCE(born_at, due_at) < ?)", (c, c)
+        ) as cur:  # fmt: skip
+            promises = [(r["id"], r["item_id"]) for r in await cur.fetchall()]
+        async with self.db.execute(
+            "SELECT id FROM items WHERE state!='done' "
+            "AND (? IS NULL OR COALESCE(born_at, updated_at) < ?)", (c, c)
+        ) as cur:  # fmt: skip
+            item_ids = {r["id"] for r in await cur.fetchall()}
+        item_ids |= {i for _, i in promises if i}
+        n = 0
+        for item_id in sorted(item_ids):
+            item = await self.items.get(item_id)
+            if item is not None and item.state != "done":
+                n += 1
+                await self.item_put(
+                    item.model_copy(
+                        update={"state": "done", "ask": None, "card_id": None, "updated_at": now}
+                    )
+                )
+        for pid, _ in promises:
+            await self.db.execute(
+                "UPDATE promises SET state='dismissed', due_at=? WHERE id=?", (now.isoformat(), pid)
+            )
+        if erase:
+            for item_id in item_ids:
+                await self.db.execute("DELETE FROM errands WHERE item_id=?", (item_id,))
+                await self.db.execute("DELETE FROM items WHERE id=?", (item_id,))
+            for pid, _ in promises:
+                await self.db.execute("DELETE FROM promises WHERE id=?", (pid,))
+        await self.db.commit()
+        return n + len(promises)
+
+    async def open_text_count(self) -> int:
+        """Open errands plus open promises that have no open errand of their own."""
+        async with self.db.execute(
+            "SELECT (SELECT COUNT(*) FROM items WHERE state!='done') + (SELECT COUNT(*) FROM "
+            "promises WHERE state IN ('open','overdue') AND (item_id IS NULL OR item_id NOT IN "
+            "(SELECT id FROM items WHERE state!='done'))) AS n"
+        ) as cur:  # fmt: skip
+            row = await cur.fetchone()
+        return int(row["n"]) if row else 0
+
     async def purge_texts(self) -> None:
+        await self.close_open_texts(self.now() - timedelta(days=self.settings.open_text_max_days))
         await purge_texts(self.db, self.now() - timedelta(hours=self.settings.text_retention_hours))
 
     async def expire_once(self) -> None:
@@ -845,7 +900,9 @@ class Hub:
         if it is None:
             await conn.error("unknown_item", "unknown item")
         elif (
-            it.state != "needs_you" or it.card_id is not None or it.ask is not None
+            it.state != "needs_you"
+            or it.card_id is not None
+            or it.ask is not None
             or it.agent_id == "errands"  # an errand lives on: the other side may still answer
         ):
             await conn.error("bad_request", "nothing to dismiss")

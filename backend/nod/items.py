@@ -19,8 +19,13 @@ _OPEN = ("needs_you", "working", "waiting", "failed")
 
 # Names of the two base agents by NOD_LANG; "quiet" is the tile line when nothing needs the user.
 _BASE: dict[str, dict[str, str]] = {
-    "en": {"inbox": "Inbox", "errands": "Errands", "quiet": "All quiet", "waiting": "{n} waiting",
-           "needs": "{n} needs you"},
+    "en": {
+        "inbox": "Inbox",
+        "errands": "Errands",
+        "quiet": "All quiet",
+        "waiting": "{n} waiting",
+        "needs": "{n} needs you",
+    },
     "ru": {
         "inbox": "Входящие",
         "errands": "Поручения",
@@ -47,10 +52,12 @@ class ItemStore:
 
     async def upsert(self, item: Item) -> None:
         await self._db.execute(
-            f"INSERT OR REPLACE INTO items ({_ITEM_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            f"INSERT OR REPLACE INTO items ({_ITEM_COLS}, born_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,"
+            "COALESCE((SELECT born_at FROM items WHERE id=?), ?))",
             (
                 item.id, item.agent_id, item.title, item.with_, item.line, item.state, item.was,
                 item.now, item.ask, item.card_id, item.receipt_id, _ts(item.updated_at),
+                item.id, _ts(item.updated_at),
             ),
         )  # fmt: skip
         await self._db.commit()

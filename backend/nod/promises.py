@@ -174,10 +174,15 @@ class Promise:
     state: PromiseState
     source_msg_id: int
     item_id: str | None = None
+    born_at: datetime | None = None  # None: the row is new, ``add`` stamps it
 
 
 def _ts(dt: datetime) -> str:
     return dt.astimezone(UTC).isoformat()  # UTC ISO strings sort in time order
+
+
+def _dt(s: str | None) -> datetime | None:
+    return None if s is None else datetime.fromisoformat(s)
 
 
 class PromiseStore:
@@ -189,17 +194,17 @@ class PromiseStore:
         return Promise(
             r["id"], r["direction"], r["chat_id"], r["counterpart"], r["what"],
             json.loads(r["keywords"]), datetime.fromisoformat(r["due_at"]), r["state"],
-            r["source_msg_id"], r["item_id"],
+            r["source_msg_id"], r["item_id"], _dt(r["born_at"]),
         )  # fmt: skip
 
     async def add(self, p: Promise) -> bool:
         """False: this message already made a promise (same chat and message id)."""
         cur = await self._db.execute(
             "INSERT OR IGNORE INTO promises (id, direction, chat_id, counterpart, what, keywords, "
-            "due_at, state, source_msg_id) VALUES (?,?,?,?,?,?,?,?,?)",
+            "due_at, state, source_msg_id, born_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
             (
                 p.id, p.direction, p.chat_id, p.counterpart, p.what, json.dumps(p.keywords),
-                _ts(p.due_at), p.state, p.source_msg_id,
+                _ts(p.due_at), p.state, p.source_msg_id, _ts(p.born_at or p.due_at),
             ),
         )  # fmt: skip
         await self._db.commit()
@@ -319,7 +324,16 @@ class Promises:
             words = words[:KEYWORDS_MAX]
             made = await self.store.add(
                 Promise(
-                    str(ULID()), direction, chat_id, counterpart, what, words, due, "open", msg_id
+                    str(ULID()),
+                    direction,
+                    chat_id,
+                    counterpart,
+                    what,
+                    words,
+                    due,
+                    "open",
+                    msg_id,
+                    born_at=now,
                 )
             )
             log.info("promise %s chat=%s made=%s", direction, chat_id, made)  # ids only (INV-5)
