@@ -10,9 +10,18 @@ from typing import TYPE_CHECKING, Literal
 
 from ulid import ULID
 
+from nod.adapters.tg_client import Dialog
 from nod.agent.runtime import AgentError
-from nod.agent.spec import AgentDraft, AgentSpec, Builder, apply_answers
+from nod.agent.spec import (
+    UNDERSTOOD_MAX,
+    AgentDraft,
+    AgentSpec,
+    Builder,
+    apply_answers,
+    scope_line,
+)
 from nod.agents import AgentDetail, Source
+from nod.display import fit
 from nod.schemas import DraftAnswer
 
 if TYPE_CHECKING:
@@ -26,12 +35,51 @@ class AgentCtl:
         self.hub = hub
         self.builder: Builder | None = None  # None: no Anthropic key
         self._drafts = OrderedDict[str, AgentDraft]()
+        self.dialogs: Callable[[str, int], Awaitable[list[Dialog]]] | None = None  # live only
+
+    async def resolve(self, spec: AgentSpec) -> tuple[AgentSpec, list[str]]:
+        """Chat names of a ``chats`` scope -> chat ids by an EXACT, unique title among the
+        private chats and groups of the user's Telegram. Names that cannot be resolved stay as
+        names (a group still matches by title, a private chat never does) and are returned."""
+        sc = spec.scope
+        if sc.kind != "chats" or not sc.chat_names:
+            return spec, []
+        ids, unresolved = list(sc.chat_ids), list[str]()
+        for name in sc.chat_names:
+            found: list[Dialog] = []
+            try:
+                if self.dialogs:
+                    found = await self.dialogs(name, self.hub.settings.phone_dialogs_max)
+            except Exception:  # Telegram down or flood-waiting: the names stay unresolved
+                pass
+            same = [
+                d for d in found
+                if d.kind in ("private", "group") and d.title.casefold() == name.casefold()
+            ]  # fmt: skip
+            if len(same) == 1:
+                ids.append(same[0].chat_id)
+            else:
+                unresolved.append(name)
+        scope = sc.model_copy(update={"chat_ids": list(dict.fromkeys(ids))})
+        return spec.model_copy(update={"scope": scope}), unresolved
 
     async def draft(self, text: str) -> AgentDraft:
-        """AgentError: no model, or the model's answer does not fit the schema."""
+        """AgentError: no model, or the model's answer does not fit the schema. Chat names are
+        resolved here; a name that is not found changes the «where» line and counts as assumed."""
         if self.builder is None:
             raise AgentError("ai_off")
-        return await self.builder.draft(text)
+        d = await self.builder.draft(text)
+        spec, unresolved = await self.resolve(d.spec)
+        if not unresolved:
+            return d.model_copy(update={"spec": spec})
+        where = scope_line(self.hub.settings.ui_lang, spec.scope, unresolved)
+        return d.model_copy(
+            update={
+                "spec": spec,
+                "understood": d.understood.model_copy(update={"where": fit(where, UNDERSTOOD_MAX)}),
+                "assumed": list(dict.fromkeys([*d.assumed, "scope"])),
+            }
+        )
 
     async def on_command(self, text: str, context: str) -> None:
         """A spoken command with a screen context: ``home`` creates, an agent id edits."""
@@ -50,6 +98,7 @@ class AgentCtl:
 
     async def create(self, spec: AgentSpec, via: Literal["voice", "phone"]) -> AgentDetail:
         """ValueError: the name is taken or the instruction is empty."""
+        spec, _ = await self.resolve(spec)
         agent = await self.hub.book.create(spec, via, self.hub.now())
         await self.hub.push_agents()
         return agent
@@ -61,7 +110,9 @@ class AgentCtl:
         draft = self._drafts.get(draft_id)
         if draft is None:
             return None
-        spec = apply_answers(draft, [(a.question, a.option) for a in answers])
+        spec, _ = await self.resolve(
+            apply_answers(draft, [(a.question, a.option) for a in answers])
+        )
         # ValueError (name taken): the draft stays for a retry
         agent = await self.hub.book.create(spec, "voice", self.hub.now())
         del self._drafts[draft_id]

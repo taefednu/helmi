@@ -289,8 +289,8 @@ class Hub:
 
     async def push_agents(self, only_if_changed: bool = False) -> None:
         """The tiles changed (agent created, deleted, paused, a new view, any card change)."""
-        payload = {"agents": [dump(t) for t in await self.agent_tiles()]}
-        async with self._lock:
+        async with self._lock:  # computed under the lock: two pushes cannot cross and send stale
+            payload = {"agents": [dump(t) for t in await self.agent_tiles()]}
             if only_if_changed and payload == self._last_tiles:
                 return
             self._last_tiles = payload

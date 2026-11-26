@@ -91,7 +91,7 @@ function show(d) {
     go.disabled = true;
     const r = await fetch("/m/api/agents", {method: "POST", headers: J, body: JSON.stringify({spec})});
     if (r.status === 201) { location.href = "/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"; return; }
-    go.disabled = false; bubble("bot", r.status === 422 ? E.create : E.gen);
+    go.disabled = false; bubble("bot", r.status === 409 ? E.taken : r.status === 422 ? E.create : E.gen);
   };
   out.append(go);
 }
@@ -130,7 +130,7 @@ def new_agent_page(lang: str) -> str:
         "SC": {"all": x["scope_all"], "chats": x["scope_chats"], "topic": x["scope_topic"],
                "chats_ph": x["scope_chats_ph"], "topic_ph": x["scope_topic_ph"]},
         "E": {"off": x["err_ai_off"], "ai": x["err_ai"], "create": x["err_create"],
-              "gen": x["err_gen"]},
+              "taken": x["err_taken"], "gen": x["err_gen"]},
         "SAVE": x["save"], "SKIP": x["skip"], "CREATE": x["create"], "THINK": x["p2_think"],
     }  # fmt: skip
     return _doc(lang, x["new_agent"].lstrip("+ "), body, _NEW_JS, consts)

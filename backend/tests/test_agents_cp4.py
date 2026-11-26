@@ -30,7 +30,7 @@ from nod.agents import AgentBook, AgentBrief
 from nod.db import open_db
 from nod.gateway import Hub
 from nod.phone import require_phone
-from nod.schemas import Item
+from nod.schemas import Item, utf16_len
 from nod.settings import Settings
 from tests.test_agent_support import NOW, FakeClient, FakeReader, reply, series, text, use
 from tests.test_live import FakeStt, frames_until, msg
@@ -75,11 +75,7 @@ def draft_json(
     return json.dumps(
         {
             "spec": spec or spec_json(name),
-            "understood": {
-                "where": "Слежу за всеми личными",
-                "does": "Отвечаю про цены",
-                "calls": "Жалобы сразу тебе",
-            },
+            "understood": {"does": "Отвечаю про цены"},
             "assumed": ["scope"],
             "questions": [q] * questions,
         }
@@ -107,9 +103,8 @@ async def test_five_phrases_give_a_valid_spec(phrase: str) -> None:
 
 # tz: F11-1
 async def test_a_name_over_the_budget_or_an_empty_instruction_is_rejected() -> None:
-    with pytest.raises(AgentError) as e:
-        await builder(draft_json("Очень длинное имя агента для плитки"))[0].draft("x")
-    assert e.value.code == "bad_output"
+    d = await builder(draft_json("Очень длинное имя агента для плитки"))[0].draft("x")
+    assert len(d.spec.name) <= 20 and d.spec.name.endswith("…")  # fitted, not rejected
     empty = spec_json(instruction="  ")
     with pytest.raises(AgentError):
         await builder(draft_json(spec=empty))[0].draft("x")
@@ -124,15 +119,95 @@ async def test_an_icon_outside_the_set_falls_back_to_generic_and_unknown_actions
 
 
 # tz: F11-1
-async def test_understood_lines_are_fitted_to_the_glasses_budget() -> None:
-    long = "Слежу за всеми личными чатами и отвечаю на вопросы клиентов про цены и сроки"
-    body = json.loads(draft_json())
-    body["understood"] = {"where": long, "does": "Отвечаю про цены", "calls": long}
+async def test_every_limited_field_of_a_draft_is_fitted_never_rejected() -> None:
+    """Review CP4 #9 and the gate: a model that overshoots any limit still gives a draft."""
+    long = "Слежу за всеми личными чатами и отвечаю на вопросы клиентов про цены и сроки 😀😀😀"
+    q = {
+        "text": long,
+        "options": [
+            {"label": "Только выбранные чаты", "scope": {"kind": "topic", "topic": long}},
+            {"label": long, "when_to_call": long * 3},
+            {"label": "Третий вариант", "display_mode": "compact"},
+            {"label": "Четвёртый лишний"},
+        ],
+    }
+    body = {
+        "spec": spec_json(
+            name="Очень длинное имя агента для плитки",
+            scope={"kind": "topic", "chat_ids": [], "chat_names": [], "topic": long},
+            when_to_call=long * 3, rules=[long * 2] * 11,
+        ),
+        "understood": {"does": long},
+        "assumed": [],
+        "questions": [q],
+    }  # fmt: skip
     d = await builder(json.dumps(body))[0].draft("x")
-    u = d.understood
-    assert len(u.where) <= 46 and u.where.endswith("…") and u.does == "Отвечаю про цены"
-    assert len(u.calls) <= 46
-    assert "each at most 46 characters: where" in DRAFT_SYSTEM  # the model is asked first
+    out = d.model_dump()
+    AgentDraft.model_validate(out)  # every budget holds, in UTF-16 units
+    assert utf16_len(d.spec.name) <= 20 and utf16_len(d.understood.does) <= 46
+    assert utf16_len(d.spec.scope.topic) <= 60 and len(d.spec.when_to_call) <= 120
+    assert len(d.spec.rules) == 10 and all(len(r) <= 120 for r in d.spec.rules)
+    qq = d.questions[0]
+    assert utf16_len(qq.text) <= 60 and len(qq.options) == 3
+    assert all(utf16_len(o.label) <= 20 for o in qq.options)
+    assert utf16_len(d.understood.where) <= 46 and utf16_len(d.understood.calls) <= 46
+    assert "at most 46 characters" in DRAFT_SYSTEM  # the model is asked first
+
+
+# tz: F11-1 (UX audit: no cut mid-word, first person)
+async def test_does_is_cut_at_a_word_and_the_prompt_asks_for_the_first_person() -> None:
+    body = json.loads(draft_json())
+    body["understood"] = {"does": "Отвечаю клиентам про цены и сроки, сначала показываю тебе"}
+    does = (await builder(json.dumps(body))[0].draft("x")).understood.does
+    assert does == "Отвечаю клиентам про цены и сроки, сначала…" and len(does) <= 46
+    assert "FIRST person" in DRAFT_SYSTEM and "сначала показываю тебе" in DRAFT_SYSTEM
+
+
+# tz: F11-1 (review CP4 #3)
+async def test_chat_names_resolve_by_exact_unique_title_and_unfound_ones_are_flagged(
+    make_series: Callable[..., Series],
+) -> None:
+    from nod.adapters.tg_client import Dialog
+
+    s = make_series()
+    hub = _hub(s)
+    found = [
+        Dialog("11", "Alina", "private"), Dialog("12", "Alina Petrova", "private"),
+        Dialog("-5", "Работа", "group"), Dialog("-6", "Работа", "group"),
+        Dialog("-7", "Team", "group"), Dialog("-8", "Team news", "channel"),
+    ]  # fmt: skip
+
+    async def dialogs(q: str, n: int) -> list[Dialog]:
+        return [d for d in found if q.lower() in d.title.lower()]
+
+    hub.ctl.dialogs = dialogs
+    chats = spec_json(
+        scope={"kind": "chats", "chat_ids": [], "chat_names": ["alina", "Работа", "Team", "Bob"],
+               "topic": ""},
+    )  # fmt: skip
+    hub.ctl.builder = builder(*[draft_json(spec=chats)] * 2)[0]
+    d = await hub.ctl.draft("x")
+    assert d.spec.scope.chat_ids == ["11", "-7"]  # exact title; two «Работа» are ambiguous
+    assert d.understood.where == "No chat found: Работа, Bob" and "scope" in d.assumed
+    hub.ctl.dialogs = None  # Telegram off: nothing resolves, nothing is guessed
+    d = await hub.ctl.draft("x")
+    assert d.spec.scope.chat_ids == []
+
+
+# tz: F11-1
+async def test_where_and_calls_come_from_the_spec_not_from_the_model() -> None:
+    topic = (await builder(draft_json())[0].draft("x")).understood
+    assert topic.where == "цены и сроки" and topic.calls == "Зову тебя: Жалобы и спорное"
+    chats = spec_json(
+        scope={"kind": "chats", "chat_ids": [], "chat_names": ["Alina", "Работа"], "topic": ""},
+        when_to_call="",
+    )
+    u = (await builder(draft_json(spec=chats))[0].draft("x")).understood
+    assert u.where == "Чаты: Alina, Работа" and u.calls == "Тебя не зову"
+    allp = spec_json(scope={"kind": "all_private", "chat_ids": [], "chat_names": [], "topic": ""})
+    assert (await builder(draft_json(spec=allp))[0].draft("x")).understood.where == (
+        "Все личные чаты"
+    )
 
 
 # tz: F11-1
@@ -381,7 +456,7 @@ def test_an_agent_that_hands_the_case_over_leaves_a_note_for_the_user_and_no_car
     )
     assert item["line"].startswith("Просят скидку") and len(item["line"]) <= 46
     assert "дайте скидку" not in json.dumps(item, ensure_ascii=False)  # INV-5
-    assert tile["needs_you"] == 1 and tile["line"] == item["line"]
+    assert tile["needs_you"] == 1 and tile["line"] == "1 needs you" and item["line"] != tile["line"]
     assert s.queue() == [] and s.tg.sent == []  # INV-1: no card, nothing sent
     assert "call_user" in rec.systems[0] and "call_user" in seen[0]
 
@@ -611,7 +686,7 @@ def test_phone_draft_create_patch_and_delete(make_series: Callable[..., Series])
     got = c.post("/m/api/agents/draft", json={"text": "агент"})
     assert got.status_code == 200 and got.json()["spec"]["name"] == "Клиенты"
     aid = _create(s)
-    assert c.post("/m/api/agents", json={"spec": spec_json()}).status_code == 422  # name is taken
+    assert c.post("/m/api/agents", json={"spec": spec_json()}).status_code == 409  # name is taken
     assert (
         c.post("/m/api/agents", json={"spec": spec_json("Свой", icon_key="inbox")}).status_code
         == 422
@@ -735,6 +810,7 @@ async def test_which_custom_agents_may_take_a_chat() -> None:
     assert await ids("-5", "x", False) == [named, topic]  # a listed chat by id
     assert await ids("-9", "team", False) == [named, topic]  # by name, any case
     assert await ids("-9", "News", False) == [topic]  # a group that is not listed
+    assert await ids("8", "team", True) == [priv, topic]  # a private chat never by name alone
     assert cmd not in await ids("7", "Amal", True)  # no `message` trigger
     await book.patch(topic, {"paused": True}, now)
     assert topic not in await ids("7", "Amal", True)

@@ -114,6 +114,7 @@ def test_new_agent_page_has_the_four_anketa_labels_and_the_draft_call(
         assert x[k] in html, k
     assert x["p2_ask"] in html and json.dumps(x["skip"]) in html  # skip: a JS constant
     assert "/m/api/agents/draft" in html and '"/m/api/agents"' in html  # draft, then create
+    assert json.dumps(x["err_taken"]) in html  # a taken name has its phrase
     assert "innerHTML" not in html  # model text goes through textContent only
 
 

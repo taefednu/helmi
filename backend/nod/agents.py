@@ -137,7 +137,7 @@ class AgentBook:
                 private
                 if sc.kind == "all_private"
                 else chat_id in sc.chat_ids
-                or title.casefold() in {n.casefold() for n in sc.chat_names}
+                or (not private and title.casefold() in {n.casefold() for n in sc.chat_names})
                 if sc.kind == "chats"
                 else True
             )

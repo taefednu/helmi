@@ -6,7 +6,9 @@ answer is an ``AgentError`` and never a half-valid agent. Nothing here sends or 
 """
 
 import asyncio
-from typing import Annotated, Literal
+import json
+from collections.abc import Callable
+from typing import Annotated, Any, Literal
 
 from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
@@ -14,6 +16,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from nod.agent.claude import ModelClient, call_model
 from nod.agent.runtime import AgentError
 from nod.display import fit
+from nod.phrases import t
 from nod.schemas import IconKey, utf16_len
 
 NAME_MAX, TOAST_MAX, UNDERSTOOD_MAX = 20, 46, 46  # UTF-16 units, as the glasses count
@@ -67,9 +70,24 @@ class AgentSpec(_M):
         return v
 
 
+def fit_words(s: str, n: int) -> str:
+    """Like ``fit`` but a cut falls on a word boundary, never mid-word."""
+    full, short = fit(s, 10_000), fit(s, n)
+    if short == full:
+        return short
+    head = short.removesuffix("…")
+    if not full[len(head) :].startswith(" ") and " " in head:
+        head = head.rsplit(" ", 1)[0]
+    return head.rstrip(" ,;:—-") + "…"
+
+
+class _DoesOut(_M):
+    does: str = Field(max_length=UNDERSTOOD_MAX)
+
+
 class Understood(_M):
-    """The three lines of S11. The model is told to keep them short; a line that still comes
-    over the glasses budget is fitted with an ellipsis instead of failing the whole draft."""
+    """The three lines of S11. ``does`` is the model's own phrase; ``where`` and ``calls`` are
+    built in code from the spec, so they can never claim more than the agent really has."""
 
     where: str = Field(max_length=UNDERSTOOD_MAX)
     does: str = Field(max_length=UNDERSTOOD_MAX)
@@ -78,7 +96,17 @@ class Understood(_M):
     @field_validator("where", "does", "calls", mode="before")
     @classmethod
     def _fit(cls, v: object) -> object:
-        return fit(v, UNDERSTOOD_MAX) if isinstance(v, str) else v
+        return fit_words(v, UNDERSTOOD_MAX) if isinstance(v, str) else v
+
+
+def scope_line(lang: str, scope: Scope, unresolved: list[str] | None = None) -> str:
+    """S11 «where» from the real scope (the same words as the phone's scope text)."""
+    if scope.kind == "chats":
+        if unresolved:
+            return t(lang, "scope_unresolved", names=", ".join(unresolved))
+        names = ", ".join(scope.chat_names)
+        return t(lang, "scope_chats", names=names) if names else t(lang, "scope_chats_none")
+    return scope.topic if scope.kind == "topic" else t(lang, "scope_all")
 
 
 class QuestionOption(_M):
@@ -97,7 +125,7 @@ class _DraftOut(_M):
     """What the model returns; the number of questions is cut afterwards (it may overshoot)."""
 
     spec: AgentSpec
-    understood: Understood
+    understood: _DoesOut
     assumed: list[Assumed]
     questions: list[DraftQuestion]
 
@@ -145,11 +173,14 @@ check, what tone. At most 2000 characters. rules: short extra rules (at most 10,
 phrase needs.
 - when_to_call: when the agent must stop and show the user instead of drafting, one sentence.
 - display_mode: cards (default), compact (one line per item), prompter (long texts to read out).
-- understood: three lines for the glasses, each at most {UNDERSTOOD_MAX} characters: where (where \
-it works), does (what it does), calls (when it calls the user).
+- understood.does: what the agent does, in the FIRST person as the agent ("Отвечаю про цены и \
+сроки, сначала показываю тебе"), one SHORT line of at most {UNDERSTOOD_MAX} characters: prefer a \
+shorter phrase over a cut one. When the agent only proposes, say it shows the user first \
+("сначала показываю тебе").
 - assumed: names of spec fields that YOU invented because the phrase did not say them. A field \
-the user stated in the phrase (where it works, what it does, when to call them) is never listed. \
-Empty when the phrase covers everything.
+the user stated in the phrase is never listed, even if they said it loosely: where it works, \
+what it does, and when to call them (when_to_call: "complaints straight to me", "tell me if the \
+client is angry" count as stated). Empty when the phrase covers everything.
 - questions: at most {QUESTIONS_MAX}, only when a wrong guess would matter; each with 2-3 short \
 options (label at most 20 characters) that change scope, display_mode or when_to_call. Otherwise \
 an empty list."""
@@ -171,6 +202,7 @@ async def _ask[T: BaseModel](
     system: str,
     user: str,
     out: type[T],
+    prep: Callable[[Any], Any] | None = None,
 ) -> T:
     try:
         async with asyncio.timeout(limit):
@@ -195,9 +227,45 @@ async def _ask[T: BaseModel](
         raise AgentError("refusal")
     body = "".join(b.text for b in msg.content if b.type == "text")
     try:
-        return out.model_validate_json(body)
-    except ValidationError:
+        if prep is None:
+            return out.model_validate_json(body)
+        return out.model_validate(prep(json.loads(body)))
+    except (ValidationError, ValueError, TypeError, AttributeError):
         raise AgentError("bad_output") from None
+
+
+def _fit_draft(raw: Any) -> Any:
+    """The model sees the length limits but may overshoot (21 characters in a 20 label): every
+    limited field is fitted here (UTF-16 aware) so a long phrase never fails the whole draft."""
+
+    def one(d: Any, key: str, n: int) -> None:
+        if isinstance(d, dict) and isinstance(d.get(key), str):  # pyright: ignore[reportUnknownMemberType]
+            d[key] = fit(d[key], n)  # pyright: ignore[reportUnknownArgumentType]
+
+    def scope(sc: Any) -> None:
+        one(sc, "topic", 60)
+        if isinstance(sc, dict) and isinstance(sc.get("chat_names"), list):  # pyright: ignore[reportUnknownMemberType]
+            sc["chat_names"] = sc["chat_names"][:20]
+
+    spec = raw["spec"]
+    one(spec, "name", NAME_MAX)
+    one(spec, "when_to_call", 120)
+    if isinstance(spec.get("instruction"), str):
+        spec["instruction"] = spec["instruction"][:2000]
+    if isinstance(spec.get("rules"), list):
+        spec["rules"] = [fit(r, 120) for r in spec["rules"][:10] if isinstance(r, str)]
+    scope(spec.get("scope"))
+    if isinstance(raw["understood"].get("does"), str):
+        raw["understood"]["does"] = fit_words(raw["understood"]["does"], UNDERSTOOD_MAX)
+    for q in raw["questions"]:
+        one(q, "text", 60)
+        if isinstance(q.get("options"), list):
+            q["options"] = q["options"][:3]
+        for o in q.get("options", []):
+            one(o, "label", 20)
+            one(o, "when_to_call", 120)
+            scope(o.get("scope"))
+    return raw
 
 
 class Builder:
@@ -215,14 +283,19 @@ class Builder:
     async def draft(self, text: str) -> AgentDraft:
         out = await _ask(
             self._client, self._model, self._timeout, "agent_draft", self._system(DRAFT_SYSTEM),
-            f"<phrase>{text}</phrase>", _DraftOut,
+            f"<phrase>{text}</phrase>", _DraftOut, _fit_draft,
         )  # fmt: skip
         if not out.spec.instruction.strip():
             raise AgentError("bad_output")
         icon = out.spec.icon_key if out.spec.icon_key in CUSTOM_ICONS else "generic"
         spec = out.spec.model_copy(update={"access": [], "icon_key": icon})  # access: user's own
+        understood = Understood(
+            where=scope_line(self._lang, spec.scope), does=out.understood.does,
+            calls=t(self._lang, "calls_when", when=spec.when_to_call.rstrip(" ."))
+            if spec.when_to_call.strip() else t(self._lang, "calls_none"),
+        )  # fmt: skip
         return AgentDraft(
-            spec=spec, understood=out.understood, assumed=out.assumed,
+            spec=spec, understood=understood, assumed=out.assumed,
             questions=out.questions[:QUESTIONS_MAX],
         )  # fmt: skip
 

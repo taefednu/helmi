@@ -68,12 +68,11 @@ def play_step_5(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
             assert tile["id"] == agent_id and tile["needs_you"] >= 1  # item (+ its card)
             assert card["status"] == "pending" and not sent()  # INV-1: nothing sent by a draft
             hold(ws, agent_id)  # edit: "no apologies"
-            updates: list[dict[str, Any]] = []  # thinking, then pending: before the toast
-            while (m := until(ws, "card.update", "agent.edited")) and "toast" not in m:
-                updates.append(m)
-            edited, upd = m, updates[-1]
+            edited = until(ws, "agent.edited")  # the toast does not wait for the redraft
+            updates = [until(ws, "card.update"), until(ws, "card.update")]  # thinking, pending
+            upd = updates[-1]
             assert [u["status"] for u in updates] == ["thinking", "pending"]
-            assert edited["card_id"] == CARD and edited["toast"]
+            assert edited["toast"]
             assert upd["id"] == CARD and upd["version"] > card["version"]
             assert upd["preview"] != card["preview"]
             assert upd["actions"][0]["text"] == upd["preview"]  # INV-8

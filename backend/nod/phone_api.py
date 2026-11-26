@@ -177,7 +177,7 @@ def build_phone_api_router() -> APIRouter:
         try:
             return await hub_of(request).ctl.create(body.spec, "phone")
         except ValueError as e:
-            raise HTTPException(422, str(e)) from None
+            raise HTTPException(409 if str(e) == "name is taken" else 422, str(e)) from None
 
     @r.patch("/agents/{agent_id}")
     async def patch_agent(agent_id: str, body: AgentPatch, request: Request) -> AgentDetail:

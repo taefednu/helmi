@@ -19,12 +19,14 @@ _OPEN = ("needs_you", "working", "waiting", "failed")
 
 # Names of the two base agents by NOD_LANG; "quiet" is the tile line when nothing needs the user.
 _BASE: dict[str, dict[str, str]] = {
-    "en": {"inbox": "Inbox", "errands": "Errands", "quiet": "All quiet", "waiting": "{n} waiting"},
+    "en": {"inbox": "Inbox", "errands": "Errands", "quiet": "All quiet", "waiting": "{n} waiting",
+           "needs": "{n} needs you"},
     "ru": {
         "inbox": "Входящие",
         "errands": "Поручения",
         "quiet": "Всё спокойно",
         "waiting": "Ждут: {n}",
+        "needs": "Ждёт тебя: {n}",
     },
 }
 _BASE_ICON: dict[str, IconKey] = {"inbox": "inbox", "errands": "errands"}
@@ -113,6 +115,7 @@ class ReceiptStore:
 class AgentStore:
     def __init__(self, db: aiosqlite.Connection, lang: Literal["en", "ru"]) -> None:
         self._db, self._names = db, _BASE[lang]
+        self._seeded = False
 
     async def seed(self, now: datetime) -> None:
         """First start: the base agents ``inbox`` and ``errands``. Idempotent."""
@@ -125,6 +128,7 @@ class AgentStore:
                  _ts(now + timedelta(microseconds=i))),
             )  # fmt: skip
         await self._db.commit()
+        self._seeded = True
 
     async def tiles(
         self, now: datetime, pending: Mapping[str, int], items: list[Item]
@@ -132,9 +136,10 @@ class AgentStore:
         """Tiles of S1. ``pending``: pending cards per agent id (``inbox`` for a card without
         one). ``inbox`` counts those; ``errands`` its items that need the user; a custom agent
         both."""
-        await self.seed(now)
+        if not self._seeded:  # once per start, not on every push
+            await self.seed(now)
         async with self._db.execute(
-            "SELECT id, name, icon_key, paused, display_mode FROM agents WHERE enabled=1 "
+            "SELECT id, name, icon_key, paused, display_mode, kind FROM agents WHERE enabled=1 "
             "ORDER BY created_at, id"
         ) as cur:
             rows = await cur.fetchall()
@@ -143,7 +148,9 @@ class AgentStore:
             mine = [i for i in items if i.agent_id == r["id"] and i.state == "needs_you"]
             cards = 0 if r["id"] == "errands" else pending.get(r["id"], 0)
             n = cards + len(mine)
-            if mine:
+            if mine and r["kind"] == "custom":  # the agent's note stays in the list, not the tile
+                line = self._names["needs"].format(n=n)
+            elif mine:
                 line = mine[-1].line
             else:
                 line = self._names["waiting"].format(n=n) if n else self._names["quiet"]

@@ -16,7 +16,7 @@ from nod.adapters.gcal import GoogleCalendar
 from nod.adapters.gdrive import GoogleDrive
 from nod.adapters.ports import PortNotConnected
 from nod.adapters.telegram import LiveTelegramPort, TelegramLink
-from nod.adapters.tg_client import TelethonClient, TgClient
+from nod.adapters.tg_client import Dialog, TelethonClient, TgClient
 from nod.agent.claude import ClaudeRuntime, make_client
 from nod.agent.inbox import InboxInput
 from nod.agent.runtime import AgentRuntime
@@ -189,6 +189,13 @@ def create_app(
                 settings.agent_build_timeout_seconds,
             )
         if live:
+
+            async def dialogs(query: str, limit: int) -> list[Dialog]:
+                if link.client is None or not link.connected:
+                    return []
+                return await link.client.list_dialogs(query, limit)
+
+            hub.ctl.dialogs = dialogs  # names of an agent's chats -> ids (exact title)
             hub.integrations = lambda: Integrations(
                 telegram="ok" if link.connected else "down",
                 calendar="ok" if settings.google_token_path.exists() else "down",
