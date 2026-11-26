@@ -171,10 +171,13 @@ def build_phone_router() -> APIRouter:
         return HTMLResponse(page_head("Helmi") + f"<p>{TEXT[lang(request)][key]}</p>", status)
 
     def state(request: Request) -> tuple[bool, bool]:
-        """Real statuses: Telegram signed in, Google token present."""
+        """Real statuses: Telegram signed in, Google token present. The scripted demo (replay)
+        has neither (FakeDrive stands in): its pages show the agents and the knowledge base, not
+        the first-run steps."""
+        demo = request.app.state.settings.mode == "replay"
         return (
-            request.app.state.tg_link.connected,
-            request.app.state.settings.google_token_path.exists(),
+            request.app.state.tg_link.connected or demo,
+            request.app.state.settings.google_token_path.exists() or demo,
         )
 
     @r.get("/m/link", dependencies=[Depends(require_local)])
