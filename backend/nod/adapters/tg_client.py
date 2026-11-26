@@ -245,7 +245,7 @@ class TelethonClient:
         )
         # INV-8: Telethon parses markdown by default (**a** -> a, a link's __ vanish); what went
         # out must be byte for byte what the glasses showed, so no parsing in any send_*.
-        self._c.parse_mode = None
+        self._c.parse_mode = None  # pyright: ignore[reportAttributeAccessIssue]
 
     async def connect(self) -> None:
         await self._c.connect()

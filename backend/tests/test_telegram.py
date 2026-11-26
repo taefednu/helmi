@@ -331,5 +331,5 @@ async def test_inv8_telethon_sends_text_without_markdown_parsing(text: str, tmp_
     c = TelethonClient(s)
     assert c._c.parse_mode is None  # pyright: ignore[reportPrivateUsage]
     # the very call send_message makes with its default parse_mode
-    sent = await c._c._parse_message_text(text, ())  # pyright: ignore[reportPrivateUsage]
+    sent: Any = await c._c._parse_message_text(text, ())  # pyright: ignore[reportPrivateUsage, reportUnknownMemberType, reportUnknownVariableType]
     assert sent == (text, [])
