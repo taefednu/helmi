@@ -65,6 +65,8 @@ interface RecentResult {    // итог карточки, пришедший, п
   ok: boolean;
   summary: string[];          // ok: строки экрана DONE; failed: []
   error: string;              // failed: ≤80 (v2 CP2); ok: ''
+  version: number;            // v2 CP2: текущая version карточки (retry-решение несёт её)
+  retry?: true;               // v2 CP2: failed и повторяемо — как card.failed.retry; после переподключения тап «повторить» работает
 }
 
 interface AgentStep { card_id: string; text: string }          // ≤32, «checking calendar»

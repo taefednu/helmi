@@ -291,7 +291,7 @@ class Queue:
     async def recent(self, now: datetime, minutes: int) -> list[RecentResult]:
         """done/failed cards finished within ``minutes`` (for hello after a reconnect)."""
         sql = (
-            "SELECT id, status, summary, error FROM cards "
+            "SELECT id, status, summary, error, version, retry FROM cards "
             "WHERE status IN ('done','failed') AND finished_at >= ? ORDER BY finished_at, id"
         )
         async with self._db.execute(sql, (_ts(now - timedelta(minutes=minutes)),)) as cur:
@@ -302,6 +302,8 @@ class Queue:
                 ok=r["status"] == "done",
                 summary=json.loads(r["summary"] or "[]"),
                 error=r["error"] or "",
+                version=r["version"],
+                retry=True if r["status"] == "failed" and r["retry"] == "1" else None,
             )
             for r in rows
         ]

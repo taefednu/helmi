@@ -175,6 +175,8 @@ class RecentResult(_Model):
     ok: bool
     summary: list[str]  # ok: lines for the DONE screen; failed: []
     error: str = Field(max_length=80)  # failed: short reason; ok: ''
+    version: int = Field(ge=1)  # the card's current version: a retry decision carries it
+    retry: Literal[True] | None = None  # failed and retryable (see card.failed.retry)
 
 
 class HelloPayload(_Model):

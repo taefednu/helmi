@@ -363,12 +363,32 @@ def test_hello_recent_after_reconnect(make_env: Callable[..., Env]) -> None:
         h = recv(ws, "hello")["payload"]
     assert h["queue"] == []
     assert h["recent"] == [
-        {"card_id": card.id, "ok": True, "summary": ["Sent to Amal"], "error": ""}
+        {"card_id": card.id, "ok": True, "summary": ["Sent to Amal"], "error": "", "version": 1}
     ]
     assert h["now"].startswith("2026-11-25T10:09:00")
     env.clock.t = T0 + timedelta(minutes=11)  # past NOD_RECENT_RESULT_MINUTES
     with env.client.websocket_connect("/ws") as ws:
         assert recv(ws, "hello")["payload"]["recent"] == []
+
+
+def test_hello_recent_failed_stays_retryable(make_env: Callable[..., Env]) -> None:
+    env = make_env("mock")
+    card = env.call(env.add)
+    env.call(lambda: env.hub.queue.decide(card.id, "approve", card.version, env.clock()))
+    env.call(lambda: env.hub.queue.mark_executing(card.id, env.clock()))
+    env.call(lambda: env.hub.queue.mark_failed(card.id, env.clock(), "Telegram unavailable", True))
+    with env.client.websocket_connect("/ws") as ws:
+        r = recv(ws, "hello")["payload"]["recent"]
+    assert r == [
+        {
+            "card_id": card.id,
+            "ok": False,
+            "summary": [],
+            "error": "Telegram unavailable",
+            "version": 1,
+            "retry": True,
+        }
+    ]
 
 
 async def _pair_row(env: Env, pid: str) -> aiosqlite.Row:
@@ -474,7 +494,7 @@ def test_restart_returns_window_cards_to_pending_and_fails_executing(
             h = recv(ws, "hello")["payload"]
     assert [(c["id"], c["status"], c["version"]) for c in h["queue"]] == [(card.id, "pending", 2)]
     assert h["recent"] == [
-        {"card_id": sent.id, "ok": False, "summary": [], "error": "Unknown result"}
+        {"card_id": sent.id, "ok": False, "summary": [], "error": "Unknown result", "version": 1}
     ]
     assert tg.calls == []
 
