@@ -22,7 +22,7 @@ function bubble(cls, text) {
 }
 function scopeText(s) {
   if (s.kind === "all_private") return SC.all;
-  if (s.kind === "chats") return s.chat_names.join(", ") || SC.chats;
+  if (s.kind === "chats") return (s.chat_labels || []).concat(s.chat_names).join(", ") || SC.chats;
   return s.topic;
 }
 function setV(k, text) {
@@ -35,7 +35,8 @@ function field(k) {
     for (const [v, t] of [["all_private", SC.all], ["chats", SC.chats], ["topic", SC.topic]])
       sel.append(new Option(t, v));
     sel.value = spec.scope.kind;
-    inp.value = spec.scope.kind === "chats" ? spec.scope.chat_names.join(", ") : spec.scope.topic;
+    inp.value = spec.scope.kind === "chats"
+      ? (spec.scope.chat_labels || []).concat(spec.scope.chat_names).join(", ") : spec.scope.topic;
     const sync = () => { inp.hidden = sel.value === "all_private";
       inp.placeholder = sel.value === "chats" ? SC.chats_ph : SC.topic_ph; };
     sel.onchange = sync; sync();
@@ -171,7 +172,7 @@ if (del) {
 
 def _scope_text(x: dict[str, str], scope: dict[str, Any]) -> str:
     if scope["kind"] == "chats":
-        names = [str(n) for n in scope.get("chat_names", [])]
+        names = [str(n) for n in [*scope.get("chat_labels", []), *scope.get("chat_names", [])]]
         return ", ".join(names) if names else x["scope_chats"]
     return str(scope.get("topic", "")) if scope["kind"] == "topic" else x["scope_all"]
 

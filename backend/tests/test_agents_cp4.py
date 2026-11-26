@@ -255,13 +255,37 @@ async def test_a_group_binds_by_exact_title_a_private_chat_only_by_username(
     hub.ctl.builder = builder(*[draft_json(spec=chats)] * 2)[0]
     d = await hub.ctl.draft("x")
     assert d.spec.scope.chat_ids == ["12", "-7"]  # @username and a unique group title only
-    assert d.spec.scope.chat_names == [  # who is bound is visible; «Мама» is not bound
-        "мама", "Alina Petrova (@alina_p)", "Alina Petrova", "Работа", "Team", "Bob"
-    ]
+    sc = d.spec.scope  # match keys and display apart: bound chats leave the names (CP4 review)
+    assert sc.chat_names == ["мама", "Alina Petrova", "Работа", "Bob"]
+    assert sc.chat_labels == ["Alina Petrova (@alina_p)", "Team"]
     assert d.understood.where.startswith("No chat found: мама") and "scope" in d.assumed
     hub.ctl.dialogs = None  # Telegram off: nothing resolves, nothing is guessed
     d = await hub.ctl.draft("x")
     assert d.spec.scope.chat_ids == []
+
+
+# tz: F11-5 (security review: a label is display, never a key)
+async def test_a_bound_chat_matches_by_id_only_and_a_label_never_matches() -> None:
+    db = await open_db(":memory:")
+    book = AgentBook(db, "en")
+    scope = {
+        "kind": "chats", "chat_ids": ["12", "-7"], "chat_names": ["Работа"],
+        "chat_labels": ["Alina Petrova (@alina_p)", "Team"], "topic": "",
+    }  # fmt: skip
+    spec = AgentSpec.model_validate(spec_json("Свои", scope=scope))
+    aid = (await book.create(spec, "phone", datetime(2026, 11, 26, tzinfo=UTC))).id
+
+    async def ids(chat_id: str, title: str, private: bool) -> list[str]:
+        return [b.id for b in await book.routable(chat_id, title, private)]
+
+    assert await ids("12", "whatever", True) == [aid]  # a private chat: its id
+    assert await ids("-7", "other", False) == [aid]  # a group: its id
+    assert await ids("-9", "Alina Petrova (@alina_p)", False) == []  # a group titled as a label
+    assert await ids("-9", "Team", False) == []  # a group with the title of a bound one
+    assert await ids("13", "Alina Petrova (@alina_p)", True) == []  # nor a private chat
+    assert await ids("-5", "работа", False) == [aid]  # an unresolved name still matches a group
+    assert await ids("14", "Работа", True) == []  # but never a private chat
+    await db.close()
 
 
 # tz: F11-1

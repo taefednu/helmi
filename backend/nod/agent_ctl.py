@@ -42,13 +42,15 @@ class AgentCtl:
     async def resolve(self, spec: AgentSpec) -> tuple[AgentSpec, list[str]]:
         """Chat names of a ``chats`` scope -> chat ids. A GROUP by its exact, unique title; a
         PRIVATE chat only by an exact ``@username`` (a display name is anyone's to choose: a
-        stranger can call himself «Мама»). Resolved names become «Title (@user)» so the user
-        sees who is bound; the rest stay as typed and are returned (a group still matches by
-        title at routing, a private chat never does)."""
+        stranger can call himself «Мама»). A resolved chat is matched by its id ONLY: its name
+        leaves ``chat_names`` (the match keys) and a «Title (@user)» goes to ``chat_labels``
+        (display, never matched, never read here). Unresolved names stay as typed and are
+        returned (a group still matches by title at routing, a private chat never does)."""
         sc = spec.scope
         if sc.kind != "chats" or not sc.chat_names:
             return spec, []
-        ids, names, unresolved = list(sc.chat_ids), list[str](), list[str]()
+        ids, labels = list(sc.chat_ids), list(sc.chat_labels)
+        names, unresolved = list[str](), list[str]()
         for name in sc.chat_names:
             by_user = name.strip().startswith("@")
             want = name.strip().removeprefix("@").casefold()
@@ -69,12 +71,16 @@ class AgentCtl:
             if len(same) == 1:
                 d = same[0]
                 ids.append(d.chat_id)
-                names.append(f"{d.title} (@{d.usernames[0]})" if d.usernames else d.title)
+                labels.append(f"{d.title} (@{d.usernames[0]})" if d.usernames else d.title)
             else:
                 unresolved.append(name)
                 names.append(name)
         scope = sc.model_copy(
-            update={"chat_ids": list(dict.fromkeys(ids)), "chat_names": list(dict.fromkeys(names))}
+            update={
+                "chat_ids": list(dict.fromkeys(ids)),
+                "chat_names": list(dict.fromkeys(names)),
+                "chat_labels": list(dict.fromkeys(labels)),
+            }
         )
         return spec.model_copy(update={"scope": scope}), unresolved
 

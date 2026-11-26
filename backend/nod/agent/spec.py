@@ -47,6 +47,8 @@ class Scope(_M):
     chat_ids: list[str] = Field(default_factory=lambda: list[str](), max_length=50)
     chat_names: list[str] = Field(default_factory=lambda: list[str](), max_length=20)
     topic: str = Field(default="", max_length=60)
+    # display only, never matched: «Title (@user)» of the chats already bound by chat_ids
+    chat_labels: list[str] = Field(default_factory=lambda: list[str](), max_length=50)
 
 
 class AgentSpec(_M):
@@ -104,7 +106,7 @@ def scope_line(lang: str, scope: Scope, unresolved: list[str] | None = None) -> 
     if scope.kind == "chats":
         if unresolved:
             return t(lang, "scope_unresolved", names=", ".join(unresolved))
-        names = ", ".join(scope.chat_names)
+        names = ", ".join([*scope.chat_labels, *scope.chat_names])
         return t(lang, "scope_chats", names=names) if names else t(lang, "scope_chats_none")
     return scope.topic if scope.kind == "topic" else t(lang, "scope_all")
 
