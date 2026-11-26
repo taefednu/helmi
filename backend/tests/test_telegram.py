@@ -287,3 +287,23 @@ async def test_hanging_send_times_out_and_is_not_resent(monkeypatch: pytest.Monk
     with pytest.raises(TimeoutError):
         await port.send_message("1", "hi")
     assert sent == [1]  # a send is not idempotent: no automatic second try
+
+
+# tz: INV-8
+async def test_inv8_send_link_body_is_the_shared_link_body() -> None:
+    from nod.adapters.tg_client import TelethonClient
+    from nod.schemas import link_body
+
+    got: list[str] = []
+
+    class Stub:
+        async def send_message(self, peer: Any, body: str, **kw: Any) -> Any:
+            got.append(body)
+            return type("M", (), {"id": 1})()
+
+    c = TelethonClient.__new__(TelethonClient)
+    c._c = Stub()  # pyright: ignore[reportAttributeAccessIssue, reportPrivateUsage]
+    await c.send_link("1", "https://x.y/z", "Как обещал:")
+    await c.send_link("1", "https://x.y/z", None)
+    assert got == [link_body("Как обещал:", "https://x.y/z"), "https://x.y/z"]
+    assert got[0] == "Как обещал:\nhttps://x.y/z"

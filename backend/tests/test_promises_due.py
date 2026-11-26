@@ -12,8 +12,10 @@ from typing import Any
 import pytest
 
 from nod.adapters.fake import FakeCalendar, FakeDrive, FakeTelegram
+from nod.adapters.telegram import LiveTelegramPort, TelegramLink
 from nod.agent.claude import ClaudeRuntime
 from nod.agent.errands import ErrandsAgent
+from nod.chat_policy import ChatInfo
 from nod.db import open_db
 from nod.errands import Errands
 from nod.executor import Ports
@@ -129,6 +131,30 @@ async def test_f9_3_due_mine_with_a_file_is_a_card_with_the_link(make: Callable[
     await e.approve(it.card_id)
     assert e.sent() == ["send_link"] and await e.state(p) == "done"
     assert (await e.item(p)).state == "done"
+
+
+# tz: INV-8
+async def test_inv8_preview_is_what_telegram_gets_byte_for_byte(make: Callable[..., Any]) -> None:
+    e: Env = await make(NOD_LANG="ru")
+    fake = FakeTg(authorized=True)  # the real port and client, a fake Telethon behind them
+    fake.infos["7"] = ChatInfo("private", 7, 7)
+    link = TelegramLink(fake)
+    await link.start()
+    e.hub.ports = Ports(LiveTelegramPort(link, e.settings, sleep=_nosleep), e.cal)
+    await e.drive.create_doc("Helmi pitch v3.pdf", "x", "")
+    p = await e.add()
+    await e.errands.tick()
+    it = await e.item(p)
+    assert it.card_id
+    card = await e.hub.queue.get(it.card_id)
+    assert card is not None and "\n" in card.preview
+    await e.approve(it.card_id)
+    assert [text for _, text, _ in fake.sent] == [card.preview]
+    assert "\n" in fake.sent[0][1]
+
+
+async def _nosleep(_: float) -> None:
+    return None
 
 
 # tz: F9-4

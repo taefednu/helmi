@@ -36,6 +36,7 @@ from nod.schemas import (
     Item,
     TgSendLink,
     TgSendMessage,
+    link_body,
 )
 from nod.settings import Settings
 
@@ -379,7 +380,7 @@ class Promises:
                 kind="tg.send_link", chat_id=p.chat_id, chat_title=p.counterpart, url=url,
                 text=t["from_file"],
             )  # fmt: skip
-            preview = f"{t['from_file']} {url}"
+            preview = link_body(t["from_file"], url)
         elif p.direction == "mine":
             body, line, ask, preview = t["nofile_now"], t["nofile_line"], t["snooze_ask"], ""
         else:

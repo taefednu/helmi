@@ -14,6 +14,7 @@ from typing import Any, Protocol
 from telethon import TelegramClient, errors, events, functions, types, utils
 
 from nod.chat_policy import ChatInfo, ChatKind, IsArchived
+from nod.schemas import link_body
 from nod.settings import Settings
 
 TELEGRAM_SERVICE_USER_ID = 777000  # "Telegram" account that sends login codes and notices
@@ -374,7 +375,7 @@ class TelethonClient:
 
     async def send_link(self, chat_id: str, url: str, text: str | None) -> int:
         try:
-            body = f"{text}\n{url}" if text else url
+            body = link_body(text, url)
             return (await self._c.send_message(_peer(chat_id), body, link_preview=True)).id
         except errors.FloodWaitError as e:
             raise TgFloodWait(e.seconds) from None
