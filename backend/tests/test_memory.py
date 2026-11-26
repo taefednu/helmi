@@ -317,3 +317,17 @@ async def test_people_only_the_current_correspondent_and_projects_by_trigger(
     refused = await reply.run({"section": "projects"})
     assert "atlas" not in refused.text and "no access" in refused.text
     assert "never" in reply.description
+
+
+async def test_file_search_never_returns_anything_under_helmi_memory(  # security, F9
+    db: aiosqlite.Connection,
+) -> None:
+    drive = FakeDrive()
+    mem = Memory(db, drive, settings())
+    ids = await mem.ensure()
+    for folder in ids.values():  # a doc in the root and in every section: not one is offered
+        await drive.create_doc("pitch notes", folder, "private")
+    outside = await drive.create_doc("pitch deck", "elsewhere", "public")
+    assert await mem.find_file(["pitch"]) == ("pitch deck", f"https://drive.fake/{outside}")
+    drive.files[outside]["trashed"] = True
+    assert await mem.find_file(["pitch"]) is None

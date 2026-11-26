@@ -138,11 +138,12 @@ class Memory:
         """(name, link) of the newest file whose name contains one of ``words`` (F9). Helmi's own
         notes (the memory folder, people Docs) are never offered: they are the user's private
         notes, not something to send. Raises what the port raises (the caller says "not found")."""
-        skip = set((await self._ids()).values())
+        ids = set((await self._ids()).values())  # the root and every section folder / Doc
+        skip = set(ids)
         async with self._db.execute("SELECT doc_id FROM people_docs") as cur:
             skip |= {r["doc_id"] for r in await cur.fetchall()}
         for w in words:
-            for fid, name, link in await self._drive.find(w):
+            for fid, name, link in await self._drive.find(w, sorted(ids)):
                 if fid not in skip:
                     return name, link
         return None

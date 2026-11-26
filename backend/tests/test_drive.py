@@ -87,11 +87,12 @@ async def test_find_searches_by_name_escapes_the_query_and_skips_folders(tmp_pat
             },
         )
     )
-    found = await drive(tmp_path, google).find("o'pitch")
+    found = await drive(tmp_path, google).find("o'pitch", ["r1", "s2"])
     assert found == [("a", "pitch.pdf", "https://d/a")]  # a file without a link is skipped
     q = google.requests[0].url.params["q"]
     assert q.startswith("name contains 'o\\'pitch'") and f"mimeType!='{FOLDER}'" in q
     assert "trashed=false" in q
+    assert q.endswith(" and not 'r1' in parents and not 's2' in parents")
 
 
 async def test_without_token_drive_says_google_not_connected(tmp_path: Path) -> None:

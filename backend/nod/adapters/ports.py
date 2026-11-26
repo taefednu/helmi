@@ -1,5 +1,6 @@
 """External-world ports: Telethon and Google Calendar (live), fake.py (tests, replay)."""
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
@@ -57,9 +58,11 @@ class DrivePort(Protocol):
         """(id, name) of the Docs in a folder, by name."""
         ...
 
-    async def find(self, name: str) -> list[tuple[str, str, str]]:
-        """(id, name, link) of the app's files (not folders) whose name contains ``name``,
-        newest first, a few at most."""
+    async def find(
+        self, name: str, exclude_parents: Sequence[str] = ()
+    ) -> list[tuple[str, str, str]]:
+        """(id, name, link) of the app's files (not folders) whose name contains ``name``, newest
+        first, a few at most; nothing that sits directly in one of ``exclude_parents``."""
         ...
 
     async def read_doc(self, doc_id: str) -> str: ...

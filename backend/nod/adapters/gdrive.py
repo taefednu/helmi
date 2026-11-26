@@ -9,6 +9,7 @@ reaches a log line.
 import json
 import logging
 import uuid
+from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -90,9 +91,13 @@ class GoogleDrive:
         )
         return [(str(f["id"]), str(f.get("name", ""))) for f in r.json().get("files", [])]
 
-    async def find(self, name: str) -> list[tuple[str, str, str]]:
+    async def find(
+        self, name: str, exclude_parents: Sequence[str] = ()
+    ) -> list[tuple[str, str, str]]:
         esc = name.replace("\\", "\\\\").replace("'", "\\'")  # the name is model output
         q = f"name contains '{esc}' and mimeType!='{FOLDER}' and trashed=false"
+        for pid in exclude_parents:  # ids of our own folders, never user input
+            q += f" and not '{pid}' in parents"
         r = await self._call(
             "GET", f"{API}/files",
             params={
