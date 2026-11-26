@@ -12,6 +12,7 @@ validation: `backend/nod/replay.py` (a bad line stops startup with `<file>:<line
 | seed | `{"t":"seed","items":[{id,agent_id,title,with,line,state,was,now,ask,card_id,on_done:{line,now}}],"cards":[{id,agent_id,from,...}]}` exists before the first client; `on_done` is how the item ends after its card is sent (receipt id attached) |
 
 Card extras: `incoming` (series text for the glasses, memory only), `agent_id` (`errands`), `id` (seed only).
+`cp-3.en.jsonl` / `cp-3.ru.jsonl` = cp-2 plus step 4 (the promise item `item-amal-deck`, card sends the Drive link).
 `cp-2.en.jsonl` / `cp-2.ru.jsonl` are demo steps 1-3 (`spec-v2.md` §4); the bot message goes to a recorded
 outbox, never to Telegram.
 
