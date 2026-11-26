@@ -745,7 +745,7 @@ describe('snapshot', () => {
 describe('listening', () => {
   it('long press on idle starts command, release goes to thinking', () => {
     const a = run(initialState(), g('long_press'))
-    expect(a.fx).toEqual([{ kind: 'mic', on: true, purpose: 'command' }])
+    expect(a.fx).toEqual([{ kind: 'mic', on: true, purpose: 'command', context: 'home' }])
     expect(run(a.s, g('long_release')).s.screen).toBe('thinking')
   })
   it('menu command: tap ends it, release does not; hold: tap does nothing', () => {

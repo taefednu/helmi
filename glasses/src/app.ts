@@ -60,6 +60,9 @@ export function createApp(deps: AppDeps) {
       case 'agent':
         api.setAgent(fx.state).catch((e: unknown) => logFail('agent failed', e))
         break
+      case 'agent_create':
+        api.agentCreate(fx.draftId).catch((e: unknown) => logFail('agent create failed', e))
+        break
       case 'clear_queue':
         api.clearQueue().catch((e: unknown) => logFail('clear failed', e))
         break
@@ -74,6 +77,7 @@ export function createApp(deps: AppDeps) {
             fx.agentId !== undefined && fx.itemId !== undefined
               ? { agentId: fx.agentId, itemId: fx.itemId }
               : undefined,
+            fx.context,
           )
           const failed = (): void => {
             api.audioCancel()

@@ -174,6 +174,9 @@ const en = {
     retry: '▶ Retry?',
     retryHint: 'Tap — retry · Double tap — close',
     micUnavailable: 'Microphone unavailable',
+    /** `error` бэкенда на голос агента: пауза или нет ключа ИИ. */
+    paused: 'Agent is paused',
+    aiOff: 'AI is not connected',
     /** Причина от бэкенда ≤ 40 (контракт card.failed.error). */
     reason: (text: string): string => fit(text, BUDGET.error),
   },
@@ -227,6 +230,25 @@ const en = {
       hint: (last: boolean): string =>
         last ? 'Double tap — back · Hold — rehearse aloud' : 'Swipe — next · Hold — rehearse aloud',
     },
+  },
+  /** S11 «Новый агент · Понял так» и S12 «Запомнил» (glasses-ux-v2 §3). */
+  newAgent: {
+    /** Шапка: имя режется так, чтобы вся строка влезла в BUDGET.header, закрывающая кавычка на месте. */
+    header: (name: string): string => `New agent · “${fit(name, BUDGET.header - 16)}”`,
+    understood: 'Understood it like this:',
+    /** Пометка у строки, которую бэкенд додумал сам. */
+    assumed: ' (assumed)',
+    /** Строка пересказа ≤ BUDGET.gist вместе с пометкой. */
+    line: (text: string, assumed: boolean, mark: string): string =>
+      assumed ? fit(text, BUDGET.gist - mark.length) + mark : fit(text, BUDGET.gist),
+    hint: 'Tap — create · Hold — adjust',
+    created: 'Agent created',
+    createdHint: 'Set it up in detail on the phone',
+  },
+  remembered: {
+    title: (name: string): string => `Remembered for “${fit(name, BUDGET.line - 16)}”`,
+    /** Фраза бэкенда ≤ 46. */
+    what: (text: string): string => fit(text, BUDGET.line),
   },
   /** S8: чек «что ушло» (glasses-ux-v2 §3 S8). */
   receipt: {
@@ -367,6 +389,8 @@ const ru: Copy = {
     retry: '▶ Повторить?',
     retryHint: 'Тап — повторить · Двойной тап — закрыть',
     micUnavailable: 'Микрофон недоступен',
+    paused: 'Агент на паузе',
+    aiOff: 'ИИ не подключён',
     reason: en.failed.reason,
   },
   offline: {
@@ -408,6 +432,19 @@ const ru: Copy = {
           ? 'Двойной тап — назад · Удерживай — вслух'
           : 'Свайп — дальше · Удерживай — репетиция вслух',
     },
+  },
+  newAgent: {
+    header: (name) => `Новый агент · «${fit(name, BUDGET.header - 16)}»`,
+    understood: 'Понял так:',
+    assumed: ' (предположил)',
+    line: en.newAgent.line,
+    hint: 'Тап — создать · Удерживай — поправить',
+    created: 'Агент создан',
+    createdHint: 'Настроить подробно — в телефоне',
+  },
+  remembered: {
+    title: (name) => `Запомнил для «${fit(name, BUDGET.line - 16)}»`,
+    what: en.remembered.what,
   },
   receipt: {
     header: (agent) => fit(`${agent} · чек`, BUDGET.header),

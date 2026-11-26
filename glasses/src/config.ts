@@ -35,6 +35,9 @@ export const PREVIEW_SCREENS = [
   'digest_compact',
   'pitch_prompter',
   'pitch_prompter_next',
+  // CP4: S11 «Понял так» после удержания на главном, S12 тост после удержания внутри агента
+  'new_agent',
+  'remembered',
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
 
@@ -48,6 +51,10 @@ export const TIMERS = {
   failedMs: 2_000,
   /** Тост «Отменил, ничего не ушло» (F4-2). */
   toastMs: 1_500,
+  /** Тост «Запомнил для …» (S12, glasses-ux-v2: 2,5 с). */
+  rememberedMs: 2_500,
+  /** Тост «Агент создан…» (S11 после тапа): две строки, читаются дольше. */
+  createdMs: 3_500,
   /** Только mock: окно отмены после тапа. Настоящее держит сервер (NOD_UNDO_SECONDS) и присылает остаток в undo_ms. */
   mockUndoMs: 5_000,
 } as const

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { Card, PHOTO_UNAVAILABLE, SPLIT_UNAVAILABLE, Status } from '../api/types'
 import type {
+  AgentDraft,
   AgentTile,
   Card as CardT,
   DisplayMode,
@@ -54,13 +55,18 @@ export type Screen =
   | 'more' // S1 → «Ещё N»: остальные агенты списком
   | 'receipt' // S8: чек «что ушло»
   | 'undone' // тост «Отменил, ничего не ушло» после отмены в окне
+  | 'newagent' // S11: «Понял так» — черновик нового агента
+  | 'created' // тост «Агент создан» после тапа на S11
+  | 'remembered' // S12: тост «Запомнил для …» после правки агента голосом
 
 export interface Listening {
   via: 'hold' | 'menu'
   purpose: 'command' | 'edit' | 'agent'
-  returnTo: 'idle' | 'card' | 'agent' | 'item'
+  returnTo: 'idle' | 'card' | 'agent' | 'item' | 'newagent'
   /** purpose 'agent': дело, которому «сказать иначе». */
   itemId?: string
+  /** purpose 'command': 'home' — создать агента, id агента — править его (api-contract «Голос: контекст экрана»). */
+  context?: string
 }
 
 export interface AppState {
@@ -138,6 +144,12 @@ export interface AppState {
   chunk: number
   /** THINKING после item.act: ждём item.upsert этого дела (с карточкой). */
   actingItem: string | null
+  /** S11: черновик нового агента (`agent.draft`), живёт до создания или выхода. */
+  draft: ({ id: string } & AgentDraft) | null
+  /** THINKING после голоса с контекстом: ждём `agent.draft` ('home') или `agent.edited` (id агента); куда вернуться потом. */
+  ctx: { context: string; returnTo: Listening['returnTo'] } | null
+  /** S12: что запомнил агент (имя и фраза бэкенда). */
+  remembered: { name: string; text: string } | null
 }
 
 export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
@@ -193,6 +205,9 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     receiptPage: 0,
     chunk: 0,
     actingItem: null,
+    draft: null,
+    ctx: null,
+    remembered: null,
   }
 }
 
@@ -403,7 +418,10 @@ function go(s: AppState, screen: Screen): AppState {
     s.screen === 'item' ||
     s.screen === 'more' ||
     s.screen === 'receipt' ||
-    s.screen === 'undone'
+    s.screen === 'undone' ||
+    s.screen === 'newagent' ||
+    s.screen === 'created' ||
+    s.screen === 'remembered'
   return {
     ...s,
     retryId: null,
@@ -551,20 +569,31 @@ function startListening(
   purpose: 'command' | 'edit' | 'agent',
   via: 'hold' | 'menu',
   fx: Effect[],
+  context?: string,
 ): AppState {
   // Внутри агента (S6/S7) удержание — «сказать иначе» для дела; без дела сказать нечего (бэкенд ждёт item_id).
   const item = purpose === 'agent' ? currentItem(s) : undefined
   if (purpose === 'agent' && (!item || s.agentId === null)) return s
   const returnTo =
-    s.screen === 'card' ? 'card' : s.screen === 'agent' || s.screen === 'item' ? s.screen : 'idle'
+    s.screen === 'card' || s.screen === 'newagent' || s.screen === 'agent' || s.screen === 'item'
+      ? s.screen
+      : 'idle'
   fx.push(
     item && s.agentId !== null
       ? { kind: 'mic', on: true, purpose, agentId: s.agentId, itemId: item.id }
       : purpose === 'edit' && s.cardId !== null
         ? { kind: 'mic', on: true, purpose, cardId: s.cardId }
-        : { kind: 'mic', on: true, purpose },
+        : context !== undefined
+          ? { kind: 'mic', on: true, purpose, context }
+          : { kind: 'mic', on: true, purpose },
   )
-  const listening: Listening = { via, purpose, returnTo, ...(item && { itemId: item.id }) }
+  const listening: Listening = {
+    via,
+    purpose,
+    returnTo,
+    ...(item && { itemId: item.id }),
+    ...(context !== undefined && { context }),
+  }
   return { ...go({ ...s, listening }, 'listening'), listening }
 }
 
@@ -579,7 +608,20 @@ function stopListening(s: AppState, fx: Effect[]): AppState {
     thinkingFor: edit ? s.cardId : null,
     thinkingEdit: edit,
     actingItem: acting,
+    ctx:
+      s.listening?.context !== undefined
+        ? { context: s.listening.context, returnTo: s.listening.returnTo }
+        : null,
   }
+}
+
+/**
+ * Удержание внутри агента (S6/S7/S14). Дело Поручений — «сказать иначе» (purpose 'agent', контракт не меняется);
+ * остальные агенты и пустой список — править самого агента (context = его id, F12).
+ */
+function holdInAgent(s: AppState, fx: Effect[]): AppState {
+  if (s.agentId === 'errands') return currentItem(s) ? startListening(s, 'agent', 'hold', fx) : s
+  return s.agentId === null ? s : startListening(s, 'command', 'hold', fx, s.agentId)
 }
 
 function gesture(
@@ -609,7 +651,7 @@ function gesture(
         fx.push({ kind: 'shutdown' })
         return s
       }
-      if (g === 'long_press') return startListening(s, 'command', 'hold', fx)
+      if (g === 'long_press') return startListening(s, 'command', 'hold', fx, 'home')
       return s
     }
     case 'card': {
@@ -682,10 +724,12 @@ function gesture(
       return s
     }
     case 'thinking':
-      return g === 'double_tap' ? { ...go(s, 'idle'), thinkingFor: null, actingItem: null } : s
+      return g === 'double_tap'
+        ? { ...go(s, 'idle'), thinkingFor: null, actingItem: null, ctx: null }
+        : s
     case 'agent': {
       if (g === 'double_tap') return { ...go(s, 'idle'), agentId: null, itemIndex: 0 }
-      if (g === 'long_press') return startListening(s, 'agent', 'hold', fx)
+      if (g === 'long_press') return holdInAgent(s, fx)
       if (g === 'tap') {
         const it = agentItems(s)[s.itemIndex]
         return it ? { ...go(s, 'item'), acted: false, itemId: it.id, chunk: 0 } : s
@@ -706,9 +750,22 @@ function gesture(
         return { ...s, chunk: Math.max(0, Math.min(last, s.chunk + (g === 'swipe_up' ? -1 : 1))) }
       }
       if (g === 'tap') return itemAct(s, fx)
-      if (g === 'long_press') return startListening(s, 'agent', 'hold', fx)
+      if (g === 'long_press') return holdInAgent(s, fx)
       return s
     }
+    case 'newagent': {
+      if (s.draft === null) return go(s, 'idle')
+      if (g === 'tap') {
+        fx.push({ kind: 'agent_create', draftId: s.draft.id })
+        return { ...go(s, 'created'), draft: null }
+      }
+      // Новая диктовка на главном даёт новый черновик (контракт); двойной тап — назад, ничего не создано.
+      if (g === 'long_press') return startListening(s, 'command', 'hold', fx, 'home')
+      return g === 'double_tap' ? { ...go(s, 'idle'), draft: null } : s
+    }
+    case 'created':
+    case 'remembered':
+      return g === 'double_tap' ? leaveTransient(s) : s
     case 'more': {
       const list = moreTiles(s)
       if (g === 'double_tap') return go(s, 'idle')
@@ -877,6 +934,8 @@ function transient(
 }
 
 function errorText(e: { code: string; message: string }): string {
+  if (e.message === 'paused') return copy.failed.paused
+  if (e.message === 'ai_off') return copy.failed.aiOff
   if (e.message === PHOTO_UNAVAILABLE) return copy.failed.photoUnavailable
   if (e.message === SPLIT_UNAVAILABLE) return copy.failed.splitUnavailable
   return e.code === 'stale_card' ? copy.failed.stale : copy.failed.unknown
@@ -889,6 +948,7 @@ function failWait(s: AppState, text: string): AppState {
     thinkingFor: null,
     thinkingEdit: false,
     actingItem: null,
+    ctx: null,
     failureText: text,
     resume: null,
   }
@@ -951,6 +1011,24 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
       return { ...s, status: ev.payload }
     case 'agents':
       return { ...s, agents: ev.payload.agents }
+    case 'agent.draft':
+      // Только как ответ на нашу диктовку на главном; опоздавший черновик (ушли двойным тапом) не оживляем.
+      return s.screen === 'thinking' && s.ctx?.context === 'home'
+        ? { ...go(s, 'newagent'), draft: { id: ev.payload.draft_id, ...ev.payload }, ctx: null }
+        : s
+    case 'agent.created':
+      return s // плитка приходит следом событием `agents`
+    case 'agent.edited': {
+      if (s.screen !== 'thinking' || s.ctx === null || s.ctx.context === 'home') return s
+      const name = s.agents.find((a) => a.id === ev.payload.agent_id)?.name ?? ''
+      return {
+        ...go(s, 'remembered'),
+        remembered: { name, text: ev.payload.toast },
+        resume: s.ctx.returnTo === 'agent' || s.ctx.returnTo === 'item' ? s.ctx.returnTo : null,
+        ctx: null,
+        thinkingFor: null,
+      }
+    }
     case 'item.upsert': {
       const it = ev.payload
       const next = withItems(
@@ -1030,6 +1108,10 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
       return s.retryId === null && ms >= TIMERS.failedMs ? leaveTransient(t) : t
     case 'undone':
       return ms >= TIMERS.toastMs ? leaveTransient(t) : t
+    case 'remembered':
+      return ms >= TIMERS.rememberedMs ? leaveTransient(t) : t
+    case 'created':
+      return ms >= TIMERS.createdMs ? leaveTransient(t) : t
     default:
       return t
   }
