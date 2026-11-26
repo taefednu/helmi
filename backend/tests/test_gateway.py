@@ -309,11 +309,15 @@ def test_pair_code_dies_after_failures_and_ttl(make_env: Callable[..., Env]) -> 
     assert c.get(f"/api/pair/{st['pair_id']}").status_code == 404
 
 
-def test_pair_start_is_closed_through_the_tunnel(make_env: Callable[..., Env]) -> None:
+def test_pair_start_is_open_through_the_tunnel_but_confirm_is_not(
+    make_env: Callable[..., Env],
+) -> None:
+    """A real phone pairs over the tunnel; only the laptop may confirm (decisions 26.11)."""
     c = make_env("live").client
-    for h in ({"cf-connecting-ip": "203.0.113.7"}, {"x-forwarded-for": "203.0.113.7"}):
-        assert c.post("/api/pair/start", headers=h).status_code == 403
-    assert c.post("/api/pair/start").status_code == 200  # the simulator, straight to localhost
+    h = {"cf-connecting-ip": "203.0.113.7"}
+    r = c.post("/api/pair/start", headers=h)
+    assert r.status_code == 200
+    assert c.post("/api/pair/confirm", headers=h, json={"code": "x"}).status_code == 403
 
 
 def test_preflight_is_204(make_env: Callable[..., Env]) -> None:
