@@ -28,8 +28,16 @@ describe('preview', () => {
       item_waiting: 'item',
       item_done: 'item',
       item_failed: 'item',
+      item_listening: 'listening',
+      agent_thinking: 'thinking',
+      agent_slow: 'thinking',
     }
     expect(run(screen).screen).toBe(own[screen] ?? screen)
+  })
+  it('agent_thinking shows 3 steps for the item, agent_slow adds the slow flag', () => {
+    expect(run('agent_thinking')).toMatchObject({ actingItem: expect.any(String), slow: false })
+    expect(run('agent_thinking').steps).toHaveLength(3)
+    expect(run('agent_slow').slow).toBe(true)
   })
   it.each([
     ['item_needs_you', 'needs_you'],

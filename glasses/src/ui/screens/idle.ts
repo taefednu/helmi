@@ -41,7 +41,8 @@ export function idleScreen(s: AppState): PageSpec {
           : copy.idle.tile(k === cursor, row.tile.name, row.tile.line),
       capture: false,
       brightness: hot ? 4 : 2,
-      padding: 2,
+      // Высота плитки 30: строка ~27 px + поля или рамка (1 px) не влезают, хост рисует полосу прокрутки справа.
+      padding: 0,
       ...(hot && { borderWidth: 1, borderRadius: 6 }),
     }
   })

@@ -168,6 +168,32 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
     case 'item_done':
     case 'item_failed':
       return itemEvents(screen, now)
+    case 'item_listening':
+    case 'agent_thinking':
+    case 'agent_slow': {
+      const hold: AppEvent[] = [
+        ...itemEvents('item_needs_you', now),
+        { kind: 'gesture', gesture: 'long_press' },
+      ]
+      if (screen === 'item_listening')
+        return [
+          ...hold,
+          ...[0.2, 0.6, 0.4].map((level): AppEvent => ({ kind: 'audio_level', level })),
+        ]
+      const item = seedItems(now)[0]
+      const steps = s.incomingSteps.slice(0, 3).map((text): AppEvent => ({
+        kind: 'server',
+        event: { type: 'agent.step', payload: { card_id: item?.id ?? '', text } },
+      }))
+      return [
+        ...hold,
+        { kind: 'gesture', gesture: 'long_release' },
+        ...steps,
+        ...(screen === 'agent_slow'
+          ? [{ kind: 'tick', elapsedMs: TIMERS.thinkingSlowMs } as AppEvent]
+          : []),
+      ]
+    }
     case 'offline':
       return [{ kind: 'connection', up: false }]
     case 'pairing':

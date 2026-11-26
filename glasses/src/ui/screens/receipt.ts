@@ -37,14 +37,14 @@ export function receiptScreen(s: AppState): PageSpec {
         id: 3,
         name: 'who',
         y: 40,
-        h: 32,
+        h: 36,
         content: data
           ? copy.receipt.who(data.target, copy.idle.clock(new Date(data.at)), data.read)
           : '',
         brightness: 4,
       },
-      // RECEIPT_LINES строк по ~27 px: 6 × 27 = 162 + поля влезают в 176
-      { ...box, id: 4, name: 'text', y: 74, h: RECEIPT_LINES * 29, content: body, brightness: 3 },
+      // RECEIPT_LINES строк по ~27 px: 6 × 27 = 162 + поля влезают в 174
+      { ...box, id: 4, name: 'text', y: 78, h: RECEIPT_LINES * 29, content: body, brightness: 3 },
       {
         ...box,
         id: 5,

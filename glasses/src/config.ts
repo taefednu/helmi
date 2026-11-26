@@ -27,6 +27,10 @@ export const PREVIEW_SCREENS = [
   'item_waiting',
   'item_done',
   'item_failed',
+  // CP2 G2: удержание на S7 и S9 с шапкой агента (шаги, «Всё ещё думаю…»)
+  'item_listening',
+  'agent_thinking',
+  'agent_slow',
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
 
