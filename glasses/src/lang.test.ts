@@ -16,10 +16,11 @@ const texts = (s: AppState): string =>
     .join('\n')
 
 /** Экраны без серверных данных: весь их текст — из copy.ts. */
-const SCREENS = ['idle', 'listening', 'thinking', 'failed', 'offline', 'pairing'] as const
+const SCREENS = ['idle', 'listening', 'thinking', 'failed', 'offline', 'pairing', 'receipt'] as const
 const state = (screen: (typeof SCREENS)[number]): AppState => ({
   ...initialState(screen === 'pairing' ? 'pairing' : 'idle'),
   screen,
+  agentId: screen === 'receipt' ? 'inbox' : null,
   nowMs: NOW.getTime(),
 })
 const status = (lang: 'en' | 'ru') =>
@@ -48,6 +49,13 @@ describe('F21-1: language switches at runtime', () => {
     reduce(en, status('ru'))
     expect(getLang()).toBe('ru')
     expect(texts(state('idle'))).toBe(before.idle)
+  })
+
+  it('receipt header takes the agent name from the current language', () => {
+    setLang('ru')
+    expect(texts(state('receipt'))).toContain(copy.agent.names.inbox)
+    setLang('en')
+    expect(texts(state('receipt'))).toContain(copy.agent.names.inbox)
   })
 
   it('hello carries the language too', () => {
