@@ -699,8 +699,8 @@ export function seedAgentDraft(): AgentDraft & { draft_id: string } {
     understood: {
       where: pick('Слежу за чатами из папки «Работа».', 'I watch the chats in the Work folder.'),
       does: pick(
-        'Про цены и сроки отвечаю сам, но сначала показываю тебе.',
-        'I answer about prices and deadlines myself, but show you first.',
+        'Отвечаю про цены и сроки, показав тебе.',
+        'I answer on prices and dates, showing you.',
       ),
       calls: pick('Жалобы и спорное — сразу тебе.', 'Complaints and disputes: straight to you.'),
     },

@@ -123,11 +123,11 @@ export const AgentSpec = z.object({
   access: z.array(z.enum(['about', 'style', 'people', 'projects', 'agents'])),
 })
 
-/** Три строки S11, каждая ≤ 90. */
+/** Три строки S11, каждая ≤ 46 (glasses-ux-v2 §2). */
 export const Understood = z.object({
-  where: z.string().max(90),
-  does: z.string().max(90),
-  calls: z.string().max(90),
+  where: z.string().max(46),
+  does: z.string().max(46),
+  calls: z.string().max(46),
 })
 
 export const DraftAssumed = z.enum([
