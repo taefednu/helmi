@@ -647,6 +647,12 @@ describe('approve guard', () => {
     ).toBe(false)
     expect(approves(run(s, upd({}), g('tap')))).toBe(true)
   })
+  it('card.update changing only the incoming text restarts the guard', () => {
+    const s = open(1)
+    const upd = srv({ type: 'card.update', payload: card('1', { incoming: 'new text' }) })
+    expect(approves(run(s, upd, g('tap')))).toBe(false)
+    expect(approves(run(s, upd, tick(APPROVE_GUARD_MS), g('tap')))).toBe(true)
+  })
   it('swipe and open-by-tap are user actions: approve is immediate', () => {
     expect(approves(run(open(2), g('swipe_down'), g('tap')))).toBe(true)
   })

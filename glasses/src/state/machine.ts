@@ -821,7 +821,7 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
 /** Что пользователь видит как «эту карточку»: смена любой части = другая карточка для тапа. */
 function shown(s: AppState): string | null {
   const c = s.screen === 'card' ? currentCard(s) : undefined
-  return c ? JSON.stringify([c.id, c.preview, c.actions]) : null
+  return c ? replyKeyOf(c) : null
 }
 
 export function reduce(state: AppState, event: AppEvent): { state: AppState; effects: Effect[] } {
