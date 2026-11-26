@@ -75,6 +75,25 @@ async def test_append_rewrites_with_old_text_first(tmp_path: Path) -> None:
     assert google.requests[1].content == b"old\nnew fact\n"
 
 
+async def test_find_searches_by_name_escapes_the_query_and_skips_folders(tmp_path: Path) -> None:
+    google = Google(
+        (
+            200,
+            {
+                "files": [
+                    {"id": "a", "name": "pitch.pdf", "webViewLink": "https://d/a"},
+                    {"id": "b"},
+                ]
+            },
+        )
+    )
+    found = await drive(tmp_path, google).find("o'pitch")
+    assert found == [("a", "pitch.pdf", "https://d/a")]  # a file without a link is skipped
+    q = google.requests[0].url.params["q"]
+    assert q.startswith("name contains 'o\\'pitch'") and f"mimeType!='{FOLDER}'" in q
+    assert "trashed=false" in q
+
+
 async def test_without_token_drive_says_google_not_connected(tmp_path: Path) -> None:
     for lang, phrase in (("ru", "Google не подключён"), ("en", "Google isn't connected")):
         s = cfg(tmp_path, NOD_LANG=lang)

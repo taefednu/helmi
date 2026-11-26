@@ -38,6 +38,7 @@ from nod.errands import Errands
 from nod.gateway import Hub
 from nod.ingest import Purpose
 from nod.phrases import t
+from nod.promises import Detect, Promises
 from nod.schemas import Action, Card, TgSendMessage
 from nod.settings import Settings
 from nod.stt import Stt, SttError, pcm_to_wav
@@ -132,12 +133,15 @@ class LiveIngest:
         route_fn: Route | None = None,
         clock: Callable[[], float] = time.monotonic,
         run_loop: bool = True,
+        promise_fn: Detect | None = None,
     ) -> None:
         """``clock`` is injected so tests never sleep; ``run_loop=False`` lets a test close
         series by hand with ``close_due``."""
         self.hub, self.stt = hub, stt
         self.runtime, self.triage_fn, self.route_fn = runtime, triage_fn, route_fn
         self._errands: Errands | None = None
+        self.promise_fn = promise_fn
+        self._promises: Promises | None = None
         self._clock, self._run_loop = clock, run_loop
         self._attached: TgClient | None = None
         self._agent: InboxAgent | None = None
@@ -173,6 +177,8 @@ class LiveIngest:
         client.on_message(self.on_message)
         if self.runtime is not None:
             client.on_typing(self.on_typing)
+            if self.promise_fn is not None:  # F9: the user's own messages too
+                client.on_outgoing(self.on_outgoing)
             self._agent = InboxAgent(
                 self.runtime,
                 TelegramChatReader(client, self.hub.settings),
@@ -185,9 +191,14 @@ class LiveIngest:
                 self.runtime, reader, self.hub.ports.calendar.busy, self.hub.settings,
                 self.hub.now, Errands.hint(self.hub.settings.ui_lang), self.hub.memory,
             )  # fmt: skip
+            if self.promise_fn is not None:
+                self._promises = Promises(
+                    self.hub, self.promise_fn, self.hub.settings,
+                    lambda cid: self._locks.setdefault(cid, asyncio.Lock()),
+                )  # fmt: skip
             self._errands = Errands(
                 self.hub, errands_agent, client, self.hub.settings,
-                lambda cid: self._locks.setdefault(cid, asyncio.Lock()),
+                lambda cid: self._locks.setdefault(cid, asyncio.Lock()), self._promises,
             )  # fmt: skip
         self._attached = client
 
@@ -251,6 +262,25 @@ class LiveIngest:
             log.error("voice message %s not transcribed: %s", m.msg_id, type(e).__name__)
         except Exception as e:  # a handler error must not kill the Telethon update loop
             log.error("incoming message %s failed: %s", m.msg_id, type(e).__name__)
+
+    async def on_outgoing(self, m: IncomingMessage) -> None:
+        """F9: a promise in the user's own message. Private chats only; text only (no voice)."""
+        try:
+            if self._promises is None or self.hub.agent == "paused":
+                return
+            if m.service or m.voice_seconds is not None or not m.text.strip():
+                return
+            if m.chat.kind != "private" or not await allowed(
+                m.chat, self.hub.settings, m.is_archived
+            ):
+                return
+            self.hub.spawn(
+                self._promises.observe(
+                    "mine", str(m.chat.marked_id), m.chat_title, m.msg_id, m.text
+                )
+            )
+        except Exception as e:  # a handler error must not kill the Telethon update loop
+            log.error("outgoing message %s failed: %s", m.msg_id, type(e).__name__)
 
     def _miss(self, chat_id: str, n: int, lo: int | None, hi: int | None) -> None:
         """Paused: remember only how many came and the id range, never the text."""
@@ -397,6 +427,12 @@ class LiveIngest:
         if self._agent is None:  # dev inject without Telegram: nothing can read the chat
             log.info("series chat=%s dropped: no Telegram", s.chat_id)
             return
+        if self._promises is not None and s.last_msg_id is not None:  # F9: before triage, a
+            text = "\n".join(i.text for i in items if i.text and i.text != VOICE_LOST)  # "fyi" is
+            if text:  # exactly what a promise looks like
+                self.hub.spawn(
+                    self._promises.observe("theirs", s.chat_id, s.sender, s.last_msg_id, text)
+                )
         if self._errands is not None and (e := await self._errands.open_for(s.chat_id)):
             # an answer in a chat with an open errand goes to the errands agent, not to triage
             # (a bare "ok" is exactly what the errand waits for)

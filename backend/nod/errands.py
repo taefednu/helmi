@@ -39,6 +39,7 @@ from nod.agent.triage import VoiceRoute
 from nod.chat_policy import allowed
 from nod.executor import ExecResult
 from nod.gateway import Hub
+from nod.promises import Promises
 from nod.schemas import ITEM_WITH_MAX, Action, CalCreateEvent, Card, Item, ItemState
 from nod.settings import Settings
 
@@ -177,8 +178,10 @@ class Errands:
         client: TgClient,
         settings: Settings,
         lock: Callable[[str], asyncio.Lock],
+        promises: Promises | None = None,
     ) -> None:
         self.hub, self._agent, self._client, self._s = hub, agent, client, settings
+        self.promises = promises  # F9: due promises are items of this agent too
         self._lock = lock
         self.store = ErrandStore(hub.db)
         self._t = _T[settings.ui_lang]
@@ -425,6 +428,9 @@ class Errands:
         item = await self.hub.items.by_card(card_id)
         if item is None or item.agent_id != "errands":
             return
+        if self.promises and (p := await self.promises.store.by_item(item.id)):
+            await self.promises.executed(p, item, res)
+            return
         e = await self.store.get(item.id)
         now = self.hub.now()
         if not res.ok:  # keep card_id only if retryable; else the item offers a fresh reminder
@@ -476,6 +482,9 @@ class Errands:
         item = await self.hub.items.by_card(card.id)
         if item is None or item.agent_id != "errands":
             return
+        if self.promises and await self.promises.store.by_item(item.id):
+            await self.promises.ended(item)
+            return
         await self.hub.item_put(
             item.model_copy(
                 update={
@@ -491,7 +500,10 @@ class Errands:
 
     async def remind(self, item_id: str) -> bool:
         """Tap on an item without a card: the same follow-up as a nudge, not counted in F17-1.
-        False: nothing to start (no errand, a card already, finished, paused)."""
+        False: nothing to start (no errand, a card already, finished, paused). A promise item
+        (F9) is snoozed instead."""
+        if self.promises and (snoozed := await self.promises.snooze(item_id)) is not None:
+            return snoozed
         e = await self.store.get(item_id)
         if e is None:
             return False
@@ -518,6 +530,18 @@ class Errands:
             return
         now = self.hub.now()
         day = now.astimezone(ZoneInfo(self._s.timezone)).date().isoformat()
+        await self._nudge_silent(now, day)
+        if self.promises is not None:  # F9: due promises share the day's cap
+
+            async def take() -> bool:
+                if self._s.nudges_per_day - await self.store.nudges_on(day) <= 0:
+                    return False
+                await self.store.count_nudge(day)
+                return True
+
+            await self.promises.tick(take)
+
+    async def _nudge_silent(self, now: datetime, day: str) -> None:
         room = self._s.nudges_per_day - await self.store.nudges_on(day)
         if room <= 0:
             return

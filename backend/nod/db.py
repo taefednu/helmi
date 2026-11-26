@@ -107,6 +107,22 @@ CREATE TABLE IF NOT EXISTS errands (
     nudged_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS errands_chat ON errands (chat_id);
+-- F9 promises: ids, the counterpart's display name and the agent's own short phrase of what was
+-- promised and the search words for a file; never the message text (INV-5).
+CREATE TABLE IF NOT EXISTS promises (
+    id            TEXT PRIMARY KEY,
+    direction     TEXT NOT NULL,
+    chat_id       TEXT NOT NULL,
+    counterpart   TEXT NOT NULL,
+    what          TEXT NOT NULL,
+    keywords      TEXT NOT NULL,
+    due_at        TEXT NOT NULL,
+    state         TEXT NOT NULL,
+    source_msg_id INTEGER NOT NULL,
+    linked_file   TEXT,
+    item_id       TEXT,
+    UNIQUE (chat_id, source_msg_id)
+);
 CREATE TABLE IF NOT EXISTS nudges (
     day  TEXT PRIMARY KEY,
     n    INTEGER NOT NULL

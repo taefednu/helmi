@@ -32,6 +32,7 @@ from nod.memory import Memory
 from nod.notify import Notifier
 from nod.phone import build_phone_router
 from nod.phrases import t
+from nod.promises import Detect, Direction, PromiseFound, detect_promise
 from nod.queue import Queue
 from nod.replay import ReplayIngest, ReplayOutbox, load_scenario
 from nod.schemas import Integrations
@@ -96,12 +97,14 @@ def build_ports(
     )
 
 
-def _brain(settings: Settings) -> tuple[AgentRuntime | None, Triage | None, Route | None]:
+def _brain(
+    settings: Settings,
+) -> tuple[AgentRuntime | None, Triage | None, Route | None, Detect | None]:
     """Claude engine and triage; without an Anthropic key: no engine, no cards from messages."""
     key = settings.anthropic_api_key.get_secret_value()
     if not key:
         log.warning("no ANTHROPIC_API_KEY: the AI is not connected, no cards from messages")
-        return None, None, None
+        return None, None, None, None
     client = make_client(key)
 
     async def run_triage(inp: InboxInput) -> TriageResult:
@@ -112,7 +115,13 @@ def _brain(settings: Settings) -> tuple[AgentRuntime | None, Triage | None, Rout
             client, settings.triage_model, text, settings.triage_timeout_seconds
         )
 
-    return ClaudeRuntime(client, settings.agent_model), run_triage, run_route
+    async def run_detect(direction: Direction, text: str, now_local: datetime) -> PromiseFound:
+        return await detect_promise(
+            client, settings.triage_model, direction, text, now_local,
+            settings.triage_timeout_seconds,
+        )  # fmt: skip
+
+    return ClaudeRuntime(client, settings.agent_model), run_triage, run_route, run_detect
 
 
 def create_app(
@@ -140,7 +149,12 @@ def create_app(
         if settings.telegram_api_hash.get_secret_value():
             tg_client = TelethonClient(settings)
     if live:
-        ingest_factory = ingest_factory or (lambda hub: LiveIngest(hub, stt, *_brain(settings)))
+
+        def live_ingest(hub: Hub) -> LiveIngest:
+            runtime, triage_fn, route_fn, detect_fn = _brain(settings)
+            return LiveIngest(hub, stt, runtime, triage_fn, route_fn, promise_fn=detect_fn)
+
+        ingest_factory = ingest_factory or live_ingest
 
     async def on_connected(client: TgClient) -> None:  # sign-in or startup: start receiving
         hub: Hub = app.state.hub
