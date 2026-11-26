@@ -217,3 +217,38 @@ def test_fact_api_needs_the_session(tmp_path: Path) -> None:
     with make(tmp_path) as c:
         assert c.post("/m/api/facts/x/confirm").status_code == 401
         assert c.post("/m/api/facts/x/reject").status_code == 401
+
+
+# tz: F21-1
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_key_form_and_shown_key_are_styled_and_copyable(tmp_path: Path, lang: str) -> None:
+    x = TEXT[lang]
+    c = phone(tmp_path, ui_lang=lang)
+    try:
+        page = c.get("/m/memory").text
+    finally:
+        c.__exit__(None, None, None)
+    assert '<input id="lbl" type="text"' in page  # the dark theme styles only type=text
+    assert f'placeholder="{x["ai_label"]}"' in page and "white-space:nowrap" in page
+    assert '<pre id="made" class="pre" hidden>' in page  # wraps; the page keeps its width
+    assert f'id="cp" class="ghost" hidden>{x["ai_copy"]}' in page
+    assert x["ai_copied"] in page and "navigator.clipboard" in page
+    assert 'className = "small danger"' in page  # «Revoke» is not the green main button
+    assert "toLocaleDateString(LANG" in page and "slice(0, 10)" not in page
+
+
+# tz: F21-1
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_bottom_row_starts_with_the_knowledge_base_and_the_card_is_not_a_duplicate(
+    tmp_path: Path, lang: str
+) -> None:
+    x = TEXT[lang]
+    c = phone(tmp_path, ui_lang=lang)
+    try:
+        set_tg(c, "connected")
+        nav = re.search(r"<nav>(.*?)</nav>", c.get("/m").text)
+    finally:
+        c.__exit__(None, None, None)
+    assert nav is not None
+    labels = re.findall(r">([^<]+)</a>", nav.group(1))
+    assert labels == [x["kb"], x["connections"], x["exclusions"], x["privacy"]]

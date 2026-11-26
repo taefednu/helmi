@@ -1,5 +1,6 @@
 """Phone JSON API (F16, phone-ux P5): chat exclusions and pause. Names and ids only, never texts."""
 
+from datetime import datetime
 from typing import Annotated, Literal
 
 import httpx
@@ -25,7 +26,7 @@ from nod.chat_rules import Rule, keys_of
 from nod.gateway import Hub
 from nod.phone import require_phone
 from nod.phone_text import TEXT
-from nod.schemas import AgentTile
+from nod.schemas import AgentTile, ItemState
 
 
 class ChatRow(BaseModel):
@@ -78,6 +79,21 @@ def _rule_of(d: Dialog, rules: dict[str, Rule]) -> Rule | None:
     keys = keys_of(d.chat_id, d.usernames)
     found: list[Rule] = [v for k, v in rules.items() if _norm(k) in keys]
     return "block" if "block" in found else (found[0] if found else None)  # block beats allow
+
+
+RECENT_ITEMS = 10
+
+
+class RecentItem(BaseModel):
+    title: str
+    state: ItemState
+    updated_at: datetime
+
+
+class AgentPageDetail(AgentDetail):
+    """GET /m/api/agents/{id}: the detail plus the last errands (P3 «History of errands»)."""
+
+    recent_items: list[RecentItem]
 
 
 def build_phone_api_router() -> APIRouter:
@@ -158,8 +174,16 @@ def build_phone_api_router() -> APIRouter:
         return got
 
     @r.get("/agents/{agent_id}")
-    async def agent(agent_id: str, request: Request) -> AgentDetail:
-        return await detail(hub_of(request), agent_id)
+    async def agent(agent_id: str, request: Request) -> AgentPageDetail:
+        hub = hub_of(request)
+        d = await detail(hub, agent_id)
+        items = (await hub.items.by_agent(agent_id))[::-1][:RECENT_ITEMS]  # newest first
+        return AgentPageDetail(
+            **d.model_dump(),
+            recent_items=[
+                RecentItem(title=i.title, state=i.state, updated_at=i.updated_at) for i in items
+            ],
+        )
 
     @r.post("/agents/draft", response_model_exclude_none=True)
     async def draft(body: DraftBody, request: Request) -> AgentDraft:

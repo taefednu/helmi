@@ -21,13 +21,13 @@ def _doc(
     x = TEXT[lang]
     nav = "".join(
         f'<a href="{href}">{x[k]}</a>'
-        for k, href in (("connections", "/m/connections"), ("exclusions", "/m/exclusions"),
-                        ("privacy", "/m/privacy"))
+        for k, href in (("kb", "/m/memory"), ("connections", "/m/connections"),
+                        ("exclusions", "/m/exclusions"), ("privacy", "/m/privacy"))
     )  # fmt: skip
     js = "".join(f"const {k} = {_js(v)};\n" for k, v in (consts or {}).items())
     return (
         phone_head(f"Helmi: {title}", lang)
-        + f"<h1>{title}</h1>{body}<nav><a href='/m'>Helmi</a> {nav}</nav>"
+        + f"<h1>{title}</h1>{body}<nav>{nav}</nav>"
         + (
             f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
             if script
@@ -105,7 +105,7 @@ def main_page(
         + (rows or f'<p class="dim">{x["agents_none"]}</p>')
         + f'<a class="card" href="/m/agents/new"><b>{x["new_agent"]}</b></a>'
         + _soon(lang, x["templates"], info=False)
-        + f'<a class="card row" href="/m/memory"><span>{x["kb"]}</span>'
+        + f'<a class="card row" href="/m/memory"><span>{x["mem_recent"]}</span>'
         + (f'<span class="ok">{facts}</span>' if facts else "")
         + "</a>"
     )
@@ -165,14 +165,17 @@ load();
 
 _KEYS_JS = """
 const keys = $("keys"), made = $("made");
+const DATE_FMT = {day: "numeric", month: "long", year: "numeric"};
 function row(k) {
   const d = document.createElement("div");
   d.className = "card row";
   const t = document.createElement("span");
-  const used = k.last_used_at ? USED + " " + k.last_used_at.slice(0, 10) : UNUSED;
+  const used = k.last_used_at
+    ? USED + " " + new Date(k.last_used_at).toLocaleDateString(LANG, DATE_FMT)
+    : UNUSED;
   t.textContent = k.label + " · " + used;
   const b = document.createElement("button");
-  b.textContent = REVOKE;
+  b.className = "small danger"; b.textContent = REVOKE;
   b.onclick = async () => {
     await fetch("/m/api/mcp-keys/" + k.id, {method: "DELETE"});
     made.hidden = true;
@@ -193,8 +196,13 @@ $("mk").onclick = async () => {
     headers: {"Content-Type": "application/json"}, body: JSON.stringify({label: $("lbl").value})});
   if (!r.ok) return;
   made.textContent = (await r.json()).key;
-  made.hidden = false;
+  made.hidden = false; $("cp").hidden = false; $("cpd").hidden = true;
   loadKeys();
+};
+$("cp").onclick = async () => {
+  try { await navigator.clipboard.writeText(made.textContent); }
+  catch { getSelection().selectAllChildren(made); document.execCommand("copy"); }
+  $("cpd").hidden = false;
 };
 loadKeys();
 """
@@ -207,9 +215,12 @@ def _ai_block(x: dict[str, str], mcp_url: str | None) -> str:
     return (
         f'<h2>{x["ai_h"]}</h2><p class="dim">{x["ai_lead"]}</p>'
         f'<p>{x["ai_url"]}: {url}</p><p class="dim">{x["ai_how"]}</p>'
-        f'<div class="row"><input id="lbl" maxlength="40" placeholder="{x["ai_label"]}">'
-        f'<button id="mk">{x["ai_create"]}</button></div>'
-        f'<p class="dim">{x["ai_once"]}</p><pre id="made" hidden></pre><div id="keys"></div>'
+        f'<div class="row"><input id="lbl" type="text" maxlength="40" style="flex:1;min-width:0" '
+        f'placeholder="{x["ai_label"]}">'
+        f'<button id="mk" style="width:auto;white-space:nowrap">{x["ai_create"]}</button></div>'
+        f'<p class="dim">{x["ai_once"]}</p><pre id="made" class="pre" hidden></pre>'
+        f'<button id="cp" class="ghost" hidden>{x["ai_copy"]}</button> '
+        f'<small id="cpd" class="ok" hidden>{x["ai_copied"]}</small><div id="keys"></div>'
     )
 
 
@@ -263,7 +274,7 @@ def memory_page(
         lang, x["kb"], body,
         (_MEM_JS if facts else "") + (_FILES_JS if google else "") + _KEYS_JS,
         {"ERR": x["mem_err"], "NONE": x["files_none"], "KEYS_NONE": x["ai_none"],
-         "REVOKE": x["ai_revoke"], "USED": x["ai_used"], "UNUSED": x["ai_unused"]},
+         "REVOKE": x["ai_revoke"], "LANG": lang, "USED": x["ai_used"], "UNUSED": x["ai_unused"]},
     )  # fmt: skip
 
 
