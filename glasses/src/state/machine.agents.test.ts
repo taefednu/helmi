@@ -180,6 +180,17 @@ describe('voice on the main screen creates an agent (F11)', () => {
     expect(s.screen).toBe('failed')
     expect(s.ctx).toBeNull()
   })
+
+  it('no_speech (silence) says it did not catch the words', () => {
+    const s = run([
+      hello,
+      g('long_press'),
+      g('long_release'),
+      srv({ type: 'error', payload: { code: 'bad_request', message: 'no_speech' } }),
+    ]).s
+    expect(s.screen).toBe('failed')
+    expect(s.failureText).toBe(copy.failed.noSpeech)
+  })
 })
 
 describe('voice inside an agent edits it (F12)', () => {

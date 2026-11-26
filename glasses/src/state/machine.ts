@@ -1015,6 +1015,7 @@ function errorText(e: { code: string; message: string }): string {
   if (e.code === 'unknown_draft') return copy.failed.draftGone
   if (e.message === 'paused') return copy.failed.paused
   if (e.message === 'ai_off') return copy.failed.aiOff
+  if (e.message === 'no_speech') return copy.failed.noSpeech
   if (e.message === PHOTO_UNAVAILABLE) return copy.failed.photoUnavailable
   if (e.message === SPLIT_UNAVAILABLE) return copy.failed.splitUnavailable
   return e.code === 'stale_card' ? copy.failed.stale : copy.failed.unknown

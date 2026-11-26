@@ -164,6 +164,8 @@ const en = {
     title: 'Failed',
     undoFailed: 'Could not undo, still sending',
     unknown: 'Something went wrong',
+    /** `no_speech`: удержание без речи (тишина или STT выдумал текст). */
+    noSpeech: "Didn't catch that, hold and speak",
     photoUnavailable: 'Photo unavailable',
     splitUnavailable: 'Could not split',
     /** `stale_card`: карточку успели изменить, пока шло действие из меню. */
@@ -398,6 +400,7 @@ const ru: Copy = {
     title: 'Ошибка',
     undoFailed: 'Не удалось отменить, отправляю',
     unknown: 'Что-то пошло не так',
+    noSpeech: 'Не расслышал, удерживай и говори',
     photoUnavailable: 'Фото недоступно',
     splitUnavailable: 'Не удалось разделить',
     stale: 'Карточка изменилась',
