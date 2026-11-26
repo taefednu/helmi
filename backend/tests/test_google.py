@@ -95,7 +95,7 @@ def test_callback_saves_token_0600_and_logs_no_token(
         r = c.get("/google/callback", params={"code": CODE, "state": state})
         assert r.status_code == 302 and r.headers["location"] == "/google/done"
         page = c.get("/google/done")
-        assert "Google подключён" in page.text
+        assert "Google connected" in page.text
         # the state is single use
         assert c.get("/google/callback", params={"code": CODE, "state": state}).status_code == 400
     path = tmp_path / "secrets" / "google_token.json"
