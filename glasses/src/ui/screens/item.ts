@@ -110,7 +110,16 @@ export function itemScreen(s: AppState): PageSpec {
         content: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
         brightness: 2,
       },
-      { ...box, id: 3, name: 'was', y: 40, h: 56, content: wrap(item?.was ?? ''), brightness: 2 },
+      {
+        ...box,
+        id: 3,
+        name: 'was',
+        y: 40,
+        h: 56,
+        content: wrap(item?.was ?? ''),
+        // Заметка агента лежит в `was` и это единственный текст экрана: яркость `now` (3), а не «было» (2).
+        brightness: item && isNote(item) ? 3 : 2,
+      },
       {
         ...box,
         id: 4,
