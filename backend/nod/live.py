@@ -584,9 +584,10 @@ class LiveIngest:
         agent was paused or deleted after it was chosen: no model call."""
         assert self._agent is not None
         a = await self.hub.book.get(agent_id)
+        if (a is not None and a.paused) or (agent_id != "inbox" and (a is None or not a.enabled)):
+            raise AgentError("paused")
         if agent_id != "inbox":
-            if a is None or not a.enabled or a.paused:
-                raise AgentError("paused")
+            assert a is not None
             return await self._agent.run(
                 inp, hook, images or (), agent_id=agent_id, extra=prompt_extra(a.spec),
                 actions=a.spec.allowed_actions, deny=("about",),
@@ -606,7 +607,7 @@ class LiveIngest:
         """After a spoken edit (F12-1): the agent's pending card gets a new text from the new
         instruction. Same card id, ``thinking`` then ``pending`` again (INV-8: the preview is
         what will be sent). None: nothing to redraft or it did not work (the card is unchanged)."""
-        if self._agent is None or self.hub.agent == "paused":
+        if self._agent is None:
             return None
         mine = [
             c
@@ -617,10 +618,16 @@ class LiveIngest:
             return None
         card = mine[-1]
         s, pairs = self._parts[card.id]
-        if s.chat is not None and not await allowed(s.chat, self.hub.settings, _not_archived):
-            return None  # excluded since the card was made: nothing reaches the AI (INV-6)
         inp = InboxInput(s.chat_id, s.title, s.sender, [i for i, _ in pairs])
         async with self._locks.setdefault(s.chat_id, asyncio.Lock()):
+            # checked here, not before the wait for the lock: a pause or an exclusion that came
+            # while another run held it must stop this one (INV-6, INV-7)
+            if self.hub.agent == "paused" or (
+                agent_id != "inbox" and await self.hub.book.usable(agent_id) is None
+            ):
+                return None
+            if s.chat is not None and not await allowed(s.chat, self.hub.settings, _not_archived):
+                return None  # excluded since the card was made: nothing reaches the AI (INV-6)
             if (begun := await self.hub.queue.begin_edit(card.id, card.version)) is None:
                 return None
             await self.hub.card_update(begun)

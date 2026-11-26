@@ -1,6 +1,7 @@
 # ruff: noqa: RUF001  # Cyrillic phrases of the user
 """CP4 backend: agents by words (F11, F12). A fake model, no network, no sleeping."""
 
+import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import replace
@@ -780,3 +781,59 @@ async def test_the_errands_agent_gets_the_users_standing_orders() -> None:
     )
     await agent.run(ErrandInput("42", "Alina", "agree on Saturday", "start"))
     assert "Standing orders: be brief" in str(c.messages.calls[0]["system"])
+
+
+# tz: INV-7 (review CP4 #5)
+@pytest.mark.parametrize("how", ["global", "agent"])
+def test_a_pause_that_comes_while_redraft_waits_for_the_chat_lock_stops_it(
+    make_series: Callable[..., Series], how: str
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    rec = _use(s, builder()[0], lambda: aid)
+    aid = _create(s)
+    _ask(s)
+    assert len(s.queue()) == 1
+    runs = len(rec.systems)
+    hub, ing = _hub(s), s.ingest
+
+    async def go() -> str | None:
+        chat = next(iter(ing._parts.values()))[0].chat_id  # pyright: ignore[reportPrivateUsage,reportAttributeAccessIssue]
+        async with ing._locks.setdefault(chat, asyncio.Lock()):  # pyright: ignore[reportPrivateUsage,reportAttributeAccessIssue]
+            task = asyncio.ensure_future(ing.redraft(aid))  # type: ignore[attr-defined]
+            await asyncio.sleep(0)  # it runs up to the lock and waits there
+            if how == "global":
+                hub.agent = "paused"
+            else:
+                await hub.book.patch(aid, {"paused": True}, hub.now())
+        return await task
+
+    assert s.client.portal.call(go) is None  # pyright: ignore[reportOptionalMemberAccess]
+    assert len(rec.systems) == runs  # no model call
+    assert [q["status"] for q in s.queue()] == ["pending"]  # and the card never went thinking
+
+
+# tz: F16-1 (review CP4 #1)
+def test_the_inbox_switch_is_the_global_pause_and_a_custom_pause_stays_its_own(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    hub, aid = _hub(s), _create(s)
+
+    def restart() -> Hub:
+        again = Hub(hub.db, hub.queue, hub.ports, hub.settings, hub.now)
+        s.client.portal.call(again.load_pause)  # pyright: ignore[reportOptionalMemberAccess]
+        return again
+
+    assert s.client.patch("/m/api/agents/inbox", json={"paused": True}).status_code == 200
+    assert hub.agent == "paused" and restart().agent == "paused"  # phone and server agree
+    assert s.client.get("/m/api/pause").json() == {"paused": True}
+    assert s.client.patch("/m/api/agents/inbox", json={"paused": False}).status_code == 200
+    assert hub.agent == "live" and restart().agent == "live"
+
+    assert s.client.patch(f"/m/api/agents/{aid}", json={"paused": True}).status_code == 200
+    assert hub.agent == "live" and restart().agent == "live"  # its own flag pauses only itself
+    tiles = {t["id"]: t.get("paused") for t in s.client.get("/m/api/agents").json()}
+    assert tiles == {"inbox": None, "errands": None, aid: True}

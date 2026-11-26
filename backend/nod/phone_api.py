@@ -185,6 +185,8 @@ def build_phone_api_router() -> APIRouter:
         upd = {k: v for k in body.model_fields_set if (v := getattr(body, k)) is not None}
         if agent_id == "errands" and upd.get("paused"):  # its runs are not gated yet
             raise HTTPException(409, "pause_unsupported")
+        if agent_id == "inbox" and "paused" in upd:  # the inbox switch is the global pause (26.11)
+            await hub.set_agent("paused" if upd.pop("paused") else "live")
         if await hub.book.patch(agent_id, upd, hub.now()) is None:
             raise HTTPException(404, "no_such_agent")
         if upd.keys() & {"display_mode", "paused", "scope", "triggers"}:
