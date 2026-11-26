@@ -388,3 +388,43 @@ interface AgentDetail {                                  // P3
 | — | v2 CP2 (26.11): `audio.start {purpose:'agent'}` без `item_id` → `bad_request` (правка самого агента — CP4). Карточка дела пропущена/устарела → дело `waiting`, `card_id` снят. `item.act` для дела без карточки |
 | — | v2 CP2: error ≤ 80 (`card.failed.error`, `Card.error`/`RecentResult.error`; было 40). Таймаут отправки: «Не знаю, ушло ли {имя ≤24}. Проверь в Telegram.» без `retry` |
 | — | v2 CP2: код `error` `unknown_item` (`item.act` с неизвестным `item_id`); `item.act` на паузе, для дела с карточкой или без дела-поручения → `bad_request` |
+
+## v3 B1 (27.11, ведущий) — контракт этапа B
+Источник: `tz-v3.md` §1–2, `i18n.md`, `spec-v3-additions.md`. Агенты B2 пишут против этого раздела; не хватает поля — пишут ведущему, сами не добавляют. Код моделей — `backend/nod/schemas.py` (зеркало `glasses/src/api/types.ts`), схема — `backend/nod/db.py`.
+
+### F25 — пользователь и изоляция (INV-10)
+- Таблица `users(id TEXT PK, tg_user_id INTEGER UNIQUE, bot_chat_id INTEGER, ui_lang TEXT, reader_langs TEXT /*JSON*/, plan TEXT DEFAULT 'pro', privacy_mode TEXT DEFAULT 'all_except', quiet_until TEXT, paused INTEGER DEFAULT 0, spend_limit_tokens_day INTEGER, created_at TEXT)`.
+- **Миграция:** существующие данные → `users.id = 'u1'` (Илиан): нынешняя сессия Telethon, токен Google, бот-чат, агенты, дела, память, MCP-ключи, сопряжённые очки. Повторный вход не нужен. Все тесты и e2e `cp-5` зелёные на одном юзере до появления второго.
+- Во всех таблицах `user_id TEXT NOT NULL` + индекс; уникальные ключи становятся составными (`(user_id, …)`). `prefs` → `(user_id, key)`.
+- Доступ к данным — только через объект с привязанным `user_id` (рекомендация: `UserHub` на юзера: свой Telethon-клиент, очередь, executor, агенты; общий — только процесс и SQLite). Запрос без `user_id` невозможен по сигнатуре (INV-10b).
+- Файлы на юзера: `secrets/<user_id>.session` (u1 — прежний `secrets/nod.session`), `secrets/google_token_<user_id>.json` (u1 — прежний путь). Папка памяти на Диске — у каждого своя.
+- Привязки: очки — `pairs.user_id` (код сопряжения подтверждается со страницы телефона этого юзера; INV-10d: без сопряжения — ни одного события); страница телефона — `phone_sessions.user_id`; бот — `/start` от Telegram-аккаунта с `tg_user_id` юзера → `users.bot_chat_id`. Новый юзер: `/start` в боте от неизвестного `tg_user_id` → создаётся `users` (pending) → бот присылает одноразовую ссылку на страницу телефона → Onb1 подключение Telegram; вход аккаунтом с другим `tg_user_id` — отказ.
+- WS: соединение знает свой `user_id` из токена сопряжения; рассылка (`_send_all`) — только соединениям этого юзера.
+- Лимит расхода (F25-3): учёт токенов по `user_id` за местный день; превышение → `status.agent = 'resting'` (новое значение), очки S21, бот — фраза по ключу.
+
+### F33 — языки
+- `users.ui_lang` (`ru`/`en`), `users.reader_langs` (JSON-список, по умолчанию `[ui_lang]` + языки исходящих за 7 дней). Таблица `chats(user_id, chat_id, thread_lang, PRIMARY KEY(user_id, chat_id))` — кэш детекта.
+- В каждый вызов модели, который пишет текст для юзера или собеседника, код передаёт `LangCtx {ui_lang, reader_langs, thread_lang, need_translation}`; `need_translation = thread_lang ∉ reader_langs` (решает код, не модель).
+- `Card` + `translation?: string` (перевод входящего на `ui_lang`, только при `need_translation`) и `reply_translation?: string` (перевод черновика для юзера; **уходит только оригинал**, INV-8 про оригинал). `gist`/`proposal` — на `ui_lang`, но цитаты собеседника в них не переводятся, если язык в `reader_langs`.
+- Все тексты бота и страниц — по ключам (`t(lang, key)`, `phone_text.py`, `copy.ts`); линтер литералов и паритет ru/en — в быстрых тестах.
+
+### F27 — приватность
+- `users.privacy_mode` ∈ `all` / `all_except` / `only_selected` / `helmi_folder`. Таблица `privacy_rules(id, user_id, kind 'folder'|'chat', tg_id INTEGER, effect 'allow'|'deny', title)` (заменяет `chat_rules`; миграция: blocklist → `deny`, allowlist групп → `allow`).
+- Отсечка — первая строка обработчика нового сообщения Telethon, до ИИ, БД (кроме счётчика) и логов. Каналы, боты, архив — всегда нет.
+- `read_counters(user_id, chat_id, day, count, last_at)` — только числа; неразрешённый чат не пишется вовсе («не читается · 0» строит страница по правилам).
+- REST (`/m/api`, cookie сессии): `GET /privacy` → `{mode, rules[]}`; `POST /privacy` `{mode, rules[]}` → 204, применяется к следующему сообщению; `GET /privacy/folders` → папки Telegram юзера `{id, title, chats}`; `GET /privacy/seen?day=YYYY-MM-DD` → `{chats:[{chat_id, title, count, readable}], open_texts}`; `POST /chats/{chat_id}/stop-reading` → 204: правило `deny` + стирание `memory_facts` этого чата (+ строки на Диске — по ответу Илиана) + закрытие открытых карточек чата.
+- WS: `privacy.changed {mode}`; клиент → сервер `chat.stop_reading {card_id}` (из меню карточки на очках) → тот же эффект.
+
+### F26а — режим без очков (бот)
+- Таблица `bot_cards(user_id, card_id, tg_message_id, state, PRIMARY KEY(user_id, card_id))`.
+- Карточка → сообщение бота: кто, суть, полный текст ответа, inline-кнопки `send:{card}:{sig}`, `edit:{card}:{sig}`, `skip:{card}:{sig}`, `stop:{chat}:{sig}` («Больше не читать»). `sig` = первые 16 hex HMAC-SHA256(ключ из `settings`, `user_id|card_id|action`). Чужая/старая подпись или чужой `from.id` → `answerCallbackQuery` с отказом, ноль записей (INV-10c).
+- `send` → то же `approve`, что тап на очках (очередь, окно отмены сервера); сообщение «Отправлю через 5…» с `undo:{card}:{sig}`, обновление раз в секунду; затем чек отдельным сообщением. `edit` → бот ждёт текст или голосовое → новый черновик → снова кнопки.
+- Одна поверхность: если у юзера открыто WS-соединение очков — карточка в бот не идёт (настройка `prefs.duplicate_to_bot`, по умолчанию выкл).
+
+### F28 — группы (контракт, работа — B3)
+- `GroupDigest(id, user_id, chat_id, period_start, summary /*48 ч*/, mentions_count)`; WS `group.digest {chat_id, title, line, mentions}`; ответ в группу — `reply_to_msg_id` в действии `tg.send`, чек показывает группу и сообщение.
+
+### Очки — новые события (glasses-ui, B2)
+- S20 сопряжение: до сопряжения экран «Введи код на телефоне» + 6 цифр (код как сейчас `pairs.code`).
+- S21 лимит: `status.agent = 'resting'` → «Helmi отдыхает до завтра» (персонаж Почтальон `sleep` — после pixel-artist; до него текст).
+- Меню карточки: пункт «Больше не читать этот чат» → WS `chat.stop_reading {card_id}`.
