@@ -11,8 +11,9 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import FastAPI
 
-from nod.adapters.fake import FakeCalendar, FakeTelegram
+from nod.adapters.fake import FakeCalendar, FakeDrive, FakeTelegram
 from nod.adapters.gcal import GoogleCalendar
+from nod.adapters.gdrive import GoogleDrive
 from nod.adapters.ports import PortNotConnected
 from nod.adapters.telegram import LiveTelegramPort, TelegramLink
 from nod.adapters.tg_client import TelethonClient, TgClient
@@ -27,6 +28,7 @@ from nod.gateway import Clock, Cors204, Hub, install_log_redaction, register
 from nod.google_auth import GoogleTokens, build_google_router
 from nod.ingest import Ingest
 from nod.live import LiveIngest, Route, Triage
+from nod.memory import Memory
 from nod.notify import Notifier
 from nod.queue import Queue
 from nod.replay import ReplayIngest, ReplayOutbox, load_scenario
@@ -154,6 +156,8 @@ def create_app(
         db = await open_db(":memory:" if settings.mode == "replay" else settings.db_path)
         ports = build_ports(settings, link if live else None, google)
         hub = Hub(db, Queue(db, settings.card_ttl_minutes), ports, settings, clock)
+        drive = GoogleDrive(settings, google) if live else FakeDrive()
+        app.state.memory = hub.memory = Memory(db, drive, settings)
         if live:
             hub.integrations = lambda: Integrations(
                 telegram="ok" if link.connected else "down",
