@@ -53,7 +53,7 @@ def play_step_6(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
         assert len(page["history"]) >= 1 and page["history"][0]["summary"] == edited["toast"]
         files = c.get("/m/api/files").json()
         assert [f["name"] for f in files] == [DECK[lang]] and files[0]["link"]
-        assert c.get("/m/memory").status_code == 200
+        assert 'id="files"' in c.get("/m/memory").text  # P6 shows the base, not "connect Google"
         assert not [x for x in tg.calls if x[0] != "is_chat_allowed"]  # nothing sent, no tap
         history = page["history"][0]["summary"]
         return [spec["instruction"], spec["rules"], spec["display_mode"], history, files[0]["name"]]
