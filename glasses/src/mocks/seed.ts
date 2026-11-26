@@ -1,6 +1,6 @@
 import { now as clockNow } from '../lib/clock'
 import { config } from '../config'
-import type { AgentTile, Card, Item, Receipt, Status } from '../api/types'
+import type { AgentDraft, AgentTile, Card, Item, Receipt, Status } from '../api/types'
 
 const MIN = 60_000
 
@@ -655,3 +655,42 @@ export function seedReceipts(now: Date = clockNow()): Receipt[] {
     },
   ]
 }
+
+/** Черновик агента для mock (S11): один и тот же на любую фразу. Пересказ — данные, как его отдал бы бэкенд. */
+export function seedAgentDraft(): AgentDraft & { draft_id: string } {
+  return {
+    draft_id: 'seed-draft',
+    spec: {
+      name: pick('Клиенты', 'Clients'),
+      icon_key: 'clients',
+      scope: { kind: 'all_private', chat_ids: [], chat_names: [], topic: '' },
+      triggers: ['message'],
+      instruction: pick(
+        'Отвечай клиентам про цены и сроки, сначала показывая мне черновик.',
+        'Answer clients about prices and deadlines, showing me the draft first.',
+      ),
+      rules: [],
+      allowed_actions: ['reply'],
+      when_to_call: pick(
+        'Жалобы и спорное — сразу мне.',
+        'Complaints and disputes: straight to me.',
+      ),
+      display_mode: 'cards',
+      access: [],
+    },
+    understood: {
+      where: pick('Слежу за чатами из папки «Работа».', 'I watch the chats in the Work folder.'),
+      does: pick(
+        'Про цены и сроки отвечаю сам, но сначала показываю тебе.',
+        'I answer about prices and deadlines myself, but show you first.',
+      ),
+      calls: pick('Жалобы и спорное — сразу тебе.', 'Complaints and disputes: straight to you.'),
+    },
+    assumed: ['scope'],
+    questions: [],
+  }
+}
+
+/** Вторая строка S12 в mock: что агент «запомнил» (≤ 46). */
+export const seedEditToast = (): string =>
+  pick('Писать сухо, без извинений', 'Write dry, no apologies')

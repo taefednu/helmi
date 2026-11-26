@@ -286,6 +286,11 @@ export function createLiveApi(o: LiveOptions): NodApi {
     itemAct: (itemId) =>
       send({ type: 'item.act', payload: { item_id: itemId } }) ? Promise.resolve() : offline(),
 
+    agentCreate: (draftId) =>
+      send({ type: 'agent.create', payload: { draft_id: draftId } })
+        ? Promise.resolve()
+        : offline(),
+
     clientState(fg) {
       foreground = fg
       send({ type: 'client.state', payload: { foreground: fg } })
@@ -326,7 +331,7 @@ export function createLiveApi(o: LiveOptions): NodApi {
       send({ type: 'agent.set', payload: { state } }) ? Promise.resolve() : offline(),
     clearQueue: () => (send({ type: 'queue.clear', payload: {} }) ? Promise.resolve() : offline()),
 
-    audioStart(purpose, cardId, agent) {
+    audioStart(purpose, cardId, agent, context) {
       recording = send({
         type: 'audio.start',
         payload: {
@@ -334,6 +339,7 @@ export function createLiveApi(o: LiveOptions): NodApi {
           card_id: cardId,
           agent_id: agent?.agentId,
           item_id: agent?.itemId,
+          context,
           sample_rate: AUDIO_SAMPLE_RATE,
         },
       })

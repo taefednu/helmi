@@ -361,6 +361,27 @@ describe('audio', () => {
   })
 })
 
+describe('CP4 agents by voice', () => {
+  it('audio.start carries the screen context; tap on S11 sends agent.create with the draft id', async () => {
+    const t = setup()
+    await flush()
+    last().push(hello)
+    t.api.audioStart('command', undefined, undefined, 'home')
+    t.api.audioStart('command', undefined, undefined, 'clients')
+    await t.api.agentCreate('d1')
+    const sent = last().json()
+    expect(sent.map((x) => x.payload)).toEqual(
+      expect.arrayContaining([
+        { purpose: 'command', context: 'home', sample_rate: 16000 },
+        { purpose: 'command', context: 'clients', sample_rate: 16000 },
+        { draft_id: 'd1' },
+      ]),
+    )
+    expect(sent.at(-1)?.type).toBe('agent.create')
+    t.stop()
+  })
+})
+
 describe('REST and 401', () => {
   it('fetchQueue sends Bearer', async () => {
     const t = setup({ fetch: () => Promise.resolve(Response.json(s.queue)) })

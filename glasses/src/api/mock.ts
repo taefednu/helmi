@@ -1,7 +1,15 @@
 import { TIMERS, config } from '../config'
 import { copy } from '../copy'
 import { BUDGET, fit } from '../lib/budget'
-import { seed, seedAgentCards, seedAgents, seedItems, seedReceipts } from '../mocks/seed'
+import {
+  seed,
+  seedAgentCards,
+  seedAgentDraft,
+  seedAgents,
+  seedEditToast,
+  seedItems,
+  seedReceipts,
+} from '../mocks/seed'
 import type { NodApi } from './client'
 import {
   PHOTO_UNAVAILABLE,
@@ -57,8 +65,11 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
     purpose: 'command' | 'edit' | 'agent'
     cardId?: string
     itemId?: string
+    context?: string
     frames: number
   } | null = null
+  // Плитки живут здесь, чтобы созданный голосом агент появился в `agents`, как у сервера.
+  let tiles = seedAgents()
   let runSeq = 0
   const cancels = new Set<() => void>()
   /** Окно отмены по карточке: пока оно открыто, card.done не придёт. */
@@ -149,7 +160,7 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       queue: queue(),
       recent: [],
       now: config.demoNow.toISOString(),
-      agents: seedAgents(),
+      agents: tiles,
       items: seedItems(),
     },
   })
@@ -318,8 +329,35 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       return Promise.resolve()
     },
 
-    audioStart(purpose, cardId, agent) {
-      rec = { purpose, cardId, itemId: agent?.itemId, frames: 0 }
+    audioStart(purpose, cardId, agent, context) {
+      rec = { purpose, cardId, itemId: agent?.itemId, context, frames: 0 }
+    },
+
+    agentCreate(draftId) {
+      const draft = seedAgentDraft()
+      if (draftId !== draft.draft_id) {
+        emit({ type: 'error', payload: { code: 'unknown_draft', message: 'unknown draft' } })
+        return Promise.resolve()
+      }
+      // Агент с тем же именем уже есть (mock): остаётся его id и дела, плитка обновляется на месте.
+      const same = tiles.find((a) => a.name === draft.spec.name)
+      const tile = {
+        id: same?.id ?? `voice-${tiles.length + 1}`,
+        name: draft.spec.name,
+        icon_key: draft.spec.icon_key,
+        line: same?.line ?? '',
+        needs_you: same?.needs_you ?? 0,
+        display_mode: draft.spec.display_mode,
+      }
+      tiles = same ? tiles.map((a) => (a === same ? tile : a)) : [...tiles, tile]
+      play(
+        [
+          { type: 'agent.created', payload: { agent_id: tile.id } },
+          { type: 'agents', payload: { agents: tiles } },
+        ],
+        stepMs,
+      )
+      return Promise.resolve()
     },
     audioFrame() {
       if (rec) rec.frames++
@@ -329,6 +367,27 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       rec = null
       if (!r) return
       // Кадров могло не быть (симулятор без микрофона) — mock всё равно отвечает.
+      if (r.purpose === 'command' && r.context === 'home') {
+        play([{ type: 'agent.draft', payload: seedAgentDraft() }], stepMs)
+        return
+      }
+      if (r.purpose === 'command' && r.context !== undefined) {
+        const id = r.context
+        if (!tiles.some((a) => a.id === id)) {
+          emit({ type: 'error', payload: { code: 'unknown_agent', message: 'unknown agent' } })
+          return
+        }
+        play(
+          [
+            {
+              type: 'agent.edited',
+              payload: { agent_id: id, history_id: `h-${++runSeq}`, toast: seedEditToast() },
+            },
+          ],
+          stepMs,
+        )
+        return
+      }
       if (r.purpose === 'command') {
         const run = ++runSeq
         const fresh = data.commands.map((c) => ({ ...c, id: `${c.id}-${run}` }))

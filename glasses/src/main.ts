@@ -30,6 +30,7 @@ const quietApi: NodApi = {
   clientState: () => undefined,
   setAgent: () => Promise.resolve(),
   clearQueue: () => Promise.resolve(),
+  agentCreate: () => Promise.resolve(),
   audioStart: () => undefined,
   audioFrame: () => undefined,
   audioEnd: () => undefined,

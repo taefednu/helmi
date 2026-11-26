@@ -19,6 +19,7 @@ function fakes() {
     clientState: vi.fn(),
     setAgent: vi.fn(() => Promise.resolve()),
     clearQueue: vi.fn(() => Promise.resolve()),
+    agentCreate: vi.fn(() => Promise.resolve()),
     audioStart: vi.fn(),
     audioFrame: vi.fn(),
     audioEnd: vi.fn(),
@@ -239,9 +240,11 @@ describe('createApp failures', () => {
     await app.dispatch({ kind: 'open_agent', agentId: 'errands' })
     await app.dispatch({ kind: 'gesture', gesture: 'long_press' })
     const id = currentItem(app.state())?.id
-    expect(d.api.audioStart).toHaveBeenCalledWith('agent', undefined, {
-      agentId: 'errands',
-      itemId: id,
-    })
+    expect(d.api.audioStart).toHaveBeenCalledWith(
+      'agent',
+      undefined,
+      { agentId: 'errands', itemId: id },
+      undefined,
+    )
   })
 })
