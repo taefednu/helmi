@@ -16,7 +16,15 @@ const texts = (s: AppState): string =>
     .join('\n')
 
 /** Экраны без серверных данных: весь их текст — из copy.ts. */
-const SCREENS = ['idle', 'listening', 'thinking', 'failed', 'offline', 'pairing', 'receipt'] as const
+const SCREENS = [
+  'idle',
+  'listening',
+  'thinking',
+  'failed',
+  'offline',
+  'pairing',
+  'receipt',
+] as const
 const state = (screen: (typeof SCREENS)[number]): AppState => ({
   ...initialState(screen === 'pairing' ? 'pairing' : 'idle'),
   screen,
@@ -56,6 +64,22 @@ describe('F21-1: language switches at runtime', () => {
     expect(texts(state('receipt'))).toContain(copy.agent.names.inbox)
     setLang('en')
     expect(texts(state('receipt'))).toContain(copy.agent.names.inbox)
+  })
+
+  it('a restored snapshot sets the language before hello', () => {
+    setLang('en')
+    reduce(state('idle'), {
+      kind: 'restored',
+      snapshot: { queue: [], status: { ...seed(NOW).status, lang: 'ru' } },
+    })
+    expect(getLang()).toBe('ru')
+  })
+
+  it('a language change is persisted; an unchanged one is not', () => {
+    const ru = reduce(state('idle'), status('ru'))
+    expect(ru.effects).toContainEqual({ kind: 'persist' })
+    const again = reduce(ru.state, status('ru'))
+    expect(again.effects).not.toContainEqual({ kind: 'persist' })
   })
 
   it('hello carries the language too', () => {
