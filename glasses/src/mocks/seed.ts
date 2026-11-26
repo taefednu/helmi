@@ -1,11 +1,11 @@
 import { now as clockNow } from '../lib/clock'
-import { config } from '../config'
+import { getLang } from '../copy'
 import type { AgentDraft, AgentTile, Card, Item, Receipt, Status } from '../api/types'
 
 const MIN = 60_000
 
 /** Язык видимых текстов mock: те же VITE_NOD_LANG, что у `copy`, чтобы экран не был смешанным. */
-const pick = <T>(ru: T, en: T): T => (config.lang === 'ru' ? ru : en)
+const pick = <T>(ru: T, en: T): T => (getLang() === 'ru' ? ru : en)
 
 /** Питч на ~3 минуты для S14 (суфлёр): несколько кусков по ≤ 280 символов. */
 const PITCH_RU =

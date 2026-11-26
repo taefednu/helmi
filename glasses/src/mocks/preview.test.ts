@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { PREVIEW_SCREENS, TIMERS } from '../config'
-import { copy } from '../copy'
+import { afterEach, describe, expect, it } from 'vitest'
+import { PREVIEW_SCREENS, TIMERS, config } from '../config'
+import { copy, getLang, setLang } from '../copy'
 import { pageFor } from '../ui/screens'
 import { agentItems, currentItem, initialState, reduce, type AppState } from '../state/machine'
 import { lenientMic, previewEvents, previewMic, previewStart } from './preview'
@@ -11,6 +11,8 @@ const run = (screen: (typeof PREVIEW_SCREENS)[number]): AppState =>
     (s, e) => reduce(s, e).state,
     initialState(previewStart(screen)),
   )
+
+afterEach(() => setLang(config.lang)) // lang_* меняют язык copy
 
 describe('preview', () => {
   it.each(PREVIEW_SCREENS)('%s reaches its own screen', (screen) => {
@@ -36,6 +38,8 @@ describe('preview', () => {
       pitch_prompter: 'item',
       pitch_prompter_next: 'item',
       new_agent: 'newagent',
+      lang_en: 'idle',
+      lang_ru: 'idle',
     }
     expect(run(screen).screen).toBe(own[screen] ?? screen)
   })
@@ -103,6 +107,13 @@ describe('preview', () => {
     expect(run('failed').failureText).not.toBe('')
     expect(run('done').doneSummary.length).toBeGreaterThan(0)
   })
+  it('F21-1: lang_en / lang_ru switch the language through the status event', () => {
+    run('lang_en')
+    expect(getLang()).toBe('en')
+    run('lang_ru')
+    expect(getLang()).toBe('ru')
+  })
+
   it('pairing shows a 6-digit code and the url, both inside copy budgets untruncated', () => {
     const { code, url } = run('pairing').pairing
     expect(code).toMatch(/^\d{6}$/)

@@ -1,5 +1,4 @@
-import { config } from '../../config'
-import { copy, dictionaries } from '../../copy'
+import { copy, dictionaries, getLang, type Lang } from '../../copy'
 import type { Card } from '../../api/types'
 import { BUDGET, fit, lines } from '../../lib/budget'
 import type { AppState } from '../../state/machine'
@@ -15,7 +14,7 @@ const SUMMARY_LINE = 48
 export function doneLines(
   card: Card | undefined,
   summary: string[],
-  lang: 'en' | 'ru' = config.lang,
+  lang: Lang = getLang(),
 ): string[] {
   const t = dictionaries[lang]
   if (!card || card.actions.length === 0) return summary

@@ -17,7 +17,7 @@ import {
   UNDO_RESERVE_MS,
   config,
 } from '../config'
-import { copy } from '../copy'
+import { copy, setLang } from '../copy'
 import { chunkText } from '../lib/budget'
 import { SEND_LINES, paginate, readPages, replyPages } from '../ui/reply'
 import type { AppEvent, Effect, MenuAction } from './events'
@@ -1000,6 +1000,14 @@ function syncUndo(s: AppState): AppState {
 }
 
 function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event']): AppState {
+  // F21-1: язык меняется до любого текста этого события; экран перерисует dispatch.
+  const lang =
+    ev.type === 'hello'
+      ? ev.payload.status.lang
+      : ev.type === 'status'
+        ? ev.payload.lang
+        : undefined
+  if (lang) setLang(lang)
   switch (ev.type) {
     case 'hello': {
       // Итоги из recent показываем только для карточек, которые клиент уже отправил на выполнение.

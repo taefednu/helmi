@@ -175,6 +175,8 @@ export const Status = z.object({
   incoming: z.number().int(),
   incoming_from: z.string().max(24).optional(),
   // ai — движок агента (нет ключа Anthropic → down). Необязателен: старые снимки в localStorage его не имеют.
+  // F21-1: язык интерфейса с телефона; необязателен (mock и старые снимки без него).
+  lang: z.enum(['en', 'ru']).optional(),
   integrations: z.object({
     telegram: Health,
     calendar: Health,
