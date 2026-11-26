@@ -207,7 +207,9 @@ class CardFailedPayload(_Model):
     retry: Literal[True] | None = None
 
 
-ErrorCode = Literal["stale_card", "unknown_card", "bad_request", "unauthorized", "internal"]
+ErrorCode = Literal[
+    "stale_card", "unknown_card", "unknown_item", "bad_request", "unauthorized", "internal"
+]
 
 
 class ErrorPayload(_Model):
@@ -224,6 +226,10 @@ class CardDecidePayload(_Model):
 class CardLookPayload(_Model):
     card_id: str
     version: int = Field(ge=1)
+
+
+class ItemActPayload(_Model):
+    item_id: str
 
 
 class AudioStartPayload(_Model):
@@ -313,6 +319,11 @@ class CardLookEvent(_Model):
     payload: CardLookPayload
 
 
+class ItemActEvent(_Model):
+    type: Literal["item.act"]
+    payload: ItemActPayload
+
+
 class AudioStartEvent(_Model):
     type: Literal["audio.start"]
     payload: AudioStartPayload
@@ -367,6 +378,7 @@ ServerEvent = Annotated[
 ClientEvent = Annotated[
     CardDecideEvent
     | CardLookEvent
+    | ItemActEvent
     | AudioStartEvent
     | AudioEndEvent
     | AudioCancelEvent

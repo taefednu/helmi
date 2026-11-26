@@ -44,6 +44,7 @@ from nod.schemas import (
     DecideRequest,
     Integrations,
     Item,
+    ItemActPayload,
     PairConfirmRequest,
     Status,
     client_event_adapter,
@@ -169,6 +170,8 @@ class Hub:
         self.agent_voice: Callable[[str, bytes], Awaitable[None]] | None = None
         self.executed: Callable[[str, ExecResult], Awaitable[None]] | None = None
         self.tick: Callable[[], Awaitable[None]] | None = None
+        # live: item.act (tap on an item without a card); False = nothing to start
+        self.item_act: Callable[[str], Awaitable[bool]] | None = None
         # live: a card ended without a send (skipped, expired, cleared): its item goes on waiting
         self.ended: Callable[[Card], Awaitable[None]] | None = None
         # live + bot token: runs for a new pending card (F3); never blocks the broadcast
@@ -606,6 +609,8 @@ class Hub:
             await self._ws_decide(conn, p)
         elif isinstance(p, CardLookPayload):
             await self._ws_look(conn, p)
+        elif isinstance(p, ItemActPayload):
+            await self._ws_item_act(conn, p)
         elif isinstance(p, ClientStatePayload):
             conn.foreground = p.foreground
         elif isinstance(p, AgentSetPayload):
@@ -648,6 +653,26 @@ class Hub:
             await conn.error("stale_card", "stale card")
         if res.card is not None and res.outcome in ("stale", "already"):
             await conn.send("card.update", self.view(res.card))
+
+    async def _ws_item_act(self, conn: Conn, p: ItemActPayload) -> None:
+        if await self.items.get(p.item_id) is None:
+            await conn.error("unknown_item", "unknown item")
+        elif self.agent == "paused" or self.item_act is None:  # the AI does nothing while paused
+            await conn.error("bad_request", "item action unavailable")
+        else:
+            self.spawn(self._item_act(conn, p.item_id, self.item_act))
+
+    async def _item_act(
+        self, conn: Conn, item_id: str, run: Callable[[str], Awaitable[bool]]
+    ) -> None:
+        try:
+            if await run(item_id):
+                return
+            err = ("bad_request", "nothing to do")
+        except Exception as e:
+            log.error("item.act failed: %s", type(e).__name__)
+            err = ("internal", "item action failed")
+        await conn.error(*err)
 
     async def _ws_look(self, conn: Conn, p: CardLookPayload) -> None:
         outcome, card = await self.look(p.card_id, p.version)

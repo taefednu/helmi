@@ -92,7 +92,7 @@ interface Status {
 | `card.update` | `Card` | правка голосом, смена статуса |
 | `card.done` | `{ card_id, summary: string[] }` | исполнено, строки для экрана DONE |
 | `card.failed` | `{ card_id, error: string }` | короткая причина ≤80 |
-| `error` | `{ code, message }` | ошибка; `code` ∈ `stale_card`, `unknown_card`, `bad_request`, `unauthorized`, `internal` |
+| `error` | `{ code, message }` | ошибка; `code` ∈ `stale_card`, `unknown_card`, `unknown_item`, `bad_request`, `unauthorized`, `internal` |
 
 ## Клиент → сервер (WS)
 
@@ -223,3 +223,4 @@ interface Receipt {           // чек «что ушло» (F4, S8) — соб�
 | — | v2 CP1.5 (26.11): `Card.has_voice?` (не хранится), `Item.with?` (шапка S7) |
 | — | v2 CP2 (26.11): `audio.start {purpose:'agent'}` без `item_id` → `bad_request` (правка самого агента — CP4). Карточка дела пропущена/устарела → дело `waiting`, `card_id` снят. `item.act` для дела без карточки |
 | — | v2 CP2: error ≤ 80 (`card.failed.error`, `Card.error`/`RecentResult.error`; было 40). Таймаут отправки: «Не знаю, ушло ли {имя ≤24}. Проверь в Telegram.» без `retry` |
+| — | v2 CP2: код `error` `unknown_item` (`item.act` с неизвестным `item_id`); `item.act` на паузе, для дела с карточкой или без дела-поручения → `bad_request` |

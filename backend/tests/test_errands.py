@@ -24,7 +24,7 @@ from nod.errands import Errand, Errands
 from nod.executor import Ports
 from nod.gateway import Conn, Hub
 from nod.queue import Queue
-from nod.schemas import AudioStartPayload, Card, Item
+from nod.schemas import AudioStartPayload, Card, Item, client_event_adapter
 from nod.settings import Settings
 from tests.fake_tg import FakeTg
 from tests.test_agent_support import FakeClient, FakeReader, reply, use
@@ -390,3 +390,42 @@ async def test_waiting_item_after_send_and_after_no_proposal_has_the_remind_ask(
     assert e is not None
     await env.errands.on_reply(e, [])
     assert (await env.item()).ask == "Remind them now?"
+
+
+async def act(env: Env, item_id: str) -> None:
+    ev = client_event_adapter.validate_json(
+        json.dumps({"type": "item.act", "payload": {"item_id": item_id}})
+    )
+    await env.hub._handle(Conn(env.ws), ev.type, ev.payload)  # type: ignore[arg-type]  # pyright: ignore
+    await asyncio.gather(*list(env.hub._tasks))  # pyright: ignore[reportPrivateUsage]
+
+
+async def test_item_act_reminds_without_counting_toward_the_nudge_cap(make: Any) -> None:
+    env: Env = await make(*nudge_script(4))
+    await env.waiting(4, T0)
+    for i in range(4):  # more than the cap of 3 a day: manual taps are not nudges
+        await act(env, f"i{i}")
+    it = await env.item("i3")
+    assert it.state == "waiting" and it.card_id is not None and it.ask == "Remind them now?"
+    assert len(await env.hub.queue.active()) == 4
+    assert await env.errands.store.nudges_on("2026-11-26") == 0
+    env.clock.t = T0 + timedelta(hours=25)
+    await env.errands.tick()  # the tap counts as the reminder: no automatic one on top
+    assert len(env.client.messages.calls) == 4
+
+
+async def test_item_act_unknown_paused_and_item_with_card_are_refused(make: Any) -> None:
+    env: Env = await make(*nudge_script(1))
+    await env.waiting(1, T0)
+    await act(env, "nope")
+    assert env.ws.frames[-1]["payload"]["code"] == "unknown_item"
+    env.hub.agent = "paused"
+    await act(env, "i0")
+    assert env.ws.frames[-1]["payload"]["code"] == "bad_request"
+    assert env.client.messages.calls == []
+    env.hub.agent = "live"
+    await act(env, "i0")
+    n = len(env.client.messages.calls)
+    await act(env, "i0")  # the card exists now: nothing to start
+    assert len(env.client.messages.calls) == n == 1
+    assert env.ws.frames[-1]["payload"]["code"] == "bad_request"
