@@ -367,6 +367,17 @@ async def test_inv6_incoming_outside_the_policy_never_reaches_the_detector(
     assert [d for d, _ in e.calls] == ["theirs"]
 
 
+# tz: F9-2
+async def test_incoming_in_an_allowlisted_group_is_not_read_for_promises(
+    make: Callable[..., Any],
+) -> None:
+    e: Env = await make(group_allowlist="9")
+    e.verdicts = [found(), found()]
+    assert await e.incoming("акты будут в пятницу", chat=ChatInfo("group", 9, -9)) == []
+    assert e.calls == []  # a nudge card would otherwise be proposed into a group
+    assert len(await e.incoming("акты будут в пятницу", msg_id=77)) == 1  # private: read
+
+
 # tz: INV-7
 async def test_inv7_paused_while_the_series_is_open_makes_no_detector_call(
     make: Callable[..., Any],

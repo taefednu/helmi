@@ -111,6 +111,7 @@ class _Series:
     busy: int = 0  # voice messages still being transcribed
     photo_msg: int | None = None  # the last photo message of the series (id only, no bytes)
     ids: list[int | None] = field(default_factory=lambda: list[int | None]())  # msg id per item
+    private: bool = False  # a private chat: only there promises are looked for (F9)
 
 
 @dataclass(frozen=True)
@@ -298,11 +299,13 @@ class LiveIngest:
             self._wake.set()
 
     # ── series ───────────────────────────────────────────────────────────
-    def _series(self, chat_id: str, title: str, sender: str, msg_id: int | None) -> _Series:
+    def _series(
+        self, chat_id: str, title: str, sender: str, msg_id: int | None, private: bool = False
+    ) -> _Series:
         now = self._clock()
         s = self._open.get(chat_id)
         if s is None:
-            s = self._open[chat_id] = _Series(chat_id, title, sender, now, now)
+            s = self._open[chat_id] = _Series(chat_id, title, sender, now, now, private=private)
         s.sender = sender  # the last writer
         s.last, s.last_msg_id = now, msg_id if msg_id is not None else s.last_msg_id
         if s.first_msg_id is None:
@@ -321,7 +324,9 @@ class LiveIngest:
             if self.stt is None:
                 log.info("voice message %s skipped: STT not configured", m.msg_id)
                 return
-            s = self._series(chat_id, m.chat_title, m.sender_name, m.msg_id)
+            s = self._series(
+                chat_id, m.chat_title, m.sender_name, m.msg_id, m.chat.kind == "private"
+            )
             slot = len(s.items)
             s.items.append(None)  # keeps the order while the audio is transcribed
             s.ids.append(m.msg_id)
@@ -348,7 +353,7 @@ class LiveIngest:
             item = SeriesItem("text", m.text, sender=m.sender_name)
         else:
             return
-        s = self._series(chat_id, m.chat_title, m.sender_name, m.msg_id)
+        s = self._series(chat_id, m.chat_title, m.sender_name, m.msg_id, m.chat.kind == "private")
         if m.photo:
             s.photo_msg = m.msg_id
         s.items.append(item)
@@ -429,7 +434,9 @@ class LiveIngest:
         if self._agent is None:  # dev inject without Telegram: nothing can read the chat
             log.info("series chat=%s dropped: no Telegram", s.chat_id)
             return
-        if self._promises is not None and s.last_msg_id is not None:  # F9: before triage, a
+        if (
+            self._promises is not None and s.private and s.last_msg_id is not None
+        ):  # F9: before triage, a
             text = "\n".join(i.text for i in items if i.text and i.text != VOICE_LOST)  # "fyi" is
             if text:  # exactly what a promise looks like
                 self.hub.spawn(
@@ -523,7 +530,9 @@ class LiveIngest:
         now = self._clock()
         for item, msg_id in pairs:
             sender = item.sender or s.sender
-            one = _Series(s.chat_id, s.title, sender, now, now, [item], ids=[msg_id])
+            one = _Series(
+                s.chat_id, s.title, sender, now, now, [item], ids=[msg_id], private=s.private
+            )
             one.last_msg_id = one.first_msg_id = msg_id
             if item.kind == "photo":
                 one.photo_msg = msg_id
@@ -580,12 +589,14 @@ class LiveIngest:
                 if not got:
                     continue
                 title = await self._attached.title(chat_id)
+                private = (await self._attached.chat_info(chat_id)).kind == "private"
             except Exception as e:
                 log.error("catch-up chat=%s not read: %s", chat_id, type(e).__name__)
                 continue
             now = self._clock()
             items = [SeriesItem("text", m.text, sender=m.sender) for m in got]
             s = _Series(chat_id, title, got[-1].sender, now, now, list(items), got[-1].msg_id)  # pyright: ignore[reportArgumentType]
+            s.private = private
             s.ids = [m.msg_id for m in got]
             self._closing.append(s)
             self.hub.spawn(self._process(s))
