@@ -157,6 +157,7 @@ class LiveIngest:
         series by hand with ``close_due``."""
         self.hub, self.stt = hub, stt
         self.runtime, self.triage_fn, self.route_fn = runtime, triage_fn, route_fn
+        hub.ctl.route = route_fn  # a hold on the home screen is told apart by meaning (F18)
         self._errands: Errands | None = None
         self.promise_fn = promise_fn
         self._promises: Promises | None = None

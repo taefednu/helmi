@@ -154,6 +154,73 @@ async def test_every_limited_field_of_a_draft_is_fitted_never_rejected() -> None
     assert "at most 46 characters" in DRAFT_SYSTEM  # the model is asked first
 
 
+class _StubIngest:
+    def __init__(self) -> None:
+        self.commands: list[str] = []
+
+    async def command(self, text: str) -> None:
+        self.commands.append(text)
+
+
+class _StubHub:
+    def __init__(self) -> None:
+        self.ingest = _StubIngest()
+        self.published: list[str] = []
+
+    async def publish(self, type_: str, payload: dict[str, Any]) -> None:
+        self.published.append(type_)
+
+
+# tz: F18 (review CP4 #2, decision 26.11)
+@pytest.mark.parametrize(
+    ("kind", "draft_made"), [("agent", True), ("errand", False), ("command", False)]
+)
+async def test_a_hold_on_home_is_told_apart_by_meaning(kind: str, draft_made: bool) -> None:
+    from nod.agent.triage import VoiceRoute
+    from nod.agent_ctl import AgentCtl
+
+    hub = _StubHub()
+    ctl = AgentCtl(cast("Hub", hub))
+    ctl.builder = builder(draft_json())[0]
+
+    async def route(text: str) -> VoiceRoute:
+        return VoiceRoute(kind=kind, counterpart="Alina", goal="g")  # type: ignore[arg-type]
+
+    ctl.route = route
+    await ctl.on_command("фраза", "home")
+    assert (hub.published == ["agent.draft"]) is draft_made
+    assert hub.ingest.commands == ([] if draft_made else ["фраза"])  # the ordinary path
+
+
+# tz: F18
+async def test_a_hold_on_home_that_cannot_be_told_is_a_draft() -> None:
+    from nod.agent_ctl import AgentCtl
+
+    hub = _StubHub()
+    ctl = AgentCtl(cast("Hub", hub))
+    ctl.builder = builder(draft_json())[0]
+
+    async def broken(text: str) -> Any:
+        raise AgentError("timeout")
+
+    ctl.route = broken
+    await ctl.on_command("фраза", "home")
+    assert hub.published == ["agent.draft"] and hub.ingest.commands == []
+
+
+# tz: F18: the prompt really names the three classes
+async def test_the_route_prompt_has_the_agent_class() -> None:
+    from nod.agent.triage import ROUTE_SYSTEM, route_voice
+
+    client = FakeClient(
+        reply(text('{"kind": "agent", "counterpart": "", "goal": ""}'), stop="end_turn")
+    )
+    got = await route_voice(client, "haiku", "сделай агента, который отвечает клиентам", 5)  # type: ignore[arg-type]
+    assert got.kind == "agent"
+    for words in ('kind is "agent"', '"errand"', '"command"', "сделай агента"):
+        assert words in ROUTE_SYSTEM
+
+
 # tz: F11-1 (UX audit: no cut mid-word, first person)
 async def test_does_is_cut_at_a_word_and_the_prompt_asks_for_the_first_person() -> None:
     body = json.loads(draft_json())
@@ -164,7 +231,7 @@ async def test_does_is_cut_at_a_word_and_the_prompt_asks_for_the_first_person() 
 
 
 # tz: F11-1 (review CP4 #3)
-async def test_chat_names_resolve_by_exact_unique_title_and_unfound_ones_are_flagged(
+async def test_a_group_binds_by_exact_title_a_private_chat_only_by_username(
     make_series: Callable[..., Series],
 ) -> None:
     from nod.adapters.tg_client import Dialog
@@ -172,7 +239,7 @@ async def test_chat_names_resolve_by_exact_unique_title_and_unfound_ones_are_fla
     s = make_series()
     hub = _hub(s)
     found = [
-        Dialog("11", "Alina", "private"), Dialog("12", "Alina Petrova", "private"),
+        Dialog("11", "Мама", "private"), Dialog("12", "Alina Petrova", "private", ("alina_p",)),
         Dialog("-5", "Работа", "group"), Dialog("-6", "Работа", "group"),
         Dialog("-7", "Team", "group"), Dialog("-8", "Team news", "channel"),
     ]  # fmt: skip
@@ -182,13 +249,16 @@ async def test_chat_names_resolve_by_exact_unique_title_and_unfound_ones_are_fla
 
     hub.ctl.dialogs = dialogs
     chats = spec_json(
-        scope={"kind": "chats", "chat_ids": [], "chat_names": ["alina", "Работа", "Team", "Bob"],
-               "topic": ""},
+        scope={"kind": "chats", "chat_ids": [], "topic": "",
+               "chat_names": ["мама", "@Alina_P", "Alina Petrova", "Работа", "Team", "Bob"]},
     )  # fmt: skip
     hub.ctl.builder = builder(*[draft_json(spec=chats)] * 2)[0]
     d = await hub.ctl.draft("x")
-    assert d.spec.scope.chat_ids == ["11", "-7"]  # exact title; two «Работа» are ambiguous
-    assert d.understood.where == "No chat found: Работа, Bob" and "scope" in d.assumed
+    assert d.spec.scope.chat_ids == ["12", "-7"]  # @username and a unique group title only
+    assert d.spec.scope.chat_names == [  # who is bound is visible; «Мама» is not bound
+        "мама", "Alina Petrova (@alina_p)", "Alina Petrova", "Работа", "Team", "Bob"
+    ]
+    assert d.understood.where.startswith("No chat found: мама") and "scope" in d.assumed
     hub.ctl.dialogs = None  # Telegram off: nothing resolves, nothing is guessed
     d = await hub.ctl.draft("x")
     assert d.spec.scope.chat_ids == []

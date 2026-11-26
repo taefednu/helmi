@@ -20,6 +20,7 @@ from nod.agent.spec import (
     apply_answers,
     scope_line,
 )
+from nod.agent.triage import VoiceRoute
 from nod.agents import AgentDetail, Source
 from nod.display import fit
 from nod.schemas import DraftAnswer
@@ -35,32 +36,46 @@ class AgentCtl:
         self.hub = hub
         self.builder: Builder | None = None  # None: no Anthropic key
         self._drafts = OrderedDict[str, AgentDraft]()
-        self.dialogs: Callable[[str, int], Awaitable[list[Dialog]]] | None = None  # live only
+        self.route: Callable[[str], Awaitable[VoiceRoute]] | None = None  # live only
+        self.dialogs:Callable[[str, int], Awaitable[list[Dialog]]] | None = None  # live only
 
     async def resolve(self, spec: AgentSpec) -> tuple[AgentSpec, list[str]]:
-        """Chat names of a ``chats`` scope -> chat ids by an EXACT, unique title among the
-        private chats and groups of the user's Telegram. Names that cannot be resolved stay as
-        names (a group still matches by title, a private chat never does) and are returned."""
+        """Chat names of a ``chats`` scope -> chat ids. A GROUP by its exact, unique title; a
+        PRIVATE chat only by an exact ``@username`` (a display name is anyone's to choose: a
+        stranger can call himself «Мама»). Resolved names become «Title (@user)» so the user
+        sees who is bound; the rest stay as typed and are returned (a group still matches by
+        title at routing, a private chat never does)."""
         sc = spec.scope
         if sc.kind != "chats" or not sc.chat_names:
             return spec, []
-        ids, unresolved = list(sc.chat_ids), list[str]()
+        ids, names, unresolved = list(sc.chat_ids), list[str](), list[str]()
         for name in sc.chat_names:
+            by_user = name.strip().startswith("@")
+            want = name.strip().removeprefix("@").casefold()
             found: list[Dialog] = []
             try:
                 if self.dialogs:
-                    found = await self.dialogs(name, self.hub.settings.phone_dialogs_max)
+                    query = "" if by_user else name
+                    found = await self.dialogs(query, self.hub.settings.phone_dialogs_max)
             except Exception:  # Telegram down or flood-waiting: the names stay unresolved
                 pass
-            same = [
-                d for d in found
-                if d.kind in ("private", "group") and d.title.casefold() == name.casefold()
-            ]  # fmt: skip
+            if by_user:
+                same = [
+                    d for d in found
+                    if d.kind == "private" and want in {u.casefold() for u in d.usernames}
+                ]  # fmt: skip
+            else:
+                same = [d for d in found if d.kind == "group" and d.title.casefold() == want]
             if len(same) == 1:
-                ids.append(same[0].chat_id)
+                d = same[0]
+                ids.append(d.chat_id)
+                names.append(f"{d.title} (@{d.usernames[0]})" if d.usernames else d.title)
             else:
                 unresolved.append(name)
-        scope = sc.model_copy(update={"chat_ids": list(dict.fromkeys(ids))})
+                names.append(name)
+        scope = sc.model_copy(
+            update={"chat_ids": list(dict.fromkeys(ids)), "chat_names": list(dict.fromkeys(names))}
+        )
         return spec.model_copy(update={"scope": scope}), unresolved
 
     async def draft(self, text: str) -> AgentDraft:
@@ -70,20 +85,35 @@ class AgentCtl:
             raise AgentError("ai_off")
         d = await self.builder.draft(text)
         spec, unresolved = await self.resolve(d.spec)
-        if not unresolved:
+        if spec.scope.kind != "chats":
             return d.model_copy(update={"spec": spec})
         where = scope_line(self.hub.settings.ui_lang, spec.scope, unresolved)
         return d.model_copy(
             update={
                 "spec": spec,
                 "understood": d.understood.model_copy(update={"where": fit(where, UNDERSTOOD_MAX)}),
-                "assumed": list(dict.fromkeys([*d.assumed, "scope"])),
+                "assumed": list(dict.fromkeys([*d.assumed, *(["scope"] if unresolved else [])])),
             }
         )
+
+    async def _not_an_agent(self, text: str) -> bool:
+        """The hold on the home screen: «make an agent that…» is a draft; an errand («agree with
+        Alina on Saturday») and any other command go the ordinary way. No router, or it cannot
+        tell: a draft (shown, nothing is created until the tap)."""
+        if self.route is None or self.hub.ingest is None:
+            return False
+        try:
+            return (await self.route(text)).kind != "agent"
+        except AgentError:
+            return False
 
     async def on_command(self, text: str, context: str) -> None:
         """A spoken command with a screen context: ``home`` creates, an agent id edits."""
         if context == "home":
+            if await self._not_an_agent(text):  # an errand or a plain command: the usual path
+                assert self.hub.ingest is not None
+                await self.hub.ingest.command(text)
+                return
             draft = await self.draft(text)
             draft_id = str(ULID())
             self._drafts[draft_id] = draft
