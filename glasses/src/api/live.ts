@@ -318,6 +318,12 @@ export function createLiveApi(o: LiveOptions): NodApi {
       return Promise.resolve()
     },
 
+    stopReading(cardId) {
+      return send({ type: 'chat.stop_reading', payload: { card_id: cardId } })
+        ? Promise.resolve()
+        : offline()
+    },
+
     split(cardId, version) {
       return send({ type: 'card.decide', payload: { card_id: cardId, decision: 'split', version } })
         ? Promise.resolve()

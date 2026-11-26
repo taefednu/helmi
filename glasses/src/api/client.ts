@@ -30,6 +30,8 @@ export interface NodApi {
   look(cardId: string, version: number): Promise<void>
   /** «Split»: серия из ≥ 2 сообщений → исходная карточка skipped, по сообщению приходят новые card.new. */
   split(cardId: string, version: number): Promise<void>
+  /** «Больше не читать этот чат» (F27): бэкенд закрывает карточки чата, ответ — card.update skipped. */
+  stopReading(cardId: string): Promise<void>
   setAgent(state: 'live' | 'paused'): Promise<void>
   clearQueue(): Promise<void>
   /** S7 ▶ у дела без карточки («Напомнить им сейчас?»): бэкенд готовит карточку, ответ — item.upsert. */

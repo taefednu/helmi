@@ -2,7 +2,16 @@ import type { Card, Item, Receipt, ServerEvent } from '../api/types'
 
 /** Пункты контекстного меню (glasses-ux.md §Контекстное меню). ID для SDK — в описании меню в ui/. */
 export type MenuAction =
-  'command' | 'pause' | 'resume' | 'clear' | 'refresh' | 'look' | 'split' | 'importance' | 'people'
+  | 'command'
+  | 'pause'
+  | 'resume'
+  | 'clear'
+  | 'refresh'
+  | 'look'
+  | 'split'
+  | 'importance'
+  | 'people'
+  | 'stop_reading'
 
 /** Всё, что меняет состояние очков. Жесты уже нормализованы из событий SDK (input/). */
 export type AppEvent =
@@ -40,6 +49,7 @@ export type Effect =
   | { kind: 'fetch_receipt'; id: string } // S8: GET /api/receipts/{id}
   | { kind: 'look'; cardId: string; version: number } // «Show photo to AI»: card.look
   | { kind: 'split'; cardId: string; version: number } // «Split»: card.decide split
+  | { kind: 'stop_reading'; cardId: string } // «Больше не читать этот чат»: chat.stop_reading
   | { kind: 'agent'; state: 'live' | 'paused' }
   | { kind: 'clear_queue' }
   | { kind: 'fetch_queue' }

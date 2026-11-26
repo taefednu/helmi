@@ -115,11 +115,10 @@ describe('preview', () => {
     expect(getLang()).toBe('ru')
   })
 
-  it('pairing shows a 6-digit code and the url, both inside copy budgets untruncated', () => {
-    const { code, url } = run('pairing').pairing
+  it('pairing shows a 6-digit code, digits spaced, untruncated', () => {
+    const { code } = run('pairing').pairing
     expect(code).toMatch(/^\d{6}$/)
-    expect(copy.pairing.code(code ?? '')).toBe(`Code: ${code}`)
-    expect(copy.pairing.open(url ?? '')).toBe(`Open ${url} on your laptop`)
+    expect(copy.pairing.code(code ?? '')).toBe((code ?? '').split('').join(' '))
   })
   it('previewMic starts without a bridge and reports success', async () => {
     await expect(previewMic.start()).resolves.toBe(true)

@@ -263,6 +263,13 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       return Promise.resolve()
     },
 
+    stopReading(cardId) {
+      const c = cards.get(cardId)
+      if (c)
+        emit({ type: 'card.update', payload: { ...c, status: 'skipped', version: c.version + 1 } })
+      return Promise.resolve()
+    },
+
     split(cardId, version) {
       const c = cards.get(cardId)
       if (c?.status !== 'pending' || (c.parts ?? 1) < 2) {

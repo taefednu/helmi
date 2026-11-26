@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { validateEvenHubPageContainer, TextContainerProperty } from '@evenrealities/even_hub_sdk'
 import type { Card } from '../../api/types'
+import { getLang, setLang } from '../../copy'
 import { BUDGET } from '../../lib/budget'
 import { seed } from '../../mocks/seed'
 import { initialState, replyKeyOf, type AppState, type Screen } from '../../state/machine'
@@ -339,4 +340,40 @@ describe('screens', () => {
     const c = pageFor({ ...stateOf('failed', [], false), failureText: '' }).containers[0]
     expect(c?.content).toBe('Failed\nSomething went wrong')
   })
+})
+
+describe('pseudo-locale xx (+40 %, [!!…!!]): nothing overflows its container', () => {
+  const before = getLang()
+  beforeAll(() => setLang('xx'))
+  afterAll(() => setLang(before))
+  const CHAR_PX = 12.3 // BUDGET.line = 46 символов в контейнере 576 px
+  const LINE_PX = 27 // высота строки (ui/screens/idle.ts: «строка ~27 px»)
+  /** Сколько строк займёт текст после переноса по ширине контейнера. */
+  const rows = (c: PageSpec['containers'][number]): number => {
+    const perLine = Math.floor((c.w - 2 * c.padding) / CHAR_PX)
+    return c.content.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(len(l) / perLine)), 0)
+  }
+  /**
+   * Однострочная «обвязка» (шапка, подсказка, подвал, счётчик): её тексты уже занимают 30–40 из 46 знаков,
+   * +40 % не помещаются по построению. Это не ошибка кода, а предел сетки: ux-auditor смотрит их в ru
+   * (там слова на ~20 % длиннее en), здесь не проверяем. Всё остальное — тело экранов — обязано влезать.
+   */
+  const CHROME = new Set(['hdr', 'ftr', 'hint', 'pos', 'time', 'clock'])
+  for (const screen of SCREENS)
+    for (const qn of ['empty', 'one', 'seed'])
+      it(`${screen} / ${qn}`, () => {
+        const s = stateOf(screen, QUEUES[qn] ?? [], false)
+        s.pairing = { code: '123456', url: 'https://helmi.example/pair' }
+        s.steps = ['Reading the chat', 'Writing a reply']
+        s.doneSummary = ['Sent']
+        s.failureText = 'Not sent'
+        const p = pageFor(s)
+        expect(p.containers.length).toBeLessThanOrEqual(8)
+        expect((p.images ?? []).length).toBeLessThanOrEqual(4)
+        for (const c of p.containers.filter((x) => !CHROME.has(x.name)))
+          expect(
+            rows(c) * LINE_PX,
+            `xx ${screen}/${qn} ${c.name}: ${c.content}`,
+          ).toBeLessThanOrEqual(c.h - 2 * c.padding + 4)
+      })
 })

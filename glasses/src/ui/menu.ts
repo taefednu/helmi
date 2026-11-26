@@ -13,9 +13,10 @@ const IDS: Record<MenuAction, number> = {
   split: 7,
   importance: 8,
   people: 9,
+  stop_reading: 10,
 }
 
-type StaticAction = Exclude<MenuAction, 'importance' | 'people'>
+type StaticAction = Exclude<MenuAction, 'importance' | 'people' | 'stop_reading'>
 
 export interface MenuItem {
   itemID: number
@@ -45,6 +46,7 @@ export function menuItems(s: AppState): MenuItem[] {
       items.findIndex((i) => i.itemID === IDS.command),
       0,
       ...modes(false),
+      { itemID: IDS.stop_reading, itemName: copy.menu.stopReading },
     )
   return items
 }

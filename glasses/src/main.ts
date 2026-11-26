@@ -22,6 +22,7 @@ const quietApi: NodApi = {
   decide: () => Promise.resolve(),
   look: () => Promise.resolve(),
   split: () => Promise.resolve(),
+  stopReading: () => Promise.resolve(),
   receipt: (id) => {
     const r = seedReceipts().find((x) => x.id === id)
     return r ? Promise.resolve(r) : Promise.reject(new Error('unknown_receipt'))
