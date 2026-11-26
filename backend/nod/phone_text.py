@@ -37,6 +37,23 @@ TEXT = {
         "files_big": "Too big: the limit is {n} MB.",
         "files_off": "Connect Google first.",
         "files_err": "Could not upload. Try again.",
+        "ai_h": "Other AIs",
+        "ai_lead": "Let Claude, ChatGPT or Cursor put files into this knowledge base. A key "
+        "allows only two things: add a file and list the files. It cannot send anything to "
+        "anyone.",
+        "ai_label": "Name (e.g. Claude)",
+        "ai_create": "Create a key",
+        "ai_once": "Copy the key now: it is shown only once.",
+        "ai_url": "Server address",
+        "ai_nourl": "No tunnel address yet. Start tools/tunnel.sh.",
+        "ai_how": "Claude: Settings, Connectors, add a custom connector, paste the address, and "
+        "send the key in the header Authorization: Bearer (key). Other clients: the same "
+        "address and header.",
+        "ai_none": "No keys yet.",
+        "ai_revoke": "Revoke",
+        "ai_used": "last used",
+        "ai_unused": "never used",
+        "mcp_bad": "The file content is not valid base64.",
         "src_chat": "from chats",
         "src_voice": "from voice",
         "src_phone": "from the phone",
@@ -200,6 +217,23 @@ TEXT = {
         "files_big": "Слишком большой: лимит {n} МБ.",
         "files_off": "Сначала подключи Google.",
         "files_err": "Не удалось загрузить. Попробуй ещё раз.",
+        "ai_h": "Другие ИИ",
+        "ai_lead": "Пусть Claude, ChatGPT или Cursor кладут файлы в эту базу знаний. Ключ "
+        "разрешает только два действия: добавить файл и показать список файлов. Отправить "
+        "что-либо кому-то он не может.",
+        "ai_label": "Название (например, Claude)",
+        "ai_create": "Создать ключ",
+        "ai_once": "Скопируй ключ сейчас: он показывается только один раз.",
+        "ai_url": "Адрес сервера",
+        "ai_nourl": "Адреса туннеля пока нет. Запусти tools/tunnel.sh.",
+        "ai_how": "Claude: Настройки, Коннекторы, добавить свой коннектор, вставь адрес и "
+        "передай ключ в заголовке Authorization: Bearer (ключ). Другие клиенты: тот же адрес "
+        "и заголовок.",
+        "ai_none": "Ключей пока нет.",
+        "ai_revoke": "Отозвать",
+        "ai_used": "последний раз",
+        "ai_unused": "не использовался",
+        "mcp_bad": "Содержимое файла не похоже на base64.",
         "src_chat": "из переписки",
         "src_voice": "из голоса",
         "src_phone": "с телефона",

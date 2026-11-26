@@ -163,12 +163,63 @@ load();
 """
 
 
+_KEYS_JS = """
+const keys = $("keys"), made = $("made");
+function row(k) {
+  const d = document.createElement("div");
+  d.className = "card row";
+  const t = document.createElement("span");
+  const used = k.last_used_at ? USED + " " + k.last_used_at.slice(0, 10) : UNUSED;
+  t.textContent = k.label + " · " + used;
+  const b = document.createElement("button");
+  b.textContent = REVOKE;
+  b.onclick = async () => {
+    await fetch("/m/api/mcp-keys/" + k.id, {method: "DELETE"});
+    made.hidden = true;
+    loadKeys();
+  };
+  d.append(t, b);
+  return d;
+}
+async function loadKeys() {
+  const r = await fetch("/m/api/mcp-keys");
+  if (!r.ok) return;
+  const rows = await r.json();
+  keys.replaceChildren(...rows.map(row));
+  if (!rows.length) keys.textContent = KEYS_NONE;
+}
+$("mk").onclick = async () => {
+  const r = await fetch("/m/api/mcp-keys", {method: "POST",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify({label: $("lbl").value})});
+  if (!r.ok) return;
+  made.textContent = (await r.json()).key;
+  made.hidden = false;
+  loadKeys();
+};
+loadKeys();
+"""
+
+
+def _ai_block(x: dict[str, str], mcp_url: str | None) -> str:
+    """Keys for the user's other AIs (MCP): the key itself appears once, in the answer of
+    «Create a key»; the list holds only names."""
+    url = f"<code>{escape(mcp_url)}/mcp</code>" if mcp_url else x["ai_nourl"]
+    return (
+        f'<h2>{x["ai_h"]}</h2><p class="dim">{x["ai_lead"]}</p>'
+        f'<p>{x["ai_url"]}: {url}</p><p class="dim">{x["ai_how"]}</p>'
+        f'<div class="row"><input id="lbl" maxlength="40" placeholder="{x["ai_label"]}">'
+        f'<button id="mk">{x["ai_create"]}</button></div>'
+        f'<p class="dim">{x["ai_once"]}</p><pre id="made" hidden></pre><div id="keys"></div>'
+    )
+
+
 def memory_page(
     lang: str,
     google: bool,
     root: str | None,
     counts: dict[str, int | None],
     facts: list[tuple[str, str, str, str, str]],
+    mcp_url: str | None = None,
 ) -> str:
     """P6: the tree of Helmi Memory, what Helmi learned recently (✓/✗), the Drive link."""
     x = TEXT[lang]
@@ -194,6 +245,7 @@ def memory_page(
     else:
         tree = f'<a class="card" href="/google/start"><b>{x["mem_connect"]}</b></a>'
         link = ""
+    link += _ai_block(x, mcp_url)
     cards = "".join(
         f'<div class="card" data-fact="{escape(fid)}"><b>{escape(text)}</b><br>'
         f'<small class="dim">{x["sec_" + sec]} · {x.get("src_" + src, "")}'
@@ -208,8 +260,10 @@ def memory_page(
         + '<p id="e" class="dim"></p>'
     )
     return _doc(
-        lang, x["kb"], body, (_MEM_JS if facts else "") + (_FILES_JS if google else ""),
-        {"ERR": x["mem_err"], "NONE": x["files_none"]},
+        lang, x["kb"], body,
+        (_MEM_JS if facts else "") + (_FILES_JS if google else "") + _KEYS_JS,
+        {"ERR": x["mem_err"], "NONE": x["files_none"], "KEYS_NONE": x["ai_none"],
+         "REVOKE": x["ai_revoke"], "USED": x["ai_used"], "UNUSED": x["ai_unused"]},
     )  # fmt: skip
 
 

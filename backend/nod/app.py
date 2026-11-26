@@ -29,6 +29,7 @@ from nod.gateway import Clock, Cors204, Hub, install_log_redaction, register
 from nod.google_auth import GoogleTokens, build_google_router
 from nod.ingest import Ingest
 from nod.live import LiveIngest, Route, Triage
+from nod.mcp import build_mcp_router
 from nod.memory import Memory
 from nod.notify import Notifier
 from nod.phone import build_phone_router
@@ -244,6 +245,7 @@ def create_app(
     app.include_router(build_google_router(google))
     app.include_router(build_phone_router())
     app.include_router(build_phone_api_router())
+    app.include_router(build_mcp_router())
     return app
 
 

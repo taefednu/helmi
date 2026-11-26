@@ -250,6 +250,7 @@ def build_phone_router() -> APIRouter:
                 await memory.root_id(),
                 await memory.counts(),
                 await memory.proposed_facts(),
+                public_base(request.app.state.settings),
             )
         )
 

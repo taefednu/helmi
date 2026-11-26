@@ -48,6 +48,14 @@ CREATE TABLE IF NOT EXISTS phone_sessions (
     hash        TEXT PRIMARY KEY,
     expires_at  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS mcp_keys (
+    id            TEXT PRIMARY KEY,
+    hash          TEXT NOT NULL UNIQUE,
+    label         TEXT NOT NULL,
+    created_at    TEXT NOT NULL,
+    revoked_at    TEXT,
+    last_used_at  TEXT
+);
 CREATE TABLE IF NOT EXISTS items (
     id          TEXT PRIMARY KEY,
     agent_id    TEXT NOT NULL,
