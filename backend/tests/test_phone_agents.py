@@ -98,7 +98,8 @@ def test_agent_pages_render_in_both_languages(tmp_path: Path, lang: str) -> None
     for name, html in pages.items():
         assert html.startswith("<!doctype html>") and f'lang="{lang}"' in html, name
         assert "KeyError" not in html and "{n}" not in html, name
-        assert (re.search("[а-яА-ЯёЁ]", html) is not None) == (lang == "ru"), name
+        cyr = re.search("[а-яА-ЯёЁ]", html.replace("Русский", ""))  # the switch: own tongue
+        assert (cyr is not None) == (lang == "ru"), name
     assert TEXT[lang]["toast_new"] in pages["new"] and TEXT[lang]["toast_new"] not in pages["/m"]
 
 

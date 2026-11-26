@@ -39,6 +39,9 @@ export const PREVIEW_SCREENS = [
   // CP4: S11 «Понял так» после удержания на главном, S12 тост после удержания внутри агента
   'new_agent',
   'remembered',
+  // F21-1: S1 после события смены языка (mock: превью с `status.lang`)
+  'lang_en',
+  'lang_ru',
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
 

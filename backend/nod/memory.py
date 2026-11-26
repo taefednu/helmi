@@ -76,6 +76,10 @@ def _private(chat_id: str) -> bool:
 
 
 class Memory:
+    @property
+    def _t(self) -> dict[str, Any]:  # F21-1: the language can change while running
+        return _T[self._s.ui_lang]
+
     def __init__(
         self,
         db: aiosqlite.Connection,
@@ -84,7 +88,6 @@ class Memory:
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._db, self._drive, self._s, self._now = db, drive, settings, now
-        self._t = _T[settings.ui_lang]
         self._lock = asyncio.Lock()
         self._fact_lock = asyncio.Lock()  # one confirm at a time: a double tap appends once
 

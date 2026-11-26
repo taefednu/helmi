@@ -71,6 +71,7 @@ CREATE TABLE IF NOT EXISTS items (
     updated_at  TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS items_agent ON items (agent_id, updated_at);
+CREATE TABLE IF NOT EXISTS prefs (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS agents (
     id           TEXT PRIMARY KEY,
     name         TEXT NOT NULL,

@@ -473,4 +473,16 @@ const ru: Copy = {
 
 export const dictionaries: Record<'en' | 'ru', Copy> = { en, ru }
 
-export const copy: Copy = dictionaries[config.lang]
+export type Lang = keyof typeof dictionaries
+
+let current: Lang = config.lang
+/** Язык интерфейса (F21-1): начальный — сборка, дальше — `Status.lang` с сервера (настройка на телефоне). */
+export const getLang = (): Lang => current
+export const setLang = (lang: Lang): void => {
+  current = lang
+}
+
+/** Словарь текущего языка: каждое обращение `copy.x` читает его заново, поэтому смена языка видна сразу. */
+export const copy: Copy = new Proxy({} as Copy, {
+  get: (_, key: string | symbol) => dictionaries[current][key as keyof Copy],
+})

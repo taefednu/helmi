@@ -1,5 +1,6 @@
 import { APPROVE_GUARD_MS, TIMERS, type PreviewScreen } from '../config'
 import type { Card } from '../api/types'
+import { setLang, type Lang } from '../copy'
 import type { AppEvent } from '../state/events'
 import { seed, seedAgentCards, seedAgentDraft, seedAgents, seedEditToast, seedItems } from './seed'
 
@@ -31,14 +32,15 @@ function itemEvents(
 }
 
 /** hello сервера CP2: плитки, дела и карточки агентов (то, что в mock отдаёт createMockApi). */
-const helloEvent = (now: Date, agents: number, queue = false): AppEvent => {
+const helloEvent = (now: Date, agents: number, queue = false, lang?: Lang): AppEvent => {
+  if (lang) setLang(lang) // F21-1: mock-сид берёт язык из copy, плитки приходят уже на новом языке
   const s = seed(now)
   return {
     kind: 'server',
     event: {
       type: 'hello',
       payload: {
-        status: s.status,
+        status: lang ? { ...s.status, lang } : s.status,
         queue: queue ? [...seedAgentCards(now)] : [],
         recent: [],
         now: now.toISOString(),
@@ -124,6 +126,12 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
       ]
     case 'home':
       return [helloEvent(now, 4)]
+    case 'lang_en':
+    case 'lang_ru': {
+      // Сначала стартовый язык сборки (S1 «до»), затем событие смены: плитки и подписи на новом языке.
+      const lang = screen === 'lang_en' ? 'en' : 'ru'
+      return [helloEvent(now, 4), helloEvent(now, 4, false, lang)]
+    }
     case 'home_more':
       return [helloEvent(now, 5)]
     case 'agent_card':

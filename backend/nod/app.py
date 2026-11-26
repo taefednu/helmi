@@ -203,6 +203,7 @@ def create_app(
                 ai="ok" if isinstance(hub.ingest, LiveIngest) and hub.ingest.runtime else "down",
             )
         await hub.rules.seed()
+        await hub.load_lang()
         await hub.load_pause()
         n, lost = await hub.queue.recover(hub.now())
         if n:

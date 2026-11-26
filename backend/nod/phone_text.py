@@ -16,6 +16,7 @@ TEXT = {
         # main
         "agents": "Your agents",
         "new_agent": "+ New agent",
+        "lang_label": "Language",
         "templates": "Agent templates",
         "step1": "1. Connect Telegram",
         "step2": "2. Connect Google (optional)",
@@ -206,6 +207,7 @@ TEXT = {
         # main
         "agents": "Твои агенты",
         "new_agent": "+ Новый агент",
+        "lang_label": "Язык",
         "templates": "Шаблоны агентов",
         "step1": "1. Подключи Telegram",
         "step2": "2. Подключи Google (по желанию)",

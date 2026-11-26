@@ -172,6 +172,10 @@ def _cut(s: str, n: int) -> str:
 
 
 class Errands:
+    @property
+    def _t(self) -> dict[str, Any]:  # F21-1: the language can change while running
+        return _T[self._s.ui_lang]
+
     def __init__(
         self,
         hub: Hub,
@@ -187,7 +191,6 @@ class Errands:
         self.meetings = meetings  # F10: the card before a meeting is an item of this agent too
         self._lock = lock
         self.store = ErrandStore(hub.db)
-        self._t = _T[settings.ui_lang]
         hub.executed = self.executed
         hub.tick = self.tick
         hub.ended = self.ended

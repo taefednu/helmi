@@ -250,8 +250,36 @@ class Hub:
         n, who = self.incoming() if self.incoming else (0, None)
         return Status(
             agent=self.agent, mode=self.settings.mode, waiting=waiting, done_today=done,
-            incoming=n, incoming_from=who, integrations=ok,
+            incoming=n, incoming_from=who, integrations=ok, lang=self.settings.ui_lang,
         )  # fmt: skip
+
+    async def load_lang(self) -> None:
+        """Startup: the language chosen on the phone beats ``NOD_LANG`` (F21-1)."""
+        async with self.db.execute("SELECT value FROM prefs WHERE key='lang'") as cur:
+            row = await cur.fetchone()
+        if row is not None and row["value"] in ("en", "ru"):
+            await self._apply_lang(row["value"])
+
+    async def _apply_lang(self, lang: Literal["en", "ru"]) -> None:
+        self.settings.ui_lang = lang
+        await self.agents.set_lang(lang)
+        self.book.set_lang(lang)
+        if self.ctl.builder is not None:
+            self.ctl.builder.set_lang(lang)
+
+    async def set_lang(self, lang: Literal["en", "ru"]) -> None:
+        """Phone settings: store the language, switch the interface, tell the glasses.
+
+        Only the interface changes: drafts and replies keep the conversation's language.
+        """
+        await self.db.execute(
+            "INSERT INTO prefs (key, value) VALUES ('lang', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (lang,),
+        )
+        await self.db.commit()
+        await self._apply_lang(lang)
+        await self.push_status()
 
     async def load_pause(self) -> None:
         """Startup: the pause survives a restart (``agents.paused`` of the base ``inbox``)."""
