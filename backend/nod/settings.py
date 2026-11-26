@@ -70,7 +70,6 @@ class Settings(BaseSettings):
     bot_timeout_seconds: float = Field(5.0, validation_alias="NOD_BOT_TIMEOUT_SECONDS")
     bot_poll_seconds: int = Field(25, validation_alias="NOD_BOT_POLL_SECONDS")
     notify_batch_seconds: float = Field(120.0, validation_alias="NOD_NOTIFY_BATCH_SECONDS")
-    ui_lang: Literal["en", "ru"] = Field("en", validation_alias="NOD_UI_LANG")
 
     telegram_api_id: str = Field("", validation_alias="TELEGRAM_API_ID")
     telegram_api_hash: SecretStr = Field(SecretStr(""), validation_alias="TELEGRAM_API_HASH")

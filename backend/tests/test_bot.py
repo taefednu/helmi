@@ -35,8 +35,10 @@ async def owner() -> int | None:
     return OWNER
 
 
-def start(uid: int, chat: int, upd: int = 1) -> dict[str, Any]:
-    msg = {"text": "/start", "from": {"id": uid}, "chat": {"id": chat}}
+def start(
+    uid: int, chat: int, upd: int = 1, text: str = "/start", kind: str = "private"
+) -> dict[str, Any]:
+    msg = {"text": text, "from": {"id": uid}, "chat": {"id": chat, "type": kind}}
     return {"update_id": upd, "message": msg}
 
 
@@ -57,11 +59,11 @@ def make(
 async def test_owner_start_stores_chat_and_send_uses_it(db: aiosqlite.Connection) -> None:
     api = Api()
     bot = make(db, api)
-    api.updates = [start(999, 1), start(OWNER, 42, 2)]  # a stranger first, then the owner
+    api.updates = [start(999, 1), start(OWNER, OWNER, 2)]  # a stranger first, then the owner
     await bot.poll_once()
-    assert await bot.chat_id() == 42
+    assert await bot.chat_id() == OWNER
     assert await bot.send("hi") == 5
-    assert api.calls[-1] == ("sendMessage", {"chat_id": 42, "text": "hi"})
+    assert api.calls[-1] == ("sendMessage", {"chat_id": OWNER, "text": "hi"})
 
 
 async def test_stranger_start_is_ignored(db: aiosqlite.Connection) -> None:
@@ -78,7 +80,7 @@ async def test_send_retries_once_then_gives_up_quietly(
 ) -> None:
     api = Api()
     bot = make(db, api)
-    api.updates = [start(OWNER, 42)]
+    api.updates = [start(OWNER, OWNER)]
     await bot.poll_once()
     api.calls.clear()
     api.fail = [500]
@@ -95,3 +97,21 @@ async def test_no_token_is_disabled(db: aiosqlite.Connection) -> None:
     assert not bot.enabled
     assert await bot.send("hi") is None
     assert api.calls == []
+
+
+async def test_start_only_in_owners_own_private_chat_and_exact_command(
+    db: aiosqlite.Connection,
+) -> None:
+    api = Api()
+    bot = make(db, api)
+    api.updates = [
+        start(OWNER, -100, 1, kind="group"),  # the owner in a group: not a private chat
+        start(OWNER, 5, 2, kind="private"),  # chat id differs from the sender's
+        start(OWNER, OWNER, 3, text="/startx"),
+        start(OWNER, OWNER, 4, text="/startfoo bar"),
+    ]
+    await bot.poll_once()
+    assert await bot.chat_id() is None
+    api.updates = [start(OWNER, OWNER, 5, text="/start@helmi_bot")]
+    await bot.poll_once()
+    assert await bot.chat_id() == OWNER

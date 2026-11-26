@@ -8,6 +8,7 @@ httpx request log is silenced.
 
 import asyncio
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -18,6 +19,8 @@ from nod.settings import Settings
 
 log = logging.getLogger(__name__)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # its INFO lines carry the bot token
+
+_START = re.compile(r"/start(@\w+)?(\s.*)?", re.DOTALL)  # not /startfoo
 
 
 class Bot:
@@ -95,14 +98,19 @@ class Bot:
         for u in updates or []:
             self._offset = max(self._offset, int(u["update_id"]) + 1)
             m: dict[str, Any] = u.get("message") or {}
-            if not str(m.get("text", "")).startswith("/start"):
+            if not _START.fullmatch(str(m.get("text", ""))):
                 continue
-            if (owner := await self.owner_id()) is None or _sender(m) != owner:
+            chat: dict[str, Any] = m.get("chat") or {}
+            sender = _sender(m)
+            # only the owner's own private chat: in a group the bot would write to strangers
+            if chat.get("type") != "private" or chat.get("id") != sender:
+                continue
+            if (owner := await self.owner_id()) is None or sender != owner:
                 continue
             await self.db.execute(
                 "INSERT INTO bot_chat (id, chat_id) VALUES (1, ?) "
                 "ON CONFLICT(id) DO UPDATE SET chat_id = excluded.chat_id",
-                (int(m["chat"]["id"]),),
+                (int(chat["id"]),),
             )
             await self.db.commit()
             log.info("bot: owner chat saved")
