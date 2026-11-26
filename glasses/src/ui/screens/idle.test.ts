@@ -49,12 +49,24 @@ describe('S1 tiles', () => {
     expect(c.hdr?.content).toBe(copy.idle.header(false, 0))
   })
 
-  it('F5-2: needs_you tile is bright with a frame, the others dim without one', () => {
+  it('F5-2: needs_you tile is bright, the others dim; no tile has a frame (▶ alone marks the selection)', () => {
     const p = pageFor(home([tile('a', 2), tile('b', 0)]))
     const [t1, t2] = p.containers.filter((c) => /^t\d$/.test(c.name))
-    expect([t1?.brightness, t1?.borderWidth]).toEqual([4, 1])
+    expect([t1?.brightness, t1?.borderWidth]).toEqual([4, undefined])
     expect([t2?.brightness, t2?.borderWidth]).toEqual([2, undefined])
     expect((p.images ?? []).map((i) => i.tone)).toEqual(['bright', 'dim'])
+  })
+
+  it('the ▶ marker sits on the tile that a tap opens, whichever tile needs you', () => {
+    const four = [tile('a', 0), tile('b', 2), tile('c', 0)]
+    let s = home(four)
+    for (const want of ['a', 'b', 'c']) {
+      const marked = Object.values(by(s)).filter((c) => c.content.startsWith('▶'))
+      expect(marked.map((c) => c.name)).toEqual([`t${'abc'.indexOf(want) + 1}`])
+      expect(Object.values(by(s)).some((c) => c.borderWidth)).toBe(false)
+      expect(reduce(s, { kind: 'gesture', gesture: 'tap' }).state).toMatchObject({ agentId: want })
+      s = reduce(s, { kind: 'gesture', gesture: 'swipe_down' }).state
+    }
   })
 
   it('F5-3: more than 4 agents → 3 tiles and «Ещё N», 3 images', () => {
