@@ -5,7 +5,7 @@ the scenario and checks GET /api/queue and /api/status after every step. Frames:
 Scenario: `--scenario cp-1|demo|<path>` or env NOD_REPLAY_SCENARIO (default demo = spec.md §7;
 cp-1 = roadmap CP1: series -> card -> send -> undo -> send, photo card, counter in IDLE;
 cp-2 = demo steps 1-3 of spec-v2 §4, file cp-2.<--lang>.jsonl, default en;
-cp-3 = cp-2 plus step 4, the Amal deck promise).
+cp-3 = cp-2 plus step 4, the Amal deck promise; cp-4 = cp-3 plus step 5, agent by voice + edit).
 Run: `uv run --directory tools python e2e_replay.py --scenario cp-1` (outside the sandbox: the
 simulator and vite need ports and a display). demo ends with the backend killed (OFFLINE) and
 restarted (IDLE again). Everything it started is killed at the end, also on failure.
@@ -246,6 +246,68 @@ def walk_cp3(r: Run, lang: str) -> None:
     f.report("console has no errors or warnings", not bad, "; ".join(bad))
 
 
+def walk_cp4(r: Run, lang: str) -> None:
+    """Steps 1-4 as cp-3, then step 5: hold on the tiles -> "make an agent..." -> S11 -> tap ->
+    the tile appears with a task already in it -> hold inside it "no apologies" -> S12, the same
+    card drafted again. In replay the hold sends audio with context and the backend answers with
+    the recorded text (PCM is ignored), so the real hold is driven, not a dev endpoint."""
+    walk_cp3(r, lang)
+    f = r.f
+    apology = "Sorry" if lang == "en" else "Извините"
+
+    def landing(q: list[dict[str, Any]]) -> dict[str, Any] | None:
+        return next((c for c in q if c["id"] == "card-clients-landing"), None)
+
+    f.settle(quiet_s=2.0)  # DONE leaves by itself to the Errands list
+    f.send("double_click")  # list -> tiles
+    f.settle(quiet_s=1.0)
+    f.frame("home_tiles_step5", expect_change=False)
+    r.until("api: no Clients card yet", lambda st, q: landing(q) is None)
+    f.send("long_press")  # hold on the main screen = create an agent
+    f.frame("listening_new_agent")
+    time.sleep(HOLD_S)
+    f.send("long_press_release")
+    r.screen_after("new_agent_understood")  # S11 "Понял так"
+    f.send("click")  # tap = create
+    r.until("api: Clients card under the new agent", lambda st, q: landing(q) is not None)
+    first = landing(r.state()[1]) or {}
+    f.report(
+        "api: draft has the apology and sent nothing",
+        apology in first.get("preview", "") and first.get("status") == "pending",
+        f"status={first.get('status')}",
+    )
+    r.screen_after("agent_created", settle=False)
+    f.settle(quiet_s=4.5)  # created (TIMERS.createdMs 3.5 s) -> tiles, cursor back on Inbox
+    f.send("down")  # Errands
+    f.settle(quiet_s=0.5)
+    f.send("down")  # the new tile is third
+    f.settle(quiet_s=1.0)
+    f.frame("home_tiles_clients", expect_change=False)
+    f.send("click")
+    r.screen_after("clients_list")  # S6: the task is already there
+    f.send("long_press")  # hold inside the agent = edit it
+    f.frame("listening_edit_agent")
+    time.sleep(HOLD_S)
+    f.send("long_press_release")
+    r.until(
+        "api: same card re-drafted without the apology",
+        lambda st, q: (
+            (c := landing(q)) is not None
+            and c["status"] == "pending"
+            and c["version"] > first.get("version", 0)
+            and apology not in c["preview"]
+        ),
+    )
+    r.screen_after("remembered")  # S12 "Запомнил" + the toast line
+    f.settle(quiet_s=3.5)  # S12 (TIMERS.rememberedMs 2.5 s), then back to the agent list
+    f.send("click")  # S7
+    f.settle(quiet_s=1.0)
+    f.send("click")  # the card with the new text
+    r.screen_after("clients_card_redrafted")
+    bad = console_problems(f, {})
+    f.report("console has no errors or warnings", not bad, "; ".join(bad))
+
+
 def walk_cp1(r: Run) -> None:
     f = r.f
     time.sleep(2)
@@ -303,7 +365,7 @@ def walk_cp1(r: Run) -> None:
     f.report("console has no errors or warnings", not bad, "; ".join(bad))
 
 
-SCENARIOS = ("demo", "cp-1", "cp-2", "cp-3")  # cp-2/cp-3: files <name>.<lang>.jsonl
+SCENARIOS = ("demo", "cp-1", "cp-2", "cp-3", "cp-4")  # cp-2..cp-4: files <name>.<lang>.jsonl
 BRIDGE_MARK = "Bridge initialized"  # SDK log on every page load; "[nod] ready" only on the first
 SCREENS = ROOT / "glasses" / "e2e" / "__screens__"
 
@@ -383,7 +445,7 @@ def run(args: argparse.Namespace) -> int:
         old.unlink()
     name = args.scenario or os.environ.get("NOD_REPLAY_SCENARIO") or "demo"
     lang = args.lang
-    stem = f"{name}.{lang}" if name in ("cp-2", "cp-3") else name
+    stem = f"{name}.{lang}" if name in ("cp-2", "cp-3", "cp-4") else name
     scen = Path(name) if name.endswith(".jsonl") else ROOT / "tools" / "replay" / f"{stem}.jsonl"
     if not scen.is_file() or (scen.stem.split(".")[0] not in SCENARIOS):
         print(f"FAIL unknown scenario {name} (known: {', '.join(SCENARIOS)})")
@@ -438,6 +500,8 @@ def run(args: argparse.Namespace) -> int:
             try:
                 if args.restart:
                     walk_restart(Run(f, args.time_scale))
+                elif scen.stem.startswith("cp-4"):
+                    walk_cp4(Run(f, args.time_scale), lang)
                 elif scen.stem.startswith("cp-3"):
                     walk_cp3(Run(f, args.time_scale), lang)
                 elif scen.stem.startswith("cp-2"):
@@ -465,7 +529,7 @@ def main() -> None:
     p.add_argument(
         "--scenario", help="demo | cp-1 | path to .jsonl (default: $NOD_REPLAY_SCENARIO)"
     )
-    p.add_argument("--lang", choices=("en", "ru"), default="en", help="cp-2/3 content + NOD_LANG")
+    p.add_argument("--lang", choices=("en", "ru"), default="en", help="cp-2..4 content + NOD_LANG")
     p.add_argument("--time-scale", type=float, default=1.0, help="NOD_REPLAY_TIME_SCALE")
     p.add_argument("--restart", action="store_true", help="F2-10: kill the plugin, cards remain")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # run the finally blocks
