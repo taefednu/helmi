@@ -210,11 +210,13 @@ def walk_cp2(r: Run, lang: str) -> None:
     f.settle(quiet_s=1.0)  # after the receipt Inbox shows its empty list (S6)
     f.send("double_click")  # back to the tiles
     f.settle(quiet_s=1.0)
-    f.send("down")  # step 3: Errands tile (2nd) -> its list (S6) -> Alina item (S7)
+    f.send("down")  # step 3: Errands tile (2nd) -> its list (S6) -> Alina item (S7) -> card
     f.send("click")
     r.screen_after("errands_list")
     f.send("click")
     r.screen_after("errands_item_alina")
+    f.send("click")  # S7 tap opens the errand card (the send itself is a second tap)
+    r.screen_after("errands_card_alina")
     r.approve("alina", lambda st, q: st["done_today"] == 2 and st["waiting"] == 0)
     r.screen_after("receipt_alina", settle=False)
     bad = console_problems(f, {})
