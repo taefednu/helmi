@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { seedAgentDraft } from '../mocks/seed'
 import {
   AgentTile,
   Card,
@@ -70,11 +71,39 @@ describe('contract fixtures', () => {
       types.add(e.type)
     }
     // CP2: события без записи в ws-events.json проверяет тест ниже (по фикстурам плиток и дел)
-    const cp2 = ['agents', 'item.upsert', 'client.state', 'item.act']
+    const cp2 = [
+      'agents',
+      'item.upsert',
+      'client.state',
+      'item.act',
+      'agent.draft',
+      'agent.created',
+      'agent.edited',
+      'agent.create',
+    ]
     for (const opt of [...ServerEvent.options, ...ClientEvent.options]) {
       const t = opt.shape.type.value
       expect(types.has(t) || cp2.includes(t)).toBe(true)
     }
+  })
+  it('CP4 events validate: agent.draft, agent.created, agent.edited, agent.create, audio.start context', () => {
+    const events = [
+      { type: 'agent.draft', payload: seedAgentDraft() },
+      { type: 'agent.created', payload: { agent_id: 'a1' } },
+      { type: 'agent.edited', payload: { agent_id: 'a1', history_id: 'h1', toast: 'Be dry' } },
+      { type: 'agent.create', payload: { draft_id: 'd1' } },
+      {
+        type: 'audio.start',
+        payload: { purpose: 'command', context: 'home', sample_rate: 16000 },
+      },
+    ]
+    for (const e of events) expect(WsEvent.parse(e)).toEqual(e)
+    expect(() =>
+      ServerEvent.parse({
+        type: 'agent.edited',
+        payload: { agent_id: 'a', history_id: 'h', toast: 'x'.repeat(47) },
+      }),
+    ).toThrow()
   })
   it('agent-tiles.json is a list of AgentTile, round trip; receipt.json is a Receipt', () => {
     const tiles = fixture('agent-tiles.json') as unknown[]

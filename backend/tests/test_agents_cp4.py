@@ -579,9 +579,10 @@ def test_about_is_never_stored_for_an_agent_and_the_inbox_pause_stops_calls(
     assert s.client.patch("/m/api/agents/errands", json={"paused": True}).status_code == 409
 
     assert s.client.patch("/m/api/agents/inbox", json={"paused": True}).status_code == 200
+    assert s.client.patch(f"/m/api/agents/{aid}", json={"paused": True}).status_code == 200
     rec = _use(s, builder()[0])
     _ask(s)
-    assert s.triaged == [] and rec.systems == []  # a paused inbox: no triage, no agent call
+    assert s.triaged == [] and rec.systems == []  # nobody left to call: no triage, no agent call
 
 
 # tz: F12-1

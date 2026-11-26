@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.datastructures import UploadFile
 
 from nod.adapters.ports import PortNotConnected
 from nod.adapters.tg_client import Dialog
@@ -23,6 +24,7 @@ from nod.chat_policy import _norm  # pyright: ignore[reportPrivateUsage]
 from nod.chat_rules import Rule, keys_of
 from nod.gateway import Hub
 from nod.phone import require_phone
+from nod.phone_text import TEXT
 from nod.schemas import AgentTile
 
 
@@ -31,6 +33,12 @@ class ChatRow(BaseModel):
     title: str
     kind: Literal["private", "group"]
     rule: Rule | None
+
+
+class FileRow(BaseModel):
+    id: str
+    name: str
+    link: str
 
 
 class RuleBody(BaseModel):
@@ -201,5 +209,57 @@ def build_phone_api_router() -> APIRouter:
                 await hub.decide(c.id, "skip", c.version)
         await hub.book.delete(agent_id)
         await hub.push_agents()
+
+    def files_error(request: Request, status: int, key: str) -> HTTPException:
+        """A human phrase in the page's language: the page shows it as it is."""
+        s = hub_of(request).settings
+        return HTTPException(status, TEXT[s.ui_lang][key].format(n=s.upload_max_mb))
+
+    @r.get("/files")
+    async def list_files(request: Request) -> list[FileRow]:
+        try:
+            rows = await request.app.state.memory.list_files()
+        except PortNotConnected:
+            raise files_error(request, 409, "files_off") from None
+        except httpx.HTTPError:
+            raise files_error(request, 502, "files_err") from None
+        return [FileRow(id=i, name=n, link=u) for i, n, u in rows]
+
+    @r.post("/files")
+    async def upload_files(request: Request) -> list[FileRow]:
+        """P6 «Add files»: the user's own files go into Helmi Memory / Files. Bytes live in memory
+        only until Drive has them; only the size and the id are logged."""
+        cap = hub_of(request).settings.upload_max_mb * 1024 * 1024
+        try:
+            declared = int(request.headers.get("content-length", "0"))
+        except ValueError:
+            declared = 0
+        if declared > cap:
+            raise files_error(request, 413, "files_big")
+        # ponytail: a body without Content-Length is parsed before the size is known (starlette
+        # spools it); a browser always sends the length, a streaming reader would cap earlier
+        form = await request.form()
+        try:
+            parts = [(f.filename, f.content_type, await f.read()) for f in form.getlist("files")
+                     if isinstance(f, UploadFile)]  # fmt: skip
+        finally:
+            await form.close()
+        if sum(len(d) for _, _, d in parts) > cap:
+            raise files_error(request, 413, "files_big")
+        if not parts:
+            raise files_error(request, 400, "files_err")
+        done: list[FileRow] = []
+        try:
+            for filename, mime, data in parts:
+                name = (filename or "").replace("\\", "/").rsplit("/", 1)[-1][:200] or "file"
+                fid, link = await request.app.state.memory.add_file(
+                    name, mime or "application/octet-stream", data
+                )
+                done.append(FileRow(id=fid, name=name, link=link))
+        except PortNotConnected:
+            raise files_error(request, 409, "files_off") from None
+        except httpx.HTTPError:
+            raise files_error(request, 502, "files_err") from None
+        return done
 
     return r

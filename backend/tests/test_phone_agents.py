@@ -1,0 +1,189 @@
+# ruff: noqa: RUF001  # Cyrillic is the point of the language checks
+"""Phone pages P1 (agent rows), P2 (new agent chat), P3 (agent inside). The REST layer they read
+(/m/api/agents…) is stubbed on the app: the pages render from that public contract."""
+
+import json
+import re
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import HTTPException
+from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
+
+from nod.phone_text import TEXT
+from tests.test_phone import issue, make
+
+XSS = "<script>alert(1)</script>"
+
+
+def tile(id_: str, name: str, **kw: Any) -> dict[str, Any]:
+    return {"id": id_, "name": name, "icon_key": "clients", "line": "2 waiting", "needs_you": 2,
+            "display_mode": "cards", **kw}  # fmt: skip
+
+
+def detail(id_: str = "clients", **kw: Any) -> dict[str, Any]:
+    d: dict[str, Any] = {
+        "id": id_, "name": "Clients", "icon_key": "clients", "kind": "custom",
+        "created_via": "voice", "created_at": "2026-11-26T09:00:00+00:00",
+        "enabled": True, "paused": False,
+        "spec": {
+            "name": "Clients", "icon_key": "clients", "triggers": ["message"],
+            "scope": {"kind": "chats", "chat_ids": [], "chat_names": ["Amal", "Omar"], "topic": ""},
+            "instruction": "Answer prices briefly.", "rules": ["no discounts", "say hi"],
+            "allowed_actions": ["reply"], "when_to_call": "when asked for a discount",
+            "display_mode": "compact", "access": ["style", "projects"],
+        },
+        "history": [
+            {"id": "h2", "at": "2026-11-25T18:30:00+00:00", "source": "glasses",
+             "summary": "Be dry, no apologies", "before": {"instruction": "", "rules": []},
+             "after": {"instruction": "x", "rules": []}},
+            {"id": "h1", "at": "2026-11-25T10:00:00+00:00", "source": "phone",
+             "summary": "Added a rule", "before": {"instruction": "", "rules": []},
+             "after": {"instruction": "x", "rules": []}},
+        ],
+    }  # fmt: skip
+    d |= kw
+    return d
+
+
+def stub_agents(c: TestClient, agents: list[dict[str, Any]] | None = None) -> None:
+    """Stands in for GET /m/api/agents and /m/api/agents/{id} (the backend branch owns them)."""
+    base = [detail("inbox", name="Inbox", kind="base", created_via="seed"), detail()]
+    by_id = {a["id"]: a for a in (agents if agents is not None else base)}
+
+    async def tiles() -> list[dict[str, Any]]:
+        return [
+            tile(a["id"], a["name"], paused=True if a["paused"] else None) for a in by_id.values()
+        ]
+
+    async def one(agent_id: str) -> dict[str, Any]:
+        if agent_id not in by_id:
+            raise HTTPException(404, "no_such_agent")
+        return deepcopy(by_id[agent_id])
+
+    routes = [APIRoute("/m/api/agents", tiles), APIRoute("/m/api/agents/{agent_id}", one)]
+    c.app.router.routes[0:0] = routes  # type: ignore[attr-defined]  # before the real ones
+
+
+def phone(
+    tmp_path: Path, lang: str = "en", agents: list[dict[str, Any]] | None = None
+) -> TestClient:
+    c = make(tmp_path, ui_lang=lang)
+    c.__enter__()
+    stub_agents(c, agents)
+    c.get(f"/m?k={issue(c)}")
+    c.app.state.tg_link.state = "connected"  # type: ignore[attr-defined]
+    return c
+
+
+def test_agent_pages_need_the_session(tmp_path: Path) -> None:
+    with make(tmp_path) as c:
+        assert c.get("/m/agents/new").status_code == 401
+        assert c.get("/m/agents/clients").status_code == 401
+
+
+# tz: F21-1
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_agent_pages_render_in_both_languages(tmp_path: Path, lang: str) -> None:
+    assert TEXT["en"].keys() == TEXT["ru"].keys()
+    with phone(tmp_path, lang) as c:
+        pages = {
+            p: c.get(p).text
+            for p in ("/m", "/m/agents/new", "/m/agents/inbox", "/m/agents/clients")
+        }
+        pages["new"] = c.get("/m/agents/clients?new=1").text
+    for name, html in pages.items():
+        assert html.startswith("<!doctype html>") and f'lang="{lang}"' in html, name
+        assert "KeyError" not in html and "{n}" not in html, name
+        assert (re.search("[а-яА-ЯёЁ]", html) is not None) == (lang == "ru"), name
+    assert TEXT[lang]["toast_new"] in pages["new"] and TEXT[lang]["toast_new"] not in pages["/m"]
+
+
+# tz: F11-3
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_new_agent_page_has_the_four_anketa_labels_and_the_draft_call(
+    tmp_path: Path, lang: str
+) -> None:
+    x = TEXT[lang]
+    with phone(tmp_path, lang) as c:
+        html = c.get("/m/agents/new").text
+    for k in ("an_where", "an_does", "an_calls", "an_never", "assumed", "edit"):
+        assert x[k] in html, k
+    assert x["p2_ask"] in html and json.dumps(x["skip"]) in html  # skip: a JS constant
+    assert "/m/api/agents/draft" in html and '"/m/api/agents"' in html  # draft, then create
+    assert "innerHTML" not in html  # model text goes through textContent only
+
+
+def test_main_page_rows_link_to_the_agent_and_each_has_its_own_pause(tmp_path: Path) -> None:
+    x = TEXT["en"]
+    paused = detail(name="Clients", paused=True)
+    with phone(tmp_path, agents=[detail("inbox", name="Inbox", kind="base"), paused]) as c:
+        html = c.get("/m").text
+    assert html.count('class="pause"') == 2
+    assert 'href="/m/agents/inbox"' in html and 'href="/m/agents/clients"' in html
+    assert 'href="/m/agents/new"' in html and "grey row" not in html.split(x["new_agent"])[0][-80:]
+    assert x["paused"] in html and 'data-id="clients" aria-label' in html
+    assert re.search(r'data-id="inbox"[^>]*checked', html)  # on = working
+    assert not re.search(r'data-id="clients"[^>]*checked', html)  # paused agent is off
+
+
+def test_main_page_with_no_agents_still_renders(tmp_path: Path) -> None:
+    with phone(tmp_path, agents=[]) as c:
+        html = c.get("/m").text
+    assert TEXT["en"]["agents_none"] in html and 'href="/m/agents/new"' in html
+
+
+# tz: F12-2, F12-3
+def test_agent_page_shows_history_with_rollback_and_the_editable_parts(tmp_path: Path) -> None:
+    x = TEXT["en"]
+    with phone(tmp_path) as c:
+        html = c.get("/m/agents/clients").text
+    assert html.count('data-back="') == 2 and 'data-back="h2"' in html
+    assert "Be dry, no apologies" in html and x["src_glasses"] in html and x["src_phone"] in html
+    assert x["rollback"] in html and "2026-11-25 18:30" in html
+    assert "working · created by voice" in html
+    assert "Answer prices briefly." in html and x["change"] in html
+    assert html.count("data-rule=") == 2 and html.count("data-del=") == 2
+    assert re.search(r'data-mode="compact" aria-pressed="true"', html)  # current display mode
+    assert re.search(r'data-mode="cards" aria-pressed="false"', html)
+    assert x["pv_compact"] in html and x["pv_cards"].split("\n")[0] not in html
+    assert re.search(r'data-sec="style" checked', html) and re.search(r'data-sec="people">', html)
+    assert "Amal, Omar" in html and x["trg_message"] in html  # where / when, read-only
+    assert 'id="del"' in html and x["delete"] in html  # custom agent can be deleted
+
+
+def test_base_agent_has_no_delete_and_inbox_never_reads_about(tmp_path: Path) -> None:
+    base = detail("inbox", name="Inbox", kind="base", created_via="seed", history=[])
+    base["spec"]["access"] = ["about", "style"]
+    with phone(tmp_path, agents=[base]) as c:
+        html = c.get("/m/agents/inbox").text
+    x = TEXT["en"]
+    assert 'id="del"' not in html and x["delete"] not in html and 'id="delyes"' not in html
+    assert re.search(r'data-sec="about" disabled>', html)  # privacy: always closed
+    assert x["hist_none"] in html and x["pause"] in html and "base agent" in html
+
+
+def test_unknown_agent_is_404(tmp_path: Path) -> None:
+    with phone(tmp_path) as c:
+        r = c.get("/m/agents/nope")
+    assert r.status_code == 404 and TEXT["en"]["not_found"] in r.text
+
+
+# tz: F12-3 (names, instructions and history phrases come from a model or the user)
+def test_everything_from_data_is_escaped(tmp_path: Path) -> None:
+    evil = detail(name=XSS, kind="custom")
+    evil["spec"]["instruction"] = XSS + "</textarea>"
+    evil["spec"]["rules"] = [XSS]
+    evil["spec"]["scope"] = {"kind": "topic", "chat_ids": [], "chat_names": [], "topic": XSS}
+    evil["history"][0]["summary"] = XSS
+    evil["history"][0]["id"] = '"><img src=x onerror=1>'
+    with phone(tmp_path, agents=[evil, detail("inbox", name="Inbox")]) as c:
+        page = c.get("/m/agents/clients").text
+        main = c.get("/m").text
+    for html in (page, main):
+        assert "<script>alert" not in html and "<img src=x" not in html
+        assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+    assert "</textarea></textarea>" not in page and page.count("<script>") == 1  # only ours

@@ -43,7 +43,11 @@ export interface NodApi {
     purpose: 'command' | 'edit' | 'agent',
     cardId?: string,
     agent?: { agentId: string; itemId: string },
+    /** purpose 'command': 'home' → создать агента (S11), `<agent_id>` → править агента (S12). */
+    context?: string,
   ): void
+  /** Тап на S11: создать агента из черновика (`agent.create`); ответ — `agent.created` и `agents`. */
+  agentCreate(draftId: string): Promise<void>
   audioFrame(pcm: Uint8Array): void
   audioEnd(): void
   /** Отмена записи (двойной тап в LISTENING). Шлёт `audio.cancel`. */

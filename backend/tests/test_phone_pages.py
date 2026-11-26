@@ -17,15 +17,25 @@ from nod.phone_text import TEXT
 from tests.fake_tg import FakeTg
 from tests.test_live import msg
 from tests.test_phone import issue, make
+from tests.test_phone_agents import stub_agents
 from tests.test_series import Series
 from tests.test_series import make_series as make_series
 
-PAGES = ["/m", "/m/connections", "/m/telegram", "/m/exclusions", "/m/privacy", "/m/memory"]
+PAGES = [
+    "/m",
+    "/m/agents/new",
+    "/m/connections",
+    "/m/telegram",
+    "/m/exclusions",
+    "/m/privacy",
+    "/m/memory",
+]
 
 
 def phone(tmp_path: Path, ui_lang: str = "en") -> TestClient:
     c = make(tmp_path, ui_lang=ui_lang)
     c.__enter__()
+    stub_agents(c)  # P1 lists agents from /m/api/agents
     c.get(f"/m?k={issue(c)}")
     return c
 
@@ -41,10 +51,16 @@ def test_every_page_needs_the_session(tmp_path: Path) -> None:
         assert c.get("/m/api/telegram/state").status_code == 401
 
 
+def google_on(tmp_path: Path) -> None:
+    (tmp_path / "secrets").mkdir(exist_ok=True)
+    (tmp_path / "secrets" / "google_token.json").write_text("{}")  # the page only checks presence
+
+
 # tz: F21-1
 @pytest.mark.parametrize("lang", ["en", "ru"])
 def test_every_phone_page_renders_in_both_languages(tmp_path: Path, lang: str) -> None:
     assert TEXT["en"].keys() == TEXT["ru"].keys()  # no key missing in either language
+    google_on(tmp_path)  # the memory page with its «Files» block (button, drop zone, script)
     c = phone(tmp_path, ui_lang=lang)
     try:
         pages = {p: c.get(p).text for p in PAGES}
@@ -101,11 +117,11 @@ def test_main_page_unready_parts_are_greyed_and_first_run_shows_steps(tmp_path: 
         assert x["step1"] in first and x["step3"] in first and 'class="pause"' not in first
         set_tg(c, "connected")
         main = c.get("/m").text
-    assert main.count('class="pause"') == 2 and x["agent_inbox"] in main
-    for k in ("new_agent", "templates"):
-        grey = re.search(rf'<span class="card grey row"><span>{re.escape(x[k])}</span>', main)
-        assert grey is not None, k
-        assert not re.search(rf"<a[^>]*>[^<]*{re.escape(x[k])}", main), k  # never a link
+    assert main.count('class="pause"') == 2 and "Inbox" in main  # one switch per agent
+    assert f'<a class="card" href="/m/agents/new"><b>{x["new_agent"]}</b>' in main
+    tpl = re.escape(x["templates"])
+    assert re.search(rf'<span class="card grey row"><span>{tpl}</span>', main)
+    assert not re.search(rf"<a[^>]*>[^<]*{tpl}", main)  # templates are not a link yet
 
 
 # tz: F16-2

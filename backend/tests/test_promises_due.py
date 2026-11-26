@@ -70,6 +70,11 @@ class Env:
         assert await self.promises.store.add(p)
         return p
 
+    async def put_file(self, name: str) -> str:
+        """An upload through Helmi (the «Files» folder); returns its Drive link."""
+        assert self.hub.memory is not None
+        return (await self.hub.memory.add_file(name, "application/pdf", b"x"))[1]
+
     async def item(self, p: Promise) -> Item:
         got = await self.promises.store.get(p.id)
         assert got is not None and got.item_id
@@ -112,7 +117,7 @@ async def make() -> AsyncIterator[Callable[..., Any]]:
 # tz: F9-3, F9-5
 async def test_f9_3_due_mine_with_a_file_is_a_card_with_the_link(make: Callable[..., Any]) -> None:
     e: Env = await make(NOD_LANG="ru")
-    await e.drive.create_doc("Helmi pitch v3.pdf", "x", "")
+    link = await e.put_file("Helmi pitch v3.pdf")
     p = await e.add()
     await e.errands.tick()
     it = await e.item(p)
@@ -125,7 +130,7 @@ async def test_f9_3_due_mine_with_a_file_is_a_card_with_the_link(make: Callable[
     card = await e.hub.queue.get(it.card_id)
     assert card is not None and card.status == "pending" and card.source == "proactive"
     (act,) = card.actions
-    assert isinstance(act, TgSendLink) and act.chat_id == "7" and act.url.startswith("https://")
+    assert isinstance(act, TgSendLink) and act.chat_id == "7" and act.url == link
     assert e.sent() == [] and await e.state(p) == "overdue"  # F9-5 / INV-1: nothing went out
     assert e.client.messages.calls == []  # and no agent ran
     await e.approve(it.card_id)
@@ -141,7 +146,7 @@ async def test_inv8_preview_is_what_telegram_gets_byte_for_byte(make: Callable[.
     link = TelegramLink(fake)
     await link.start()
     e.hub.ports = Ports(LiveTelegramPort(link, e.settings, sleep=_nosleep), e.cal)
-    await e.drive.create_doc("Helmi pitch v3.pdf", "x", "")
+    await e.put_file("Helmi pitch v3.pdf")
     p = await e.add()
     await e.errands.tick()
     it = await e.item(p)
@@ -172,7 +177,7 @@ async def test_f9_4_no_file_is_an_honest_phrase_and_a_snooze(make: Callable[...,
     await e.errands.tick()
     assert await e.state(p) == "open"  # not yet
     e.t = T0 + timedelta(minutes=61)
-    await e.drive.create_doc("pitch.pdf", "x", "")  # it has appeared meanwhile
+    await e.put_file("pitch.pdf")  # it has appeared meanwhile
     await e.errands.tick()
     assert (await e.item(p)).card_id and e.sent() == []
 
@@ -188,7 +193,7 @@ async def test_f9_4_a_broken_drive_says_not_found(make: Callable[..., Any]) -> N
 
 async def test_no_keywords_or_no_memory_is_not_found(make: Callable[..., Any]) -> None:
     e: Env = await make()
-    await e.drive.create_doc("pitch.pdf", "x", "")
+    await e.put_file("pitch.pdf")
     p = await e.add(keywords=[])
     e.hub.memory = None
     q = await e.add(keywords=["pitch"], chat_id="8")
@@ -203,6 +208,19 @@ async def test_notes_of_helmi_are_never_offered(make: Callable[..., Any]) -> Non
     p = await e.add()
     await e.errands.tick()
     assert (await e.item(p)).card_id is None
+
+
+async def test_a_file_outside_the_files_folder_is_never_offered(make: Callable[..., Any]) -> None:
+    e: Env = await make()
+    assert e.hub.memory is not None
+    await e.hub.memory.ensure()
+    await e.drive.create_doc("pitch.pdf", "somewhere", "")  # dropped into Drive by hand
+    root = await e.hub.memory.root_id()
+    assert root
+    await e.drive.create_doc("pitch.pdf", root, "")  # or in the memory root
+    p = await e.add()
+    await e.errands.tick()
+    assert (await e.item(p)).card_id is None and e.sent() == []
 
 
 # tz: F9-5

@@ -55,11 +55,12 @@ describe('seed', () => {
 
 describe('seedItems', () => {
   const items = seedItems(new Date('2026-11-26T10:05:00Z'))
-  it('every item parses, ids are unique, three agents are covered', () => {
+  it('every item parses, ids are unique, four agents are covered', () => {
     for (const i of items) expect(() => Item.parse(i)).not.toThrow()
     expect(new Set(items.map((i) => i.id)).size).toBe(items.length)
     expect([...new Set(items.map((i) => i.agent_id))].sort()).toEqual([
       'clients',
+      'digest',
       'errands',
       'pitcher',
     ])

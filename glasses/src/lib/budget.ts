@@ -17,6 +17,8 @@ export const BUDGET = {
   menuItem: 20,
   url: 60,
   code: 8,
+  /** Кусок суфлёра S14: ≤ 7 строк по 46 в контейнере 208 px (glasses-ux-v2 S14: «до ~300»). */
+  prompter: 280,
 } as const
 
 const segmenter = new Intl.Segmenter()
@@ -71,4 +73,33 @@ export function lines(text: string, maxLines: number, perLine: number): string {
     .slice(0, Math.max(0, maxLines))
     .map((l) => fit(l, perLine))
     .join('\n')
+}
+
+/**
+ * Кусок текста для суфлёра: до `max` графем, конец — на конце предложения, иначе на пробеле.
+ * Склейка кусков = исходный текст (пробелы остаются в конце куска). Слово длиннее `max` режется.
+ */
+export function chunkText(text: string, max: number = BUDGET.prompter): string[] {
+  const g = graphemes(text.trim())
+  const out: string[] = []
+  for (let i = 0; i < g.length;) {
+    if (g.length - i <= max) {
+      out.push(g.slice(i).join(''))
+      break
+    }
+    const win = g.slice(i, i + max + 1) // +1: пробел сразу за окном тоже граница
+    let n = 0
+    for (let k = 1; k < win.length; k++)
+      if (/\s/u.test(win[k] ?? '') && /[.!?…]/u.test(win[k - 1] ?? '')) n = k + 1
+    if (n === 0)
+      for (let k = win.length - 1; k > 0; k--)
+        if (/\s/u.test(win[k] ?? '')) {
+          n = k + 1
+          break
+        }
+    if (n === 0) n = max
+    out.push(g.slice(i, i + n).join(''))
+    i += n
+  }
+  return out.length > 0 ? out : ['']
 }

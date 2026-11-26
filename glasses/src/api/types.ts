@@ -88,6 +88,8 @@ export const IconKey = z.enum([
   'generic',
 ])
 
+export const DisplayMode = z.enum(['cards', 'compact', 'prompter'])
+
 /** Плитка главного экрана S1 (F5). Иконки по сети не ходят: только `icon_key`. */
 export const AgentTile = z.object({
   id: z.string(),
@@ -96,6 +98,58 @@ export const AgentTile = z.object({
   line: z.string().max(46),
   needs_you: z.number().int().min(0),
   paused: z.literal(true).optional(),
+  /** Вид дел агента (F14); нет поля = cards. */
+  display_mode: DisplayMode.optional(),
+})
+
+const Scope = z.object({
+  kind: z.enum(['all_private', 'chats', 'topic']),
+  chat_ids: z.array(z.string()),
+  chat_names: z.array(z.string()),
+  topic: z.string().max(60),
+})
+
+/** Анкета агента (F11-1): очкам нужны имя и то, что понял бэкенд; остальное едет в `agent.create` по draft_id. */
+export const AgentSpec = z.object({
+  name: z.string().max(20),
+  icon_key: z.enum(['clients', 'pitcher', 'digest', 'post', 'calendar', 'star', 'generic']),
+  scope: Scope,
+  triggers: z.array(z.enum(['message', 'command', 'schedule'])),
+  instruction: z.string().max(2000),
+  rules: z.array(z.string().max(120)).max(10),
+  allowed_actions: z.array(z.enum(['reply', 'fact'])),
+  when_to_call: z.string().max(120),
+  display_mode: DisplayMode,
+  access: z.array(z.enum(['about', 'style', 'people', 'projects', 'agents'])),
+})
+
+/** Три строки S11, каждая ≤ 90. */
+export const Understood = z.object({
+  where: z.string().max(90),
+  does: z.string().max(90),
+  calls: z.string().max(90),
+})
+
+export const DraftAssumed = z.enum([
+  'scope',
+  'triggers',
+  'instruction',
+  'allowed_actions',
+  'when_to_call',
+  'icon_key',
+  'display_mode',
+])
+
+export const AgentDraft = z.object({
+  spec: AgentSpec,
+  understood: Understood,
+  assumed: z.array(DraftAssumed),
+  questions: z.array(
+    z.object({
+      text: z.string().max(60),
+      options: z.array(z.object({ label: z.string().max(20) }).passthrough()),
+    }),
+  ),
 })
 
 /** Чек «что ушло» (S8): собственный исходящий текст юзера. */
@@ -136,6 +190,8 @@ export const ErrorCode = z.enum([
   'unauthorized',
   'internal',
   'unknown_item',
+  'unknown_agent',
+  'unknown_draft',
 ])
 
 /** Карточка, завершённая (done/failed) за последние NOD_RECENT_RESULT_MINUTES; приходит в hello. */
@@ -172,6 +228,18 @@ export const ServerEvent = z.discriminatedUnion('type', [
   envelope('card.update', Card),
   envelope('agents', z.object({ agents: z.array(AgentTile) })),
   envelope('item.upsert', Item),
+  // CP4: создание и правка агента голосом
+  envelope('agent.draft', AgentDraft.extend({ draft_id: z.string() })),
+  envelope('agent.created', z.object({ agent_id: z.string() })),
+  envelope(
+    'agent.edited',
+    z.object({
+      agent_id: z.string(),
+      history_id: z.string(),
+      toast: z.string().max(46),
+      card_id: z.string().optional(),
+    }),
+  ),
   envelope(
     'card.done',
     z.object({
@@ -210,10 +278,12 @@ export const ClientEvent = z.discriminatedUnion('type', [
       card_id: z.string().optional(),
       agent_id: z.string().optional(), // purpose 'agent': удержание внутри агента, «сказать иначе» для дела
       item_id: z.string().optional(),
+      context: z.string().optional(), // purpose 'command': 'home' → создать агента, <agent_id> → править его
       sample_rate: z.literal(16000),
     }),
   ),
   envelope('item.act', z.object({ item_id: z.string() })),
+  envelope('agent.create', z.object({ draft_id: z.string() })), // тап на S11
   envelope('client.state', z.object({ foreground: z.boolean() })),
   envelope('audio.end', empty),
   envelope('audio.cancel', empty),
@@ -241,6 +311,8 @@ export type Action = z.infer<typeof Action>
 export type Card = z.infer<typeof Card>
 export type ItemState = z.infer<typeof ItemState>
 export type Item = z.infer<typeof Item>
+export type DisplayMode = z.infer<typeof DisplayMode>
+export type AgentDraft = z.infer<typeof AgentDraft>
 export type AgentTile = z.infer<typeof AgentTile>
 export type Receipt = z.infer<typeof Receipt>
 export type AgentStep = z.infer<typeof AgentStep>

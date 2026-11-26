@@ -1,6 +1,5 @@
 """External-world ports: Telethon and Google Calendar (live), fake.py (tests, replay)."""
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -76,10 +75,16 @@ class DrivePort(Protocol):
         ...
 
     async def find(
-        self, name: str, exclude_parents: Sequence[str] = ()
+        self, name: str, parent: str, limit: int = 10
     ) -> list[tuple[str, str, str]]:
-        """(id, name, link) of the app's files (not folders) whose name contains ``name``, newest
-        first, a few at most; nothing that sits directly in one of ``exclude_parents``."""
+        """(id, name, link) of the files (not folders) lying directly in ``parent`` whose name
+        contains ``name`` (empty: all of them), newest first, ``limit`` at most."""
+        ...
+
+    async def upload_file(
+        self, name: str, mime: str, data: bytes, parent: str
+    ) -> tuple[str, str]:
+        """A file as it is (no conversion) in ``parent``; returns (id, link)."""
         ...
 
     async def read_doc(self, doc_id: str) -> str: ...

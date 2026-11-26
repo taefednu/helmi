@@ -49,6 +49,12 @@ const SAMPLES: Record<string, unknown[]> = {
   'agent.itemHeader': ['Errands', 'Meeting with Alina on Saturday'],
   'agent.act': ['Offer her 16:30 and add it to the calendar?'],
   'agent.nowDone': ['Sent at 10:01, Amal read it'],
+  'agent.prompter.pos': [2, 5],
+  'agent.prompter.hint': [false],
+  'newAgent.header': ['Clients'],
+  'newAgent.line': ['I watch the Work chats', true, ' (assumed)'],
+  'remembered.title': ['Clients'],
+  'remembered.what': ['Write dry, no apologies'],
 }
 
 function leaves(v: unknown, path: string, out: [string, string][]): [string, string][] {
@@ -138,7 +144,9 @@ describe('copy dictionaries', () => {
     'failed.reason',
     'idle.clock',
     'idle.tile',
+    'newAgent.line',
     'pairing.code',
+    'remembered.what',
     'thinking.step',
   ])
 

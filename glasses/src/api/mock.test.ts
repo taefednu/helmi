@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { edgeCases, seed, seedAgentCards } from '../mocks/seed'
+import { edgeCases, seed, seedAgentCards, seedAgentDraft, seedEditToast } from '../mocks/seed'
 import { TIMERS } from '../config'
 import { createMockApi } from './mock'
 import { Card, ServerEvent } from './types'
@@ -197,6 +197,42 @@ describe('mock api', () => {
     await vi.advanceTimersByTimeAsync(5_000)
     expect(types(events)).toEqual(['agent.step', 'item.upsert'])
     for (const e of events) expect(() => ServerEvent.parse(e)).not.toThrow()
+  })
+
+  it('voice on home: any phrase gives the same draft; create adds the tile after agent.created', async () => {
+    const { api, events } = setup({ introMs: 1e9 })
+    events.length = 0
+    api.audioStart('command', undefined, undefined, 'home')
+    api.audioEnd()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(types(events)).toEqual(['agent.draft'])
+    const d = events[0]
+    expect(d?.type === 'agent.draft' && d.payload.draft_id).toBe(seedAgentDraft().draft_id)
+    events.length = 0
+    await api.agentCreate(seedAgentDraft().draft_id)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(types(events)).toEqual(['agent.created', 'agents'])
+    for (const e of events) expect(() => ServerEvent.parse(e)).not.toThrow()
+    events.length = 0
+    await api.agentCreate('nope')
+    expect(types(events)).toEqual(['error'])
+  })
+
+  it('voice inside an agent: agent.edited with the backend phrase; unknown agent is an error', async () => {
+    const { api, events } = setup({ introMs: 1e9 })
+    events.length = 0
+    api.audioStart('command', undefined, undefined, 'clients')
+    api.audioEnd()
+    await vi.advanceTimersByTimeAsync(5_000)
+    const e = events[0]
+    expect(e?.type === 'agent.edited' && [e.payload.agent_id, e.payload.toast]).toEqual([
+      'clients',
+      seedEditToast(),
+    ])
+    events.length = 0
+    api.audioStart('command', undefined, undefined, 'ghost')
+    api.audioEnd()
+    expect(events[0]?.type === 'error' && events[0].payload.code).toBe('unknown_agent')
   })
 
   it('look: thinking (version+1), then the redrawn card (version+2); no photo -> error', async () => {

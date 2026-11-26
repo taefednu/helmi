@@ -1,11 +1,13 @@
 import type { Item } from '../../api/types'
 import { copy } from '../../copy'
-import { agentItems, type AppState } from '../../state/machine'
+import { agentItems, displayModeOf, type AppState } from '../../state/machine'
 import { ICON_NAMES, type IconName } from '../icons'
 import { join, type ContainerSpec, type PageSpec } from './page'
 
 /** Дел на экране: 2 строки каждое, 3 дела = 192 px (glasses-ux-v2 §3 S6). */
 export const ITEMS_ON_SCREEN = 3
+/** Вид `compact`: одна строка на дело, 5 дел = 200 px (F14). */
+export const COMPACT_ON_SCREEN = 5
 
 /** Иконка агента: плитка с сервера, иначе по id; чужие (кастомные) агенты — generic. */
 export const iconOf = (s: AppState): IconName =>
@@ -28,28 +30,35 @@ export const brightnessOf = (state: Item['state']): number =>
   state === 'needs_you' || state === 'failed' ? 4 : state === 'done' ? 2 : 3
 
 /** Первое показанное дело: курсор сидит внизу окна, когда список прокручен. */
-export const windowStart = (index: number, total: number): number =>
-  Math.max(0, Math.min(index - (ITEMS_ON_SCREEN - 1), total - ITEMS_ON_SCREEN))
+export const windowStart = (index: number, total: number, size: number = ITEMS_ON_SCREEN): number =>
+  Math.max(0, Math.min(index - (size - 1), total - size))
 
 /** S6: универсальный экран агента, один для любого агента из Item[]. */
 export function agentScreen(s: AppState): PageSpec {
   const all = agentItems(s)
-  const start = windowStart(s.itemIndex, all.length)
+  const compact = displayModeOf(s) === 'compact'
+  const size = compact ? COMPACT_ON_SCREEN : ITEMS_ON_SCREEN
+  const rowH = compact ? 40 : 64
+  const start = windowStart(s.itemIndex, all.length, size)
   const box = { x: 0, w: 576, capture: false, padding: 4 } as const
-  const rows: ContainerSpec[] = Array.from({ length: ITEMS_ON_SCREEN }, (_, k) => {
+  const rows: ContainerSpec[] = Array.from({ length: size }, (_, k) => {
     const item = all[start + k]
     const empty = all.length === 0 && k === 0
+    const first = copy.agent.row(
+      start + k === s.itemIndex,
+      item ? copy.agent.glyph[item.state] : '',
+      item?.title ?? '',
+    )
     return {
       ...box,
       id: 4 + k,
       name: 'item' + (k + 1),
-      y: 40 + 64 * k,
-      h: 64,
+      y: 40 + rowH * k,
+      h: rowH,
       content: item
-        ? join(
-            copy.agent.row(start + k === s.itemIndex, copy.agent.glyph[item.state], item.title),
-            copy.agent.rowLine(item.line),
-          )
+        ? compact
+          ? first
+          : join(first, copy.agent.rowLine(item.line))
         : empty
           ? copy.agent.empty
           : '',
@@ -85,7 +94,7 @@ export function agentScreen(s: AppState): PageSpec {
       ...rows,
       {
         ...box,
-        id: 7,
+        id: 4 + size,
         name: 'hint',
         y: 252,
         h: 36,

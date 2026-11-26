@@ -1,7 +1,7 @@
 import { APPROVE_GUARD_MS, TIMERS, type PreviewScreen } from '../config'
 import type { Card } from '../api/types'
 import type { AppEvent } from '../state/events'
-import { seed, seedAgentCards, seedAgents, seedItems } from './seed'
+import { seed, seedAgentCards, seedAgentDraft, seedAgents, seedEditToast, seedItems } from './seed'
 
 /** Экран, с которого стартует preview. pairing не достижим событиями: берётся из initialState. */
 export const previewStart = (screen: PreviewScreen): 'idle' | 'pairing' =>
@@ -164,6 +164,35 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
       return [
         { kind: 'items', items: seedItems(now) },
         { kind: 'open_agent', agentId: screen },
+      ]
+    case 'digest_compact':
+      return [helloEvent(now, 5), { kind: 'open_agent', agentId: 'digest' }]
+    case 'pitch_prompter':
+    case 'pitch_prompter_next':
+      return [
+        helloEvent(now, 5),
+        { kind: 'open_agent', agentId: 'pitcher' },
+        ...swipe(2), // дело «Питч» — последнее: ранг done
+        tap,
+        ...(screen === 'pitch_prompter_next' ? swipe(1) : []),
+      ]
+    case 'new_agent':
+      return [
+        helloEvent(now, 5),
+        { kind: 'gesture', gesture: 'long_press' },
+        { kind: 'gesture', gesture: 'long_release' },
+        server({ type: 'agent.draft', payload: seedAgentDraft() }),
+      ]
+    case 'remembered':
+      return [
+        helloEvent(now, 5),
+        { kind: 'open_agent', agentId: 'clients' },
+        { kind: 'gesture', gesture: 'long_press' },
+        { kind: 'gesture', gesture: 'long_release' },
+        server({
+          type: 'agent.edited',
+          payload: { agent_id: 'clients', history_id: 'seed-h1', toast: seedEditToast() },
+        }),
       ]
     case 'agent_empty':
       return [

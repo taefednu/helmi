@@ -48,7 +48,9 @@ export type Effect =
       cardId?: string
       agentId?: string // purpose 'agent': удержание на S6/S7, дело в itemId
       itemId?: string
+      context?: string // purpose 'command': 'home' → создать агента, id агента → править
     }
+  | { kind: 'agent_create'; draftId: string } // тап на S11: agent.create
   | { kind: 'mic_cancel' }
   | { kind: 'shutdown' } // shutDownPageContainer(1), только на IDLE
   | { kind: 'persist' }

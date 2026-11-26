@@ -85,14 +85,17 @@ async def test_find_searches_by_name_escapes_the_query_and_skips_folders(tmp_pat
                     {"id": "b"},
                 ]
             },
-        )
+        ),
+        (200, {"files": []}),
     )
-    found = await drive(tmp_path, google).find("o'pitch", ["r1", "s2"])
+    d = drive(tmp_path, google)
+    found = await d.find("o'pitch", "r1")
     assert found == [("a", "pitch.pdf", "https://d/a")]  # a file without a link is skipped
     q = google.requests[0].url.params["q"]
     assert q.startswith("name contains 'o\\'pitch'") and f"mimeType!='{FOLDER}'" in q
-    assert "trashed=false" in q
-    assert q.endswith(" and not 'r1' in parents and not 's2' in parents")
+    assert "trashed=false" in q and "'r1' in parents" in q  # only inside that folder
+    await d.find("", "r1")  # empty name: the listing, no name clause
+    assert google.requests[1].url.params["q"].startswith("'r1' in parents")
 
 
 async def test_without_token_drive_says_google_not_connected(tmp_path: Path) -> None:
@@ -101,3 +104,18 @@ async def test_without_token_drive_says_google_not_connected(tmp_path: Path) -> 
         d = GoogleDrive(s, GoogleTokens(s, Google().transport))
         with pytest.raises(PortNotConnected, match=phrase):
             await d.create_folder("x")
+
+
+async def test_upload_file_is_one_multipart_request_with_the_bytes_untouched(
+    tmp_path: Path,
+) -> None:
+    google = Google((200, {"id": "u1", "webViewLink": "https://d/u1"}))
+    data = b"%PDF-1.7\r\n\x00\xff binary"
+    got = await drive(tmp_path, google).upload_file("отчёт.pdf", "application/pdf", data, "files1")
+    assert got == ("u1", "https://d/u1")
+    (req,) = google.requests
+    assert "uploadType=multipart" in str(req.url) and "webViewLink" in str(req.url)
+    body = req.content
+    assert data in body and b"Content-Type: application/pdf" in body
+    assert json.dumps({"name": "отчёт.pdf", "parents": ["files1"]}).encode() in body
+    assert req.headers["content-type"].startswith("multipart/related; boundary=")

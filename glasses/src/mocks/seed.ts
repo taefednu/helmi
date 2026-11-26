@@ -1,11 +1,25 @@
 import { now as clockNow } from '../lib/clock'
 import { config } from '../config'
-import type { AgentTile, Card, Item, Receipt, Status } from '../api/types'
+import type { AgentDraft, AgentTile, Card, Item, Receipt, Status } from '../api/types'
 
 const MIN = 60_000
 
 /** Язык видимых текстов mock: те же VITE_NOD_LANG, что у `copy`, чтобы экран не был смешанным. */
 const pick = <T>(ru: T, en: T): T => (config.lang === 'ru' ? ru : en)
+
+/** Питч на ~3 минуты для S14 (суфлёр): несколько кусков по ≤ 280 символов. */
+const PITCH_RU =
+  'Добрый день. Меня зовут Илиан, и мы делаем персональных ИИ-агентов, которыми управляют с умных очков. ' +
+  'Сегодня люди тонут в чатах: ответ нужен каждые пять минут, а руки заняты. Агент читает переписку и готовит ответ, ' +
+  'а человеку остаётся один тап в очках, чтобы подтвердить. Ничего не уходит без этого тапа. ' +
+  'За месяц пилота наши пользователи сэкономили в среднем по два часа в день. Мы просим у фонда раунд на запуск в Узбекистане и Казахстане. ' +
+  'Деньги пойдут на команду и на подключение первых тысячи клиентов. Спасибо, готов к вопросам.'
+const PITCH_EN =
+  'Good afternoon. My name is Ilian, and we build personal AI agents controlled from smart glasses. ' +
+  'Today people drown in chats: a reply is needed every five minutes while their hands are busy. The agent reads the conversation and drafts a reply, ' +
+  'and all the person does is tap once in the glasses to confirm. Nothing goes out without that tap. ' +
+  'Over a month of the pilot our users saved two hours a day on average. We ask the fund for a round to launch in Uzbekistan and Kazakhstan. ' +
+  'The money goes to the team and to onboarding the first thousand customers. Thank you, I am ready for questions.'
 
 /** Длинное входящее (10+ строк очков): S2 показывает начало и «… ещё N строк», свайп листает. */
 const LONG_INCOMING =
@@ -463,6 +477,47 @@ export function seedItems(now: Date = clockNow()): Item[] {
       ask: pick('Напомнить ей сейчас?', 'Remind her now?'),
       updated_at: ago(1200),
     },
+    {
+      id: 'seed-item-pitcher-pitch',
+      agent_id: 'pitcher',
+      title: pick('Питч для фонда', 'Pitch for the fund'),
+      with: pick('завтра 11:00', 'tomorrow 11:00'),
+      line: pick('Текст на три минуты, готов', 'Three-minute text, ready'),
+      state: 'done',
+      was: pick('Ты просил подготовить питч к встрече.', 'You asked me to prepare a pitch.'),
+      now: pick(PITCH_RU, PITCH_EN),
+      updated_at: ago(30),
+    },
+    {
+      id: 'seed-item-digest-news',
+      agent_id: 'digest',
+      title: pick('Новости по рынку', 'Market news'),
+      line: pick('Три важных за ночь', 'Three important overnight'),
+      state: 'done',
+      was: pick('Ты просил собирать новости.', 'You asked me to gather news.'),
+      now: pick('Собрал три новости по рынку.', 'Gathered three market news items.'),
+      updated_at: ago(500),
+    },
+    {
+      id: 'seed-item-digest-calendar',
+      agent_id: 'digest',
+      title: pick('Календарь на неделю', 'Calendar for the week'),
+      line: pick('Пять встреч, одна новая', 'Five meetings, one new'),
+      state: 'done',
+      was: pick('Ты просил обзор недели.', 'You asked for a weekly overview.'),
+      now: pick('На неделе пять встреч.', 'Five meetings this week.'),
+      updated_at: ago(520),
+    },
+    {
+      id: 'seed-item-digest-chats',
+      agent_id: 'digest',
+      title: pick('Непрочитанные чаты', 'Unread chats'),
+      line: pick('Двенадцать за сутки', 'Twelve in a day'),
+      state: 'waiting',
+      was: pick('Ты просил сводку чатов.', 'You asked for a chat summary.'),
+      now: pick('Готовлю сводку по чатам.', 'Preparing the chat summary.'),
+      updated_at: ago(60),
+    },
   ]
 }
 
@@ -568,6 +623,7 @@ export function seedAgents(now: Date = clockNow()): AgentTile[] {
       icon_key: 'pitcher',
       line: pick('Готовлю список фондов', 'Preparing a list of funds'),
       needs_you: need('pitcher'),
+      display_mode: 'prompter',
     },
     {
       id: 'digest',
@@ -576,6 +632,7 @@ export function seedAgents(now: Date = clockNow()): AgentTile[] {
       line: pick('Всё спокойно', 'All quiet'),
       needs_you: 0,
       paused: true,
+      display_mode: 'compact',
     },
   ]
 }
@@ -598,3 +655,42 @@ export function seedReceipts(now: Date = clockNow()): Receipt[] {
     },
   ]
 }
+
+/** Черновик агента для mock (S11): один и тот же на любую фразу. Пересказ — данные, как его отдал бы бэкенд. */
+export function seedAgentDraft(): AgentDraft & { draft_id: string } {
+  return {
+    draft_id: 'seed-draft',
+    spec: {
+      name: pick('Клиенты', 'Clients'),
+      icon_key: 'clients',
+      scope: { kind: 'all_private', chat_ids: [], chat_names: [], topic: '' },
+      triggers: ['message'],
+      instruction: pick(
+        'Отвечай клиентам про цены и сроки, сначала показывая мне черновик.',
+        'Answer clients about prices and deadlines, showing me the draft first.',
+      ),
+      rules: [],
+      allowed_actions: ['reply'],
+      when_to_call: pick(
+        'Жалобы и спорное — сразу мне.',
+        'Complaints and disputes: straight to me.',
+      ),
+      display_mode: 'cards',
+      access: [],
+    },
+    understood: {
+      where: pick('Слежу за чатами из папки «Работа».', 'I watch the chats in the Work folder.'),
+      does: pick(
+        'Про цены и сроки отвечаю сам, но сначала показываю тебе.',
+        'I answer about prices and deadlines myself, but show you first.',
+      ),
+      calls: pick('Жалобы и спорное — сразу тебе.', 'Complaints and disputes: straight to you.'),
+    },
+    assumed: ['scope'],
+    questions: [],
+  }
+}
+
+/** Вторая строка S12 в mock: что агент «запомнил» (≤ 46). */
+export const seedEditToast = (): string =>
+  pick('Писать сухо, без извинений', 'Write dry, no apologies')

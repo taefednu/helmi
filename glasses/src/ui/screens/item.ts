@@ -1,5 +1,5 @@
 import { copy } from '../../copy'
-import { currentItem, type AppState } from '../../state/machine'
+import { currentItem, displayModeOf, promptChunks, type AppState } from '../../state/machine'
 import { iconOf, nameOf } from './agent'
 import { wrapLines } from '../reply'
 import type { PageSpec } from './page'
@@ -10,8 +10,65 @@ const wrap = (text: string): string =>
     .map((l) => l.trimEnd())
     .join('\n')
 
+/** S14: суфлёр — длинный текст дела по одному куску, свайп листает. */
+function prompterScreen(s: AppState): PageSpec {
+  const item = currentItem(s)
+  const chunks = promptChunks(s)
+  const at = Math.min(s.chunk, chunks.length - 1)
+  const box = { x: 0, w: 576, capture: false, padding: 4 } as const
+  return {
+    menu: false,
+    images: [{ id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s), tone: 'dim' }],
+    containers: [
+      {
+        ...box,
+        id: 2,
+        name: 'hdr',
+        x: 28,
+        w: 440,
+        y: 0,
+        h: 36,
+        content: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
+        brightness: 2,
+      },
+      {
+        ...box,
+        id: 3,
+        name: 'pos',
+        x: 472,
+        w: 104,
+        y: 0,
+        h: 36,
+        content: copy.agent.prompter.pos(at + 1, chunks.length),
+        brightness: 1,
+      },
+      // ≤ 7 строк по ~29 px
+      {
+        ...box,
+        id: 4,
+        name: 'body',
+        y: 40,
+        h: 208,
+        content: wrap((chunks[at] ?? '').trimEnd()),
+        brightness: 4,
+      },
+      {
+        ...box,
+        id: 5,
+        name: 'hint',
+        y: 252,
+        h: 36,
+        content: copy.agent.prompter.hint(at >= chunks.length - 1),
+        capture: true,
+        brightness: 1,
+      },
+    ],
+  }
+}
+
 /** S7: экран дела — было (тускло), сейчас, действие ▶ (ярко). */
 export function itemScreen(s: AppState): PageSpec {
+  if (displayModeOf(s) === 'prompter') return prompterScreen(s)
   const item = currentItem(s)
   const box = { x: 0, w: 576, capture: false, padding: 4 } as const
   const done = item?.state === 'done'
