@@ -118,10 +118,12 @@ def test_oversize_and_bad_base64_are_error_results_and_store_nothing(tmp_path: P
         c.app.state.settings.upload_max_mb = 1  # type: ignore[attr-defined]
         drive = cast(FakeDrive, c.app.state.memory._drive)  # type: ignore[attr-defined]
         _, key = new_key(c)
-        for payload in (b64(b"x" * (1024 * 1024 + 1)), "x" * 3_000_000):
-            r = add(c, key, "big.bin", payload)
-            assert r["isError"] is True
-            assert r["content"][0]["text"] == TEXT["ru"]["files_big"].format(n=1)
+        r = add(c, key, "big.bin", b64(b"x" * (1024 * 1024 + 1)))  # just over: a tool error
+        assert r["isError"] is True
+        assert r["content"][0]["text"] == TEXT["ru"]["files_big"].format(n=1)
+        args = {"name": "big.bin", "content_base64": "x" * 3_000_000}  # far over: never parsed
+        resp = rpc(c, key, "tools/call", {"name": "add_file", "arguments": args})
+        assert resp.status_code == 413
         bad = add(c, key, "a", "!!")
         assert bad["isError"] is True
         assert not any(f["name"] in ("big.bin", "a") for f in drive.files.values())

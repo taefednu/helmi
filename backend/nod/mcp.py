@@ -8,6 +8,7 @@ contents reach a log line: only the key id and sizes.
 
 import base64
 import binascii
+import json
 import logging
 import secrets
 import time
@@ -143,8 +144,20 @@ def build_mcp_router() -> APIRouter:
         key_id, _label = await _auth(hub, request)
         if _limited(key_id):
             return JSONResponse({"error": "rate limit"}, 429, headers={"Retry-After": "60"})
+        # base64 of the biggest allowed file + room for the JSON envelope; read with a hard stop
+        limit = hub.settings.upload_max_mb * 1024 * 1024 * 4 // 3 + 64 * 1024
+        declared = request.headers.get("content-length", "")
+        if declared.isdigit() and int(declared) > limit:
+            return JSONResponse({"error": "too large"}, 413)
+        chunks: list[bytes] = []
+        size = 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > limit:
+                return JSONResponse({"error": "too large"}, 413)
+            chunks.append(chunk)
         try:
-            body: Any = await request.json()
+            body: Any = json.loads(b"".join(chunks))
         except ValueError:
             return _rpc(None, error=(-32700, "parse error"))
         if not isinstance(body, dict):
