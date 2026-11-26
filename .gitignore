@@ -35,3 +35,6 @@ Thumbs.db
 _inbox/
 nod-v2-pack.zip
 .claude/worktrees/
+
+# cloudflared binary (tools/tunnel.sh)
+tools/bin/
