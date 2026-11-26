@@ -3,10 +3,10 @@
 from typing import Any
 
 from tests.test_agent_support import reply, use
-from tests.test_errands import ROUTE, first_message, make  # noqa: F401, F811
+from tests.test_errands import ROUTE, first_message, make  # noqa: F401
 
 
-async def test_reword_without_draft_returns_card_to_pending(make: Any) -> None:
+async def test_reword_without_draft_returns_card_to_pending(make: Any) -> None:  # noqa: F811
     env = await make(*first_message(), reply(use("finish", "f", gist="nothing", proposal="ok")))
     await env.errands.start(ROUTE)
     it = await env.item()
