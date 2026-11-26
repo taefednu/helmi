@@ -7,6 +7,8 @@ Pure functions. The glasses re-apply the same rules (glasses/src/lib/budget.ts) 
 import re
 import unicodedata
 
+from nod.schemas import utf16_len
+
 FROM_MAX, GIST_MAX, PROPOSAL_MAX = 24, 90, 40  # graphemes, glasses-ux.md
 GIST_LINES = 2
 EMOJI_ONLY = "(emoji)"  # same as copy.common.emojiOnly on the glasses
@@ -57,17 +59,17 @@ def graphemes(s: str) -> list[str]:
 
 
 def _cut(s: str, n: int) -> str:
-    """At most ``n`` graphemes AND ``n`` code points: the Card schema counts code points."""
+    """At most ``n`` graphemes AND ``n`` UTF-16 units (what zod counts on the glasses)."""
     g = graphemes(s)
-    if len(g) <= n and len(s) <= n:
+    if len(g) <= n and utf16_len(s) <= n:
         return s
     out: list[str] = []
     cp = 0
     for x in g[: n - 1]:
-        if cp + len(x) > n - 1:
+        if cp + utf16_len(x) > n - 1:
             break
         out.append(x)
-        cp += len(x)
+        cp += utf16_len(x)
     return "".join(out).rstrip() + ELLIPSIS
 
 
@@ -85,6 +87,11 @@ def _lines(s: str, links: bool) -> list[str]:
 
 def _one(s: str, n: int, links: bool = True) -> str:
     return _cut(" ".join(_lines(s, links)), n)
+
+
+def fit(s: str, n: int) -> str:
+    """One line for a glasses field: emoji out, links short, <= ``n`` graphemes and UTF-16 units."""
+    return _one(s, n)
 
 
 def from_(s: str) -> str:

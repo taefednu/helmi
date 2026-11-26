@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 
 from ulid import ULID
 
+from nod import display
 from nod.adapters.ports import CalendarPort, PortNotConnected, TelegramPort
 from nod.display import graphemes
 from nod.items import ReceiptStore
@@ -67,8 +68,7 @@ def _fmt_time(dt: datetime) -> str:
 
 
 def _cut(s: str, n: int) -> str:
-    g = graphemes(s)
-    return s if len(g) <= n else "".join(g[: n - 1]) + "…"
+    return display.fit(s, n)
 
 
 def _send_failed(title: str, unsure: bool = False) -> str:

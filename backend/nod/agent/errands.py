@@ -28,7 +28,14 @@ from nod.agent.runtime import (
     Tool,
     ToolOutput,
 )
-from nod.schemas import PREVIEW_MAX, CalCreateEvent, Item, TgSendMessage, utf16_len
+from nod.schemas import (
+    ITEM_LINE_MAX,
+    ITEM_TITLE_MAX,
+    PREVIEW_MAX,
+    CalCreateEvent,
+    TgSendMessage,
+    utf16_len,
+)
 from nod.settings import Settings
 
 ITEM_TEXT_MAX = 200  # was / now / ask are shown on a small screen: one or two short sentences
@@ -41,11 +48,7 @@ def _esc(s: str) -> str:
     return html.escape(s, quote=True)
 
 
-def _budget(name: str) -> int:
-    return next(m.max_length for m in Item.model_fields[name].metadata if hasattr(m, "max_length"))
-
-
-TITLE_MAX, LINE_MAX = _budget("title"), _budget("line")
+TITLE_MAX, LINE_MAX = ITEM_TITLE_MAX, ITEM_LINE_MAX
 _LIMITS = {
     "title": TITLE_MAX,
     "line": LINE_MAX,
@@ -217,9 +220,9 @@ def build_errand_tools(
                 return ToolOutput(f"{k} must be a non-empty string")
             if k == "state" and v not in PATCH_STATES:
                 return ToolOutput(f"state must be one of {', '.join(PATCH_STATES)}")
-            if k != "state" and len(v) > _LIMITS[k]:
+            if k != "state" and utf16_len(v) > _LIMITS[k]:
                 return ToolOutput(
-                    f"{k} is too long: {len(v)} characters, the limit is {_LIMITS[k]}"
+                    f"{k} is too long: {utf16_len(v)} characters, the limit is {_LIMITS[k]}"
                 )
             new[k] = v.strip()
         patch.update(new)  # all or nothing: a rejected call changes nothing

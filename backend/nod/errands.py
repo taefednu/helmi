@@ -38,12 +38,12 @@ from nod.agent.triage import VoiceRoute
 from nod.chat_policy import allowed
 from nod.executor import ExecResult
 from nod.gateway import Hub
-from nod.schemas import Action, CalCreateEvent, Card, Item, ItemState
+from nod.schemas import ITEM_WITH_MAX, Action, CalCreateEvent, Card, Item, ItemState
 from nod.settings import Settings
 
 log = logging.getLogger(__name__)
 
-WITH_MAX = 20
+WITH_MAX = ITEM_WITH_MAX
 OPEN_STATES = ("needs_you", "working", "waiting")
 # Phrases the system writes itself (the agent writes the rest); by NOD_LANG like the base agents.
 _T: dict[str, dict[str, str]] = {
@@ -153,8 +153,7 @@ class ErrandStore:
 
 
 def _cut(s: str, n: int) -> str:
-    s = " ".join(s.split())
-    return s if len(s) <= n else s[: n - 1] + "…"
+    return display.fit(s, n)
 
 
 class Errands:

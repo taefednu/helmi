@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationInfo, field_validator
 
 CardStatus = Literal[
     "thinking", "pending", "approved", "executing", "done", "failed", "skipped", "expired"
@@ -94,15 +94,18 @@ IconKey = Literal[
 ]
 
 
+ITEM_TITLE_MAX, ITEM_LINE_MAX, ITEM_WITH_MAX = 46, 46, 20  # UTF-16 units, as zod counts
+
+
 class Item(_Model):
     """An agent's errand (screens S6/S7). Only agent phrases: ``was``/``now`` are never raw
     text of a correspondent (INV-5)."""
 
     id: str  # ulid
     agent_id: str
-    title: str = Field(max_length=46)
-    with_: str | None = Field(default=None, alias="with", max_length=20)
-    line: str = Field(max_length=46)
+    title: str
+    with_: str | None = Field(default=None, alias="with")
+    line: str
     state: ItemState
     was: str
     now: str
@@ -110,6 +113,16 @@ class Item(_Model):
     card_id: str | None = None
     receipt_id: str | None = None
     updated_at: datetime
+
+    @field_validator("title", "line", "with_")
+    @classmethod
+    def _fits(cls, v: str | None, info: ValidationInfo) -> str | None:
+        n = {"title": ITEM_TITLE_MAX, "line": ITEM_LINE_MAX, "with_": ITEM_WITH_MAX}[
+            str(info.field_name)
+        ]
+        if v is not None and utf16_len(v) > n:
+            raise ValueError(f"{info.field_name} is over {n} UTF-16 units")
+        return v
 
 
 class AgentTile(_Model):

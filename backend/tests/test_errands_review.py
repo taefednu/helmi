@@ -1,14 +1,19 @@
+# ruff: noqa: F811  # the `make` fixture is imported from test_errands
 """CP2 gate review fixes for errands / gateway / executor (red-first, one test per finding)."""
 
 import asyncio
 from datetime import timedelta
 from typing import Any
 
+import pytest
+from pydantic import ValidationError
+
+from nod.schemas import Item, utf16_len
 from tests.test_agent_support import reply, use
-from tests.test_errands import ROUTE, T0, first_message, make, nudge_script  # noqa: F401
+from tests.test_errands import ROUTE, T0, first_message, make, nudge_script  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
 
-async def test_reword_without_draft_returns_card_to_pending(make: Any) -> None:  # noqa: F811
+async def test_reword_without_draft_returns_card_to_pending(make: Any) -> None:
     env = await make(*first_message(), reply(use("finish", "f", gist="nothing", proposal="ok")))
     await env.errands.start(ROUTE)
     it = await env.item()
@@ -17,7 +22,7 @@ async def test_reword_without_draft_returns_card_to_pending(make: Any) -> None: 
     assert card is not None and card.status == "pending"
 
 
-async def test_nudge_card_makes_item_needs_you_and_recurs_after_skip(make: Any) -> None:  # noqa: F811
+async def test_nudge_card_makes_item_needs_you_and_recurs_after_skip(make: Any) -> None:
     env = await make(*nudge_script(2))
     notified: list[str] = []
 
@@ -40,3 +45,36 @@ async def test_nudge_card_makes_item_needs_you_and_recurs_after_skip(make: Any) 
     assert [
         x.item_id for x in await env.errands.store.silent_since(env.clock.t - timedelta(hours=24))
     ] == [e.item_id]
+
+
+def test_item_fields_count_utf16_like_zod() -> None:
+    base: dict[str, Any] = {
+        "id": "i", "agent_id": "errands", "title": "t", "state": "working",
+        "was": "w", "now": "n", "updated_at": T0,
+    }  # fmt: skip
+    Item.model_validate({**base, "line": "x" * 44 + "👍"})  # 46 units
+    with pytest.raises(ValidationError):
+        Item.model_validate({**base, "line": "x" * 45 + "👍"})  # 47 units: zod would reject
+    with pytest.raises(ValidationError):
+        Item.model_validate({**base, "with": "x" * 19 + "👍"})
+
+
+async def test_errand_line_with_emoji_is_cut_to_a_valid_item(make: Any) -> None:
+    line = "x" * 44 + "👍"  # the agent's update_item accepts it (46 units)
+    env = await make(
+        reply(
+            use("propose_message", "a", text="Hi"),
+            use("update_item", "u", line=line, title="y" * 45 + "z"),
+            use("finish", "f", gist="g", proposal="Send it"),
+        )
+    )
+    await env.errands.start(ROUTE)
+    it = await env.item()
+    assert "👍" not in it.line and utf16_len(it.line) <= 46
+
+
+async def test_failed_card_error_names_fit_utf16() -> None:
+    from nod.executor import _send_failed  # pyright: ignore[reportPrivateUsage]
+
+    err = _send_failed("x" * 22 + "👍👍👍")
+    assert utf16_len(err) <= 80 and "👍" not in err
