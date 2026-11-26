@@ -30,8 +30,8 @@ SCREENS = Path(__file__).resolve().parent.parent / "glasses" / "e2e" / "__screen
 LONG_REPLY_PAGES = 8  # the long-reply seed card (8/8 pages); a swipe down pages it before moving on
 SEED_CARDS = 10  # seed().queue (9) + the incoming card at ~3 s; keep in sync with mocks/seed.ts
 UNDO_S = 5.0  # TIMERS.mockUndoMs (glasses/src/config.ts)
-IDLE_PEEK_S = 4.5  # TIMERS.idlePeekMs (glasses/src/config.ts) + margin
 HOLD_S = 1.0  # a release right after the press is ignored by the plugin (observed, 0.5 s)
+TOAST_S = 1.7  # TIMERS.toastMs (glasses/src/config.ts) + margin: the «undone» toast before the card
 APPROVE_GUARD_S = 1.0  # APPROVE_GUARD_MS (glasses/src/config.ts) + margin
 EXIT_GUARD_S = 1.8  # EXIT_GUARD_MS (glasses/src/config.ts) + margin
 SETTLE_S = 0.5  # time for the plugin to react to an input
@@ -240,7 +240,7 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.frame("sending")
     f.send("click")  # tap in the window = undo -> the card again
     f.frame("undone")
-    time.sleep(APPROVE_GUARD_S)  # a tap right after the undo does not approve
+    time.sleep(TOAST_S + APPROVE_GUARD_S)  # toast first, then a tap right after does not approve
     f.send("click")
     f.frame("sending_again")
     time.sleep(UNDO_S)  # the window is over: sent
@@ -251,12 +251,9 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
         f.send("double_click")  # skip card
         f.frame(f"skip_{i + 1}")
     menu_pick(f, MENU_PAUSE)
-    f.send("click")  # queue is empty: the tap peeks at the hints and statuses
-    f.frame("paused")  # header says "paused" (only visible while peeking)
+    f.frame("paused")  # the S1 header says "paused"
     menu_pick(f, MENU_PAUSE)  # the row is now "Resume agent"
-    f.send("click")
     f.frame("resumed")
-    time.sleep(IDLE_PEEK_S)  # back to the dim home screen
     menu_pick(f, MENU_REFRESH)
     f.frame("refreshed", expect_change=False)
     voice(f, "hold")
