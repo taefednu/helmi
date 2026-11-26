@@ -3,7 +3,7 @@
 from typing import Any
 
 from tests.test_agent_support import reply, use
-from tests.test_errands import ROUTE, first_message
+from tests.test_errands import ROUTE, first_message, make  # noqa: F401, F811
 
 
 async def test_reword_without_draft_returns_card_to_pending(make: Any) -> None:
