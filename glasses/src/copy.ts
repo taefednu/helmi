@@ -443,7 +443,7 @@ const ru: Copy = {
     createdHint: 'Настроить подробно — в телефоне',
   },
   remembered: {
-    title: (name) => `Запомнил для «${fit(name, BUDGET.line - 16)}»`,
+    title: (name) => `«${fit(name, BUDGET.line - 16)}» запомнил`,
     what: en.remembered.what,
   },
   receipt: {

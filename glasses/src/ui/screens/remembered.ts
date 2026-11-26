@@ -2,7 +2,7 @@ import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import type { PageSpec } from './page'
 
-/** S12: тост по центру в рамке — «Запомнил для «имя»» (2) и фраза агента (4). */
+/** S12: тост по центру в рамке — ««имя» запомнил» (2) и фраза агента (4). */
 export function rememberedScreen(s: AppState): PageSpec {
   const r = s.remembered
   const box = { w: 448, capture: false, padding: 8 } as const
