@@ -231,7 +231,7 @@ interface AgentSpec {                                    // анкета аге�
   access: Section[];                                     // какие разделы базы знаний агент читает (по умолчанию [])
 }
 
-interface Understood { where: string; does: string; calls: string }   // три строки S11, каждая ≤ 90
+interface Understood { where: string; does: string; calls: string }   // три строки S11, каждая ≤ 46 (UTF-16; длиннее — сервер сокращает с «…»)
 
 interface DraftQuestion {                                // ≤ 2 на анкету (F11-4); «пропустить» — клиентский вариант по умолчанию
   text: string;                                          // ≤ 60

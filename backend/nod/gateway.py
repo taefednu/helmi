@@ -101,11 +101,13 @@ def install_log_redaction() -> None:
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
-def _pending(queue: list[Card]) -> dict[str, int]:
-    """Pending cards per agent id (a card without an agent is the inbox's)."""
+def _pending(queue: list[Card], items: list[Item]) -> dict[str, int]:
+    """Pending cards per agent id (a card without an agent is the inbox's). A card whose item
+    already needs the user counts once, as that item (the tile adds the items itself)."""
+    linked = {i.card_id for i in items if i.state == "needs_you" and i.card_id}
     out: dict[str, int] = {}
     for c in queue:
-        if c.status == "pending":
+        if c.status == "pending" and c.id not in linked:
             k = c.agent_id or "inbox"
             out[k] = out.get(k, 0) + 1
     return out
@@ -216,6 +218,7 @@ class Hub:
         self._clients: set[Conn] = set()
         self._lock = asyncio.Lock()
         self._last_status: dict[str, Any] = {}
+        self._last_tiles: dict[str, Any] = {}
         self._tasks: set[asyncio.Task[None]] = set()
         self._timers: dict[str, asyncio.Task[None]] = {}  # undo-window timers by card id
         self._done_day: date | None = None
@@ -273,19 +276,24 @@ class Hub:
             if st != self._last_status:
                 self._last_status = st
                 await self._send_all("status", st)
+        await self.push_agents(only_if_changed=True)  # a card change moves the tiles
 
     async def agent_tiles(self) -> list[AgentTile]:
         queue = await self.queue.active()
-        return await self.agents.tiles(
-            self.now(), _pending(queue), await self.items.list_for_hello(self.now())
-        )
+        items = await self.items.list_for_hello(self.now())
+        return await self.agents.tiles(self.now(), _pending(queue, items), items)
 
     async def publish(self, type_: str, payload: dict[str, Any]) -> None:
         await self._publish(type_, payload)
 
-    async def push_agents(self) -> None:
-        """The tiles changed (agent created, deleted, paused, a new view)."""
-        await self._publish("agents", {"agents": [dump(t) for t in await self.agent_tiles()]})
+    async def push_agents(self, only_if_changed: bool = False) -> None:
+        """The tiles changed (agent created, deleted, paused, a new view, any card change)."""
+        payload = {"agents": [dump(t) for t in await self.agent_tiles()]}
+        async with self._lock:
+            if only_if_changed and payload == self._last_tiles:
+                return
+            self._last_tiles = payload
+            await self._send_all("agents", payload)
 
     async def item_put(self, item: Item) -> None:
         """Store an item, then ``item.upsert`` and the recomputed ``agents`` tiles (every item
@@ -299,8 +307,7 @@ class Hub:
         ):
             self.spawn(self.notify_item(item))
         await self._publish("item.upsert", dump(item))
-        tiles = await self.agent_tiles()
-        await self._publish("agents", {"agents": [dump(t) for t in tiles]})
+        await self.push_agents()
 
     async def card_thinking(self, card_id: str, from_: str) -> None:
         await self._publish("card.thinking", {"card_id": card_id, "from": from_})
@@ -670,7 +677,7 @@ class Hub:
             queue = await self.queue.active()
             recent = await self.queue.recent(self.now(), self.settings.recent_result_minutes)
             items = await self.items.list_for_hello(self.now())
-            tiles = await self.agents.tiles(self.now(), _pending(queue), items)
+            tiles = await self.agents.tiles(self.now(), _pending(queue, items), items)
             await conn.send(
                 "hello",
                 {

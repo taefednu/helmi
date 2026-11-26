@@ -33,7 +33,7 @@ def types_until(ws: Any, last: str) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     while not out or out[-1]["type"] != last:
         m = ws.receive_json()
-        if m["type"] != "status":
+        if m["type"] not in ("status", "agents"):
             out.append(m)
     return out
 

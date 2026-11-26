@@ -39,6 +39,8 @@ PHRASES: dict[str, dict[str, str]] = {
         "rolled_back": "Reverted",
         "instruction_changed": "Instruction changed",
         "rules_changed": "Rules changed",
+        "call_title": "{n} needs you",
+        "call_line": "The agent hands this to you",
     },
     "ru": {
         "not_approved": "Не одобрено",
@@ -72,6 +74,8 @@ PHRASES: dict[str, dict[str, str]] = {
         "rolled_back": "Вернул прежнее",
         "instruction_changed": "Изменена инструкция",
         "rules_changed": "Изменены правила",
+        "call_title": "Нужен ты: {n}",
+        "call_line": "Агент передаёт это тебе",
     },
 }
 

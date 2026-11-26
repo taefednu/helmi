@@ -130,6 +130,15 @@ def test_main_page_rows_link_to_the_agent_and_each_has_its_own_pause(tmp_path: P
     assert not re.search(r'data-id="clients"[^>]*checked', html)  # paused agent is off
 
 
+def test_errands_has_no_pause_switch_and_says_why(tmp_path: Path) -> None:
+    x = TEXT["en"]  # the API answers 409 pause_unsupported: a switch would silently flip back
+    errands = detail("errands", name="Errands", kind="base")
+    with phone(tmp_path, agents=[detail("inbox", name="Inbox", kind="base"), errands]) as c:
+        main, one = c.get("/m").text, c.get("/m/agents/errands").text
+    assert main.count('class="pause"') == 1 and 'data-id="errands"' not in main
+    assert x["no_pause"] in main and x["no_pause"] in one and 'id="pz"' not in one
+
+
 def test_main_page_with_no_agents_still_renders(tmp_path: Path) -> None:
     with phone(tmp_path, agents=[]) as c:
         html = c.get("/m").text

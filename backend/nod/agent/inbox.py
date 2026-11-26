@@ -101,12 +101,14 @@ partial recap reads as a mistake.
 reply.
 - The reply text is shown to the user exactly as it will be sent and is never cut. Make it as \
 long as the conversation needs, no longer (propose_reply accepts at most {PREVIEW_MAX} characters).
-- gist and proposal are for a small screen and are written in English, short. gist says what \
-the incoming message is about; proposal is a verb phrase (for example "Reply: yes"). Describe \
-emoji in words in gist. gist keeps every key point of the incoming message (what, when, where, \
-what to take or buy): shorten the words, not the points. If it does not fit in 90 characters, \
-keep the most important points: what, when, where. A date or deadline matters more than details: \
-never drop it. If finish is rejected as too long, shorten the words and call it again.
+- gist and proposal are for a small screen and are written in the interface language named at \
+the end of this prompt, short. gist says what the incoming message is about; proposal is a \
+verb phrase (for example "Reply: yes"). Describe emoji in words in gist. \
+gist keeps every key point of the incoming message (what, when, \
+where, what to take or buy): shorten the words, not the points. If it does not fit in 90 \
+characters, keep the most important points: what, when, where. A date or deadline \
+matters more than details: never drop it. If finish is rejected as too long, shorten the \
+words and call it again.
 - A photo you have not seen: if the right reply depends on what is in the photo, do not ask about \
 it ("which perfume?", "what is that?") and do not guess. Propose a neutral short reply that holds \
 without the image (for example that the user will look later), and write "photo not viewed" in gist.
@@ -119,12 +121,30 @@ my_style together (and now only if time matters). In the next turn call propose_
 together."""
 
 
+CALL_USER_LINE = """
+
+You also have call_user. When the case matches <when_to_call> above, or the standing orders say \
+to hand it to the user, call call_user with a one-line reason (at most 46 characters, in the \
+language of the user's interface) and then call finish alone, without propose_reply: the user \
+reads your note. Never draft a reply to such a case."""
+
+
+def interface_line(lang: str) -> str:
+    """The language of what the user reads on the glasses: gist, proposal, the call_user note."""
+    who = "Russian" if lang == "ru" else "English"
+    return (
+        f"\n\nInterface language: {who}. gist, proposal and the call_user reason are written in "
+        "it; the reply text itself follows the language of the chat."
+    )
+
+
 def build_inbox_tools(
     inp: InboxInput,
     reader: ChatReader,
     now: Callable[[], datetime],
     tz: str,
     reply: bool = True,
+    on_call: Callable[[str], None] | None = None,
 ) -> list[Tool]:
     """Tools for one run. chat_id and chat_title come from `inp`, the model never passes them."""
     proposed = False
@@ -171,8 +191,16 @@ def build_inbox_tools(
             ),
         )
 
+    async def call_user(args: dict[str, Any]) -> ToolOutput:
+        reason = args.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            return ToolOutput("reason is required")
+        assert on_call is not None
+        on_call(reason)
+        return ToolOutput("the user will see your note; call finish alone")
+
     no_args: dict[str, Any] = {"type": "object", "properties": {}}
-    return [
+    tools = [
         Tool(
             "read_chat",
             "read",
@@ -206,6 +234,22 @@ def build_inbox_tools(
             step="draft_reply",
         ),
     ][: None if reply else -1]  # a custom agent without "reply" cannot propose one
+    if on_call is not None:  # a custom agent only: a note for the user, nothing is sent
+        tools.append(
+            Tool(
+                "call_user",
+                "read",
+                "Hand the case to the user: a one-line reason they will read. Sends nothing.",
+                {
+                    "type": "object",
+                    "properties": {"reason": {"type": "string"}},
+                    "required": ["reason"],
+                },
+                call_user,
+                step="call_user",
+            )
+        )
+    return tools
 
 
 class InboxAgent:
@@ -239,13 +283,30 @@ class InboxAgent:
         own agents (F11-5): ``extra`` is their instruction and rules, ``actions`` the propose_*
         tools they may use, ``deny`` memory sections closed to them."""
         s = self._settings
-        return await self._runtime.run(
-            system=INBOX_SYSTEM + extra,
+        custom = agent_id != "inbox"
+        called: list[str] = []
+        draft = await self._runtime.run(
+            system=INBOX_SYSTEM
+            + extra
+            + (CALL_USER_LINE if custom else "")
+            + interface_line(s.ui_lang),
             user=render_series(inp),
             tools=[
-                *build_inbox_tools(inp, self._reader, self._now, s.timezone, "reply" in actions),
+                *build_inbox_tools(
+                    inp,
+                    self._reader,
+                    self._now,
+                    s.timezone,
+                    "reply" in actions,
+                    called.append if custom else None,
+                ),
                 *await memory_tools(
-                    self._memory, agent_id, on_step, inp.chat_id, deny, inp.chat_title,
+                    self._memory,
+                    agent_id,
+                    on_step,
+                    inp.chat_id,
+                    deny,
+                    inp.chat_title,
                     fact_sections=("people",) if "fact" in actions else (),
                 ),
             ],
@@ -254,3 +315,6 @@ class InboxAgent:
             images=images,
             agent=agent_id,
         )
+        if called and (draft is None or not draft.actions):
+            return Draft("", "", call_user=called[0])
+        return draft

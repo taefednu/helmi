@@ -159,7 +159,7 @@ document.querySelectorAll("[data-sec]").forEach((b) => {
 document.querySelectorAll("[data-back]").forEach((b) => { b.onclick = async () => {
   if (await call("POST", A + "/rollback/" + encodeURIComponent(b.dataset.back))) location.reload();
 }; });
-$("pz").onchange = () => patch({paused: $("pz").checked});
+if ($("pz")) $("pz").onchange = () => patch({paused: $("pz").checked});
 const del = $("del");
 if (del) {
   del.onclick = () => { show("delq", true); del.hidden = true; };
@@ -230,8 +230,12 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
         f"<h2>{x['h_access']}</h2>{access}"
         f"<h2>{x['h_where']}</h2><p>{escape(_scope_text(x, spec['scope']))}</p>"
         f"<h2>{x['h_when']}</h2><p>{escape(when)}</p>"
-        f'<label class="card row"><span>{x["pause"]}</span><input type="checkbox" id="pz"'
-        f"{' checked' if d['paused'] else ''}></label>"
+        + (
+            f'<p class="dim">{x["no_pause"]}</p>'
+            if d["id"] == "errands"
+            else f'<label class="card row"><span>{x["pause"]}</span><input type="checkbox" id="pz"'
+            f"{' checked' if d['paused'] else ''}></label>"
+        )
         + (
             f'<button class="danger" id="del">{x["delete"]}</button><div id="delq" hidden>'
             f'<p>{x["del_ask"]}</p><button class="danger" id="delyes">{x["del_yes"]}</button>'
