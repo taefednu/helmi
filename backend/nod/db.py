@@ -35,12 +35,50 @@ CREATE TABLE IF NOT EXISTS tokens (
     token       TEXT PRIMARY KEY,
     created_at  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS items (
+    id          TEXT PRIMARY KEY,
+    agent_id    TEXT NOT NULL,
+    title       TEXT NOT NULL,
+    with_       TEXT,
+    line        TEXT NOT NULL,
+    state       TEXT NOT NULL,
+    was         TEXT NOT NULL,
+    now         TEXT NOT NULL,
+    ask         TEXT,
+    card_id     TEXT,
+    receipt_id  TEXT,
+    updated_at  TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS items_agent ON items (agent_id, updated_at);
+CREATE TABLE IF NOT EXISTS agents (
+    id           TEXT PRIMARY KEY,
+    name         TEXT NOT NULL,
+    icon_key     TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    instruction  TEXT NOT NULL,
+    rules        TEXT NOT NULL,
+    enabled      INTEGER NOT NULL,
+    paused       INTEGER NOT NULL,
+    display_mode TEXT NOT NULL,
+    created_via  TEXT NOT NULL,
+    created_at   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS receipts (
+    id          TEXT PRIMARY KEY,
+    card_id     TEXT NOT NULL,
+    kind        TEXT NOT NULL,
+    target      TEXT NOT NULL,
+    at          TEXT NOT NULL,
+    text        TEXT NOT NULL,
+    ref         TEXT NOT NULL,
+    read        INTEGER
+);
 """
 
 
 # Columns added after the first schema: an existing database gets them via ALTER TABLE.
 _LATE_COLUMNS = {
-    "cards": ("run_at", "finished_at", "summary", "error"),
+    "cards": ("run_at", "finished_at", "summary", "error", "agent_id"),
     "pairs": ("client",),
 }
 

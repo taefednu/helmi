@@ -1,0 +1,143 @@
+"""Items (agent errands), receipts and agents on SQLite (CP2 C1, NF-4).
+
+Items hold only the agent's own phrases and receipts only the user's outgoing text: no raw text
+of a correspondent is stored (INV-5). Time comes in as an aware ``now``.
+"""
+
+from datetime import UTC, datetime, timedelta
+from typing import Any, Literal
+
+import aiosqlite
+
+from nod.schemas import AgentTile, IconKey, Item, Receipt
+
+_ITEM_COLS = (
+    "id, agent_id, title, with_, line, state, was, now, ask, card_id, receipt_id, updated_at"
+)
+_OPEN = ("needs_you", "working", "waiting", "failed")
+
+# Names of the two base agents by NOD_LANG; "quiet" is the tile line when nothing needs the user.
+_BASE: dict[str, dict[str, str]] = {
+    "en": {"inbox": "Inbox", "errands": "Errands", "quiet": "All quiet", "waiting": "{n} waiting"},
+    "ru": {
+        "inbox": "Входящие",
+        "errands": "Поручения",
+        "quiet": "Всё спокойно",
+        "waiting": "Ждут: {n}",
+    },
+}
+_BASE_ICON: dict[str, IconKey] = {"inbox": "inbox", "errands": "errands"}
+
+
+def _ts(dt: datetime) -> str:
+    return dt.astimezone(UTC).isoformat()  # UTC ISO strings sort in time order
+
+
+def _item(row: aiosqlite.Row) -> Item:
+    d: dict[str, Any] = dict(row)
+    return Item.model_validate(d)  # `with_` is accepted by name (populate_by_name)
+
+
+class ItemStore:
+    def __init__(self, db: aiosqlite.Connection) -> None:
+        self._db = db
+
+    async def upsert(self, item: Item) -> None:
+        await self._db.execute(
+            f"INSERT OR REPLACE INTO items ({_ITEM_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                item.id, item.agent_id, item.title, item.with_, item.line, item.state, item.was,
+                item.now, item.ask, item.card_id, item.receipt_id, _ts(item.updated_at),
+            ),
+        )  # fmt: skip
+        await self._db.commit()
+
+    async def get(self, item_id: str) -> Item | None:
+        async with self._db.execute(
+            f"SELECT {_ITEM_COLS} FROM items WHERE id=?", (item_id,)
+        ) as cur:
+            row = await cur.fetchone()
+        return None if row is None else _item(row)
+
+    async def by_agent(self, agent_id: str) -> list[Item]:
+        async with self._db.execute(
+            f"SELECT {_ITEM_COLS} FROM items WHERE agent_id=? ORDER BY updated_at, id", (agent_id,)
+        ) as cur:
+            return [_item(r) for r in await cur.fetchall()]
+
+    async def list_for_hello(self, now: datetime) -> list[Item]:
+        """Every open item plus the ones done today (day boundaries in ``now``'s timezone)."""
+        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        marks = ",".join("?" * len(_OPEN))
+        sql = (
+            f"SELECT {_ITEM_COLS} FROM items WHERE state IN ({marks}) "
+            "OR (state='done' AND updated_at>=? AND updated_at<?) ORDER BY updated_at, id"
+        )
+        args = (*_OPEN, _ts(start), _ts(start + timedelta(days=1)))
+        async with self._db.execute(sql, args) as cur:
+            return [_item(r) for r in await cur.fetchall()]
+
+
+class ReceiptStore:
+    def __init__(self, db: aiosqlite.Connection) -> None:
+        self._db = db
+
+    async def add(self, r: Receipt) -> None:
+        await self._db.execute(
+            "INSERT INTO receipts (id, card_id, kind, target, at, text, ref, read) "
+            "VALUES (?,?,?,?,?,?,?,?)",
+            (r.id, r.card_id, r.kind, r.target, _ts(r.at), r.text, r.ref,
+             None if r.read is None else int(r.read)),
+        )  # fmt: skip
+        await self._db.commit()
+
+    async def get(self, receipt_id: str) -> Receipt | None:
+        async with self._db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)) as cur:
+            row = await cur.fetchone()
+        if row is None:
+            return None
+        d: dict[str, Any] = dict(row)
+        d["read"] = None if d["read"] is None else bool(d["read"])
+        return Receipt.model_validate(d)
+
+
+class AgentStore:
+    def __init__(self, db: aiosqlite.Connection, lang: Literal["en", "ru"]) -> None:
+        self._db, self._names = db, _BASE[lang]
+
+    async def seed(self, now: datetime) -> None:
+        """First start: the base agents ``inbox`` and ``errands``. Idempotent."""
+        for i, (id_, mode) in enumerate((("inbox", "cards"), ("errands", "items"))):
+            await self._db.execute(
+                "INSERT OR IGNORE INTO agents (id, name, icon_key, kind, instruction, rules, "
+                "enabled, paused, display_mode, created_via, created_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (id_, self._names[id_], _BASE_ICON[id_], "base", "", "[]", 1, 0, mode, "seed",
+                 _ts(now + timedelta(microseconds=i))),
+            )  # fmt: skip
+        await self._db.commit()
+
+    async def tiles(self, now: datetime, inbox_waiting: int, items: list[Item]) -> list[AgentTile]:
+        """Tiles of S1. ``inbox`` counts pending cards; every other agent counts its items that
+        need the user."""
+        await self.seed(now)
+        async with self._db.execute(
+            "SELECT id, name, icon_key, paused FROM agents WHERE enabled=1 ORDER BY created_at, id"
+        ) as cur:
+            rows = await cur.fetchall()
+        out: list[AgentTile] = []
+        for r in rows:
+            if r["id"] == "inbox":
+                n = inbox_waiting
+                line = self._names["waiting"].format(n=n) if n else self._names["quiet"]
+            else:
+                mine = [i for i in items if i.agent_id == r["id"] and i.state == "needs_you"]
+                n = len(mine)
+                line = mine[-1].line if mine else self._names["quiet"]
+            out.append(
+                AgentTile(
+                    id=r["id"], name=r["name"], icon_key=r["icon_key"], line=line, needs_you=n,
+                    paused=True if r["paused"] else None,
+                )
+            )  # fmt: skip
+        return out

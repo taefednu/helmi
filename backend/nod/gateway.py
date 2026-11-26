@@ -29,6 +29,7 @@ from ulid import ULID
 from nod.adapters.tg_client import PhotoUnavailable
 from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
+from nod.items import AgentStore, ItemStore, ReceiptStore
 from nod.pages import page_head
 from nod.queue import DecideResult, Queue
 from nod.schemas import (
@@ -133,6 +134,9 @@ class Hub:
         self.ports = ports
         self.settings = settings
         self.now = now
+        self.items = ItemStore(db)
+        self.receipts = ReceiptStore(db)
+        self.agents = AgentStore(db, settings.ui_lang)
         self.queue.clock = now  # approved cards carry the time left in the undo window
         self.ingest: Ingest | None = None
         self.integrations: Callable[[], Integrations] | None = None  # live: real states
@@ -502,6 +506,9 @@ class Hub:
             self._last_status = dump(st)
             queue = await self.queue.active()
             recent = await self.queue.recent(self.now(), self.settings.recent_result_minutes)
+            items = await self.items.list_for_hello(self.now())
+            inbox = sum(c.status == "pending" and c.agent_id in (None, "inbox") for c in queue)
+            tiles = await self.agents.tiles(self.now(), inbox, items)
             await conn.send(
                 "hello",
                 {
@@ -509,6 +516,8 @@ class Hub:
                     "queue": [self.view(c) for c in queue],
                     "recent": [dump(r) for r in recent],
                     "now": _ts(self.now()),
+                    "agents": [dump(t) for t in tiles],
+                    "items": [dump(i) for i in items],
                 },
             )
             self._clients.add(conn)
@@ -571,7 +580,8 @@ class Hub:
     async def _ws_decide(self, conn: Conn, p: CardDecidePayload) -> None:
         if p.decision == "split":
             return await self._ws_split(conn, p)
-        assert p.decision != "split"
+        if p.decision == "retry":  # CP2 C2 brings the retry; nothing is retryable yet
+            return await conn.error("bad_request", "cannot retry")
         res = await self.decide(p.card_id, p.decision, p.version)
         if res.outcome == "unknown":
             await conn.error("unknown_card", "unknown card")
@@ -596,6 +606,9 @@ class Hub:
     # ── audio ────────────────────────────────────────────────────────────
     async def _audio_start(self, conn: Conn, p: AudioStartPayload) -> None:
         if self.ingest is None:
+            await conn.error("internal", "audio not available")
+            return
+        if p.purpose == "agent":  # CP2 G2/C5 bring agent voice; accepted, not recorded yet
             await conn.error("internal", "audio not available")
             return
         await self._audio_abort(conn)

@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     mode: Literal["mock", "live", "replay"] = Field("live", validation_alias="NOD_MODE")
     port: int = Field(8787, validation_alias="NOD_PORT")
     timezone: str = Field("Asia/Tashkent", validation_alias="NOD_TIMEZONE")
+    ui_lang: Literal["en", "ru"] = Field("en", validation_alias="NOD_LANG")  # names of base agents
     db_path: Path = Field(Path("./data/nod.sqlite"), validation_alias="NOD_DB_PATH")
     # Chat policy (docs/product/spec.md §6): all private chats except the blocklist,
     # groups only from the allowlist.

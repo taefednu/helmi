@@ -78,12 +78,66 @@ class Card(_Model):
     has_voice: bool | None = None  # present (true) when the series had a voice message; not stored
     parts: int = Field(default=1, ge=1)  # messages in the card's series; Split needs >= 2
     incoming: str | None = None  # raw text of the series for the glasses; memory + WS only (INV-5)
+    agent_id: str | None = None  # whose draft: None = 'inbox', 'errands' or a custom agent id
 
     @field_validator("preview")
     @classmethod
     def _preview_fits(cls, v: str) -> str:
         if utf16_len(v) > PREVIEW_MAX:
             raise ValueError(f"preview is over {PREVIEW_MAX} UTF-16 units")
+        return v
+
+
+ItemState = Literal["needs_you", "working", "waiting", "done", "failed"]
+IconKey = Literal[
+    "inbox", "errands", "clients", "pitcher", "digest", "post", "calendar", "star", "generic"
+]
+
+
+class Item(_Model):
+    """An agent's errand (screens S6/S7). Only agent phrases: ``was``/``now`` are never raw
+    text of a correspondent (INV-5)."""
+
+    id: str  # ulid
+    agent_id: str
+    title: str = Field(max_length=46)
+    with_: str | None = Field(default=None, alias="with", max_length=20)
+    line: str = Field(max_length=46)
+    state: ItemState
+    was: str
+    now: str
+    ask: str | None = None
+    card_id: str | None = None
+    receipt_id: str | None = None
+    updated_at: datetime
+
+
+class AgentTile(_Model):
+    id: str
+    name: str = Field(max_length=20)
+    icon_key: IconKey
+    line: str = Field(max_length=46)
+    needs_you: int = Field(ge=0)
+    paused: Literal[True] | None = None
+
+
+class Receipt(_Model):
+    """What went out: the user's own outgoing text, not a correspondent's (INV-5 untouched)."""
+
+    id: str
+    card_id: str
+    kind: Literal["tg.message", "cal.event"]
+    target: str = Field(max_length=24)
+    at: datetime
+    text: str
+    ref: str
+    read: bool | None = None
+
+    @field_validator("text")
+    @classmethod
+    def _text_fits(cls, v: str) -> str:
+        if utf16_len(v) > PREVIEW_MAX:
+            raise ValueError(f"text is over {PREVIEW_MAX} UTF-16 units")
         return v
 
 
@@ -128,6 +182,8 @@ class HelloPayload(_Model):
     queue: list[Card]
     recent: list[RecentResult]
     now: datetime  # server clock; the replay client runs its clock from it
+    agents: list[AgentTile] = Field(default_factory=lambda: [])
+    items: list[Item] = Field(default_factory=lambda: [])  # open + done today
 
 
 class CardThinkingPayload(_Model):
@@ -138,11 +194,17 @@ class CardThinkingPayload(_Model):
 class CardDonePayload(_Model):
     card_id: str
     summary: list[str]
+    receipt_id: str | None = None
+
+
+class AgentsPayload(_Model):
+    agents: list[AgentTile]
 
 
 class CardFailedPayload(_Model):
     card_id: str
     error: str = Field(max_length=40)
+    retry: Literal[True] | None = None
 
 
 ErrorCode = Literal["stale_card", "unknown_card", "bad_request", "unauthorized", "internal"]
@@ -155,7 +217,7 @@ class ErrorPayload(_Model):
 
 class CardDecidePayload(_Model):
     card_id: str
-    decision: Literal["approve", "skip", "undo", "split"]
+    decision: Literal["approve", "skip", "undo", "split", "retry"]
     version: int = Field(ge=1)
 
 
@@ -165,9 +227,15 @@ class CardLookPayload(_Model):
 
 
 class AudioStartPayload(_Model):
-    purpose: Literal["command", "edit"]
+    purpose: Literal["command", "edit", "agent"]
     card_id: str | None = None
+    agent_id: str | None = None
+    item_id: str | None = None
     sample_rate: Literal[16000]
+
+
+class ClientStatePayload(_Model):
+    foreground: bool
 
 
 class AgentSetPayload(_Model):
@@ -215,6 +283,16 @@ class CardFailedEvent(_Model):
     payload: CardFailedPayload
 
 
+class AgentsEvent(_Model):
+    type: Literal["agents"]
+    payload: AgentsPayload
+
+
+class ItemUpsertEvent(_Model):
+    type: Literal["item.upsert"]
+    payload: Item
+
+
 class ErrorEvent(_Model):
     type: Literal["error"]
     payload: ErrorPayload
@@ -255,6 +333,11 @@ class AgentSetEvent(_Model):
     payload: AgentSetPayload
 
 
+class ClientStateEvent(_Model):
+    type: Literal["client.state"]
+    payload: ClientStatePayload
+
+
 class QueueClearEvent(_Model):
     type: Literal["queue.clear"]
     payload: Empty
@@ -274,6 +357,8 @@ ServerEvent = Annotated[
     | CardUpdateEvent
     | CardDoneEvent
     | CardFailedEvent
+    | AgentsEvent
+    | ItemUpsertEvent
     | ErrorEvent
     | PongEvent,
     Field(discriminator="type"),
@@ -286,6 +371,7 @@ ClientEvent = Annotated[
     | AudioEndEvent
     | AudioCancelEvent
     | AgentSetEvent
+    | ClientStateEvent
     | QueueClearEvent
     | PingEvent,
     Field(discriminator="type"),

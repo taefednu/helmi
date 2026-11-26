@@ -18,7 +18,8 @@ from nod.schemas import Action, Card, CardStatus, RecentResult
 ACTIVE: tuple[CardStatus, ...] = ("thinking", "pending", "approved", "executing")
 _ACTIONS = TypeAdapter(list[Action])
 _COLS = (
-    "id, version, status, created_at, pending_at, source, from_, gist, proposal, preview, actions"
+    "id, version, status, created_at, pending_at, source, from_, gist, proposal, preview, actions,"
+    " agent_id"
 )
 
 _SEL = f"{_COLS}, run_at"  # run_at (when the executor may start) is stored, not part of Card
@@ -99,11 +100,11 @@ class Queue:
             }
         )
         await self._db.execute(
-            f"INSERT INTO cards ({_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            f"INSERT INTO cards ({_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 card.id, card.version, card.status, _ts(card.created_at), _ts(card.pending_at),
                 card.source, card.from_, card.gist, card.proposal, card.preview,
-                _ACTIONS.dump_json(card.actions).decode(),
+                _ACTIONS.dump_json(card.actions).decode(), card.agent_id,
             ),
         )  # fmt: skip
         await self._db.commit()
