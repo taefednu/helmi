@@ -1,6 +1,7 @@
 import { UNDO_RESERVE_MS } from '../../config'
 import { copy } from '../../copy'
 import { currentCard, replyPageOf, type AppState } from '../../state/machine'
+import { nameOf } from './agent'
 import { recipientOf } from './card'
 import type { PageSpec } from './page'
 import { SEND_LINES, replyPages, showPage } from '../reply'
@@ -19,9 +20,18 @@ export function sendingScreen(s: AppState): PageSpec {
     containers: [
       {
         ...box,
+        id: 4,
+        name: 'where',
+        y: 0,
+        h: 30,
+        content: s.origin === 'item' ? nameOf(s) : copy.card.title,
+        brightness: 2,
+      },
+      {
+        ...box,
         id: 1,
         name: 'done',
-        y: 0,
+        y: 30,
         h: 30,
         content:
           to === null
@@ -35,8 +45,9 @@ export function sendingScreen(s: AppState): PageSpec {
         ...box,
         id: 2,
         name: 'text',
-        y: 32,
-        h: 214,
+        y: 62,
+        h: 184,
+        padding: 4,
         content: showPage(pages[at] ?? ''),
         brightness: 3,
       },

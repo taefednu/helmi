@@ -257,6 +257,9 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview: 'See you at 15:00', undo_ms: 5000 })
     const s = { ...stateOf('sending', [c], false), undoLeftMs: 3200 }
     const by = (st: AppState) => Object.fromEntries(pageFor(st).containers.map((x) => [x.name, x]))
+    expect(by(s).where).toMatchObject({ content: 'Inbox', brightness: 2 })
+    expect(by(s).text?.padding).toBeGreaterThan(1) // отступ текста, как у S7
+    expect(by({ ...s, origin: 'item', agentId: 'errands' }).where?.content).toBe('Errands')
     expect(by(s).done?.content).toBe('■ Sent: Amal')
     expect(by(s).text?.content).toBe('See you at 15:00')
     expect(by(s).hint?.content).toBe('Tap — undo · 4')
@@ -276,7 +279,7 @@ describe('screens', () => {
     expect(by.hint?.content).toBe('Tap — undo · 4')
     const t = by.text
     expect(t && t.y + t.h).toBeLessThanOrEqual(by.hint?.y ?? 0)
-    expect(t?.content.split('\n').length).toBeLessThanOrEqual(7)
+    expect(t?.content.split('\n').length).toBeLessThanOrEqual(SEND_LINES)
     expect(p.containers.map((x) => x.content).join('').length).toBeLessThan(1000)
   })
 

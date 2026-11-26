@@ -7,8 +7,8 @@ export const REPLY_LINE = 46
 export const REPLY_LINES = 3
 /** Строк входящего на странице `msg` (576×84 px): замер по скриншоту, S2-incoming-long.png. */
 export const MSG_LINES = 3
-/** Строк ответа на странице S5 (контейнер `text` 214 px, ≈ 27 px на строку). */
-export const SEND_LINES = 7
+/** Строк ответа на странице S5 (контейнер `text` 184 px при padding 4, ≈ 27 px на строку). */
+export const SEND_LINES = 6
 
 const bodyOf = (a: Action): string => {
   switch (a.kind) {
