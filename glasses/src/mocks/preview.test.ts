@@ -27,6 +27,7 @@ describe('preview', () => {
       clients: 'agent',
       pitcher: 'agent',
       agent_empty: 'agent',
+      inbox_empty: 'agent',
       item_needs_you: 'item',
       item_waiting: 'item',
       item_done: 'item',

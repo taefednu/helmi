@@ -9,6 +9,7 @@ import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
 import { join, mainPage, type PageSpec } from './page'
 import { copy } from '../../copy'
+import { peopleScreen } from './people'
 import { pairingScreen } from './pairing'
 import { receiptScreen } from './receipt'
 import { moreScreen } from './more'
@@ -44,6 +45,8 @@ export function pageFor(s: AppState): PageSpec {
       return agentScreen(s)
     case 'item':
       return itemScreen(s)
+    case 'people':
+      return peopleScreen(s)
     case 'more':
       return moreScreen(s)
     case 'receipt':

@@ -57,6 +57,7 @@ export type Screen =
   | 'undone' // тост «Отменил, ничего не ушло» после отмены в окне
   | 'newagent' // S11: «Понял так» — черновик нового агента
   | 'created' // тост «Агент создан» после тапа на S11
+  | 'people' // S4: Входящие по людям
   | 'remembered' // S12: тост ««Агент» запомнил» после правки агента голосом
 
 export interface Listening {
@@ -123,6 +124,10 @@ export interface AppState {
   acted: boolean
   /** Плитки главного S1 (hello.agents, `agents`). Пусто — одна плитка Входящих из очереди. */
   agents: AgentTile[]
+  /** S4: отправитель, чьи карточки открыты подряд (фильтр Входящих); null — все по важности. */
+  person: string | null
+  /** Курсор S4 по peopleOf(state). */
+  personIndex: number
   /** Курсор S1 по строкам tileRows(state). */
   tileIndex: number
   /** Курсор списка «Ещё N» среди agents.slice(MAX_TILES - 1). */
@@ -195,6 +200,8 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     acted: false,
     agents: [],
     tileIndex: 0,
+    person: null,
+    personIndex: 0,
     moreIndex: 0,
     itemId: null,
     origin: 'card',
@@ -259,6 +266,14 @@ export function tileRows(s: AppState): TileRow[] {
 /** Агенты за строкой «Ещё N». */
 export const moreTiles = (s: AppState): AgentTile[] => tilesOf(s).slice(MAX_TILES - 1)
 
+/** S4: отправители ожидающих карточек Входящих (порядок очереди) и фраза сути первой карточки. */
+export function peopleOf(s: AppState): { from: string; gist: string }[] {
+  const out: { from: string; gist: string }[] = []
+  for (const c of agentCardsOf(s, 'inbox'))
+    if (!out.some((p) => p.from === c.from)) out.push({ from: c.from, gist: c.gist })
+  return out
+}
+
 /** Сколько всего ждут тебя: шапка S1. */
 export const needYouTotal = (s: AppState): number => tilesOf(s).reduce((n, t) => n + t.needs_you, 0)
 
@@ -319,7 +334,10 @@ export function visibleCards(s: AppState): CardT[] {
   if (s.screen === 'card' && s.errandItem !== null)
     return s.queue.filter((c) => c.id === s.cardId && c.status === 'pending')
   return s.queue.filter(
-    (c) => (c.id === s.cardId && isHeld(c)) || agentCardsOf(s, s.agentId ?? 'inbox').includes(c),
+    (c) =>
+      (c.id === s.cardId && isHeld(c)) ||
+      (agentCardsOf(s, s.agentId ?? 'inbox').includes(c) &&
+        (s.person === null || c.from === s.person)),
   )
 }
 
@@ -432,11 +450,13 @@ function go(s: AppState, screen: Screen): AppState {
     s.screen === 'undone' ||
     s.screen === 'newagent' ||
     s.screen === 'created' ||
-    s.screen === 'remembered'
+    s.screen === 'remembered' ||
+    s.screen === 'people'
   return {
     ...s,
     retryId: null,
     errandItem: screen === 'card' ? s.errandItem : null,
+    person: screen === 'idle' || screen === 'people' ? null : s.person,
     screen,
     agentId: screen === 'idle' ? null : s.agentId,
     exitGuardMs: screen === 'idle' && fromWork ? 0 : s.exitGuardMs,
@@ -484,6 +504,8 @@ function settle(s: AppState): AppState {
   if (!onCard) return s
   const next = v[Math.min(s.index, v.length - 1)]
   if (next) return { ...s, cardId: next.id, index: Math.min(s.index, v.length - 1) }
+  if (s.screen === 'card' && s.person !== null && peopleOf(s).length > 0)
+    return { ...go(s, 'people'), cardId: null, index: 0, personIndex: 0 }
   return {
     ...s,
     cardId: null,
@@ -508,6 +530,8 @@ function leaveTransient(s: AppState): AppState {
     const next = keep ?? v[Math.min(s.index, v.length - 1)]
     if (next) return { ...go(s, 'card'), cardId: next.id, resume: null }
   }
+  if (s.resume === 'card' && s.person !== null && peopleOf(s).length > 0)
+    return { ...go(s, 'people'), cardId: null, index: 0, personIndex: 0, resume: null }
   // Таймер THINKING после возврата идёт заново; потолок обеспечивает thinkingTimeoutMs.
   if (s.resume === 'thinking' || s.thinkingFor !== null)
     return { ...go(s, 'thinking'), steps: [], resume: null }
@@ -677,6 +701,9 @@ function gesture(
     }
     case 'card': {
       const card = currentCard(s)
+      // Карточки одного человека (S4 → тап): двойной тап — назад к списку, не «пропустить».
+      if (s.person !== null && g === 'double_tap')
+        return { ...go(s, 'people'), cardId: null, index: 0 }
       // Карточка дела: двойной тап — назад к делу (не «пропустить»), удержание не правит чужую карточку.
       if (s.errandItem !== null) {
         if (g === 'double_tap') return { ...go(s, 'item'), itemId: s.errandItem }
@@ -748,6 +775,21 @@ function gesture(
       return g === 'double_tap'
         ? { ...go(s, 'idle'), thinkingFor: null, actingItem: null, ctx: null }
         : s
+    case 'people': {
+      const people = peopleOf(s)
+      const at = Math.min(s.personIndex, Math.max(0, people.length - 1))
+      if (g === 'double_tap') return { ...go(s, 'idle'), agentId: null, personIndex: 0 }
+      if (g === 'swipe_up' || g === 'swipe_down')
+        return {
+          ...s,
+          personIndex: Math.max(0, Math.min(people.length - 1, at + (g === 'swipe_up' ? -1 : 1))),
+        }
+      const who = people[at]
+      const first = who && agentCardsOf(s, 'inbox').find((c) => c.from === who.from)
+      if (g === 'tap' && who && first)
+        return { ...go(s, 'card'), agentId: 'inbox', person: who.from, cardId: first.id, index: 0 }
+      return s
+    }
     case 'agent': {
       if (g === 'double_tap') return { ...go(s, 'idle'), agentId: null, itemIndex: 0 }
       if (g === 'long_press') return holdInAgent(s, fx)
@@ -860,6 +902,11 @@ function menu(s: AppState, action: MenuAction, fx: Effect[]): AppState {
     case 'refresh':
       fx.push({ kind: 'fetch_queue' })
       return s
+    case 'people':
+      if (s.screen !== 'card' || s.errandItem !== null) return s
+      return { ...go(s, 'people'), agentId: 'inbox', cardId: null, index: 0, personIndex: 0 }
+    case 'importance':
+      return s.screen === 'people' ? openAgent(go(s, 'card'), 'inbox') : s
     case 'split': {
       const c = currentCard(s)
       if (!c || !canSplit(s)) return s

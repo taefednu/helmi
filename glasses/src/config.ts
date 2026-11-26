@@ -24,6 +24,9 @@ export const PREVIEW_SCREENS = [
   'clients',
   'pitcher',
   'agent_empty',
+  // F2-11 / F2-9: пустые Входящие со строкой «скрыл N» и S4 «по людям»
+  'inbox_empty',
+  'people',
   'item_needs_you',
   'item_waiting',
   'item_done',

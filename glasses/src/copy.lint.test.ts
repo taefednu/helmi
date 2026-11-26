@@ -55,6 +55,9 @@ const SAMPLES: Record<string, unknown[]> = {
   'remembered.title': ['Clients'],
   'remembered.what': ['Write dry, no apologies'],
   'agent.hiddenToday': [37],
+  'menu.importance': [true],
+  'menu.people': [false],
+  'people.row': [true, 'Farrukhbek Ismoilkhujaev', 'Meeting on Thursday about the pilot project'],
 }
 
 function leaves(v: unknown, path: string, out: [string, string][]): [string, string][] {
@@ -147,6 +150,7 @@ describe('copy dictionaries', () => {
     'failed.reason',
     'idle.clock',
     'idle.tile',
+    'people.row',
     'pairing.code',
     'remembered.what',
     'thinking.step',

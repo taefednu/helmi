@@ -204,6 +204,10 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
           payload: { agent_id: 'clients', history_id: 'seed-h1', toast: seedEditToast() },
         }),
       ]
+    case 'inbox_empty':
+      return [helloEvent(now, 4), { kind: 'items', items: [] }, tap] // плитка Входящих, очередь пуста
+    case 'people':
+      return [queue, tap, { kind: 'menu', action: 'people' }] // карточка → меню «По людям»
     case 'agent_empty':
       return [
         { kind: 'items', items: [] },

@@ -1,7 +1,8 @@
 import type { Card, Item, Receipt, ServerEvent } from '../api/types'
 
 /** Пункты контекстного меню (glasses-ux.md §Контекстное меню). ID для SDK — в описании меню в ui/. */
-export type MenuAction = 'command' | 'pause' | 'resume' | 'clear' | 'refresh' | 'look' | 'split'
+export type MenuAction =
+  'command' | 'pause' | 'resume' | 'clear' | 'refresh' | 'look' | 'split' | 'importance' | 'people'
 
 /** Всё, что меняет состояние очков. Жесты уже нормализованы из событий SDK (input/). */
 export type AppEvent =

@@ -15,6 +15,7 @@ import {
   type AppState,
   currentCard,
   initialState,
+  peopleOf,
   reduce,
   replyPageOf,
   snapshotOf,
@@ -1224,5 +1225,62 @@ describe('long incoming pages before the reply (F2-8)', () => {
     s = run(s, srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [bare] } })).s
     expect(replyPageOf(s)).toBe(0)
     expect(readAt(bare, replyPageOf(s)).reply).toBeLessThan(replyPages(bare).length)
+  })
+})
+
+describe('Inbox by people (F2-9, S4)', () => {
+  const queue = (): AppState =>
+    run(
+      initialState(),
+      srv({
+        type: 'hello',
+        payload: {
+          ...HELLO,
+          status: status(),
+          queue: [
+            card('1', { from: 'Amal', gist: 'meeting on Thursday' }),
+            card('2', { from: 'Client X', gist: 'waiting for the acts' }),
+            card('3', { from: 'Amal', gist: 'second message' }),
+            card('4', { from: 'Alina', gist: 'Saturday?' }),
+          ],
+        },
+      }),
+    ).s
+  const people = (): AppState => run(queue(), g('tap'), menu('people')).s
+
+  it('menu «By people» from the cards lists senders once, in queue order', () => {
+    const s = people()
+    expect(s.screen).toBe('people')
+    expect(peopleOf(s)).toEqual([
+      { from: 'Amal', gist: 'meeting on Thursday' },
+      { from: 'Client X', gist: 'waiting for the acts' },
+      { from: 'Alina', gist: 'Saturday?' },
+    ])
+  })
+
+  it('tap opens only that person’s cards, in a row; double tap goes back to the list', () => {
+    const a = run(people(), g('tap'))
+    expect(a.s).toMatchObject({ screen: 'card', person: 'Amal' })
+    expect(ids(a.s)).toEqual(['1', '3'])
+    const b = run(a.s, g('double_tap'))
+    expect(b.s).toMatchObject({ screen: 'people', person: null })
+    expect(b.fx.some((e) => e.kind === 'decide')).toBe(false) // back, not «skip»
+    expect(run(people(), g('swipe_down'), g('tap')).s.person).toBe('Client X')
+  })
+
+  it('after the last card of a person the list comes back, not the home screen', () => {
+    const one = run(
+      people(),
+      g('swipe_down'),
+      g('tap'),
+      srv({ type: 'card.update', payload: card('2', { from: 'Client X', status: 'skipped' }) }),
+    ).s
+    expect(one.screen).toBe('people')
+    expect(peopleOf(one).map((p) => p.from)).toEqual(['Amal', 'Alina'])
+  })
+
+  it('menu «By importance» returns to all cards; on S4 double tap goes home', () => {
+    expect(run(people(), menu('importance')).s).toMatchObject({ screen: 'card', person: null })
+    expect(run(people(), g('double_tap')).s.screen).toBe('idle')
   })
 })

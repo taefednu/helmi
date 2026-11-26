@@ -262,3 +262,37 @@ describe('F2-11: hidden count on the empty Inbox', () => {
     expect(row({ ...inbox(37), agentId: 'errands' }, 'item2')).toBe('')
   })
 })
+
+describe('S4: Inbox by people', () => {
+  const s = base({
+    screen: 'people',
+    agentId: 'inbox',
+    queue: ['Amal', 'Client X', 'Alina'].map((from, i) => ({
+      id: String(i),
+      version: 1,
+      status: 'pending' as const,
+      created_at: '2026-11-26T10:00:00Z',
+      source: 'incoming' as const,
+      from,
+      gist: `gist of ${from}`,
+      proposal: 'p',
+      preview: 'v',
+      actions: [],
+    })),
+    personIndex: 1,
+  })
+  it('header, one row per sender with ▶ on the cursor, one input', () => {
+    const p = pageFor(s)
+    structure(p)
+    expect(p.menu).toBe(true)
+    const get = (n: string) => p.containers.find((c) => c.name === n)?.content
+    expect(get('hdr')).toBe(copy.people.title)
+    expect(get('who1')).toBe('   Amal — gist of Amal')
+    expect(get('who2')).toBe('▶ Client X — gist of Client X')
+    expect(get('hint')).toBe(copy.people.hint)
+  })
+  it('no people: the empty phrase', () => {
+    const p = pageFor({ ...s, queue: [] })
+    expect(p.containers.find((c) => c.name === 'who1')?.content).toBe(copy.agent.empty)
+  })
+})

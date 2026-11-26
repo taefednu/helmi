@@ -11,7 +11,11 @@ const IDS: Record<MenuAction, number> = {
   refresh: 5,
   look: 6,
   split: 7,
+  importance: 8,
+  people: 9,
 }
+
+type StaticAction = Exclude<MenuAction, 'importance' | 'people'>
 
 export interface MenuItem {
   itemID: number
@@ -23,10 +27,24 @@ export const menuIds: Record<number, MenuAction> = Object.fromEntries(
   Object.entries(IDS).map(([action, id]) => [id, action as MenuAction]),
 )
 
+const modes = (byPeople: boolean): MenuItem[] => [
+  { itemID: IDS.importance, itemName: copy.menu.importance(!byPeople) },
+  { itemID: IDS.people, itemName: copy.menu.people(byPeople) },
+]
+
 export function menuItems(s: AppState): MenuItem[] {
+  // Режимы списка Входящих (S3/S4): текущий помечен ●. На S4 других пунктов нет.
+  if (s.screen === 'people') return modes(true)
   const toggle: MenuAction = s.status.agent === 'paused' ? 'resume' : 'pause'
-  const actions: MenuAction[] = ['command', toggle, 'clear', 'refresh']
+  const actions: StaticAction[] = ['command', toggle, 'clear', 'refresh']
   if (canSplit(s)) actions.unshift('split')
   if (canLook(s)) actions.unshift('look')
-  return actions.map((a) => ({ itemID: IDS[a], itemName: copy.menu[a] }))
+  const items = actions.map((a) => ({ itemID: IDS[a], itemName: copy.menu[a as StaticAction] }))
+  if (s.screen === 'card' && s.errandItem === null && (s.agentId ?? 'inbox') === 'inbox')
+    items.splice(
+      items.findIndex((i) => i.itemID === IDS.command),
+      0,
+      ...modes(false),
+    )
+  return items
 }

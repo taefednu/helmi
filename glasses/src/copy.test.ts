@@ -50,7 +50,9 @@ describe('copy', () => {
   })
 
   it('menu items fit', () => {
-    for (const s of Object.values(copy.menu)) expect(len(s)).toBeLessThanOrEqual(BUDGET.menuItem)
+    for (const s of Object.values(copy.menu))
+      for (const t of typeof s === 'string' ? [s] : [s(true), s(false)])
+        expect(len(t)).toBeLessThanOrEqual(BUDGET.menuItem)
   })
 
   it('every screen fits the screen budget at worst case', () => {

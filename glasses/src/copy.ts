@@ -278,6 +278,19 @@ const en = {
     look: 'Show photo to AI',
     /** Только на CARD, если карточка собрана из ≥ 2 сообщений: каждое сообщение — отдельная карточка. */
     split: 'Split messages',
+    /** Только на CARD Входящих и на S4: режим списка; текущий помечен ●. */
+    importance: (on: boolean): string => `By importance${on ? ' ●' : ''}`,
+    people: (on: boolean): string => `By people${on ? ' ●' : ''}`,
+  },
+  /** S4: Входящие по людям (glasses-ux-v2 §3). */
+  people: {
+    title: 'Inbox · by people',
+    /** Строка отправителя: курсор ▶, имя и одна фраза сути; всё в BUDGET.line. */
+    row: (selected: boolean, name: string, gist: string): string => {
+      const head = `${selected ? '▶ ' : '   '}${fit(name, 20)} — `
+      return head + fit(gist, BUDGET.line - head.length)
+    },
+    hint: 'Tap — open · Double tap — back',
   },
 }
 
@@ -473,6 +486,13 @@ const ru: Copy = {
     refresh: 'Обновить',
     look: 'Показать фото ИИ',
     split: 'Разделить',
+    importance: (on) => `По важности${on ? ' ●' : ''}`,
+    people: (on) => `По людям${on ? ' ●' : ''}`,
+  },
+  people: {
+    title: 'Входящие · по людям',
+    row: en.people.row,
+    hint: 'Тап — открыть · Двойной тап — назад',
   },
 }
 

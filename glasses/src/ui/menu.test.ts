@@ -39,6 +39,8 @@ describe('menu', () => {
     const names = (s: ReturnType<typeof on>) => menuItems(s).map((i) => i.itemName)
     expect(names(on(card({ has_photo: true })))).toEqual([
       copy.menu.look,
+      'By importance ●',
+      'By people',
       'Command',
       'Pause agent',
       'Clear queue',
@@ -98,5 +100,38 @@ describe('menu', () => {
     }
     expect(menuIds[2]).toBe('pause')
     expect(menuIds[3]).toBe('resume')
+  })
+})
+
+describe('Inbox modes (F2-9)', () => {
+  const c = {
+    id: '1',
+    version: 1,
+    status: 'pending' as const,
+    created_at: '2026-11-26T10:00:00Z',
+    source: 'incoming' as const,
+    from: 'A',
+    gist: 'g',
+    proposal: 'p',
+    preview: 'v',
+    actions: [],
+  }
+  it('cards: «By importance ●» and «By people» before Command; S4 has only the two modes', () => {
+    const s = { ...initialState(), screen: 'card' as const, queue: [c], cardId: '1' }
+    expect(menuItems(s).map((i) => i.itemName)).toEqual([
+      'By importance ●',
+      'By people',
+      'Command',
+      'Pause agent',
+      'Clear queue',
+      'Refresh',
+    ])
+    expect(menuItems({ ...s, screen: 'people' }).map((i) => i.itemName)).toEqual([
+      'By importance',
+      'By people ●',
+    ])
+    expect(menuIds[8]).toBe('importance')
+    expect(menuIds[9]).toBe('people')
+    expect(menuItems({ ...initialState(), screen: 'idle' })).toHaveLength(4)
   })
 })
