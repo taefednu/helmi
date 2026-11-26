@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { copy } from '../copy'
-import { fit, lines } from './budget'
+import { chunkText, fit, lines } from './budget'
 
 const seg = new Intl.Segmenter()
 const len = (s: string) => Array.from(seg.segment(s)).length
@@ -116,5 +116,31 @@ describe('lines', () => {
     expect(lines('one\n\ntwo\nthree', 2, 10)).toBe('one\ntwo')
     expect(lines('abcdefgh\nxy', 3, 4)).toBe('abc…\nxy')
     expect(lines('', 3, 4)).toBe('')
+  })
+})
+
+describe('chunkText', () => {
+  const text = Array.from(
+    { length: 30 },
+    (_, i) => `Предложение номер ${i + 1} про наш питч.`,
+  ).join(' ')
+  it('keeps every chunk within the limit, joins back to the text, ends on a sentence', () => {
+    const parts = chunkText(text, 100)
+    expect(parts.length).toBeGreaterThan(5)
+    for (const p of parts)
+      expect(Array.from(seg.segment(p.trimEnd())).length).toBeLessThanOrEqual(100)
+    expect(parts.join('')).toBe(text)
+    for (const p of parts.slice(0, -1)) expect(p.trimEnd().endsWith('.')).toBe(true)
+  })
+  it('never splits a word when there is no sentence end', () => {
+    const words = Array.from({ length: 80 }, (_, i) => `слово${i}`).join(' ')
+    const parts = chunkText(words, 50)
+    expect(parts.join('')).toBe(words)
+    const all = new Set(words.split(' '))
+    for (const p of parts) for (const w of p.trim().split(' ')) expect(all.has(w)).toBe(true)
+  })
+  it('short and empty text', () => {
+    expect(chunkText('Привет.')).toEqual(['Привет.'])
+    expect(chunkText('')).toEqual([''])
   })
 })
