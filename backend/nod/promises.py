@@ -244,8 +244,8 @@ _T: dict[str, dict[str, str]] = {
         "file_ask": "Send it?",
         "nofile_line": "No file on Drive",
         "nofile_now": "Couldn't find the file.",
-        "late_line": "Due, and no word",
-        "late_now": "The time has come and there is no answer.",
+        "late_line": "Due now",
+        "late_now": "The time has come.",
         "late_ask": "Remind them?",
         "snooze_ask": "Remind me in an hour?",
         "snoozed_line": "Will remind at {t}",
@@ -265,8 +265,8 @@ _T: dict[str, dict[str, str]] = {
         "file_ask": "Отправить?",
         "nofile_line": "Файла нет на Диске",
         "nofile_now": "Файл не нашёл.",
-        "late_line": "Срок пришёл, ответа нет",
-        "late_now": "Срок пришёл, а ответа нет.",
+        "late_line": "Срок пришёл",
+        "late_now": "Срок пришёл.",
         "late_ask": "Напомнить?",
         "snooze_ask": "Напомнить себе через час?",
         "snoozed_line": "Напомню в {t}",
@@ -347,6 +347,8 @@ class Promises:
                     await self._surface(fresh, now)
                 except Exception as e:  # one broken promise must not hide the others
                     log.error("promise %s not surfaced: %s", p.id, type(e).__name__)
+                    due = now + timedelta(minutes=self._s.promise_snooze_minutes)
+                    await self.store.save(replace(fresh, state="open", due_at=due))  # not stuck
 
     async def _find_file(self, p: Promise) -> tuple[str, str] | None:
         mem = self.hub.memory
