@@ -125,6 +125,11 @@ class TgClient(Protocol):
         ...
 
     def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None: ...
+
+    def on_outgoing(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
+        """The user's own messages (from any of their devices), same shape as incoming ones."""
+        ...
+
     def on_typing(self, handler: Callable[[str], Awaitable[None]]) -> None:
         """``handler(chat_id)`` whenever someone types or records a voice message in a chat."""
         ...
@@ -272,6 +277,14 @@ class TelethonClient:
             raise TgFloodWait(e.seconds) from None
 
     def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
+        self._subscribe(handler, events.NewMessage(incoming=True))
+
+    def on_outgoing(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
+        self._subscribe(handler, events.NewMessage(outgoing=True))
+
+    def _subscribe(
+        self, handler: Callable[[IncomingMessage], Awaitable[None]], builder: Any
+    ) -> None:
         async def cb(event: Any) -> None:
             chat = await event.get_chat()
             if chat is None:
@@ -295,7 +308,7 @@ class TelethonClient:
                 )
             )
 
-        self._c.add_event_handler(cb, events.NewMessage(incoming=True))
+        self._c.add_event_handler(cb, builder)
 
     def on_typing(self, handler: Callable[[str], Awaitable[None]]) -> None:
         async def cb(event: Any) -> None:

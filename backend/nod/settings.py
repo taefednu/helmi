@@ -66,6 +66,12 @@ class Settings(BaseSettings):
     # at most this many nudges a day (local day of NOD_TIMEZONE).
     errand_nudge_hours: float = Field(24.0, validation_alias="NOD_ERRAND_NUDGE_HOURS")
     nudges_per_day: int = Field(3, validation_alias="NOD_NUDGES_PER_DAY")
+    # Promises (F9): a doubtful detection creates nothing; times of the day (local) when the
+    # message gave a day but no time; a snoozed promise comes back after this many minutes.
+    promise_min_confidence: float = Field(0.7, validation_alias="NOD_PROMISE_MIN_CONFIDENCE")
+    promise_mine_hour: int = Field(10, validation_alias="NOD_PROMISE_MINE_HOUR")
+    promise_theirs_hour: int = Field(18, validation_alias="NOD_PROMISE_THEIRS_HOUR")
+    promise_snooze_minutes: int = Field(60, validation_alias="NOD_PROMISE_SNOOZE_MINUTES")
     # Undo window (spec.md section 9): an approved card waits this long before the executor.
     undo_seconds: float = Field(5.0, validation_alias="NOD_UNDO_SECONDS")
 

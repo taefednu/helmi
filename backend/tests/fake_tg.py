@@ -69,6 +69,7 @@ class FakeTg:
         self.typing_handlers: list[Callable[[str], Awaitable[None]]] = []
         # like Telethon: every add_event_handler call adds one more handler
         self.handlers: list[Callable[[IncomingMessage], Awaitable[None]]] = []
+        self.out_handlers: list[Callable[[IncomingMessage], Awaitable[None]]] = []
 
     async def connect(self) -> None:
         pass
@@ -107,6 +108,9 @@ class FakeTg:
 
     def on_message(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
         self.handlers.append(handler)
+
+    def on_outgoing(self, handler: Callable[[IncomingMessage], Awaitable[None]]) -> None:
+        self.out_handlers.append(handler)
 
     def on_typing(self, handler: Callable[[str], Awaitable[None]]) -> None:
         self.typing_handlers.append(handler)
