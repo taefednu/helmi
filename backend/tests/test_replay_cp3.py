@@ -2,11 +2,12 @@
 errand card with the Drive file and "Send it?"; the tap sends the link through the fake adapter."""
 
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from fastapi.testclient import TestClient
 
+from nod.adapters.fake import FakeTelegram
 from nod.app import create_app
 from nod.executor import Ports
 from nod.settings import Settings
@@ -36,7 +37,7 @@ def play_step_4(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
     seen: list[Any] = []
     with TestClient(create_app(Settings(_env_file=None))) as c:  # pyright: ignore[reportCallIssue]
         ports: Ports = c.app.state.hub.ports  # type: ignore[attr-defined]
-        tg: Any = ports.telegram
+        tg = cast(FakeTelegram, cast(Any, ports).telegram)
         with c.websocket_connect("/ws") as ws:
             hello = ws.receive_json()["payload"]
             items = {i["id"]: i for i in hello["items"]}
@@ -46,7 +47,8 @@ def play_step_4(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
             card = next(q for q in hello["queue"] if q["id"] == promise["card_id"])
             assert card["from"] == "Amal" and card["agent_id"] == "errands"
             assert [a["kind"] for a in card["actions"]] == ["tg.send_link"]
-            assert not [c_ for c_ in tg.calls if c_[0] == "send_link"]  # F9-5 / INV-1: the pending card sent nothing
+            sends = [c_ for c_ in tg.calls if c_[0] == "send_link"]
+            assert not sends  # F9-5 / INV-1: the pending card sent nothing
             approve(ws, card)
             got: dict[str, dict[str, Any]] = {}
             while "card.done" not in got or "end" not in got:
