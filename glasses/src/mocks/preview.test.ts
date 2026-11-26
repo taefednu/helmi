@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PREVIEW_SCREENS } from '../config'
+import { PREVIEW_SCREENS, TIMERS } from '../config'
 import { copy } from '../copy'
 import { pageFor } from '../ui/screens'
 import { agentItems, currentItem, initialState, reduce, type AppState } from '../state/machine'
@@ -33,6 +33,12 @@ describe('preview', () => {
       agent_slow: 'thinking',
     }
     expect(run(screen).screen).toBe(own[screen] ?? screen)
+  })
+  it('sending and undoing previews carry the undo window of the card being sent', () => {
+    expect(pageFor(run('sending')).containers.find((c) => c.name === 'hint')?.content).toBe(
+      copy.sending.countdown(Math.ceil(TIMERS.mockUndoMs / 1000)),
+    )
+    expect(run('undoing').undoLeftMs).toBe(TIMERS.mockUndoMs)
   })
   it('agent_thinking shows 3 steps for the item, agent_slow adds the slow flag', () => {
     expect(run('agent_thinking')).toMatchObject({ actingItem: expect.any(String), slow: false })

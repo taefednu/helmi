@@ -1,4 +1,5 @@
 import { APPROVE_GUARD_MS, TIMERS, type PreviewScreen } from '../config'
+import type { Card } from '../api/types'
 import type { AppEvent } from '../state/events'
 import { seed, seedAgentCards, seedAgents, seedItems } from './seed'
 
@@ -54,6 +55,10 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
   const s = seed(now)
   const queue: AppEvent = { kind: 'queue', queue: [s.incoming, ...s.queue] }
   const id = s.incoming.id
+  // Тап открывает первую карточку очереди (по created_at): окно отмены и отсчёт приходят для неё.
+  const first = [s.incoming, ...s.queue].sort(
+    (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at),
+  )[0] as Card
   const server = (event: Extract<AppEvent, { kind: 'server' }>['event']): AppEvent => ({
     kind: 'server',
     event,
@@ -90,7 +95,7 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
         { kind: 'gesture', gesture: 'tap' }, // approve → SENDING
         server({
           type: 'card.update',
-          payload: { ...s.incoming, status: 'approved', undo_ms: TIMERS.mockUndoMs },
+          payload: { ...first, status: 'approved', undo_ms: TIMERS.mockUndoMs },
         }),
       ]
     case 'undoing':
@@ -100,7 +105,7 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
         { kind: 'gesture', gesture: 'tap' }, // approve → SENDING
         server({
           type: 'card.update',
-          payload: { ...s.incoming, status: 'approved', undo_ms: TIMERS.mockUndoMs },
+          payload: { ...first, status: 'approved', undo_ms: TIMERS.mockUndoMs },
         }),
         { kind: 'gesture', gesture: 'tap' }, // undo → «Undoing…», ответа сервера нет
       ]
