@@ -29,7 +29,7 @@ from nod.ingest import Ingest
 from nod.live import LiveIngest, Route, Triage
 from nod.notify import Notifier
 from nod.queue import Queue
-from nod.replay import ReplayIngest, load_scenario
+from nod.replay import ReplayIngest, ReplayOutbox, load_scenario
 from nod.schemas import Integrations
 from nod.settings import Settings, get_settings
 from nod.stt import make_stt
@@ -166,6 +166,11 @@ def create_app(
         if ingest_factory is not None:
             hub.ingest = ingest_factory(hub)
         app.state.hub = hub
+        if isinstance(hub.ingest, ReplayIngest):
+            await hub.ingest.seed()
+            outbox = app.state.outbox = ReplayOutbox()  # the bot, recorded and not sent
+            notifier = Notifier(outbox, settings, hub.now, hub.glasses_open)
+            hub.notify, hub.notify_item = notifier.card_new, notifier.item_needs_you
         await link.start()  # an already signed-in session starts receiving right here
         loop = asyncio.create_task(hub.expiry_loop())
         bot: Bot | None = None

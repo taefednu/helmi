@@ -16,9 +16,10 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 from ulid import ULID
 
+from nod.executor import ExecResult
 from nod.gateway import Clock, Hub
 from nod.ingest import Purpose
-from nod.schemas import Action, Card
+from nod.schemas import Action, Card, Item, ItemState
 
 log = logging.getLogger(__name__)
 
@@ -37,12 +38,15 @@ class CardSpec(_Rec):
     proposal: str
     preview: str
     actions: list[Action]
+    id: str | None = None  # seed cards only: a fixed id so an item can point at the card
+    agent_id: str | None = None  # 'errands' for errand cards (no second bot message for them)
+    incoming: str | None = None  # series text for the glasses; kept in memory only (INV-5)
 
     def build(self, card_id: str, now: datetime, source: Literal["incoming", "command"]) -> Card:
         return Card.model_validate(
             {
                 "id": card_id, "version": 1, "status": "pending", "created_at": now,
-                "source": source, **self.model_dump(by_alias=True),
+                "source": source, **self.model_dump(by_alias=True, exclude={"id", "incoming"}),
             }
         )  # fmt: skip
 
@@ -57,6 +61,30 @@ class EditSpec(_Rec):
     proposal: str | None = None
     preview: str | None = None
     actions: list[Action] | None = None
+
+
+class DoneSpec(_Rec):
+    line: str  # item.line / item.now once the card has been executed
+    now: str
+
+
+class ItemSpec(_Rec):
+    id: str
+    agent_id: str
+    title: str
+    with_: str | None = Field(None, alias="with")
+    line: str
+    state: ItemState
+    was: str
+    now: str
+    ask: str | None = None
+    card_id: str | None = None
+    on_done: DoneSpec | None = None  # replay only: how the item ends when its card is sent
+
+    def build(self, now: datetime) -> Item:
+        return Item.model_validate(
+            {**self.model_dump(by_alias=True, exclude={"on_done"}), "updated_at": now}
+        )
 
 
 class Meta(_Rec):
@@ -112,12 +140,30 @@ class Voice(_Playable):
         return self
 
 
-Record = Annotated[Incoming | Command | Voice, Field(discriminator="t")]
-_record = TypeAdapter[Incoming | Command | Voice](Record)
+class Seed(_Rec):
+    """State that exists before the first client connects: items and their pending cards."""
+
+    t: Literal["seed"]
+    items: list[ItemSpec] = []
+    cards: list[CardSpec] = Field([])
+
+    @model_validator(mode="after")
+    def _ids(self) -> Self:
+        if any(c.id is None for c in self.cards):
+            raise ValueError("seed cards need an id")
+        for c in self.cards:
+            c.build(c.id or "", datetime.min, "command")
+        for i in self.items:
+            i.build(datetime.min)
+        return self
+
+
+Record = Annotated[Incoming | Command | Voice | Seed, Field(discriminator="t")]
+_record = TypeAdapter[Incoming | Command | Voice | Seed](Record)
 
 
 class Scenario:
-    def __init__(self, meta: Meta, records: list[Incoming | Command | Voice]) -> None:
+    def __init__(self, meta: Meta, records: list[Incoming | Command | Voice | Seed]) -> None:
         self.meta, self.records = meta, records
 
     def clock(self) -> Clock:
@@ -128,7 +174,7 @@ class Scenario:
 
 def load_scenario(path: Path) -> Scenario:
     meta: Meta | None = None
-    records: list[Incoming | Command | Voice] = []
+    records: list[Incoming | Command | Voice | Seed] = []
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError as e:
@@ -164,6 +210,10 @@ class ReplayIngest:
     def __init__(self, hub: Hub, scenario: Scenario, scale: float = 1.0) -> None:
         self.hub, self.scale = hub, scale
         self._records = scenario.records
+        self._text: dict[str, str] = {}  # card id -> series text (memory only)
+        self._on_done: dict[str, DoneSpec] = {}  # item id -> its ending
+        hub.incoming_text = self._text.get
+        hub.executed = self._executed
         self._used: set[int] = set()
         self._open: tuple[int, str | None] = (0, None)  # open series, like live's counter
         hub.incoming = lambda: self._open
@@ -188,10 +238,41 @@ class ReplayIngest:
             await self.hub.agent_step(card_id, s)
         await self._wait(rec)
 
+    async def seed(self) -> None:
+        """Items and pending cards of every ``seed`` record, before the first client."""
+        for r in self._records:
+            if not isinstance(r, Seed):
+                continue
+            now = self.hub.now()
+            for c in r.cards:
+                cid = c.id or ""
+                await self.hub.queue.create(c.build(cid, now, "command"), now)
+                if c.incoming:
+                    self._text[cid] = c.incoming
+            for i in r.items:
+                await self.hub.items.upsert(i.build(now))
+                if i.on_done:
+                    self._on_done[i.id] = i.on_done
+
+    async def _executed(self, card_id: str, res: ExecResult) -> None:
+        """What Errands does in live: the item behind the card ends with the receipt."""
+        item = await self.hub.items.by_card(card_id)
+        if item is None:
+            return
+        end = self._on_done.get(item.id)
+        if res.ok and end is not None:
+            upd = {"state": "done", "line": end.line, "now": end.now, "ask": None, "card_id": None}
+            upd["receipt_id"] = res.receipt_id
+        else:
+            upd = {"state": "failed", "line": res.error[:46], "now": res.error, "ask": None}
+        await self.hub.item_put(item.model_copy(update={**upd, "updated_at": self.hub.now()}))
+
     async def _publish(self, specs: list[CardSpec], ids: list[str], source: Any) -> None:
         for spec, cid in zip(specs, ids, strict=True):
             now = self.hub.now()
             card = await self.hub.queue.create(spec.build(cid, now, source), now)
+            if spec.incoming:
+                self._text[cid] = spec.incoming
             await self.hub.card_new(card)
 
     async def inject(self, chat: str, text: str | None, voice_fixture: str | None) -> None:
@@ -250,3 +331,20 @@ class ReplayIngest:
 
     async def cancel_voice(self, purpose: Purpose, card_id: str | None) -> None:
         pass  # nothing is held between audio.start and audio.end
+
+
+class ReplayOutbox:
+    """The bot in replay: messages are kept here, never sent. The log has ids only (no text)."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+
+    async def send(self, text: str) -> int | None:
+        self.sent.append(text)
+        log.info("notify: message %d (%d chars)", len(self.sent), len(text))
+        return len(self.sent)
+
+    async def edit(self, message_id: int, text: str) -> bool:
+        self.sent[message_id - 1] = text
+        log.info("notify: message %d edited", message_id)
+        return True
