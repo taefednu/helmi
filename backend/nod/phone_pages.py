@@ -1,0 +1,210 @@
+"""HTML of the phone pages (phone-ux-v2 P1, P4, P5, P7 and the exclusions list). Pure functions:
+the router in phone.py reads the state and passes it in. Server-rendered, a little plain JS."""
+
+import json
+
+from nod.pages import phone_head
+from nod.phone_text import TEXT
+
+
+def _doc(
+    lang: str, title: str, body: str, script: str = "", consts: dict[str, str] | None = None
+) -> str:
+    x = TEXT[lang]
+    nav = "".join(
+        f'<a href="{href}">{x[k]}</a>'
+        for k, href in (("connections", "/m/connections"), ("exclusions", "/m/exclusions"),
+                        ("privacy", "/m/privacy"))
+    )  # fmt: skip
+    js = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in (consts or {}).items())
+    return (
+        phone_head(f"Helmi: {title}", lang)
+        + f"<h1>{title}</h1>{body}<nav><a href='/m'>Helmi</a> {nav}</nav>"
+        + (
+            f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
+            if script
+            else ""
+        )
+        + "</body></html>\n"
+    )
+
+
+def _dot(on: bool) -> str:
+    return "●" if on else "○"
+
+
+def _soon(lang: str, label: str, info: bool = True) -> str:
+    """A greyed item: not a link, not a button. Tap opens a short explanation (F15-1)."""
+    x = TEXT[lang]
+    return (
+        f'<details class="card grey"><summary class="row"><span>{label}</span>'
+        f'<span>{x["soon"]}</span></summary><p class="dim">{x["soon_info"]}</p></details>'
+        if info
+        else f'<span class="card grey row"><span>{label}</span><span>{x["soon"]}</span></span>'
+    )
+
+
+_PAUSE_JS = """
+const boxes = document.querySelectorAll(".pause");
+fetch("/m/api/pause").then((r) => r.json())
+  .then((p) => boxes.forEach((b) => { b.checked = !p.paused; }));
+boxes.forEach((b) => { b.onchange = async () => {
+  const r = await fetch("/m/api/pause", {method: "PUT",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify({paused: !b.checked})});
+  if (r.ok) boxes.forEach((o) => { o.checked = b.checked; }); else b.checked = !b.checked;
+}; });
+"""
+
+
+def main_page(lang: str, tg: bool, google: bool) -> str:
+    x = TEXT[lang]
+    status = (
+        f'<p><a href="/m/connections">{x["tg"]} {_dot(tg)} · {x["google"]} {_dot(google)}</a></p>'
+    )
+    if not tg:  # first run: three steps instead of the list
+        steps = (
+            f'<a class="card" href="/m/telegram">{x["step1"]}</a>'
+            f'<a class="card" href="/google/start">{x["step2"]}</a>'
+            f'<span class="card">{x["step3"]}</span>'
+        )
+        return _doc(lang, x["agents"], status + steps)
+    # ponytail: only the global pause exists (hub.agent), so both rows drive the same switch;
+    # per-agent pause comes with the agent store (CP4)
+    rows = "".join(
+        f'<label class="card row"><span>{x[n]}<br><small class="dim">{x[n + "_sub"]}</small>'
+        f'</span><input type="checkbox" class="pause" checked></label>'
+        for n in ("agent_inbox", "agent_errands")
+    )
+    body = (
+        status
+        + rows
+        + f'<p class="dim"><small>{x["pause_note"]}</small></p>'
+        + _soon(lang, x["new_agent"], info=False)
+        + _soon(lang, x["templates"], info=False)
+        + _soon(lang, x["kb"], info=False)
+    )
+    return _doc(lang, x["agents"], body, _PAUSE_JS)
+
+
+def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
+    x = TEXT[lang]
+    g_state = (
+        f'<span class="ok">{_dot(True)} {x["on"]}</span>'
+        if google
+        else f'<a href="/google/start"><b>{x["connect"]}</b></a>'
+    )
+    body = (
+        f"<h2>{x['main_h']}</h2>"
+        f'<a class="card row" href="/m/telegram"><span>{x["tg"]}<br><small class="dim">'
+        f"{x['excl_count'].format(n=excluded)}</small></span>"
+        f'<span class="{"ok" if tg else "dim"}">{_dot(tg)} {x["on" if tg else "off"]}</span></a>'
+        f'<div class="card row"><span>{x["google"]}<br><small class="dim">{x["google_sub"]}'
+        f"</small></span>{g_state}</div>"
+        f"<h2>{x['more_h']}</h2>"
+        + "".join(_soon(lang, x[k]) for k in ("web", "gmail", "notion", "mcp"))
+    )  # no web-search tool in nod/agent yet, so it is «soon» like the rest (F15-1)
+    return _doc(lang, x["connections"], body)
+
+
+_TG_JS = """
+const form = $("pw");
+async function tick() {
+  const s = await (await fetch("/m/api/telegram/state")).json();
+  if (s.state === "connected") { location.reload(); return; }
+  form.hidden = s.state !== "password";
+  if (s.state === "login" || s.state === "password") setTimeout(tick, 2000);
+}
+$("qr_a").onclick = async (e) => {
+  e.preventDefault();
+  const r = await fetch("/m/api/telegram/qr", {method: "POST"});
+  const j = r.ok ? await r.json() : {};
+  $("qr").innerHTML = j.qr_svg || ""; $("e").textContent = j.qr_svg ? "" : NO_TG;
+};
+form.onsubmit = async (e) => {
+  e.preventDefault();
+  const r = await fetch("/m/api/telegram/password", {method: "POST",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify({password: $("p").value})});
+  $("p").value = "";
+  if (r.status === 204) location.reload(); else $("e").textContent = PW_BAD;
+};
+tick();
+"""
+
+
+def telegram_page(lang: str, connected: bool) -> str:
+    x = TEXT[lang]
+    if connected:
+        body = (
+            f'<p class="ok">{_dot(True)} {x["tg_connected"]}</p><p class="dim">{x["tg_quiet"]}</p>'
+            f'<a href="/m/exclusions"><button>{x["add_excl"]}</button></a>'
+        )
+    else:  # what it does / does not do comes BEFORE the button (F1-1)
+        body = (
+            f"<p>{x['tg_lead']}</p><h2>{x['does_h']}</h2><p>{x['does']}</p>"
+            f"<h2>{x['doesnt_h']}</h2><p>{x['doesnt']}</p>"
+            f'<a href="/m/telegram/open"><button>{x["open_tg"]}</button></a>'
+            f'<p class="dim">{x["other_device"]} <a href="#" id="qr_a">{x["show_qr"]}</a></p>'
+            f'<div id="qr"></div>'
+            f'<form id="pw" hidden><p>{x["pw_prompt"]}</p>'
+            f'<input id="p" type="password" autocomplete="off" required>'
+            f"<button>{x['pw_send']}</button></form>"
+        )
+    body += '<p id="e" class="dim"></p>'
+    consts = {"NO_TG": x["no_tg"], "PW_BAD": x["pw_bad"]}
+    return _doc(lang, x["tg"], body, "" if connected else _TG_JS, consts)
+
+
+_EXCL_JS = """
+const list = $("list"), q = $("q"), msg = $("msg");
+async function put(id, rule, title) {
+  const url = "/m/api/chats/" + encodeURIComponent(id) + "/rule";
+  const r = rule
+    ? await fetch(url, {method: "PUT", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({rule, title})})
+    : await fetch(url, {method: "DELETE"});
+  return r.ok;
+}
+async function load() {
+  const r = await fetch("/m/api/chats?q=" + encodeURIComponent(q.value));
+  list.replaceChildren();
+  msg.textContent = r.ok ? "" : OFF;
+  if (!r.ok) return;
+  for (const c of await r.json()) {
+    // private: read unless blocked; group: read only when allowed
+    const on = c.kind === "private" ? c.rule !== "block" : c.rule === "allow";
+    const label = document.createElement("label"); label.className = "card row";
+    const name = document.createElement("span"); name.textContent = c.title;
+    const box = document.createElement("input"); box.type = "checkbox"; box.checked = on;
+    box.setAttribute("aria-label", READS);
+    box.onchange = async () => {
+      const rule = c.kind === "private"
+        ? (box.checked ? null : "block") : (box.checked ? "allow" : null);
+      if (await put(c.chat_id, rule, c.title)) msg.textContent = "";
+      else { box.checked = !box.checked; msg.textContent = ERR; }
+    };
+    label.append(name, box); list.append(label);
+  }
+}
+let timer; q.oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+load();
+"""
+
+
+def exclusions_page(lang: str) -> str:
+    x = TEXT[lang]
+    body = (
+        f'<p class="dim">{x["excl_lead"]}</p>'
+        f'<input id="q" type="search" placeholder="{x["search"]}" autocomplete="off">'
+        '<p id="msg" class="dim"></p><div id="list"></div>'
+    )
+    consts = {"OFF": x["excl_off"], "ERR": x["excl_err"], "READS": x["reads"]}
+    return _doc(lang, x["exclusions"], body, _EXCL_JS, consts)
+
+
+def privacy_page(lang: str) -> str:
+    x = TEXT[lang]
+    body = "".join(
+        f'<div class="card"><b>{x[k + "_h"]}</b><br>{x[k]}</div>'
+        for k in ("p_read", "p_goes", "p_not", "p_off")
+    )
+    return _doc(lang, x["privacy"], body)
