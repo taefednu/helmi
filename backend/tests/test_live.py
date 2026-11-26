@@ -97,8 +97,8 @@ def frames_until(ws: WebSocketTestSession, last: str, seconds: int = 10) -> list
         out: list[dict[str, Any]] = []
         while not out or out[-1]["type"] != last:
             m = ws.receive_json()
-            if m["type"] != "status":
-                out.append(m)
+            if m["type"] != "status" and (m["type"] != "agents" or last == "agents"):
+                out.append(m)  # tile pushes are noise unless asked for
         return out
     finally:
         signal.alarm(0)

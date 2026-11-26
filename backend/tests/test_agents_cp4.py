@@ -251,6 +251,30 @@ def test_a_new_agent_takes_a_fitting_message_and_nothing_is_sent(
 
 
 # tz: F11-5
+def test_tiles_are_pushed_when_a_card_of_a_custom_agent_comes_and_is_decided(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    _use(s, builder(draft_json())[0], lambda: aid)
+    aid = _create(s)
+
+    def needs(frames: list[dict[str, Any]]) -> int:
+        tiles = frames[-1]["payload"]["agents"]
+        return next(t["needs_you"] for t in tiles if t["id"] == aid)
+
+    with s.ws() as ws:
+        ws.receive_json()  # hello
+        _ask(s)
+        card = frames_until(ws, "card.new")[-1]["payload"]
+        assert needs(frames_until(ws, "agents")) == 1  # the tile follows the card at once
+        r = s.client.post(f"/api/cards/{card['id']}/skip?token={s.token}", json={"version": 1})
+        assert r.status_code == 200
+        assert needs(frames_until(ws, "agents")) == 0  # and the decision
+
+
+# tz: F11-5
 def test_the_custom_agent_has_only_its_allowed_propose_tools(
     make_series: Callable[..., Series],
 ) -> None:
