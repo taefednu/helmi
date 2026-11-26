@@ -50,10 +50,10 @@ uv run --directory tools python replay/play.py --auto   # feeds the scenario's i
 To walk a whole scenario in one command (backend, Vite and simulator are started and killed for you):
 
 ```bash
-uv run --directory tools python e2e_replay.py --scenario cp-4 --lang en
+uv run --directory tools python e2e_replay.py --scenario cp-5 --lang en
 ```
 
-`cp-2` covers demo steps 1 to 3, `cp-3` adds step 4, `cp-4` adds step 5. Scenario format: `tools/replay/README.md`.
+`cp-2` covers demo steps 1 to 3, `cp-3` adds step 4, `cp-4` adds step 5, `cp-5` adds step 6 (the phone pages, checked in a browser with Playwright). Scenario format: `tools/replay/README.md`.
 
 ### Mock mode (glasses only)
 
