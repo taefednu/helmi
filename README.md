@@ -133,7 +133,12 @@ More: `docs/product/architecture.md`, `docs/product/spec-v2.md`.
 
 Replay exists so the demo path runs the same way every time and so tests need no network. Nothing in `live` is faked: a feature that is not ready is marked "soon" in the interface.
 
-<!-- OWNER TO FILL BEFORE SUBMIT: which scenes of the video were recorded live and which in replay. -->
+In the video, every scene is labelled. The glasses are always the Even Hub simulator: we have no G2 hardware.
+
+- **live** (simulator plus real Telegram and Google): the Inbox card with tap, undo and send; the errand with Alina, a calendar conflict and the event in Google Calendar; creating an agent by voice and editing it with "no apologies"; the phone page with Telegram, the agent page and the knowledge base on Drive.
+- **replay**: the promise "I'll send the deck tomorrow" and the card before a meeting, since both need the clock moved forward; the opening shot with incoming notifications.
+
+If a live scene is unstable on the day of filming, the same scene is filmed in replay and labelled replay.
 
 ## Privacy
 
@@ -171,11 +176,11 @@ IDs and timeouts are settings (`NOD_TRIAGE_MODEL`, `NOD_AGENT_MODEL`). `NOD_HEAV
 
 The first commit of this repository is dated 25.11.2026. Before that:
 
-- the agent harness: rules, skills and hooks for Claude Code (`CLAUDE.md`, `.claude/`), with general rules carried over from the author's earlier projects;
+- parts of the agent harness from the author's earlier repositories: hooks and skills for Claude Code (`.claude/`) and the base of `CLAUDE.md`;
 - the official `evenhub-templates` skeleton (`asr`): from it we kept `index.html`, the Vite and tsconfig setup and the scripts, and rewrote the rest;
 - open-source libraries: Even Hub SDK, Telethon, FastAPI, the Anthropic SDK, zod, Vite and others (see `glasses/package.json`, `backend/pyproject.toml`).
 
-All product code (plugin screens, backend, agents, phone page, replay) was written during the hackathon.
+All product code (plugin screens, backend, agents, phone page, replay) was written during the hackathon. The product documents (concept, spec, screen specs, plan) were written on 24–26.11 and came in with the first commit.
 
 ## Feature requests to Even
 
