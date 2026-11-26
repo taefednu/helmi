@@ -9,6 +9,8 @@ export const BUDGET = {
   from: 24,
   gist: 90,
   proposal: 40,
+  /** Причина сбоя card.failed.error (контракт: ≤ 80, две строки). */
+  error: 80,
   preview: 140,
   step: 32,
   screen: 400,

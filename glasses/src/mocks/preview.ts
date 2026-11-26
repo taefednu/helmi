@@ -1,6 +1,6 @@
-import { TIMERS, type PreviewScreen } from '../config'
+import { APPROVE_GUARD_MS, TIMERS, type PreviewScreen } from '../config'
 import type { AppEvent } from '../state/events'
-import { seed, seedItems } from './seed'
+import { seed, seedAgentCards, seedAgents, seedItems } from './seed'
 
 /** Экран, с которого стартует preview. pairing не достижим событиями: берётся из initialState. */
 export const previewStart = (screen: PreviewScreen): 'idle' | 'pairing' =>
@@ -28,6 +28,26 @@ function itemEvents(
     { kind: 'gesture', gesture: 'tap' },
   ]
 }
+
+/** hello сервера CP2: плитки, дела и карточки агентов (то, что в mock отдаёт createMockApi). */
+const helloEvent = (now: Date, agents: number, queue = false): AppEvent => {
+  const s = seed(now)
+  return {
+    kind: 'server',
+    event: {
+      type: 'hello',
+      payload: {
+        status: s.status,
+        queue: queue ? [...seedAgentCards(now)] : [],
+        recent: [],
+        now: now.toISOString(),
+        agents: seedAgents(now).slice(0, agents),
+        items: seedItems(now),
+      },
+    },
+  }
+}
+const tap: AppEvent = { kind: 'gesture', gesture: 'tap' }
 
 /** События, которыми настоящая машина приходит на нужный экран (для скриншотов симулятора). */
 export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
@@ -97,6 +117,40 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
         { kind: 'queue', queue: [s.catchUp] },
         { kind: 'gesture', gesture: 'tap' }, // открыть карточку
       ]
+    case 'home':
+      return [helloEvent(now, 4)]
+    case 'home_more':
+      return [helloEvent(now, 5)]
+    case 'more':
+      return [helloEvent(now, 5), ...swipe(3), tap]
+    case 'receipt': {
+      return [
+        helloEvent(now, 5),
+        ...swipe(1),
+        tap, // Поручения (S6)
+        ...swipe(2),
+        tap, // «Счёт от Amal» (S7)
+        tap,
+      ]
+    }
+    case 'undone': {
+      const alina = seedAgentCards(now)[0]
+      if (!alina) return []
+      return [
+        helloEvent(now, 5, true),
+        ...swipe(1),
+        tap, // Поручения (S6)
+        tap, // дело Alina (S7)
+        { kind: 'tick', elapsedMs: APPROVE_GUARD_MS },
+        tap, // approve → SENDING
+        server({
+          type: 'card.update',
+          payload: { ...alina, status: 'approved', undo_ms: TIMERS.mockUndoMs },
+        }),
+        tap, // undo
+        server({ type: 'card.update', payload: { ...alina, version: 2 } }),
+      ]
+    }
     case 'errands':
     case 'clients':
     case 'pitcher':

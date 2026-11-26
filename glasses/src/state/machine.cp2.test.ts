@@ -170,6 +170,11 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
     const b = run([srv({ type: 'item.upsert', payload: withCard })], a.s).s
     expect(b).toMatchObject({ screen: 'item', itemId: withCard.id, actingItem: null })
     expect(decides(run([guard, tap], b).fx)).toHaveLength(1) // теперь тап открывает подтверждение карточки
+    const refused = run(
+      [srv({ type: 'error', payload: { code: 'bad_request', message: 'x' } })],
+      a.s,
+    ).s
+    expect(refused).toMatchObject({ screen: 'item', acted: true, actingItem: null })
     expect(run([{ kind: 'item_act_failed', itemId: withCard.id }], a.s).s).toMatchObject({
       screen: 'item',
       acted: true,

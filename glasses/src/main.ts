@@ -6,6 +6,7 @@ import { createMockApi } from './api/mock'
 import { createMic } from './audio/mic'
 import { MENU_BACKGROUND_GRACE_MS, TICK_MS, config } from './config'
 import { now } from './lib/clock'
+import { seedReceipts } from './mocks/seed'
 import { lenientMic, previewEvents, previewMic, previewStart } from './mocks/preview'
 import { toAppEvent } from './input/normalize'
 import { createStore, onLifecycle } from './storage/store'
@@ -21,7 +22,10 @@ const quietApi: NodApi = {
   decide: () => Promise.resolve(),
   look: () => Promise.resolve(),
   split: () => Promise.resolve(),
-  receipt: () => Promise.reject(new Error('offline')),
+  receipt: (id) => {
+    const r = seedReceipts().find((x) => x.id === id)
+    return r ? Promise.resolve(r) : Promise.reject(new Error('unknown_receipt'))
+  },
   itemAct: () => Promise.resolve(),
   clientState: () => undefined,
   setAgent: () => Promise.resolve(),

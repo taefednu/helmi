@@ -125,6 +125,17 @@ describe('contract fixtures', () => {
       WsEvent.safeParse({ type: 'error', payload: { code: 'nope', message: '' } }).success,
     ).toBe(false)
   })
+  it('card.failed.error allows 80 chars, not 81; unknown_item is an error code', () => {
+    const f = (n: number) => ({
+      type: 'card.failed',
+      payload: { card_id: 'c', error: 'x'.repeat(n) },
+    })
+    expect(WsEvent.safeParse(f(80)).success).toBe(true)
+    expect(WsEvent.safeParse(f(81)).success).toBe(false)
+    expect(
+      WsEvent.safeParse({ type: 'error', payload: { code: 'unknown_item', message: '' } }).success,
+    ).toBe(true)
+  })
   it('rejects a wrong payload', () => {
     expect(
       WsEvent.safeParse({

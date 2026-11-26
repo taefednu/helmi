@@ -915,6 +915,9 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     case 'agent.step':
       return { ...s, steps: [...s.steps, ev.payload.text].slice(-STEPS_SHOWN) }
     case 'error': // вне THINKING UI для ошибок сервера нет; видимая ошибка — card.failed
+      // item.act отклонён (пауза, у дела уже есть карточка, дело закрыто): назад на S7 с пометкой «недоступно».
+      if (s.actingItem !== null && s.screen === 'thinking')
+        return { ...go(s, 'item'), itemId: s.actingItem, actingItem: null, acted: true }
       return s.screen === 'thinking' ? failWait(s, errorText(ev.payload)) : s
     case 'pong':
       return s
@@ -970,7 +973,9 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
         ? { ...s, receipt: { id: e.receipt.id, status: 'ready', data: e.receipt }, receiptPage: 0 }
         : s
     case 'receipt_failed':
-      return s.receipt?.id === e.id ? { ...s, receipt: { ...s.receipt, status: 'missing' } } : s
+      return s.receipt?.id === e.id && s.receipt.status === 'loading'
+        ? { ...s, receipt: { ...s.receipt, status: 'missing' } }
+        : s
     case 'open_agent':
       // Вход на S6: с S1 (в CP2 — плитка агента); пока из `?preview=` и тестов.
       return s.screen === 'idle' ? { ...go(s, 'agent'), agentId: e.agentId, itemIndex: 0 } : s

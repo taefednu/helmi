@@ -167,7 +167,7 @@ const en = {
     retryHint: 'Tap — retry · Double tap — close',
     micUnavailable: 'Microphone unavailable',
     /** Причина от бэкенда ≤ 40 (контракт card.failed.error). */
-    reason: (text: string): string => fit(text, BUDGET.proposal),
+    reason: (text: string): string => fit(text, BUDGET.error),
   },
   offline: {
     title: '○ No connection to Helmi',

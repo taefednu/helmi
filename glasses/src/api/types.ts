@@ -135,6 +135,7 @@ export const ErrorCode = z.enum([
   'bad_request',
   'unauthorized',
   'internal',
+  'unknown_item',
 ])
 
 /** Карточка, завершённая (done/failed) за последние NOD_RECENT_RESULT_MINUTES; приходит в hello. */
@@ -142,7 +143,7 @@ export const RecentResult = z.object({
   card_id: z.string(),
   ok: z.boolean(),
   summary: z.array(z.string()),
-  error: z.string().max(40),
+  error: z.string().max(80),
 })
 
 const empty = z.object({})
@@ -181,7 +182,7 @@ export const ServerEvent = z.discriminatedUnion('type', [
     'card.failed',
     z.object({
       card_id: z.string(),
-      error: z.string().max(40),
+      error: z.string().max(80),
       retry: z.literal(true).optional(),
     }),
   ),

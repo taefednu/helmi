@@ -16,6 +16,8 @@ describe('preview', () => {
   it.each(PREVIEW_SCREENS)('%s reaches its own screen', (screen) => {
     const own: Partial<Record<(typeof PREVIEW_SCREENS)[number], string>> = {
       incoming: 'idle',
+      home: 'idle',
+      home_more: 'idle',
       undoing: 'sending',
       catch_up: 'card',
       errands: 'agent',

@@ -12,6 +12,12 @@ export const PREVIEW_SCREENS = [
   'incoming',
   'undoing',
   'catch_up',
+  // S1/S5/S8 (CP2): плитки агентов, «Ещё N», список остальных, чек, тост отмены
+  'home',
+  'home_more',
+  'more',
+  'receipt',
+  'undone',
   // S6/S7 агентов (CP1.5): список дел и экран дела на моках; вход на S6 до плиток S1 (CP2)
   'errands',
   'clients',
