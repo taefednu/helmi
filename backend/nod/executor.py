@@ -7,12 +7,16 @@ messages: privacy rule, spec.md section 6).
 import logging
 import time
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
+from typing import Literal, NamedTuple
 from zoneinfo import ZoneInfo
+
+from ulid import ULID
 
 from nod.adapters.ports import CalendarPort, PortNotConnected, TelegramPort
 from nod.display import graphemes
-from nod.schemas import Action, Card, TgSendLink, TgSendMessage
+from nod.items import ReceiptStore
+from nod.schemas import Action, Card, Receipt, TgSendLink, TgSendMessage
 from nod.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -20,6 +24,13 @@ log = logging.getLogger(__name__)
 SUMMARY_LINES = 3
 SUMMARY_WIDTH = 32  # graphemes
 ERROR_MAX = 40
+TARGET_MAX = 24  # Receipt.target
+CALENDAR_TARGET = "Google Calendar"
+# F4-4: the card error when a send fails; {t} is the chat title, cut to fit ERROR_MAX
+_SEND_FAILED = {
+    "en": "Couldn't send to {t}. Retry?",
+    "ru": "Не получилось отправить {t}. Повторить?",  # noqa: RUF001
+}
 
 
 @dataclass
@@ -36,6 +47,8 @@ class ExecResult:
     partial: list[str] = field(
         default_factory=lambda: list[str]()
     )  # failed: kinds of actions already done
+    receipt_id: str | None = None  # ok: the first receipt (the primary one)
+    retry: bool = False  # failed: nothing went out and the cause may pass (not a policy refusal)
 
 
 def _fit(s: str) -> str:
@@ -48,26 +61,56 @@ def _fmt_time(dt: datetime) -> str:
     return dt.astimezone(ZoneInfo(get_settings().timezone)).strftime("%a %H:%M")
 
 
+def _cut(s: str, n: int) -> str:
+    g = graphemes(s)
+    return s if len(g) <= n else "".join(g[: n - 1]) + "…"
+
+
+def _send_failed(title: str) -> str:
+    tpl = _SEND_FAILED[get_settings().ui_lang]
+    return tpl.format(t=_cut(title, ERROR_MAX - len(tpl.format(t=""))))
+
+
 class _Fail(Exception):
     def __init__(self, error: str) -> None:
         self.error = error
 
 
-async def _run(action: Action, ports: Ports) -> str:
-    """Executes one action, returns its summary line. Raises _Fail with a short error."""
+class _Draft(NamedTuple):
+    kind: Literal["tg.message", "cal.event"]
+    target: str
+    text: str
+    ref: str
+
+
+async def _run(action: Action, ports: Ports) -> tuple[str, _Draft | None]:
+    """Executes one action: its summary line and the receipt data. Raises _Fail with a short
+    error."""
     if action.kind == "reminder.create":
         raise _Fail("Not supported")
     if action.kind == "cal.create_event":
-        await ports.calendar.create_event(action.title, action.start, action.end, action.attendees)
-        return f"Event: {_fmt_time(action.start)}"
+        ref = await ports.calendar.create_event(
+            action.title, action.start, action.end, action.attendees
+        )
+        return f"Event: {_fmt_time(action.start)}", _Draft(
+            "cal.event", CALENDAR_TARGET, action.title, ref
+        )
     if action.kind == "tg.send_message":
-        await ports.telegram.send_message(action.chat_id, action.text, action.reply_to)
-        return f"Sent to {action.chat_title}"
-    await ports.telegram.send_link(action.chat_id, action.url, action.text)
-    return f"Link sent to {action.chat_title}"
+        ref = str(await ports.telegram.send_message(action.chat_id, action.text, action.reply_to))
+        return f"Sent to {action.chat_title}", _Draft(
+            "tg.message", action.chat_title, action.text, ref
+        )
+    ref = str(await ports.telegram.send_link(action.chat_id, action.url, action.text))
+    body = f"{action.text}\n{action.url}" if action.text else action.url  # as Telegram got it
+    return f"Link sent to {action.chat_title}", _Draft("tg.message", action.chat_title, body, ref)
 
 
-async def execute(card: Card, ports: Ports) -> ExecResult:
+async def execute(
+    card: Card,
+    ports: Ports,
+    receipts: ReceiptStore | None = None,
+    now: datetime | None = None,
+) -> ExecResult:
     if card.status != "approved":
         log.warning("card %s refused: status %s", card.id, card.status)
         return ExecResult(ok=False, error="Not approved")
@@ -78,31 +121,47 @@ async def execute(card: Card, ports: Ports) -> ExecResult:
             ok = await ports.telegram.is_chat_allowed(a.chat_id)
         except Exception as e:  # e.g. Telegram not connected: fail closed, nothing sent
             log.warning("card %s refused: chat check failed (%s)", card.id, type(e).__name__)
-            return ExecResult(ok=False, error="Telegram unavailable")
+            return ExecResult(ok=False, error="Telegram unavailable", retry=True)
         if not ok:
             log.warning("card %s refused: chat not allowed for %s", card.id, a.kind)
             return ExecResult(ok=False, error="Chat not allowed")
     lines: list[str] = []
     done: list[str] = []
+    made: list[str] = []  # receipt ids
     for action in card.actions:
         t0 = time.monotonic()
         try:
-            lines.append(_fit(await _run(action, ports)))
+            line, draft = await _run(action, ports)
+            lines.append(_fit(line))
         except _Fail as e:
-            err = e.error
+            err, retry = e.error, False  # policy: asking again cannot help
         except PortNotConnected as e:  # not linked yet: the reason is meant for the user
-            err = str(e)
-        except Exception as e:  # any port failure; no retry (sends not idempotent)
-            err = "Calendar failed" if action.kind == "cal.create_event" else "Send failed"
+            err, retry = str(e), True
+        except Exception as e:  # any port failure; no retry inside (sends not idempotent)
+            err, retry = "Calendar failed", True
+            if isinstance(action, TgSendMessage | TgSendLink):
+                err = _send_failed(action.chat_title)
             log.error("card %s %s failed: %s", card.id, action.kind, type(e).__name__)
         else:
             done.append(action.kind)
+            if receipts is not None and draft is not None:
+                try:  # sent already: a lost receipt must not fail the card
+                    t = draft.target
+                    r = Receipt(
+                        id=str(ULID()), card_id=card.id, kind=draft.kind,
+                        at=now or datetime.now(UTC), text=draft.text, ref=draft.ref,
+                        target=t if len(t) <= TARGET_MAX else t[: TARGET_MAX - 1] + "…",
+                    )  # fmt: skip
+                    await receipts.add(r)
+                    made.append(r.id)
+                except Exception as e:
+                    log.error("card %s receipt not saved: %s", card.id, type(e).__name__)
             log.info(
                 "card %s %s ok in %.0f ms", card.id, action.kind, (time.monotonic() - t0) * 1e3
             )
             continue
         log.warning("card %s stopped at %s, done=%s", card.id, action.kind, done)
-        if done:
-            err = f"Sent part; {err[:1].lower()}{err[1:]}"
-        return ExecResult(ok=False, error=err[:ERROR_MAX], partial=done)
-    return ExecResult(ok=True, summary=lines[:SUMMARY_LINES])
+        if done:  # part went out: asking again would send it twice
+            err, retry = f"Sent part; {err[:1].lower()}{err[1:]}", False
+        return ExecResult(ok=False, error=err[:ERROR_MAX], partial=done, retry=retry)
+    return ExecResult(ok=True, summary=lines[:SUMMARY_LINES], receipt_id=made[0] if made else None)
