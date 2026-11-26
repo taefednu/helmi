@@ -82,12 +82,12 @@ class GoogleDrive:
         r = await self._call("GET", f"{API}/files/{file_id}", params={"fields": "trashed"})
         return r.status_code == 200 and not r.json().get("trashed", False)
 
-    async def list_docs(self, folder_id: str) -> list[str]:
+    async def list_docs(self, folder_id: str) -> list[tuple[str, str]]:
         q = f"'{folder_id}' in parents and mimeType='{DOC}' and trashed=false"
         r = await self._call(
-            "GET", f"{API}/files", params={"q": q, "fields": "files(id)", "orderBy": "name"}
+            "GET", f"{API}/files", params={"q": q, "fields": "files(id,name)", "orderBy": "name"}
         )
-        return [str(f["id"]) for f in r.json().get("files", [])]
+        return [(str(f["id"]), str(f.get("name", ""))) for f in r.json().get("files", [])]
 
     async def read_doc(self, doc_id: str) -> str:
         r = await self._call(

@@ -38,7 +38,8 @@ async def test_read_doc_exports_plain_text_and_list_docs_by_folder(tmp_path: Pat
         if req.url.path.endswith("/export"):
             assert req.url.params["mimeType"] == "text/plain"
             return httpx.Response(200, text="﻿notes")
-        return httpx.Response(200, json={"files": [{"id": "a"}, {"id": "b"}]})
+        files = [{"id": "a", "name": "A"}, {"id": "b", "name": "B"}]
+        return httpx.Response(200, json={"files": files})
 
     s = cfg(tmp_path)
     s.google_token_path.parent.mkdir(parents=True)
@@ -47,7 +48,7 @@ async def test_read_doc_exports_plain_text_and_list_docs_by_folder(tmp_path: Pat
     )
     d = GoogleDrive(s, GoogleTokens(s, httpx.MockTransport(handler)))
     assert await d.read_doc("a") == "notes"
-    assert await d.list_docs("root") == ["a", "b"]
+    assert await d.list_docs("root") == [("a", "A"), ("b", "B")]
 
 
 async def test_401_refreshes_and_retries(tmp_path: Path) -> None:

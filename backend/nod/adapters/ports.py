@@ -47,8 +47,8 @@ class DrivePort(Protocol):
         """False when the file is gone or in the trash."""
         ...
 
-    async def list_docs(self, folder_id: str) -> list[str]:
-        """Ids of the Docs in a folder, by name."""
+    async def list_docs(self, folder_id: str) -> list[tuple[str, str]]:
+        """(id, name) of the Docs in a folder, by name."""
         ...
 
     async def read_doc(self, doc_id: str) -> str: ...

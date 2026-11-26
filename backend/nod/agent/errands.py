@@ -303,7 +303,14 @@ class ErrandsAgent:
             user=render_errand(inp),
             tools=[
                 *build_errand_tools(inp, self._reader, self._busy, self._now, s.timezone, patch),
-                *await memory_tools(self._memory, "errands", on_step),
+                *await memory_tools(
+                    self._memory,
+                    "errands",
+                    on_step,
+                    inp.chat_title,
+                    # a counterparty's reply triggers this run: no projects for it
+                    ("projects",) if inp.event == "reply" else (),
+                ),
             ],
             limits=Limits(s.agent_max_iterations, s.agent_timeout_seconds),
             on_step=on_step,

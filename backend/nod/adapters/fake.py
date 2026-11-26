@@ -91,13 +91,13 @@ class FakeDrive(_Fake):
         f = self.files.get(file_id)
         return f is not None and not f["trashed"]
 
-    async def list_docs(self, folder_id: str) -> list[str]:
+    async def list_docs(self, folder_id: str) -> list[tuple[str, str]]:
         self._rec("list_docs", folder_id)
         rows = [
             (f["name"], i) for i, f in self.files.items()
             if f["parent"] == folder_id and not f["folder"] and not f["trashed"]
         ]  # fmt: skip
-        return [i for _, i in sorted(rows)]
+        return [(i, n) for n, i in sorted(rows)]
 
     async def read_doc(self, doc_id: str) -> str:
         self._rec("read_doc", doc_id)

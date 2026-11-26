@@ -99,7 +99,10 @@ async def test_access_defaults_and_column(db: aiosqlite.Connection) -> None:  # 
     assert await mem.access("errands") == ["people", "projects"]
     assert await mem.access("nobody") == []
     await db.execute("UPDATE agents SET access_sections='[\"about\",\"bogus\"]' WHERE id='inbox'")
-    assert await mem.access("inbox") == ["about"]
+    assert await mem.access("inbox") == []  # about is never given to the inbox agent
+    assert await mem.access("errands", ["about"]) == ["people", "projects"]  # default, minus deny
+    await db.execute("UPDATE agents SET access_sections='[\"about\",\"bogus\"]' WHERE id='errands'")
+    assert await mem.access("errands") == ["about"]
 
 
 async def test_tool_reads_allowed_and_refuses_foreign_section(
@@ -110,7 +113,7 @@ async def test_tool_reads_allowed_and_refuses_foreign_section(
     ids = await mem.ensure()
     drive.files[ids["about"]]["text"] = SECRET
     await drive.create_doc("Amal", ids["people"], "Amal: investor")
-    tool = await mem.tool("errands", None)
+    tool = await mem.tool("errands", None, "Amal")
     assert tool is not None and tool.kind == "read"
     assert tool.input_schema["properties"]["section"]["enum"] == ["people", "projects"]
     assert (await tool.run({"section": "people"})).text == "Amal: investor"
@@ -249,3 +252,42 @@ def test_google_callback_creates_the_folder(tmp_path: Path) -> None:  # F13-1: a
                 break
             time.sleep(0.05)
         assert len(drive.files) == 6
+
+
+async def test_people_only_the_current_correspondent_and_projects_by_trigger(
+    db: aiosqlite.Connection,
+) -> None:  # security: injected text must not pull notes about other people
+    drive = FakeDrive()
+    mem = Memory(db, drive, settings())
+    ids = await mem.ensure()
+    await drive.create_doc("Amal", ids["people"], "amal-note")
+    await drive.create_doc("Alina", ids["people"], "alina-secret")
+    await drive.create_doc("Atlas", ids["projects"], "atlas-note")
+
+    async def tools(agent: Any, event: str = "start") -> list[Tool]:
+        cap = Capture()
+        if agent == "inbox":
+            await InboxAgent(cap, NoReader(), settings(), lambda: NOW, mem).run(
+                InboxInput("1", "Amal", "Amal", [SeriesItem("text", "hi")])
+            )
+        else:
+            async def busy(a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
+                return []
+
+            await ErrandsAgent(cap, NoReader(), busy, settings(), lambda: NOW, "", mem).run(
+                ErrandInput("1", "Amal", "meet", event)  # type: ignore[arg-type]
+            )
+        return [t for t in cap.tools if t.name == "read_memory"]
+
+    (inbox,) = await tools("inbox")
+    text = (await inbox.run({"section": "people"})).text
+    assert text == "amal-note" and "alina" not in text
+    (cmd,) = await tools("errands", "start")
+    assert cmd.input_schema["properties"]["section"]["enum"] == ["people", "projects"]
+    assert (await cmd.run({"section": "projects"})).text == "atlas-note"
+    assert (await cmd.run({"section": "people"})).text == "amal-note"
+    (reply,) = await tools("errands", "reply")
+    assert reply.input_schema["properties"]["section"]["enum"] == ["people"]
+    refused = await reply.run({"section": "projects"})
+    assert "atlas" not in refused.text and "no access" in refused.text
+    assert "never" in reply.description

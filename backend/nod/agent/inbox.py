@@ -226,7 +226,7 @@ class InboxAgent:
             user=render_series(inp),
             tools=[
                 *build_inbox_tools(inp, self._reader, self._now, s.timezone),
-                *await memory_tools(self._memory, "inbox", on_step),
+                *await memory_tools(self._memory, "inbox", on_step, inp.chat_title),
             ],
             limits=Limits(s.agent_max_iterations, s.agent_timeout_seconds),
             on_step=on_step,
