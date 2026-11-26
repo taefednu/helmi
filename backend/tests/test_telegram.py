@@ -307,3 +307,29 @@ async def test_inv8_send_link_body_is_the_shared_link_body() -> None:
     await c.send_link("1", "https://x.y/z", None)
     assert got == [link_body("Как обещал:", "https://x.y/z"), "https://x.y/z"]
     assert got[0] == "Как обещал:\nhttps://x.y/z"
+
+
+# tz: INV-8
+@pytest.mark.parametrize(
+    "text",
+    [
+        "**важно** и __так__",
+        "`config` готов",
+        "посмотри [тут](https://x.y)",
+        "https://drive.google.com/file/d/1Ab__cD_e__F/view",
+        "a * b * c, _x_, ~~y~~",
+    ],
+)
+async def test_inv8_telethon_sends_text_without_markdown_parsing(text: str, tmp_path: Any) -> None:
+    from nod.adapters.tg_client import TelethonClient
+
+    s = cfg(
+        TELEGRAM_API_ID="1",
+        TELEGRAM_API_HASH="h",
+        TELEGRAM_SESSION_PATH=str(tmp_path / "s" / "t.session"),
+    )
+    c = TelethonClient(s)
+    assert c._c.parse_mode is None  # pyright: ignore[reportPrivateUsage]
+    # the very call send_message makes with its default parse_mode
+    sent = await c._c._parse_message_text(text, ())  # pyright: ignore[reportPrivateUsage]
+    assert sent == (text, [])

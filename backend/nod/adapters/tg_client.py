@@ -243,6 +243,9 @@ class TelethonClient:
             settings.telegram_api_hash.get_secret_value(),
             flood_sleep_threshold=0,
         )
+        # INV-8: Telethon parses markdown by default (**a** -> a, a link's __ vanish); what went
+        # out must be byte for byte what the glasses showed, so no parsing in any send_*.
+        self._c.parse_mode = None
 
     async def connect(self) -> None:
         await self._c.connect()
