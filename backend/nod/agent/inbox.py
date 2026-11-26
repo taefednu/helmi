@@ -225,4 +225,5 @@ class InboxAgent:
             limits=Limits(s.agent_max_iterations, s.agent_timeout_seconds),
             on_step=on_step,
             images=images,
+            agent="inbox",
         )

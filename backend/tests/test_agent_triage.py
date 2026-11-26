@@ -1,4 +1,5 @@
 import json
+import logging
 
 import pytest
 
@@ -42,3 +43,14 @@ async def test_triage_failures_are_typed(msg: object, code: str) -> None:
     with pytest.raises(AgentError) as e:
         await triage(FakeClient(msg), "haiku", series("hi"), 5)  # type: ignore[arg-type]
     assert e.value.code == code
+
+
+async def test_nf5_triage_usage_log_is_per_agent_without_texts(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="nod.agent")
+    canary = "CANARY-BODY-77"
+    await triage(FakeClient(reply(verdict(True), stop="end_turn")), "haiku", series(canary), 5)  # type: ignore[arg-type]
+    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("model call"))
+    assert "agent=triage" in line and "model=haiku" in line and "in=10" in line and "out=5" in line
+    assert canary not in caplog.text

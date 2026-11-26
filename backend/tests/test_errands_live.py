@@ -27,7 +27,7 @@ class ErrandRuntime:
 
     async def run(
         self, *, system: str, user: str, tools: Sequence[Tool], limits: Limits,
-        on_step: StepHook | None = None, images: Sequence[Image] = (),
+        on_step: StepHook | None = None, images: Sequence[Image] = (), agent: str = "",
     ) -> Draft | None:  # fmt: skip
         self.users.append(user)
         names = {t.name for t in tools}

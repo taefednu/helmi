@@ -300,5 +300,6 @@ class ErrandsAgent:
             tools=build_errand_tools(inp, self._reader, self._busy, self._now, s.timezone, patch),
             limits=Limits(s.agent_max_iterations, s.agent_timeout_seconds),
             on_step=on_step,
+            agent="errands",
         )
         return ErrandOutcome(draft, patch)

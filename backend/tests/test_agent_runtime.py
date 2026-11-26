@@ -193,3 +193,17 @@ async def test_no_gist_retry_near_the_deadline() -> None:
     )
     d = await run(c, Limits(max_iterations=3, timeout_seconds=GIST_RETRY_MIN_SECONDS - 1))
     assert d is not None and d.gist == long and len(c.messages.calls) == 1
+
+
+async def test_nf5_usage_log_has_agent_model_tokens_and_no_texts(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="nod.agent")
+    c = FakeClient(reply(use("finish", gist=SECRET, proposal=SECRET)))
+    await ClaudeRuntime(c, "m-test").run(
+        system=SECRET, user=SECRET, tools=[PROPOSE], limits=LIMITS, agent="errands"
+    )
+    line = next(r.getMessage() for r in caplog.records if r.getMessage().startswith("model call"))
+    assert "agent=errands" in line and "model=m-test" in line
+    assert "in=10" in line and "out=5" in line and "ms=" in line
+    assert SECRET not in caplog.text

@@ -43,6 +43,7 @@ async def triage(
         async with asyncio.timeout(timeout_seconds):
             msg = await call_model(
                 client,
+                agent="triage",
                 model=model,
                 max_tokens=TRIAGE_MAX_TOKENS,
                 system=[
@@ -92,6 +93,7 @@ async def route_voice(
         async with asyncio.timeout(timeout_seconds):
             msg = await call_model(
                 client,
+                agent="voice_route",
                 model=model,
                 max_tokens=ROUTE_MAX_TOKENS,
                 system=[

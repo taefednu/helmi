@@ -98,6 +98,7 @@ class AgentRuntime(Protocol):
         limits: Limits,
         on_step: StepHook | None = None,
         images: Sequence[Image] = (),
+        agent: str = "",
     ) -> Draft | None:
         """Run the loop. None = the agent decided to propose nothing; failure = AgentError."""
         ...

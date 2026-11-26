@@ -65,7 +65,7 @@ def make_client(api_key: str) -> ModelClient:
 _RETRYABLE = (anthropic.APIConnectionError, anthropic.RateLimitError, anthropic.InternalServerError)
 
 
-async def call_model(client: ModelClient, **kwargs: Any) -> Message:
+async def call_model(client: ModelClient, *, agent: str = "", **kwargs: Any) -> Message:
     """One messages.create call with one retry on a network/overload error. Logs only counters."""
     for attempt in (1, 2):
         started = time.monotonic()
@@ -81,7 +81,8 @@ async def call_model(client: ModelClient, **kwargs: Any) -> Message:
             raise AgentError("model_error") from None
         u = msg.usage
         log.info(
-            "model call model=%s ms=%d in=%d out=%d cache_read=%s cache_write=%s stop=%s",
+            "model call agent=%s model=%s ms=%d in=%d out=%d cache_read=%s cache_write=%s stop=%s",
+            agent,
             kwargs.get("model"),
             (time.monotonic() - started) * 1000,
             u.input_tokens,
@@ -108,10 +109,11 @@ class ClaudeRuntime:
         limits: Limits,
         on_step: StepHook | None = None,
         images: Sequence[Image] = (),
+        agent: str = "",
     ) -> Draft | None:
         try:
             async with asyncio.timeout(limits.timeout_seconds):
-                return await self._loop(system, user, tools, limits, on_step, images)
+                return await self._loop(system, user, tools, limits, on_step, images, agent)
         except TimeoutError:
             raise AgentError("timeout") from None
 
@@ -123,6 +125,7 @@ class ClaudeRuntime:
         limits: Limits,
         on_step: StepHook | None,
         images: Sequence[Image],
+        agent: str,
     ) -> Draft | None:
         by_name = {t.name: t for t in tools}
         api_tools: list[dict[str, Any]] = [
@@ -156,6 +159,7 @@ class ClaudeRuntime:
             last = i == limits.max_iterations - 1
             msg = await call_model(
                 self._client,
+                agent=agent,
                 model=self._model,
                 max_tokens=AGENT_MAX_TOKENS,
                 system=system_blocks,
