@@ -29,6 +29,13 @@ PHRASES: dict[str, dict[str, str]] = {
         "msg_many": "messages",
         "catch_up_proposal": "Go through them?",
         "catch_up_preview": "Tap: read and sort them. Double tap: skip, nothing is read.",
+        "meet_title": "Meeting: {n}",
+        "meet_line": "In {m} min",
+        "meet_mine": "You promised: {w}.",
+        "meet_theirs": "{n} promised: {w}.",
+        "meet_ask": "Remind {n}?",
+        "meet_nudge": "Hi! Before we meet: {w}. Can you?",
+        "meet_done": "Done",
     },
     "ru": {
         "not_approved": "Не одобрено",
@@ -52,6 +59,13 @@ PHRASES: dict[str, dict[str, str]] = {
         "msg_many": "сообщений",
         "catch_up_proposal": "Разобрать?",
         "catch_up_preview": "Тап: прочитать и разобрать. Двойной тап: пропустить, ничего не читаю.",
+        "meet_title": "Встреча: {n}",
+        "meet_line": "Через {m} мин",
+        "meet_mine": "Ты обещал: {w}.",
+        "meet_theirs": "{n} обещал: {w}.",
+        "meet_ask": "Напомнить {n}?",
+        "meet_nudge": "Привет! Перед встречей: {w}. Когда сможешь?",
+        "meet_done": "Готово",
     },
 }
 

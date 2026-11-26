@@ -80,6 +80,10 @@ class Settings(BaseSettings):
     promise_mine_hour: int = Field(10, validation_alias="NOD_PROMISE_MINE_HOUR")
     promise_theirs_hour: int = Field(18, validation_alias="NOD_PROMISE_THEIRS_HOUR")
     promise_snooze_minutes: int = Field(60, validation_alias="NOD_PROMISE_SNOOZE_MINUTES")
+    # Before a meeting (F10): the card comes this many minutes ahead; the calendar is asked no
+    # more often than every poll seconds.
+    meeting_lead_minutes: int = Field(10, validation_alias="NOD_MEETING_LEAD_MINUTES")
+    meeting_poll_seconds: float = Field(60.0, validation_alias="NOD_MEETING_POLL_SECONDS")
     # Undo window (spec.md section 9): an approved card waits this long before the executor.
     undo_seconds: float = Field(5.0, validation_alias="NOD_UNDO_SECONDS")
 

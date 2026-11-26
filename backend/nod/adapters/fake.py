@@ -4,6 +4,8 @@ from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
+from nod.adapters.ports import CalEvent
+
 
 class _Fake:
     def __init__(self, fail_on: set[str] | None = None) -> None:
@@ -54,6 +56,7 @@ class FakeCalendar(_Fake):
         super().__init__(fail_on)
         self.busy_slots: list[tuple[datetime, datetime]] = []  # what ``busy`` answers
         self.event_keys: list[str | None] = []
+        self.events: list[CalEvent] = []  # what ``upcoming`` answers
 
     async def create_event(
         self,
@@ -70,6 +73,11 @@ class FakeCalendar(_Fake):
     async def busy(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
         self._rec("busy", start, end)
         return [(a, b) for a, b in self.busy_slots if a < end and b > start]
+
+
+    async def upcoming(self, start: datetime, end: datetime) -> list[CalEvent]:
+        self._rec("upcoming", start, end)
+        return [e for e in self.events if start <= e.start < end]
 
 
 class FakeDrive(_Fake):
