@@ -211,7 +211,7 @@ const en = {
     /** Действие сделанного дела: чек «что ушло» (S8, CP2). */
     receipt: 'Tap — show what was sent',
     hint: {
-      list: 'Tap — open · Hold — say it differently',
+      list: 'Tap — open · Hold — tell the agent',
       act: 'Tap — yes · Hold — say it differently',
       back: 'Double tap — back',
       /** Тап по действию, для которого на сервере нет карточки или действия. */
@@ -384,7 +384,7 @@ const ru: Copy = {
     nowDone: en.agent.nowDone,
     receipt: 'Тап — показать, что ушло',
     hint: {
-      list: 'Тап — открыть · Удерживай — сказать иначе',
+      list: 'Тап — открыть · Удерживай — сказать агенту',
       act: 'Тап — да · Удерживай — сказать иначе',
       back: 'Двойной тап — назад',
       unavailable: 'Пока недоступно',

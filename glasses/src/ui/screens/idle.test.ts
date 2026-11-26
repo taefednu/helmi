@@ -39,9 +39,9 @@ describe('S1 tiles', () => {
     const c = by(home(tiles.slice(0, 4), { nowMs: new Date(2026, 10, 26, 14, 32).getTime() }))
     expect(c.hdr?.content).toBe(copy.idle.header(false, 12)) // needs_you: 9 + 1 + 2 + 0
     expect(c.time?.content).toBe('14:32')
-    expect(c.t1?.content).toBe(copy.idle.tile(true, 'Входящие', 'Amal ждёт ответа'))
+    expect(c.t1?.content).toBe(copy.idle.tile(true, 'Inbox', 'Amal is waiting for a reply'))
     expect(c.t2?.content.startsWith('   ')).toBe(true) // курсор только у выбранной
-    expect(c.t2?.content).toContain('Alina ответила')
+    expect(c.t2?.content).toContain('Alina replied')
   })
 
   it('F5-1: all calm → «Helmi · всё спокойно»-style header, tidy tone', () => {
@@ -60,8 +60,8 @@ describe('S1 tiles', () => {
   it('F5-3: more than 4 agents → 3 tiles and «Ещё N», 3 images', () => {
     const p = pageFor(home(tiles))
     const rows = p.containers.filter((c) => /^t\d$/.test(c.name))
-    expect(rows[0]?.content).toContain('Входящие')
-    expect(rows[2]?.content).toContain('Клиенты')
+    expect(rows[0]?.content).toContain('Inbox')
+    expect(rows[2]?.content).toContain('Clients')
     expect(rows[3]?.content).toBe(copy.idle.more(false, 2))
     expect((p.images ?? []).length).toBe(3)
   })
@@ -74,8 +74,8 @@ describe('S1 tiles', () => {
     expect(s.screen).toBe('more')
     const list = by(s).list?.content.split('\n')
     expect(list).toHaveLength(2)
-    expect(list?.[0]).toContain('Питчер')
-    expect(list?.[1]).toContain('Дайджест')
+    expect(list?.[0]).toContain('Pitcher')
+    expect(list?.[1]).toContain('Digest')
     s = reduce(s, { kind: 'gesture', gesture: 'swipe_down' }).state
     s = reduce(s, { kind: 'gesture', gesture: 'tap' }).state
     expect(s).toMatchObject({ screen: 'agent', agentId: 'digest' })

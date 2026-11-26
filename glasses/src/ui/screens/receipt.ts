@@ -4,6 +4,9 @@ import { iconOf, nameOf } from './agent'
 import { showPage } from '../reply'
 import type { PageSpec } from './page'
 
+/** Имя агента в шапке чека — из словаря языка, а не с плитки (там язык сервера/seed). */
+const copyNames: Record<string, string> = copy.agent.names
+
 /** S8: чек «что ушло» — кому, когда, прочитано ли и полный текст (листается свайпом). */
 export function receiptScreen(s: AppState): PageSpec {
   const r = s.receipt
@@ -29,7 +32,7 @@ export function receiptScreen(s: AppState): PageSpec {
         w: 548,
         y: 0,
         h: 36,
-        content: copy.receipt.header(nameOf(s)),
+        content: copy.receipt.header(copyNames[s.agentId ?? ''] ?? nameOf(s)),
         brightness: 2,
       },
       {

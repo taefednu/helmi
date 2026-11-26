@@ -28,6 +28,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'card.composite': [['reply', 'event']],
   'card.actionLine': ['reply', 'Ok'],
   'thinking.step': ['reading notes'],
+  'thinking.working': ['Meet Alina on Saturday'],
   'done.sentTo': ['Alina'],
   'done.event': ['Sat 16:30'],
   'sending.to': ['Alina'],

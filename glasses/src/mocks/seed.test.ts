@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Card, Item, Status } from '../api/types'
 import { edgeCases, seed, seedItems } from './seed'
 
@@ -68,5 +68,22 @@ describe('seedItems', () => {
     expect([...new Set(items.map((i) => i.state))].sort()).toEqual(
       ['done', 'failed', 'needs_you', 'waiting', 'working'].sort(),
     )
+  })
+})
+
+describe('seed language follows VITE_NOD_LANG', () => {
+  it.each([
+    ['ru', 'Поручения', 'Встреча с Alina в субботу'],
+    ['en', 'Errands', 'Meet Alina on Saturday'],
+  ])('%s: tiles, items and receipts are in one language', async (lang, errands, title) => {
+    vi.stubEnv('VITE_NOD_LANG', lang)
+    vi.resetModules()
+    const m = await import('./seed')
+    const now = new Date('2026-11-26T10:05:00Z')
+    expect(m.seedAgents(now)[1]?.name).toBe(errands)
+    expect(m.seedItems(now)[0]?.title).toBe(title)
+    expect(/[а-яё]/i.test(m.seedReceipts(now)[0]?.text ?? '')).toBe(lang === 'ru')
+    expect(/[а-яё]/i.test(m.seed(now).incomingSteps.join(''))).toBe(lang === 'ru')
+    vi.unstubAllEnvs()
   })
 })

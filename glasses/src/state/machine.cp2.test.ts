@@ -210,8 +210,14 @@ describe('F4-5 receipt (S8)', () => {
       copy.receipt.who('Amal', copy.idle.clock(new Date(receipt.at)), true),
     )
     expect(hc(b, 'who')?.content).toMatch(/Amal · \d\d:\d\d · read$/)
-    expect(hc(b, 'text')?.content.replace(/\n/g, ' ')).toContain('Если что-то не сходится')
-    expect(hc(b, 'hdr')?.content).toBe(copy.receipt.header('Поручения'))
+    expect(hc(b, 'text')?.content.replace(/\n/g, ' ')).toContain('If something does not add up')
+    expect(hc(b, 'hdr')?.content).toBe(copy.receipt.header('Errands'))
+  })
+
+  it('S8 header takes the agent name from the dictionary, not from the tile', () => {
+    const a = run([tap], onDone()).s
+    const tiles = a.agents.map((x) => (x.id === 'errands' ? { ...x, name: 'Поручения' } : x))
+    expect(hc({ ...a, agents: tiles }, 'hdr')?.content).toBe(copy.receipt.header('Errands'))
   })
 
   it('unread receipt says «not read»; a missing one says so; double tap goes back to S7', () => {
