@@ -39,6 +39,15 @@ CREATE TABLE IF NOT EXISTS tokens (
     token       TEXT PRIMARY KEY,
     created_at  TEXT NOT NULL
 );
+-- Phone sign-in: one-time links and sessions, only sha256 of the secret is stored.
+CREATE TABLE IF NOT EXISTS phone_links (
+    hash        TEXT PRIMARY KEY,
+    expires_at  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS phone_sessions (
+    hash        TEXT PRIMARY KEY,
+    expires_at  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS items (
     id          TEXT PRIMARY KEY,
     agent_id    TEXT NOT NULL,

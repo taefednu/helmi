@@ -67,7 +67,9 @@ _WINDOW_SLACK = 0.05  # s: the timer wakes just after run_at, so the claim sees 
 
 
 # ── token redaction in uvicorn logs ────────────────────────────────────
-_TOKEN_RE = re.compile(r"(\b(?:token|code|state)=)[^&\s\"]*")  # + the Google callback
+_TOKEN_RE = re.compile(
+    r"(\b(?:token|code|state|k)=)[^&\s\"]*"
+)  # + the Google callback, the phone link
 
 
 class RedactTokenFilter(logging.Filter):
@@ -856,7 +858,9 @@ async def require_local(request: Request) -> None:
     name = urlsplit(f"//{host_header}").hostname or ""
     origin = request.headers.get("origin")
     if (
-        peer not in allowed
+        "cf-connecting-ip" in request.headers  # came through the tunnel, whatever Host says
+        or "x-forwarded-for" in request.headers
+        or peer not in allowed
         or name not in allowed
         or (origin is not None and origin != f"{request.url.scheme}://{host_header}")
     ):

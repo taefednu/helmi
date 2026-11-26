@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     pair_confirm_hosts: CsvList = Field(
         default_factory=lambda: ["127.0.0.1", "::1"], validation_alias="NOD_PAIR_CONFIRM_HOSTS"
     )
+    # Phone page (/m) over an HTTPS tunnel: address from NOD_PUBLIC_URL or, if empty,
+    # from the file tools/tunnel.sh writes. A one-time link signs the phone in for 30 days.
+    public_url: str = Field("", validation_alias="NOD_PUBLIC_URL")
+    public_url_file: Path = Field(Path("./data/public_url"), validation_alias="NOD_PUBLIC_URL_FILE")
+    phone_link_ttl_minutes: int = Field(10, validation_alias="NOD_PHONE_LINK_TTL_MINUTES")
+    phone_session_days: int = Field(30, validation_alias="NOD_PHONE_SESSION_DAYS")
     audio_max_bytes: int = Field(1_920_000, validation_alias="NOD_AUDIO_MAX_BYTES")  # 60 s PCM
     replay_scenario: Path = Field(
         Path("../tools/replay/demo.jsonl"), validation_alias="NOD_REPLAY_SCENARIO"
