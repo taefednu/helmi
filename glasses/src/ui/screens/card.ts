@@ -3,6 +3,7 @@ import { copy } from '../../copy'
 import { now as clockNow } from '../../lib/clock'
 import { currentCard, replyPageOf, visibleCards, type AppState } from '../../state/machine'
 import { msgPages, readAt, readPages, renderText, replyPages, showPage } from '../reply'
+import { iconOf, nameOf } from './agent'
 import type { PageSpec } from './page'
 
 function age(createdAt: string, now: Date): string {
@@ -41,19 +42,34 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
   const pages = card ? replyPages(card) : ['']
   const total = card ? readPages(card) : 1
   const at = card ? readAt(card, replyPageOf(s)) : { msg: 0, reply: 0 }
+  // Карточка дела (тап по S7): шапка агента, без «n из m» и без «Свайп — дальше».
+  const errand = s.errandItem !== null
   const hint =
     card && card.status !== 'pending' && card.status in copy.card.held
       ? copy.card.held[card.status as Held]
       : at.msg + at.reply < total - 1
         ? copy.card.hintMore(at.msg + at.reply + 1, total)
-        : card && recipientOf(card) === null
-          ? copy.card.hintDo
-          : copy.card.hint
+        : errand
+          ? copy.card.hintErrand
+          : card && recipientOf(card) === null
+            ? copy.card.hintDo
+            : copy.card.hint
   // Строка шрифта ≈ 27 px: при padding 4 в 30-px (или 3 строки в 84-px) контейнере симулятор рисует полосу прокрутки.
   const box = { padding: 1, capture: false } as const
   return {
-    menu: true,
-    images: [{ id: 7, name: 'icon', x: 0, y: 4, w: 20, h: 20, icon: 'inbox', tone: 'dim' }],
+    menu: !errand,
+    images: [
+      {
+        id: 7,
+        name: 'icon',
+        x: 0,
+        y: 4,
+        w: 20,
+        h: 20,
+        icon: errand ? iconOf(s) : 'inbox',
+        tone: 'dim',
+      },
+    ],
     containers: [
       {
         ...box,
@@ -63,7 +79,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 0,
         w: 420,
         h: 30,
-        content: card ? copy.card.header(age(card.created_at, now)) : '',
+        content: card ? (errand ? nameOf(s) : copy.card.header(age(card.created_at, now))) : '',
         brightness: 2,
       },
       {
@@ -74,7 +90,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 0,
         w: 128,
         h: 30,
-        content: card ? copy.card.pos(s.index + 1, visibleCards(s).length) : '',
+        content: card && !errand ? copy.card.pos(s.index + 1, visibleCards(s).length) : '',
         brightness: 1,
       },
       {

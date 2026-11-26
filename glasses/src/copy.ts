@@ -96,6 +96,8 @@ const en = {
     /** Подсказки длинного ответа и карточки без отправки (календарь). */
     hintMore: (page: number, total: number): string => `Swipe — read on · ${page}/${total}`,
     hintDo: 'Tap — do · Swipe — next',
+    /** Карточка дела, открытая с экрана дела: одна, листается свайпом до конца. */
+    hintErrand: 'Tap — yes · Double tap — back',
     /** Карточка уже не ждёт тапа (approved/executing/expired): подсказка вместо `hint`. */
     held: {
       approved: 'Approved · Double tap — close',
@@ -290,6 +292,7 @@ const ru: Copy = {
     hint: 'Тап — отправить · Свайп — дальше',
     hintMore: (page, total) => `Свайп — дочитать · ${page}/${total}`,
     hintDo: 'Тап — сделать · Свайп — дальше',
+    hintErrand: 'Тап — да · Двойной тап — назад',
     held: {
       approved: 'Принято · Двойной тап — закрыть',
       executing: 'Отправляю… · Двойной тап — закрыть',

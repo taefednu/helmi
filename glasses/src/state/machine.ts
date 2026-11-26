@@ -121,6 +121,10 @@ export interface AppState {
   itemId: string | null
   /** Откуда пришли на SENDING: 'item' = с S7, возврат на S6/S7, а не к карточкам. */
   origin: 'card' | 'item'
+  /** Дело, чья карточка открыта на экране карточки (тап по S7): полный текст до отправки. */
+  errandItem: string | null
+  /** Карточки, которые сервер пометил повторяемыми (`retry: true`): только им S7 шлёт decision 'retry'. */
+  retryIds: string[]
   /** FAILED: карточка, которую можно повторить (`card.failed.retry`); тап шлёт decision 'retry'. */
   retryId: string | null
   /** S8: чек и его состояние; страница длинного текста. */
@@ -175,6 +179,8 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     moreIndex: 0,
     itemId: null,
     origin: 'card',
+    errandItem: null,
+    retryIds: [],
     retryId: null,
     receipt: null,
     receiptPage: 0,
@@ -268,6 +274,9 @@ const isHeld = (c: CardT): boolean =>
 
 /** Карточки для просмотра: pending + текущая, если она в approved/executing/expired. */
 export function visibleCards(s: AppState): CardT[] {
+  // Карточка дела открыта с S7: показываем только её (настройка cardId делает settle по делу).
+  if (s.screen === 'card' && s.errandItem !== null)
+    return s.queue.filter((c) => c.id === s.cardId && c.status === 'pending')
   return s.queue.filter(
     (c) => (c.status === 'pending' && isInbox(c)) || (c.id === s.cardId && isHeld(c)),
   )
@@ -383,6 +392,7 @@ function go(s: AppState, screen: Screen): AppState {
   return {
     ...s,
     retryId: null,
+    errandItem: screen === 'card' ? s.errandItem : null,
     screen,
     exitGuardMs: screen === 'idle' && fromWork ? 0 : s.exitGuardMs,
     screenMs: 0,
@@ -410,6 +420,14 @@ function settle(s: AppState): AppState {
       return { ...go(s, 'undone'), resume: s.origin === 'item' ? 'item' : 'card' }
     if (c?.status !== 'approved' && c?.status !== 'executing')
       return settle(go(s, s.origin === 'item' ? 'agent' : 'card'))
+  }
+  // Карточка дела на экране карточки: следим за делом — карточка могла смениться или закрыться.
+  if (s.screen === 'card' && s.errandItem !== null) {
+    const it = s.items.find((i) => i.id === s.errandItem)
+    if (!it) return go(s, 'agent')
+    const c = s.queue.find((x) => x.id === it.card_id && x.status === 'pending')
+    if (!c) return { ...go(s, 'item'), itemId: it.id }
+    return s.cardId === c.id ? s : { ...s, cardId: c.id }
   }
   // S7 открыто на деле, которого уже нет (закрыто на сервере): назад к списку.
   if (s.screen === 'item' && s.itemId !== null && !s.items.some((i) => i.id === s.itemId))
@@ -500,10 +518,13 @@ function itemAct(s: AppState, fx: Effect[]): AppState {
   const c = it.card_id === undefined ? undefined : s.queue.find((x) => x.id === it.card_id)
   // Защита от случайного тапа при входе на экран: отправка только после APPROVE_GUARD_MS.
   if (s.screenMs < APPROVE_GUARD_MS) return s
-  if (c?.status === 'pending') return approve(s, c, fx, 'item')
-  if (c?.status === 'failed') return retry(s, c, fx, 'item')
-  // Дела без карточки, но с вопросом агента («Напомнить им сейчас?»): бэкенд готовит карточку, ждём item.upsert.
-  if (it.card_id === undefined && it.ask !== undefined && it.state !== 'failed') {
+  // Тап не отправляет: сначала карточка целиком (что именно уйдёт), отправка — тапом после конца текста.
+  if (c?.status === 'pending')
+    return { ...turn(go(s, 'card'), c, 0), cardId: c.id, errandItem: it.id }
+  if (c?.status === 'failed' && s.retryIds.includes(c.id)) return retry(s, c, fx, 'item')
+  // Дела без карточки (или с неповторяемой ошибкой), но с вопросом агента («Напомнить им сейчас?»): бэкенд готовит карточку, ждём item.upsert.
+  const remind = c?.status === 'failed' || (it.card_id === undefined && it.state !== 'failed')
+  if (remind && it.ask !== undefined) {
     fx.push({ kind: 'item_act', itemId: it.id })
     return { ...go(s, 'thinking'), steps: [], actingItem: it.id }
   }
@@ -578,6 +599,11 @@ function gesture(
     }
     case 'card': {
       const card = currentCard(s)
+      // Карточка дела: двойной тап — назад к делу (не «пропустить»), удержание не правит чужую карточку.
+      if (s.errandItem !== null) {
+        if (g === 'double_tap') return { ...go(s, 'item'), itemId: s.errandItem }
+        if (g === 'long_press') return s
+      }
       if (card && s.unsynced.includes(card.id)) {
         // Снимок не доказывает, что карточка ещё ждёт: решение — только после hello/queue.
         if (g === 'double_tap') return dropCurrent(s)
@@ -592,7 +618,7 @@ function gesture(
           fx.push({ kind: 'decide', cardId: card.id, decision: 'approve', version: card.version })
           return dropCurrent({ ...s, queue: setStatus(s.queue, card.id, 'skipped') })
         }
-        return approve(s, card, fx, 'card')
+        return approve(s, card, fx, s.errandItem !== null ? 'item' : 'card')
       }
       if (g === 'double_tap') {
         if (card?.status === 'pending') {
@@ -891,6 +917,8 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
             ],
           }
         next = transient(next, r.card_id, 'failed', (x) => ({ ...x, failureText: r.error }))
+        if (mine && version !== undefined)
+          next = { ...next, retryIds: [...next.retryIds, r.card_id] }
         if (mine && version !== undefined && next.screen === 'failed')
           next = { ...next, retryId: r.card_id }
       }
@@ -932,9 +960,9 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
         ...x,
         failureText: ev.payload.error,
       }))
-      return ev.payload.retry === true && out.screen === 'failed'
-        ? { ...out, retryId: ev.payload.card_id }
-        : out
+      if (ev.payload.retry !== true) return out
+      const known = { ...out, retryIds: [...out.retryIds, ev.payload.card_id] }
+      return out.screen === 'failed' ? { ...known, retryId: ev.payload.card_id } : known
     }
     case 'card.thinking': {
       const next = { ...s, thinkingFor: ev.payload.card_id, steps: [] }
@@ -1098,7 +1126,10 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
 /** Что пользователь видит как «эту карточку»: смена любой части = другая карточка для тапа. */
 function shown(s: AppState): string | null {
   const c = s.screen === 'card' ? currentCard(s) : undefined
-  return c ? replyKeyOf(c) : null
+  if (!c) return null
+  // Карточка дела: смена вопроса агента тоже «другая карточка» для тапа.
+  const ask = s.errandItem === null ? undefined : s.items.find((i) => i.id === s.errandItem)?.ask
+  return ask === undefined ? replyKeyOf(c) : `${replyKeyOf(c)}\u0000${ask}`
 }
 
 export function reduce(state: AppState, event: AppEvent): { state: AppState; effects: Effect[] } {
@@ -1109,7 +1140,10 @@ export function reduce(state: AppState, event: AppEvent): { state: AppState; eff
   // показывает следующую карточку сразу под пальцем, поэтому защита включается и там.
   // Из SENDING (отмена) защита нужна: человек не видел карточку, на которую вернулся.
   const byUser =
-    event.kind === 'gesture' && event.gesture !== 'double_tap' && state.screen !== 'sending'
+    event.kind === 'gesture' &&
+    event.gesture !== 'double_tap' &&
+    state.screen !== 'sending' &&
+    state.screen !== 'item' // карточку дела юзер ещё не читал
   if (shown(next) !== null && shown(next) !== shown(state))
     next = { ...next, guardMs: byUser ? APPROVE_GUARD_MS : 0 }
   // restored сам читает снимок: писать его обратно незачем.

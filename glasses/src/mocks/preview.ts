@@ -142,7 +142,9 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
         tap, // Поручения (S6)
         tap, // дело Alina (S7)
         { kind: 'tick', elapsedMs: APPROVE_GUARD_MS },
-        tap, // approve → SENDING
+        tap, // открыть карточку дела
+        { kind: 'tick', elapsedMs: APPROVE_GUARD_MS },
+        tap, // approve (текст короткий) → SENDING
         server({
           type: 'card.update',
           payload: { ...alina, status: 'approved', undo_ms: TIMERS.mockUndoMs },

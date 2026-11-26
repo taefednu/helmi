@@ -5,7 +5,10 @@ import { copy } from '../copy'
 import { seed, seedAgentCards, seedAgents, seedItems, seedReceipts } from '../mocks/seed'
 import { pageFor } from '../ui/screens'
 import type { AppEvent, Effect } from './events'
-import { initialState, reduce, tilesOf, type AppState } from './machine'
+import { readPages } from '../ui/reply'
+import { currentCard, initialState, reduce, tilesOf, type AppState } from './machine'
+
+const readPagesOf = (s: AppState): number => readPages(currentCard(s) as Card)
 
 const NOW = new Date('2026-11-26T15:05:00+05:00')
 const s0 = seed(NOW)
@@ -99,10 +102,17 @@ describe('S1 → agent', () => {
 const onAlina = (): AppState => run([hello(), down, tap, tap, guard]).s // S1 → Поручения (S6) → дело Alina (S7), защита от случайного тапа прошла
 
 describe('S7 act (F6-2..F6-4 with server items)', () => {
-  it('needs_you with a card: tap approves THAT card (S5), done returns to S6, not to Inbox', () => {
+  it('needs_you with a card: tap opens THAT card, never approves; the next tap sends it (S5), done returns to S6', () => {
     const s7 = onAlina()
     expect(s7).toMatchObject({ screen: 'item' })
-    const a = run([tap], s7)
+    const open = run([tap], s7)
+    expect(decides(open.fx)).toEqual([])
+    expect(open.s).toMatchObject({ screen: 'card', cardId: alina.id, errandItem: it0.id })
+    expect(hc(open.s, 'reply')?.content.replace(/\s+/g, ' ')).toContain(
+      alina.preview.replace(/\s+/g, ' '),
+    )
+    expect(run([tap], open.s).fx).toEqual([]) // защита: карточку ещё не читали
+    const a = run([guard, tap], open.s)
     expect(decides(a.fx)).toEqual([
       { kind: 'decide', cardId: alina.id, decision: 'approve', version: 1 },
     ])
@@ -117,7 +127,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
   })
 
   it('F4-2: tap inside the window → undo, the toast «Отменил, ничего не ушло», then S7 again', () => {
-    const sending = run([tap], onAlina()).s
+    const sending = run([tap, guard, tap], onAlina()).s
     const undoing = run([{ kind: 'tick', elapsedMs: 100 }], {
       ...sending,
       queue: sending.queue.map((c) => (c.id === alina.id ? { ...c, undo_ms: 5000 } : c)),
@@ -137,7 +147,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
 
   it('the tap is ignored right after opening S7 (guard) and when the card is not on the client', () => {
     const fresh = run([hello(), down, tap, tap]).s
-    expect(run([tap], fresh).fx).toEqual([])
+    expect(run([tap], fresh).s.screen).toBe('item')
     const noCard = run([tap], { ...onAlina(), queue: [] })
     expect(noCard.fx).toEqual([])
     expect(noCard.s).toMatchObject({ screen: 'item', acted: true })
@@ -150,9 +160,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
     const s = run([srv({ type: 'item.upsert', payload: { ...first, state: 'needs_you' } })], s7).s
     expect(s.itemId).toBe(it0.id)
     expect(hc(s, 'hdr')?.content).toContain('Alina')
-    expect(decides(run([tap], s).fx)).toEqual([
-      { kind: 'decide', cardId: alina.id, decision: 'approve', version: 1 },
-    ])
+    expect(run([tap], s).s).toMatchObject({ screen: 'card', cardId: alina.id })
   })
 
   it('an item that disappears from the server sends S7 back to the list', () => {
@@ -169,7 +177,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
     const withCard = { ...it1, state: 'needs_you' as const, card_id: alina.id }
     const b = run([srv({ type: 'item.upsert', payload: withCard })], a.s).s
     expect(b).toMatchObject({ screen: 'item', itemId: withCard.id, actingItem: null })
-    expect(decides(run([guard, tap], b).fx)).toHaveLength(1) // теперь тап открывает подтверждение карточки
+    expect(run([guard, tap], b).s).toMatchObject({ screen: 'card', cardId: alina.id }) // теперь тап открывает карточку
     const refused = run(
       [srv({ type: 'error', payload: { code: 'bad_request', message: 'x' } })],
       a.s,
@@ -350,10 +358,75 @@ describe('retry (card.failed.retry)', () => {
       ),
     }
     expect(hc(withCard, 'hdr')?.content).toContain('Madina')
-    const r = run([tap], withCard)
+    // Сервер не обещал повтор (retry не пришёл): тап не шлёт retry, а напоминает по вопросу дела.
+    const plain = run([tap], withCard)
+    expect(decides(plain.fx)).toEqual([])
+    const r = run([tap], { ...withCard, retryIds: [rustam.id] })
     expect(decides(r.fx)).toEqual([
       { kind: 'decide', cardId: rustam.id, decision: 'retry', version: 3 },
     ])
     expect(r.s).toMatchObject({ screen: 'sending', origin: 'item' })
+  })
+
+  it('card.failed with retry:true is remembered even when S7 is on screen', () => {
+    const s = run([
+      hello(),
+      srv({ type: 'card.failed', payload: { card_id: 'x', error: 'e', retry: true } }),
+    ]).s
+    expect(s.retryIds).toEqual(['x'])
+    const no = run([hello(), srv({ type: 'card.failed', payload: { card_id: 'x', error: 'e' } })]).s
+    expect(no.retryIds).toEqual([])
+  })
+})
+
+describe('S7 → card of the errand (approve only after the text)', () => {
+  const long = (c: Card): Card => ({
+    ...c,
+    preview: Array.from({ length: 60 }, (_, i) => `слово${i}`).join(' '),
+  })
+  const onLong = (): AppState =>
+    run([hello({ queue: [...s0.queue, long(alina), rustam] }), down, tap, tap, guard, tap, guard]).s
+
+  it('a long text is read page by page; a tap before the end pages, only the last one sends', () => {
+    let s = onLong()
+    expect(s).toMatchObject({ screen: 'card', errandItem: it0.id })
+    expect(hc(s, 'hint')?.content).toBe(copy.card.hintMore(1, readPagesOf(s)))
+    let sends = 0
+    for (let i = 0; i < 30 && s.screen === 'card'; i++) {
+      const r = run([tap], s)
+      sends += decides(r.fx).length
+      if (r.s.screen === 'card') expect(decides(r.fx)).toEqual([])
+      s = r.s
+    }
+    expect(sends).toBe(1)
+    expect(s).toMatchObject({ screen: 'sending', origin: 'item', cardId: alina.id })
+  })
+
+  it('double tap goes back to S7 (does not skip the card)', () => {
+    const r = run([dbl], onLong())
+    expect(r.s).toMatchObject({ screen: 'item', itemId: it0.id, errandItem: null })
+    expect(r.fx).toEqual([])
+  })
+
+  it('item.upsert that changes the card mid-view restarts the guard and the page', () => {
+    const s = run([down], onLong()).s
+    expect(s.guardMs).toBe(APPROVE_GUARD_MS)
+    const other = long(rustam)
+    const r = run([srv({ type: 'item.upsert', payload: { ...it0, card_id: other.id } })], s).s
+    expect(r).toMatchObject({ screen: 'card', cardId: other.id, guardMs: 0 })
+    expect(run([tap], r).fx).toEqual([])
+    const asked = run(
+      [srv({ type: 'item.upsert', payload: { ...it0, ask: 'Другой вопрос?' } })],
+      s,
+    ).s
+    expect(asked.guardMs).toBe(0) // тот же текст, новый вопрос агента
+  })
+
+  it('the card closed on the server sends the view back to S7', () => {
+    const r = run(
+      [srv({ type: 'card.update', payload: { ...long(alina), status: 'skipped' } })],
+      onLong(),
+    ).s
+    expect(r).toMatchObject({ screen: 'item', itemId: it0.id })
   })
 })
