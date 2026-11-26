@@ -169,6 +169,8 @@ class Hub:
         self.agent_voice: Callable[[str, bytes], Awaitable[None]] | None = None
         self.executed: Callable[[str, ExecResult], Awaitable[None]] | None = None
         self.tick: Callable[[], Awaitable[None]] | None = None
+        # live: a card ended without a send (skipped, expired, cleared): its item goes on waiting
+        self.ended: Callable[[Card], Awaitable[None]] | None = None
         # live + bot token: runs for a new pending card (F3); never blocks the broadcast
         self.notify: Callable[[Card], Coroutine[Any, Any, None]] | None = None
         self._clients: set[Conn] = set()
@@ -261,6 +263,11 @@ class Hub:
     async def card_update(self, card: Card) -> None:
         await self._publish("card.update", self.view(card))
         await self.push_status()
+        if self.ended is not None and card.status in ("skipped", "expired"):
+            try:  # the card is settled either way: a broken item hook must not undo that
+                await self.ended(card)
+            except Exception as e:
+                log.error("card %s item not updated: %s", card.id, type(e).__name__)
 
     async def card_done(
         self, card_id: str, summary: list[str], receipt_id: str | None = None

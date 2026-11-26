@@ -353,3 +353,40 @@ async def test_inv7_pause_stops_errands_and_nudges(make: Any) -> None:
 
 def test_card_agent_id_is_errands_on_the_wire() -> None:
     assert "agent_id" in Card.model_fields
+
+
+async def test_skipped_or_expired_card_returns_the_item_to_waiting(make: Any) -> None:
+    env: Env = await make(*first_message(), *first_message())
+    for end in ("skip", "expire"):
+        await env.errands.start(ROUTE)
+        it = await env.item()
+        card = await env.hub.queue.get(it.card_id or "")
+        assert card is not None and it.state == "needs_you"
+        n = len(env.ws.frames)
+        if end == "skip":
+            await env.hub.decide(card.id, "skip", card.version)
+        else:
+            env.clock.t += timedelta(hours=3)
+            await env.hub.expire_once()
+        back = await env.item(it.id)
+        assert back.state == "waiting" and back.card_id is None and back.now == it.now
+        assert back.ask == "Remind them now?"
+        assert "item.upsert" in env.types()[n:]
+
+
+async def test_waiting_item_after_send_and_after_no_proposal_has_the_remind_ask(make: Any) -> None:
+    env: Env = await make(
+        *first_message(),
+        reply(
+            use("update_item", "u", line="Quiet", now="No news.", state="waiting"),
+            use("finish", "f", gist="", proposal=""),
+        ),
+    )
+    await env.errands.start(ROUTE)
+    await env.approve((await env.item()).card_id or "")
+    it = await env.item()
+    assert it.state == "waiting" and it.ask == "Remind them now?"
+    (e,) = [await env.errands.store.get(it.id)]
+    assert e is not None
+    await env.errands.on_reply(e, [])
+    assert (await env.item()).ask == "Remind them now?"

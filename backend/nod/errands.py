@@ -172,6 +172,7 @@ class Errands:
         self._t = _T[settings.ui_lang]
         hub.executed = self.executed
         hub.tick = self.tick
+        hub.ended = self.ended
 
     @staticmethod
     def hint(lang: str) -> str:
@@ -331,7 +332,7 @@ class Errands:
                 f["card_id"] = item.card_id
             else:
                 f["card_id"] = None
-            ask = out.patch.get("ask")
+            ask = out.patch.get("ask") or (self._t["remind"] if state == "waiting" else None)
             await self.hub.item_put(
                 item.model_copy(update={**f, "state": state, "ask": ask, "updated_at": now})
             )
@@ -421,7 +422,7 @@ class Errands:
             item.model_copy(
                 update={
                     **upd,
-                    "ask": None,
+                    "ask": None if deal else self._t["remind"],  # S7 waiting: an action to tap
                     "card_id": None,
                     "receipt_id": res.receipt_id,
                     "updated_at": now,
@@ -430,6 +431,22 @@ class Errands:
         )
         if e is not None and not deal:
             await self.store.start_waiting(e.item_id, now)
+
+    async def ended(self, card: Card) -> None:
+        """Skipped, expired or cleared card: nothing was sent, the item waits without a dead id."""
+        item = await self.hub.items.by_card(card.id)
+        if item is None or item.agent_id != "errands":
+            return
+        await self.hub.item_put(
+            item.model_copy(
+                update={
+                    "state": "waiting",
+                    "ask": self._t["remind"],
+                    "card_id": None,
+                    "updated_at": self.hub.now(),
+                }
+            )
+        )
 
     # ── nudges ───────────────────────────────────────────────────────────
     async def tick(self) -> None:
