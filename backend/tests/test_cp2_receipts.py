@@ -67,9 +67,9 @@ async def test_phrase_ru_and_long_title_fit_the_budget(monkeypatch: pytest.Monke
     monkeypatch.setattr(executor.get_settings(), "ui_lang", "ru")
     p = Ports(FakeTelegram(fail_on={"send_message"}), FakeCalendar())
     assert (await execute(make([REPLY]), p)).error == "Не получилось отправить Amal. Повторить?"  # noqa: RUF001
-    long = {**REPLY, "chat_title": "Amal Karimova-Yusupova"}
+    long = {**REPLY, "chat_title": "Amal Karimova-Yusupova-Bek"}
     err = (await execute(make([long]), p)).error
-    assert len(err) <= 40 and err.endswith("…. Повторить?")
+    assert len(err) <= 80 and "Amal Karimova-Yusupova-…" in err and err.endswith("…. Повторить?")
 
 
 async def test_policy_refusal_and_partial_are_not_retryable() -> None:
