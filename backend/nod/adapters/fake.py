@@ -52,10 +52,17 @@ class FakeCalendar(_Fake):
     def __init__(self, fail_on: set[str] | None = None) -> None:
         super().__init__(fail_on)
         self.busy_slots: list[tuple[datetime, datetime]] = []  # what ``busy`` answers
+        self.event_keys: list[str | None] = []
 
     async def create_event(
-        self, title: str, start: datetime, end: datetime, attendees: list[str] | None
+        self,
+        title: str,
+        start: datetime,
+        end: datetime,
+        attendees: list[str] | None,
+        event_key: str | None = None,
     ) -> str:
+        self.event_keys.append(event_key)
         self._rec("create_event", title, start, end, attendees)
         return f"evt-{len(self.calls)}"
 

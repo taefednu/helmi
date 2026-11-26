@@ -5,8 +5,9 @@ is chosen by us, so a retry after a lost answer cannot create a second event: Go
 and we treat that as done.
 """
 
+import base64
+import hashlib
 import logging
-import uuid
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote
@@ -45,7 +46,7 @@ class GoogleCalendar:
             if r.status_code == 401 and attempt == 1:
                 force = True
                 continue
-            if r.status_code == 409 and ok_409 and attempt == 2:
+            if r.status_code == 409 and ok_409:
                 return {}
             if r.status_code >= 500 and attempt == 1:
                 continue
@@ -57,9 +58,17 @@ class GoogleCalendar:
         raise AssertionError("unreachable")  # pragma: no cover
 
     async def create_event(
-        self, title: str, start: datetime, end: datetime, attendees: list[str] | None
+        self,
+        title: str,
+        start: datetime,
+        end: datetime,
+        attendees: list[str] | None,
+        event_key: str | None = None,
     ) -> str:
-        event_id = uuid.uuid4().hex  # a-v0-9 only, 32 chars: valid Google event id
+        # Google event id: base32hex lowercase (a-v0-9), 5-1024 chars. Derived from the key, so a
+        # retry of the same card action (even after a restart) hits 409 instead of a 2nd event.
+        key = event_key or f"{title}{start.isoformat()}{end.isoformat()}"
+        event_id = base64.b32hexencode(hashlib.sha1(key.encode()).digest()).decode().lower()
         body: dict[str, Any] = {
             "id": event_id,
             "summary": title,

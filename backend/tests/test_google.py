@@ -202,3 +202,15 @@ def test_executor_is_the_only_caller_of_create_event() -> None:  # INV-1
         p.name for p in Path("nod").rglob("*.py") if re.search(r"\.create_event\(", p.read_text())
     }
     assert callers == {"executor.py"}
+
+
+async def test_event_id_follows_the_key_and_409_on_first_try_is_done(tmp_path: Path) -> None:
+    google = Google((409, {}), (200, {"id": "x"}), (200, {"id": "y"}))
+    cal = GoogleCalendar(cfg(tmp_path), tokens_with_file(tmp_path, google))
+    a = await cal.create_event("Sync", START, END, None, "card1:1")  # lost answer: Google had it
+    b = await cal.create_event("Sync", START, END, None, "card1:1")
+    assert a == json.loads(google.requests[0].content)["id"]
+    assert json.loads(google.requests[1].content)["id"] == a and b == "x"
+    assert re.fullmatch(r"[a-v0-9]{5,1024}", a)
+    other = await cal.create_event("Sync", START, END, None, "card1:2")
+    assert other != a

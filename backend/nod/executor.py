@@ -88,14 +88,14 @@ class _Draft(NamedTuple):
     ref: str
 
 
-async def _run(action: Action, ports: Ports) -> tuple[str, _Draft | None]:
+async def _run(action: Action, ports: Ports, key: str) -> tuple[str, _Draft | None]:
     """Executes one action: its summary line and the receipt data. Raises _Fail with a short
     error."""
     if action.kind == "reminder.create":
         raise _Fail("Not supported")
     if action.kind == "cal.create_event":
         ref = await ports.calendar.create_event(
-            action.title, action.start, action.end, action.attendees
+            action.title, action.start, action.end, action.attendees, key
         )
         return f"Event: {_fmt_time(action.start)}", _Draft(
             "cal.event", CALENDAR_TARGET, action.title, ref
@@ -136,7 +136,7 @@ async def execute(
     for action in card.actions:
         t0 = time.monotonic()
         try:
-            line, draft = await _run(action, ports)
+            line, draft = await _run(action, ports, f"{card.id}:{len(lines)}")
             lines.append(_fit(line))
         except _Fail as e:
             err, retry = e.error, False  # policy: asking again cannot help

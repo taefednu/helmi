@@ -24,9 +24,15 @@ class TelegramPort(Protocol):
 
 class CalendarPort(Protocol):
     async def create_event(
-        self, title: str, start: datetime, end: datetime, attendees: list[str] | None
+        self,
+        title: str,
+        start: datetime,
+        end: datetime,
+        attendees: list[str] | None,
+        event_key: str | None = None,
     ) -> str:
-        """Returns the event id."""
+        """Returns the event id. The same ``event_key`` gives the same event (a retry never
+        makes a second one)."""
         ...
 
     async def busy(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:

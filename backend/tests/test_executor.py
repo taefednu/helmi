@@ -133,3 +133,11 @@ async def test_send_timeout_is_not_retryable() -> None:
     assert len(r.error) <= 80 and "A" * 23 + "…" in r.error
     p, _, _ = ports(fail_on={"send_message"})  # other network errors stay retryable
     assert (await execute(make([REPLY]), p)).retry
+
+
+async def test_event_key_is_stable_per_card_and_action_index() -> None:
+    p, _tg, cal = ports()
+    card = make([REPLY, EVENT])
+    await execute(card, p)
+    await execute(card, p)  # a retry of the same card
+    assert cal.event_keys[0] == cal.event_keys[1] == f"{card.id}:1"  # type: ignore[attr-defined]
