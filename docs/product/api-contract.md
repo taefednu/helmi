@@ -300,7 +300,7 @@ interface AgentDetail {                                  // P3
 | Метод | Путь | Тело → ответ |
 |---|---|---|
 | GET | `/m/api/agents` | `AgentTile[]` (все, включая выключенные и на паузе) |
-| GET | `/m/api/agents/{id}` | `AgentDetail`; нет такого — 404 `no_such_agent` |
+| GET | `/m/api/agents/{id}` | `AgentDetail` + `recent_items: {title, state, updated_at}[]` (≤ 10 последних дел агента, новые первыми, без текстов переписки; для P3 «История дел»); нет такого — 404 `no_such_agent`. Остальные ответы с `AgentDetail` поля не несут |
 | POST | `/m/api/agents/draft` | `{ text }` → `AgentDraft` (чат P2). Нет ключа ИИ — 503 `ai_off`; сбой модели — 502 `ai_error` |
 | POST | `/m/api/agents` | `{ spec: AgentSpec }` → 201 `AgentDetail` (`created_via='phone'`); имя занято — 409 (`name is taken`); не проходит схему — 422. Названия чатов бэкенд привязывает к `chat_ids` сам (см. «Честность черновика») |
 | PATCH | `/m/api/agents/{id}` | любое из `{ instruction, rules, display_mode, access, paused, scope, triggers, when_to_call }` → `AgentDetail`. Смена `instruction`/`rules` пишет `HistoryEntry` (`source:'phone'`, `summary` собирает бэкенд из изменённых полей). `access` реально меняет, что агент может прочитать (`read_memory`). Базовым нельзя менять `scope`/`triggers`; `about` базовому `inbox` по-прежнему недоступен всегда (приватность) |

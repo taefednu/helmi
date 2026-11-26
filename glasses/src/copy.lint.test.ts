@@ -52,7 +52,6 @@ const SAMPLES: Record<string, unknown[]> = {
   'agent.prompter.pos': [2, 5],
   'agent.prompter.hint': [false],
   'newAgent.header': ['Clients'],
-  'newAgent.line': ['I watch the Work chats', true, ' (assumed)'],
   'remembered.title': ['Clients'],
   'remembered.what': ['Write dry, no apologies'],
 }
@@ -144,7 +143,6 @@ describe('copy dictionaries', () => {
     'failed.reason',
     'idle.clock',
     'idle.tile',
-    'newAgent.line',
     'pairing.code',
     'remembered.what',
     'thinking.step',

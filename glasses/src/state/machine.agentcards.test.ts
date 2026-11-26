@@ -64,6 +64,9 @@ describe('custom agent with a pending card (CP4 live fix)', () => {
     const inbox = run([hello, g('tap')]).s
     expect(hdr(inbox)).toMatch(/·/)
     expect(icon(inbox)).toBe('inbox')
+    // glasses-ux-v2 S2: шапка яркости 2 и у карточки своего агента, и у Входящих
+    const hdrB = (s: AppState) => pageFor(s).containers.find((c) => c.name === 'hdr')?.brightness
+    expect([hdrB(own), hdrB(inbox)]).toEqual([2, 2])
   })
 
   it('deleted while we are inside: back to S1', () => {

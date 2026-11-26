@@ -64,6 +64,16 @@ export function fit(text: string, max: number): string {
   )
 }
 
+/** Как `fit`, но режет по границе слова (`…` входит в бюджет); слово длиннее бюджета режется как в `fit`. */
+export function fitWords(text: string, max: number): string {
+  const t = display(text)
+  const g = graphemes(t)
+  if (g.length <= max) return t
+  const cut = g.slice(0, max - 1)
+  const sp = cut.lastIndexOf(' ')
+  return (sp > 0 ? cut.slice(0, sp) : cut).join('').trimEnd() + '…'
+}
+
 /** До maxLines непустых строк по \n, каждая ≤ perLine графем. */
 export function lines(text: string, maxLines: number, perLine: number): string {
   return clean(text, true)

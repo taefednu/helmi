@@ -83,6 +83,12 @@ describe('F14 prompter (S14)', () => {
       for (const last of [true, false])
         expect(graphemes(d.agent.prompter.hint(last)).length).toBeLessThanOrEqual(BUDGET.line)
   })
+  it('every hint, the last page too, spells out «rehearse aloud» (rule 2: no shortening)', () => {
+    expect(dictionaries.ru.agent.prompter.hint(true)).toBe('Удерживай — репетиция вслух')
+    expect(dictionaries.ru.agent.prompter.hint(false)).toContain('репетиция вслух')
+    for (const last of [true, false])
+      expect(dictionaries.en.agent.prompter.hint(last)).toContain('rehearse aloud')
+  })
   it('a chunk index past the end is clamped (item shrank after an upsert)', () => {
     const p = pageFor(at(99))
     const total = promptChunks(at(0)).length

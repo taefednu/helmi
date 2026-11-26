@@ -168,6 +168,8 @@ const en = {
     splitUnavailable: 'Could not split',
     /** `stale_card`: карточку успели изменить, пока шло действие из меню. */
     stale: 'The card changed',
+    /** `unknown_draft` на создании агента (S11). */
+    draftGone: 'Draft expired, say it again',
     timeout: 'Took too long',
     notSent: 'Not sent',
     /** Ошибку можно повторить (`card.failed.retry`): действие и подсказка под причиной. */
@@ -240,9 +242,6 @@ const en = {
     understood: 'Understood it like this:',
     /** Пометка у строки, которую бэкенд додумал сам. */
     assumed: ' (assumed)',
-    /** Строка пересказа ≤ BUDGET.line (46) вместе с пометкой: длиннее переносится за контейнер. */
-    line: (text: string, assumed: boolean, mark: string): string =>
-      assumed ? fit(text, BUDGET.line - mark.length) + mark : fit(text, BUDGET.line),
     hint: 'Tap — create · Hold — adjust',
     created: 'Agent created',
     createdHint: 'Set it up in detail on the phone',
@@ -386,6 +385,7 @@ const ru: Copy = {
     photoUnavailable: 'Фото недоступно',
     splitUnavailable: 'Не удалось разделить',
     stale: 'Карточка изменилась',
+    draftGone: 'Черновик устарел, скажи ещё раз',
     timeout: 'Слишком долго',
     notSent: 'Не отправлено',
     retry: '▶ Повторить?',
@@ -431,16 +431,13 @@ const ru: Copy = {
     prompter: {
       pos: (n, total) => `${n} из ${total}`,
       hint: (last) =>
-        last
-          ? 'Двойной тап — назад · Удерживай — вслух'
-          : 'Свайп — дальше · Удерживай — репетиция вслух',
+        last ? 'Удерживай — репетиция вслух' : 'Свайп — дальше · Удерживай — репетиция вслух',
     },
   },
   newAgent: {
     header: (name) => `Новый агент · «${fit(name, BUDGET.header - 16)}»`,
     understood: 'Понял так:',
     assumed: ' (предположил)',
-    line: en.newAgent.line,
     hint: 'Тап — создать · Удерживай — поправить',
     created: 'Агент создан',
     createdHint: 'Настроить подробно — в телефоне',

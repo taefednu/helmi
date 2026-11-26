@@ -197,3 +197,28 @@ def test_everything_from_data_is_escaped(tmp_path: Path) -> None:
         assert "<script>alert" not in html and "<img src=x" not in html
         assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
     assert "</textarea></textarea>" not in page and page.count("<script>") == 1  # only ours
+
+
+# tz: F21-1
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_agent_page_lists_recent_errands_or_says_there_are_none(tmp_path: Path, lang: str) -> None:
+    x = TEXT[lang]
+    items = [
+        {"title": "Quote <b>", "state": "needs_you", "updated_at": "2026-11-26T10:05:00+00:00"},
+        {"title": "Invoice", "state": "done", "updated_at": "2026-11-25T08:00:00+00:00"},
+    ]
+    with phone(tmp_path, lang, agents=[detail(recent_items=items)]) as c:
+        full = c.get("/m/agents/clients").text
+    with phone(tmp_path, lang, agents=[detail(recent_items=[])]) as c:
+        empty = c.get("/m/agents/clients").text
+    assert x["h_items"] in full and x["h_items"] in empty
+    assert "Quote &lt;b&gt;" in full and "Invoice" in full  # escaped
+    assert x["st_needs_you"] in full and x["st_done"] in full and "2026-11-26 10:05" in full
+    assert x["items_none"] in empty and x["items_none"] not in full
+
+
+def test_display_segments_cannot_overflow_the_card(tmp_path: Path) -> None:
+    with phone(tmp_path) as c:
+        html = c.get("/m/agents/clients").text
+    assert ".segs .seg{flex:1;min-width:0" in html
+    assert "input[type=checkbox]:not(:checked){appearance:none" in html  # off = dark, on = green

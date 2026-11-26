@@ -778,7 +778,13 @@ function gesture(
       if (s.draft === null) return go(s, 'idle')
       if (g === 'tap') {
         fx.push({ kind: 'agent_create', draftId: s.draft.id })
-        return { ...go(s, 'created'), draft: null }
+        // Тост «создан» — только по `agent.created`; до него ждём (THINKING), ошибка сервера → FAILED.
+        return {
+          ...go(s, 'thinking'),
+          steps: [],
+          draft: null,
+          ctx: { context: CREATE_CTX, returnTo: 'idle' },
+        }
       }
       // Новая диктовка на главном даёт новый черновик (контракт); двойной тап — назад, ничего не создано.
       if (g === 'long_press') return startListening(s, 'command', 'hold', fx, 'home')
@@ -906,7 +912,7 @@ function resolveThinking(s: AppState, prev: CardT[], updated: string | null): Ap
     return cleared.resume === 'thinking' ? { ...cleared, resume: null } : cleared
   }
   if (!hit || !waiting) return cleared
-  const shown = { ...cleared, thinkingFor: null, thinkingEdit: false, cardId: hit.id }
+  const shown = { ...cleared, thinkingFor: null, thinkingEdit: false, ctx: null, cardId: hit.id }
   return s.screen === 'thinking' ? go(shown, 'card') : { ...shown, resume: 'card' }
 }
 
@@ -954,7 +960,12 @@ function transient(
   return mine && out.resume === 'idle' ? { ...out, resume: null } : out
 }
 
+/** `ctx.context` ожидания создания агента после тапа на S11 (не id агента и не 'home'). */
+const CREATE_CTX = 'create'
+const NOT_EDIT_CTX: readonly string[] = ['home', CREATE_CTX]
+
 function errorText(e: { code: string; message: string }): string {
+  if (e.code === 'unknown_draft') return copy.failed.draftGone
   if (e.message === 'paused') return copy.failed.paused
   if (e.message === 'ai_off') return copy.failed.aiOff
   if (e.message === PHOTO_UNAVAILABLE) return copy.failed.photoUnavailable
@@ -1045,17 +1056,25 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
         ? { ...go(s, 'newagent'), draft: { id: ev.payload.draft_id, ...ev.payload }, ctx: null }
         : s
     case 'agent.created':
-      return s // плитка приходит следом событием `agents`
+      // Плитка приходит следом событием `agents`.
+      return s.screen === 'thinking' && s.ctx?.context === CREATE_CTX
+        ? { ...go(s, 'created'), ctx: null }
+        : s
     case 'agent.edited': {
-      if (s.screen !== 'thinking' || s.ctx === null || s.ctx.context === 'home') return s
       const name = s.agents.find((a) => a.id === ev.payload.agent_id)?.name ?? ''
-      return {
-        ...go(s, 'remembered'),
-        remembered: { name, text: ev.payload.toast },
-        resume: s.ctx.returnTo === 'agent' || s.ctx.returnTo === 'item' ? s.ctx.returnTo : null,
-        ctx: null,
-        thinkingFor: null,
-      }
+      const toast = { remembered: { name, text: ev.payload.toast } }
+      if (s.screen === 'thinking' && s.ctx !== null && !NOT_EDIT_CTX.includes(s.ctx.context))
+        return {
+          ...go(s, 'remembered'),
+          ...toast,
+          resume: s.ctx.returnTo === 'agent' || s.ctx.returnTo === 'item' ? s.ctx.returnTo : null,
+          ctx: null,
+          thinkingFor: null,
+        }
+      // Опоздал (ждать перестали) или правка с другого устройства: идемпотентная информация, тост на S1/S6/S7.
+      if (s.screen === 'idle' || s.screen === 'agent' || s.screen === 'item')
+        return { ...go(s, 'remembered'), ...toast, resume: s.screen === 'idle' ? null : s.screen }
+      return s
     }
     case 'item.upsert': {
       const it = ev.payload

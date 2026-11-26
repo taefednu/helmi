@@ -35,12 +35,6 @@ describe.each(['ru', 'en'] as const)('S11 / S12 copy (%s)', (lang) => {
     expect(len(h)).toBeLessThanOrEqual(BUDGET.header)
     expect(h).toMatch(/[»”]$/)
   })
-  it('an assumed line ends with the mark and fits BUDGET.line; a stated line has no mark', () => {
-    const marked = t.newAgent.line('Ж'.repeat(90), true, t.newAgent.assumed)
-    expect(marked.endsWith(t.newAgent.assumed)).toBe(true)
-    expect(len(marked)).toBeLessThanOrEqual(BUDGET.line)
-    expect(t.newAgent.line('Слежу за чатами', false, t.newAgent.assumed)).toBe('Слежу за чатами')
-  })
   it('S12 title and phrase fit BUDGET.line', () => {
     expect(len(t.remembered.title('Я'.repeat(20)))).toBeLessThanOrEqual(BUDGET.line)
     expect(len(t.remembered.what('Я'.repeat(60)))).toBeLessThanOrEqual(BUDGET.line)
@@ -62,21 +56,23 @@ describe('S11 «Понял так»', () => {
     )
     expect(page.containers.find((c) => c.name === 'lead')?.content).toBe(copy.newAgent.understood)
     const body = page.containers.find((c) => c.name === 'body')?.content ?? ''
-    expect(body.split('\n')).toHaveLength(3)
+    const flat = body.replace(/\n/g, ' ')
+    for (const k of ['where', 'does', 'calls'] as const) expect(flat).toContain(draft.understood[k])
     expect(page.containers.find((c) => c.name === 'hint')?.content).toBe(copy.newAgent.hint)
   })
-  it('marks only the line whose fields were assumed (scope → «where»)', () => {
-    const lines = (page.containers.find((c) => c.name === 'body')?.content ?? '').split('\n')
-    expect(lines[0]?.endsWith(copy.newAgent.assumed)).toBe(true)
-    expect(lines[1]).not.toContain(copy.newAgent.assumed)
-    expect(lines[2]).not.toContain(copy.newAgent.assumed)
+  it('marks only the row whose fields were assumed (scope → «where»)', () => {
+    const body = page.containers.find((c) => c.name === 'body')?.content ?? ''
+    expect(body.replace(/\n/g, ' ').split(copy.newAgent.assumed)).toHaveLength(2)
+    expect(
+      body.replace(/\n/g, ' ').startsWith(draft.understood.where + copy.newAgent.assumed),
+    ).toBe(true)
   })
-  it('every assumed field marks its own line', () => {
+  it('every assumed field marks its own row', () => {
     const all = pageFor(
       s11({ ...draft, assumed: ['scope', 'instruction', 'when_to_call'] as typeof draft.assumed }),
     )
-    const lines = (all.containers.find((c) => c.name === 'body')?.content ?? '').split('\n')
-    for (const l of lines) expect(l.endsWith(copy.newAgent.assumed)).toBe(true)
+    const body = all.containers.find((c) => c.name === 'body')?.content ?? ''
+    expect(body.replace(/\n/g, ' ').split(copy.newAgent.assumed)).toHaveLength(4)
     const none = pageFor(s11({ ...draft, assumed: [] }))
     expect(text(none)).not.toContain(copy.newAgent.assumed)
   })
@@ -85,10 +81,35 @@ describe('S11 «Понял так»', () => {
     sane(p)
     expect(len(text(p))).toBeLessThanOrEqual(BUDGET.screen)
   })
-  it('every «Понял так» line fits 46 even when the backend sends 66', () => {
+  it('every «Понял так» line fits 46 even when the backend sends 90 in one word', () => {
     const p = pageFor(s11({ ...longDraft, assumed: ['scope'] }))
     const body = p.containers.find((c) => c.name === 'body')?.content ?? ''
     for (const line of body.split('\n')) expect(len(line)).toBeLessThanOrEqual(46)
+  })
+  const wordy = (n: number): string => Array.from({ length: n }, (_, i) => `слово${i}`).join(' ')
+  const bodyOf = (d: typeof draft): string =>
+    pageFor(s11(d)).containers.find((c) => c.name === 'body')?.content ?? ''
+  it('a row longer than 46 wraps at a word boundary instead of being cut with «…»', () => {
+    const where = 'Слежу за чатами из папки «Работа» и ещё за рабочими группами'
+    const body = bodyOf({ ...draft, assumed: [], understood: { ...draft.understood, where } })
+    expect(body.replace(/\n/g, ' ')).toContain(where)
+    expect(body).not.toContain('…')
+    expect(body.split('\n').length).toBeGreaterThan(3)
+    for (const line of body.split('\n')) expect(len(line)).toBeLessThanOrEqual(46)
+  })
+  it('too long for two lines: cut at a word, «…», mark kept, at most 6 lines, none over 46', () => {
+    const body = bodyOf({
+      ...draft,
+      assumed: ['scope'],
+      understood: { where: wordy(40), does: wordy(40), calls: wordy(40) },
+    })
+    const lines = body.split('\n')
+    expect(lines.length).toBeLessThanOrEqual(6)
+    for (const l of lines) expect(len(l)).toBeLessThanOrEqual(46)
+    for (const w of body.replaceAll('…', ' ').split(/\s+/))
+      expect(w).toMatch(/^(слово\d+|\(assumed\)|\(предположил\))?$/)
+    expect(lines[1]?.endsWith(copy.newAgent.assumed.trim())).toBe(true)
+    expect(lines[1]).toContain('…')
   })
 })
 
