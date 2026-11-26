@@ -82,7 +82,7 @@ CREATE TABLE IF NOT EXISTS receipts (
 
 # Columns added after the first schema: an existing database gets them via ALTER TABLE.
 _LATE_COLUMNS = {
-    "cards": ("run_at", "finished_at", "summary", "error", "agent_id"),
+    "cards": ("run_at", "finished_at", "summary", "error", "agent_id", "retry"),
     "pairs": ("client",),
 }
 

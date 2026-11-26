@@ -164,7 +164,7 @@ def test_failure_pushes_card_failed(make_env: Callable[..., Env]) -> None:
     with env.client.websocket_connect("/ws") as ws:
         recv(ws, "hello")
         decide(ws, card.id, "approve", 1)
-        assert recv(ws, "card.failed")["payload"]["error"] == "Send failed"
+        assert recv(ws, "card.failed")["payload"]["error"] == "Couldn't send to Amal. Retry?"
 
 
 def test_stale_and_unknown_ws(make_env: Callable[..., Env]) -> None:

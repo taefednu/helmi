@@ -51,7 +51,7 @@ from nod.settings import Settings
 log = logging.getLogger(__name__)
 
 Clock = Callable[[], datetime]
-Decision = Literal["approve", "skip", "undo"]
+Decision = Literal["approve", "skip", "undo", "retry"]
 LookOutcome = Literal["started", "unknown", "stale", "not_pending", "unavailable"]
 PHOTO_UNAVAILABLE = "Photo unavailable"
 SPLIT_UNAVAILABLE = "Split unavailable"
@@ -238,15 +238,23 @@ class Hub:
         await self._publish("card.update", self.view(card))
         await self.push_status()
 
-    async def card_done(self, card_id: str, summary: list[str]) -> None:
+    async def card_done(
+        self, card_id: str, summary: list[str], receipt_id: str | None = None
+    ) -> None:
         today = self.now().date()
         self._done_n = self._done_n + 1 if self._done_day == today else 1
         self._done_day = today
-        await self._publish("card.done", {"card_id": card_id, "summary": summary})
+        payload: dict[str, Any] = {"card_id": card_id, "summary": summary}
+        if receipt_id:
+            payload["receipt_id"] = receipt_id
+        await self._publish("card.done", payload)
         await self.push_status()
 
-    async def card_failed(self, card_id: str, error: str) -> None:
-        await self._publish("card.failed", {"card_id": card_id, "error": error})
+    async def card_failed(self, card_id: str, error: str, retry: bool = False) -> None:
+        payload: dict[str, Any] = {"card_id": card_id, "error": error}
+        if retry:
+            payload["retry"] = True
+        await self._publish("card.failed", payload)
         await self.push_status()
 
     # ── background work ──────────────────────────────────────────────────
@@ -302,7 +310,11 @@ class Hub:
                 if self.catch_up is not None:  # tap reads, anything else (or expiry) forgets
                     self.spawn(self.catch_up(res.outcome == "applied" and decision == "approve"))
             return res
-        if decision == "undo":
+        if decision == "retry":
+            res = await self.queue.retry(
+                card_id, version, now, now + timedelta(seconds=self._window())
+            )
+        elif decision == "undo":
             res = await self.queue.undo(card_id, version, now)
         else:
             run_at = now + timedelta(seconds=self._window()) if decision == "approve" else None
@@ -310,7 +322,7 @@ class Hub:
         log.info("decide %s %s -> %s", card_id, decision, res.outcome)
         if res.card is not None and res.outcome in ("applied", "expired"):
             await self.card_update(res.card)
-            if res.outcome == "applied" and decision == "approve":
+            if res.outcome == "applied" and decision in ("approve", "retry"):
                 self._arm(card_id)
             elif res.outcome == "applied" and decision == "undo":
                 if t := self._timers.pop(card_id, None):
@@ -396,7 +408,7 @@ class Hub:
             approved = running.model_copy(update={"status": "approved"})
             t0 = time.monotonic()
             try:
-                res = await execute(approved, self.ports)
+                res = await execute(approved, self.ports, self.receipts, self.now())
             except Exception as e:
                 log.error("card %s executor crashed: %s", cid, type(e).__name__)
                 res = ExecResult(ok=False, error="Internal error")
@@ -405,9 +417,9 @@ class Hub:
             )
             if res.ok:
                 if await self.queue.mark_done(cid, self.now(), res.summary) is not None:
-                    await self.card_done(cid, res.summary)
-            elif await self.queue.mark_failed(cid, self.now(), res.error) is not None:
-                await self.card_failed(cid, res.error)
+                    await self.card_done(cid, res.summary, res.receipt_id)
+            elif await self.queue.mark_failed(cid, self.now(), res.error, res.retry) is not None:
+                await self.card_failed(cid, res.error, res.retry)
         except Exception as e:  # never leave the card in executing
             log.error("card %s execution task failed: %s", cid, type(e).__name__)
             try:
@@ -591,8 +603,6 @@ class Hub:
     async def _ws_decide(self, conn: Conn, p: CardDecidePayload) -> None:
         if p.decision == "split":
             return await self._ws_split(conn, p)
-        if p.decision == "retry":  # CP2 C2 brings the retry; nothing is retryable yet
-            return await conn.error("bad_request", "cannot retry")
         res = await self.decide(p.card_id, p.decision, p.version)
         if res.outcome == "unknown":
             await conn.error("unknown_card", "unknown card")

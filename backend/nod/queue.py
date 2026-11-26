@@ -257,9 +257,36 @@ class Queue:
         sets = {"status": "done", "finished_at": _ts(now), "summary": json.dumps(summary)}
         return await self._change(card_id, ("executing",), sets, bump=False)
 
-    async def mark_failed(self, card_id: str, now: datetime, error: str) -> Card | None:
-        sets = {"status": "failed", "finished_at": _ts(now), "error": error}
+    async def mark_failed(
+        self, card_id: str, now: datetime, error: str, retry: bool = False
+    ) -> Card | None:
+        sets = {
+            "status": "failed", "finished_at": _ts(now), "error": error,
+            "retry": "1" if retry else None,
+        }  # fmt: skip
         return await self._change(card_id, ("executing",), sets, bump=False)
+
+    async def retry(
+        self, card_id: str, version: int, now: datetime, run_at: datetime
+    ) -> DecideResult:
+        """failed + retryable -> approved through a new undo window, version+1: the same text
+        goes again. One winner: the UPDATE is guarded by status and version."""
+        card = await self.get(card_id)
+        if card is None:
+            return DecideResult("unknown", None)
+        if card.version != version:
+            return DecideResult("stale", card)
+        cur = await self._db.execute(
+            "UPDATE cards SET status='approved', run_at=?, finished_at=NULL, error=NULL, "
+            "retry=NULL, version=version+1 WHERE id=? AND status='failed' AND retry='1' "
+            "AND version=?",
+            (_ts(run_at), card_id, version),
+        )
+        await self._db.commit()
+        fresh = await self._need(card_id)
+        if cur.rowcount == 1:
+            return DecideResult("applied", fresh)
+        return DecideResult("stale" if fresh.version != version else "already", fresh)
 
     async def recent(self, now: datetime, minutes: int) -> list[RecentResult]:
         """done/failed cards finished within ``minutes`` (for hello after a reconnect)."""
