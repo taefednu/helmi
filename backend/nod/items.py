@@ -59,6 +59,14 @@ class ItemStore:
             row = await cur.fetchone()
         return None if row is None else _item(row)
 
+    async def by_card(self, card_id: str) -> Item | None:
+        async with self._db.execute(
+            f"SELECT {_ITEM_COLS} FROM items WHERE card_id=? ORDER BY updated_at DESC LIMIT 1",
+            (card_id,),
+        ) as cur:
+            row = await cur.fetchone()
+        return None if row is None else _item(row)
+
     async def by_agent(self, agent_id: str) -> list[Item]:
         async with self._db.execute(
             f"SELECT {_ITEM_COLS} FROM items WHERE agent_id=? ORDER BY updated_at, id", (agent_id,)

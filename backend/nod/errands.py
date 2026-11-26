@@ -1,0 +1,457 @@
+# ruff: noqa: RUF001  # Cyrillic phrases for the ru interface
+"""Errands (F7, F17-1): the base agent "errands" end to end.
+
+Owns the errand -> chat mapping (backend-only table: ids, a title and the agent's own goal
+phrase, never a correspondent's text, INV-5), turns agent outcomes into Items and cards, follows
+the executor's result and sends nudges after silence (at most N a day). Writes nothing outside:
+every message and event is a card the user approves (INV-1). The AI sees nothing while paused
+and only chats the chat policy allows (INV-6/7).
+
+Locking: ``start``, ``reword`` and ``tick`` take the chat lock themselves; ``on_reply`` runs under
+the lock the caller (LiveIngest._process) already holds.
+"""
+
+import asyncio
+import logging
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import aiosqlite
+from ulid import ULID
+
+from nod import display
+from nod.adapters.tg_client import TgClient
+from nod.agent.errands import (
+    ITEM_TEXT_MAX,
+    LINE_MAX,
+    TITLE_MAX,
+    ErrandInput,
+    ErrandOutcome,
+    ErrandsAgent,
+)
+from nod.agent.inbox import SeriesItem
+from nod.agent.runtime import AgentError
+from nod.agent.triage import VoiceRoute
+from nod.chat_policy import allowed
+from nod.executor import ExecResult
+from nod.gateway import Hub
+from nod.schemas import Action, CalCreateEvent, Card, Item, ItemState
+from nod.settings import Settings
+
+log = logging.getLogger(__name__)
+
+WITH_MAX = 20
+OPEN_STATES = ("needs_you", "working", "waiting")
+# Phrases the system writes itself (the agent writes the rest); by NOD_LANG like the base agents.
+_T: dict[str, dict[str, str]] = {
+    "en": {
+        "title": "Errand: {n}",
+        "was": "You asked: {g}",
+        "working": "Working on it…",
+        "sent_line": "Wrote at {t}, not read yet",
+        "sent_now": "I wrote to {n} at {t}. Not read yet.",
+        "done_line": "Done",
+        "silence_line": "No answer yet",
+        "remind": "Remind them now?",
+        "none": "Couldn't find {n}",
+        "many": "Several chats match {n}",
+        "failed": "Couldn't work on it ({c})",
+        "nudge_hint": "Propose the follow-up; the user's tap on it is the reminder.",
+    },
+    "ru": {
+        "title": "Поручение: {n}",
+        "was": "Ты просил: {g}",
+        "working": "Работаю над этим…",
+        "sent_line": "Написал в {t}, пока не прочитали",
+        "sent_now": "Я написал им в {t}. Пока не прочитали.",
+        "done_line": "Готово",
+        "silence_line": "Ответа пока нет",
+        "remind": "Напомнить им сейчас?",
+        "none": "Не нашёл чат: {n}",
+        "many": "Подходит несколько чатов: {n}",
+        "failed": "Не получилось ({c})",
+        "nudge_hint": "Propose the follow-up; the user's tap on it is the reminder.",
+    },
+}
+
+
+@dataclass(frozen=True)
+class Errand:
+    item_id: str
+    chat_id: str
+    chat_title: str
+    goal: str
+
+
+class ErrandStore:
+    def __init__(self, db: aiosqlite.Connection) -> None:
+        self._db = db
+
+    @staticmethod
+    def _e(r: aiosqlite.Row) -> Errand:
+        return Errand(r["item_id"], r["chat_id"], r["chat_title"], r["goal"])
+
+    async def add(self, e: Errand) -> None:
+        await self._db.execute(
+            "INSERT OR REPLACE INTO errands (item_id, chat_id, chat_title, goal) VALUES (?,?,?,?)",
+            (e.item_id, e.chat_id, e.chat_title, e.goal),
+        )
+        await self._db.commit()
+
+    async def get(self, item_id: str) -> Errand | None:
+        async with self._db.execute("SELECT * FROM errands WHERE item_id=?", (item_id,)) as cur:
+            row = await cur.fetchone()
+        return None if row is None else self._e(row)
+
+    async def open_for_chat(self, chat_id: str) -> Errand | None:
+        marks = ",".join("?" * len(OPEN_STATES))
+        sql = (
+            "SELECT e.* FROM errands e JOIN items i ON i.id=e.item_id "
+            f"WHERE e.chat_id=? AND i.state IN ({marks}) ORDER BY i.updated_at DESC LIMIT 1"
+        )
+        async with self._db.execute(sql, (chat_id, *OPEN_STATES)) as cur:
+            row = await cur.fetchone()
+        return None if row is None else self._e(row)
+
+    async def start_waiting(self, item_id: str, now: datetime) -> None:
+        await self._db.execute(
+            "UPDATE errands SET waiting_since=?, nudged_at=NULL WHERE item_id=?",
+            (now.astimezone(UTC).isoformat(), item_id),
+        )
+        await self._db.commit()
+
+    async def mark_nudged(self, item_id: str, now: datetime) -> None:
+        await self._db.execute(
+            "UPDATE errands SET nudged_at=? WHERE item_id=?",
+            (now.astimezone(UTC).isoformat(), item_id),
+        )
+        await self._db.commit()
+
+    async def silent_since(self, before: datetime) -> list[Errand]:
+        """Waiting errands whose last message went out before ``before`` and not nudged yet."""
+        sql = (
+            "SELECT e.* FROM errands e JOIN items i ON i.id=e.item_id WHERE i.state='waiting' "
+            "AND e.waiting_since IS NOT NULL AND e.waiting_since<=? AND e.nudged_at IS NULL "
+            "ORDER BY e.waiting_since"
+        )
+        async with self._db.execute(sql, (before.astimezone(UTC).isoformat(),)) as cur:
+            return [self._e(r) for r in await cur.fetchall()]
+
+    async def nudges_on(self, day: str) -> int:
+        async with self._db.execute("SELECT n FROM nudges WHERE day=?", (day,)) as cur:
+            row = await cur.fetchone()
+        return 0 if row is None else int(row["n"])
+
+    async def count_nudge(self, day: str) -> None:
+        await self._db.execute(
+            "INSERT INTO nudges (day, n) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET n=n+1", (day,)
+        )
+        await self._db.commit()
+
+
+def _cut(s: str, n: int) -> str:
+    s = " ".join(s.split())
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+class Errands:
+    def __init__(
+        self,
+        hub: Hub,
+        agent: ErrandsAgent,
+        client: TgClient,
+        settings: Settings,
+        lock: Callable[[str], asyncio.Lock],
+    ) -> None:
+        self.hub, self._agent, self._client, self._s = hub, agent, client, settings
+        self._lock = lock
+        self.store = ErrandStore(hub.db)
+        self._t = _T[settings.ui_lang]
+        hub.executed = self.executed
+        hub.tick = self.tick
+
+    @staticmethod
+    def hint(lang: str) -> str:
+        return _T[lang]["nudge_hint"]
+
+    def _clock(self, dt: datetime) -> str:
+        return f"{dt.astimezone(ZoneInfo(self._s.timezone)):%H:%M}"
+
+    # ── entry points ─────────────────────────────────────────────────────
+    async def start(self, route: VoiceRoute) -> None:
+        """ "Agree with X on ...": find the one chat, make the item, draft the first message."""
+        if self.hub.agent == "paused":  # the AI does nothing while paused (INV-7)
+            log.info("errand skipped: paused")
+            return
+        name = _cut(route.counterpart, WITH_MAX)
+        now = self.hub.now()
+        item = Item.model_validate(
+            {
+                "id": str(ULID()),
+                "agent_id": "errands",
+                "with": name,
+                "state": "working",
+                "title": _cut(self._t["title"].format(n=name), TITLE_MAX),
+                "line": self._t["working"],
+                "now": "",
+                "updated_at": now,
+                "was": _cut(self._t["was"].format(g=route.goal), ITEM_TEXT_MAX),
+            }
+        )
+        found = await self._find(route.counterpart)
+        if len(found) != 1:
+            key = "none" if not found else "many"
+            await self.hub.item_put(
+                item.model_copy(
+                    update={
+                        "state": "failed",
+                        "line": _cut(self._t[key].format(n=name), LINE_MAX),
+                        "now": self._t[key].format(n=name),
+                    }
+                )
+            )
+            return
+        chat_id, title = found[0]
+        e = Errand(item.id, chat_id, title, route.goal)
+        await self.hub.item_put(item)
+        await self.store.add(e)
+        async with self._lock(chat_id):
+            await self._propose(e, ErrandInput(chat_id, title, route.goal, "start"), "command")
+
+    async def _find(self, name: str) -> list[tuple[str, str]]:
+        """Dialogs by name that the chat policy lets the AI use (INV-6); an exact title wins."""
+        ok: list[tuple[str, str]] = []
+        for chat_id, title in await self._client.find_chats(name):
+            try:
+                info = await self._client.chat_info(chat_id)
+                if await allowed(info, self._s, lambda c=chat_id: self._client.is_archived(c)):
+                    ok.append((chat_id, title))
+            except Exception as e:  # one broken dialog must not hide the others
+                log.warning("errand chat lookup failed: %s", type(e).__name__)
+        exact = [c for c in ok if c[1].strip().lower() == name.strip().lower()]
+        return exact if len(exact) == 1 else ok
+
+    async def open_for(self, chat_id: str) -> Errand | None:
+        return await self.store.open_for_chat(chat_id)
+
+    async def on_reply(self, e: Errand, items: list[SeriesItem]) -> None:
+        """The person answered (called under the chat lock)."""
+        if self.hub.agent == "paused":
+            return
+        await self._propose(
+            e, ErrandInput(e.chat_id, e.chat_title, e.goal, "reply", items), "incoming"
+        )
+
+    async def reword(self, item_id: str, instruction: str) -> None:
+        """ "Offer Sunday": the user's spoken instruction inside the errand (F7-4)."""
+        e = await self.store.get(item_id)
+        if e is None or self.hub.agent == "paused":
+            return
+        async with self._lock(e.chat_id):
+            inp = ErrandInput(
+                e.chat_id, e.chat_title, e.goal, "instruction", instruction=instruction
+            )
+            await self._propose(e, inp, "command", working=True)
+
+    # ── the work ─────────────────────────────────────────────────────────
+    async def _propose(
+        self, e: Errand, inp: ErrandInput, source: Any, working: bool = False
+    ) -> bool:
+        """Run the agent, put the outcome into the item and, if it proposes, into a card (a
+        pending card of the item is rewritten, not duplicated). True: a card was made/updated."""
+        item = await self.hub.items.get(e.item_id)
+        if item is None:
+            return False
+        inp = replace(inp, known_now=item.now, known_ask=item.ask or "")
+        if working:
+            item = item.model_copy(
+                update={
+                    "state": "working",
+                    "line": self._t["working"],
+                    "updated_at": self.hub.now(),
+                }
+            )
+            await self.hub.item_put(item)
+        editing: Card | None = None
+        if item.card_id and (editing := await self.hub.queue.begin_edit(item.card_id)):
+            await self.hub.card_update(editing)
+        try:
+            out = await self._agent.run(inp)
+            made = await self._apply(e, item, inp, out, source, editing)
+        except BaseException as exc:  # the card must never stay thinking
+            if editing and (back := await self.hub.queue.cancel_edit(editing.id, self.hub.now())):
+                await self.hub.card_update(back)
+            if not isinstance(exc, AgentError):
+                raise
+            code = exc.code
+            log.error("errand %s: agent failed: %s", e.item_id, code)
+            msg = self._t["failed"].format(c=code)
+            await self.hub.item_put(
+                item.model_copy(
+                    update={
+                        "state": "failed",
+                        "line": _cut(msg, LINE_MAX),
+                        "now": msg,
+                        "updated_at": self.hub.now(),
+                    }
+                )
+            )
+            return False
+        return made
+
+    def _fields(self, item: Item, patch: dict[str, str]) -> dict[str, Any]:
+        f: dict[str, Any] = {
+            "title": _cut(patch.get("title", item.title), TITLE_MAX),
+            "line": _cut(patch.get("line", item.line), LINE_MAX),
+            "was": patch.get("was", item.was),
+            "now": patch.get("now", item.now),
+        }
+        return f
+
+    async def _apply(
+        self,
+        e: Errand,
+        item: Item,
+        inp: ErrandInput,
+        out: ErrandOutcome,
+        source: Any,
+        editing: Card | None,
+    ) -> bool:
+        now = self.hub.now()
+        f = self._fields(item, out.patch)
+        draft = out.draft
+        if draft is None or not draft.actions:
+            state: ItemState = out.patch.get("state", "") or item.state  # type: ignore[assignment]
+            if state == "working":
+                state = "waiting"
+            if editing:  # nothing to propose after all: the old proposal goes back untouched
+                f["card_id"] = item.card_id
+            else:
+                f["card_id"] = None
+            ask = out.patch.get("ask")
+            await self.hub.item_put(
+                item.model_copy(update={**f, "state": state, "ask": ask, "updated_at": now})
+            )
+            if state == "waiting" and item.state != "waiting":
+                await self.store.start_waiting(e.item_id, now)
+            return False
+        fields = {
+            "gist": display.gist(draft.gist),
+            "proposal": display.proposal(draft.proposal),
+            "preview": draft.preview,
+        }
+        actions: list[Action] = list(draft.actions)
+        if editing:
+            card = await self.hub.queue.set_pending(editing.id, now, actions=actions, **fields)
+            if card is not None:
+                await self.hub.card_update(card)
+        else:
+            cid = str(ULID())
+            card = await self.hub.queue.create(
+                Card.model_validate(
+                    {
+                        "id": cid,
+                        "version": 1,
+                        "status": "pending",
+                        "created_at": now,
+                        "source": source,
+                        "from": display.from_(e.chat_title),
+                        **fields,
+                        "actions": [a.model_dump() for a in actions],
+                        "agent_id": "errands",
+                    }
+                ),
+                now,
+            )
+            await self.hub.card_new(card)
+        if card is None:
+            return False
+        silence = inp.event == "silence"
+        ask = out.patch.get("ask") or (self._t["remind"] if silence else None)
+        await self.hub.item_put(
+            item.model_copy(
+                update={
+                    **f,
+                    "state": "waiting" if silence else "needs_you",
+                    "ask": ask,
+                    "card_id": card.id,
+                    "updated_at": now,
+                }
+            )
+        )
+        return True
+
+    # ── after the executor ───────────────────────────────────────────────
+    async def executed(self, card_id: str, res: ExecResult) -> None:
+        item = await self.hub.items.by_card(card_id)
+        if item is None or item.agent_id != "errands":
+            return
+        e = await self.store.get(item.id)
+        now = self.hub.now()
+        if not res.ok:  # keep card_id: a retryable card can be retried from the item
+            msg = res.error
+            await self.hub.item_put(
+                item.model_copy(
+                    update={
+                        "state": "failed",
+                        "line": _cut(msg, LINE_MAX),
+                        "now": msg,
+                        "ask": None,
+                        "updated_at": now,
+                    }
+                )
+            )
+            return
+        card = await self.hub.queue.get(card_id)
+        deal = card is not None and any(isinstance(a, CalCreateEvent) for a in card.actions)
+        t = self._clock(now)
+        who = item.with_ or ""
+        if deal:  # message and calendar event went out together: the errand is done
+            upd: dict[str, Any] = {"state": "done", "line": self._t["done_line"]}
+        else:
+            upd = {
+                "state": "waiting",
+                "line": _cut(self._t["sent_line"].format(t=t), LINE_MAX),
+                "now": self._t["sent_now"].format(n=who, t=t),
+            }
+        await self.hub.item_put(
+            item.model_copy(
+                update={
+                    **upd,
+                    "ask": None,
+                    "card_id": None,
+                    "receipt_id": res.receipt_id,
+                    "updated_at": now,
+                }
+            )
+        )
+        if e is not None and not deal:
+            await self.store.start_waiting(e.item_id, now)
+
+    # ── nudges ───────────────────────────────────────────────────────────
+    async def tick(self) -> None:
+        """F7-5 / F17-1: after ``errand_nudge_hours`` of silence one follow-up card per errand,
+        at most ``nudges_per_day`` cards a local day. Idle while paused."""
+        if self.hub.agent == "paused":
+            return
+        now = self.hub.now()
+        day = now.astimezone(ZoneInfo(self._s.timezone)).date().isoformat()
+        room = self._s.nudges_per_day - await self.store.nudges_on(day)
+        if room <= 0:
+            return
+        before = now - timedelta(hours=self._s.errand_nudge_hours)
+        for e in await self.store.silent_since(before):
+            if room <= 0:
+                break
+            async with self._lock(e.chat_id):
+                # marked first: a failing run must not fire again on every tick
+                await self.store.mark_nudged(e.item_id, now)
+                made = await self._propose(
+                    e, ErrandInput(e.chat_id, e.chat_title, e.goal, "silence"), "proactive"
+                )
+            if made:
+                await self.store.count_nudge(day)
+                room -= 1

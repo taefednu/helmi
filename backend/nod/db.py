@@ -77,6 +77,21 @@ CREATE TABLE IF NOT EXISTS receipts (
     ref         TEXT NOT NULL,
     read        INTEGER
 );
+-- Backend-only bookkeeping of errands (item -> chat) and the daily nudge counter (F17-1).
+-- Ids, a chat title and the agent's own paraphrase of the goal; never a correspondent's text.
+CREATE TABLE IF NOT EXISTS errands (
+    item_id       TEXT PRIMARY KEY,
+    chat_id       TEXT NOT NULL,
+    chat_title    TEXT NOT NULL,
+    goal          TEXT NOT NULL,
+    waiting_since TEXT,
+    nudged_at     TEXT
+);
+CREATE INDEX IF NOT EXISTS errands_chat ON errands (chat_id);
+CREATE TABLE IF NOT EXISTS nudges (
+    day  TEXT PRIMARY KEY,
+    n    INTEGER NOT NULL
+);
 """
 
 

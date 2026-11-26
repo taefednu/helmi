@@ -62,6 +62,10 @@ class Settings(BaseSettings):
     # the sender is not typing, but never later than ``max`` after the first message.
     series_silence_seconds: float = Field(15.0, validation_alias="NOD_SERIES_SILENCE_SECONDS")
     series_max_seconds: float = Field(90.0, validation_alias="NOD_SERIES_MAX_SECONDS")
+    # Errands (F7-5, F17-1): a waiting errand gets a nudge card after this many hours of silence;
+    # at most this many nudges a day (local day of NOD_TIMEZONE).
+    errand_nudge_hours: float = Field(24.0, validation_alias="NOD_ERRAND_NUDGE_HOURS")
+    nudges_per_day: int = Field(3, validation_alias="NOD_NUDGES_PER_DAY")
     # Undo window (spec.md section 9): an approved card waits this long before the executor.
     undo_seconds: float = Field(5.0, validation_alias="NOD_UNDO_SECONDS")
 

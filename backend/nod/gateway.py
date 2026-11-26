@@ -35,6 +35,7 @@ from nod.queue import DecideResult, Queue
 from nod.schemas import (
     AgentSetPayload,
     AgentStep,
+    AgentTile,
     AudioStartPayload,
     Card,
     CardDecidePayload,
@@ -42,6 +43,7 @@ from nod.schemas import (
     ClientStatePayload,
     DecideRequest,
     Integrations,
+    Item,
     PairConfirmRequest,
     Status,
     client_event_adapter,
@@ -101,9 +103,10 @@ _ISSUED = ""  # pairs.token after the one-time handout
 
 @dataclass
 class _Audio:
-    purpose: Purpose
+    purpose: Purpose | Literal["agent"]
     card_id: str | None
     buf: bytearray
+    item_id: str | None = None  # agent purpose: the errand being re-worded
 
 
 class Conn:
@@ -160,6 +163,12 @@ class Hub:
         self.resumed: Callable[[], Awaitable[None]] | None = None
         self.catch_up: Callable[[bool], Coroutine[Any, Any, None]] | None = None
         self.agent: Literal["live", "paused"] = "live"
+        # live: errands (CP2 C5). agent_voice(item_id, pcm) = hold inside an item ("say it
+        # differently", F7-4); executed(card_id, result) after the executor ran a card (the item
+        # follows); tick() on every expiry check (nudges after silence, F7-5).
+        self.agent_voice: Callable[[str, bytes], Awaitable[None]] | None = None
+        self.executed: Callable[[str, ExecResult], Awaitable[None]] | None = None
+        self.tick: Callable[[], Awaitable[None]] | None = None
         # live + bot token: runs for a new pending card (F3); never blocks the broadcast
         self.notify: Callable[[Card], Coroutine[Any, Any, None]] | None = None
         self._clients: set[Conn] = set()
@@ -205,6 +214,21 @@ class Hub:
             if st != self._last_status:
                 self._last_status = st
                 await self._send_all("status", st)
+
+    async def agent_tiles(self) -> list[AgentTile]:
+        queue = await self.queue.active()
+        inbox = sum(c.status == "pending" and c.agent_id in (None, "inbox") for c in queue)
+        return await self.agents.tiles(
+            self.now(), inbox, await self.items.list_for_hello(self.now())
+        )
+
+    async def item_put(self, item: Item) -> None:
+        """Store an item, then ``item.upsert`` and the recomputed ``agents`` tiles (every item
+        change goes through here)."""
+        await self.items.upsert(item)
+        await self._publish("item.upsert", dump(item))
+        tiles = await self.agent_tiles()
+        await self._publish("agents", {"agents": [dump(t) for t in tiles]})
 
     async def card_thinking(self, card_id: str, from_: str) -> None:
         await self._publish("card.thinking", {"card_id": card_id, "from": from_})
@@ -274,6 +298,8 @@ class Hub:
             await self.card_update(c)
             await self._forget_missed(c)
         await self.run_due()  # safety net if a window timer was lost
+        if self.tick is not None:
+            await self.tick()
 
     async def _forget_missed(self, c: Card) -> None:
         """A catch-up card that ended without a tap (expired, cleared) = skip what was missed."""
@@ -420,6 +446,11 @@ class Hub:
                     await self.card_done(cid, res.summary, res.receipt_id)
             elif await self.queue.mark_failed(cid, self.now(), res.error, res.retry) is not None:
                 await self.card_failed(cid, res.error, res.retry)
+            if self.executed is not None:
+                try:  # the card is settled either way: a broken item hook must not undo that
+                    await self.executed(cid, res)
+                except Exception as e:
+                    log.error("card %s item not updated: %s", cid, type(e).__name__)
         except Exception as e:  # never leave the card in executing
             log.error("card %s execution task failed: %s", cid, type(e).__name__)
             try:
@@ -629,10 +660,13 @@ class Hub:
         if self.ingest is None:
             await conn.error("internal", "audio not available")
             return
-        if p.purpose == "agent":  # CP2 G2/C5 bring agent voice; accepted, not recorded yet
-            await conn.error("internal", "audio not available")
-            return
         await self._audio_abort(conn)
+        if p.purpose == "agent":  # hold inside an errand: "say it differently" (F7-4)
+            if p.item_id is None or self.agent_voice is None:
+                await conn.error("bad_request", "item_id required")
+                return
+            conn.audio = _Audio("agent", None, bytearray(), p.item_id)
+            return
         if p.purpose == "edit":
             if p.card_id is None:
                 await conn.error("bad_request", "card_id required")
@@ -661,7 +695,7 @@ class Hub:
         if a.purpose == "edit" and a.card_id is not None:
             if card := await self.queue.cancel_edit(a.card_id, self.now()):
                 await self.card_update(card)
-        if self.ingest is not None:
+        if self.ingest is not None and a.purpose != "agent":
             await self.ingest.cancel_voice(a.purpose, a.card_id)
 
     async def _audio_end(self, conn: Conn) -> None:
@@ -674,7 +708,11 @@ class Hub:
     async def _voice(self, conn: Conn, a: _Audio) -> None:
         try:
             assert self.ingest is not None
-            await self.ingest.voice(a.purpose, a.card_id, bytes(a.buf))
+            if a.purpose == "agent":
+                assert a.item_id is not None and self.agent_voice is not None
+                await self.agent_voice(a.item_id, bytes(a.buf))
+            else:
+                await self.ingest.voice(a.purpose, a.card_id, bytes(a.buf))
         except Exception as e:
             log.error("voice failed: %s", type(e).__name__)
             if a.purpose == "edit" and a.card_id is not None:
