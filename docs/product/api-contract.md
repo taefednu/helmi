@@ -64,7 +64,7 @@ interface RecentResult {    // итог карточки, пришедший, п
   card_id: string;
   ok: boolean;
   summary: string[];          // ok: строки экрана DONE; failed: []
-  error: string;              // failed: ≤40; ok: ''
+  error: string;              // failed: ≤80 (v2 CP2); ok: ''
 }
 
 interface AgentStep { card_id: string; text: string }          // ≤32, «checking calendar»
@@ -91,7 +91,7 @@ interface Status {
 | `card.new` | `Card` | карточка готова (`pending`) |
 | `card.update` | `Card` | правка голосом, смена статуса |
 | `card.done` | `{ card_id, summary: string[] }` | исполнено, строки для экрана DONE |
-| `card.failed` | `{ card_id, error: string }` | короткая причина ≤40 |
+| `card.failed` | `{ card_id, error: string }` | короткая причина ≤80 |
 | `error` | `{ code, message }` | ошибка; `code` ∈ `stale_card`, `unknown_card`, `bad_request`, `unauthorized`, `internal` |
 
 ## Клиент → сервер (WS)
@@ -222,3 +222,4 @@ interface Receipt {           // чек «что ушло» (F4, S8) — соб�
 | — | v2 CP1.5 (26.11): `Card.incoming?` — текст входящей серии для S2 (≤ 6 строк целиком, длиннее — «… ещё N строк» и свайп). Не хранится (INV-5), после перезапуска бэкенда отсутствует |
 | — | v2 CP1.5 (26.11): `Card.has_voice?` (не хранится), `Item.with?` (шапка S7) |
 | — | v2 CP2 (26.11): `audio.start {purpose:'agent'}` без `item_id` → `bad_request` (правка самого агента — CP4). Карточка дела пропущена/устарела → дело `waiting`, `card_id` снят. `item.act` для дела без карточки |
+| — | v2 CP2: error ≤ 80 (`card.failed.error`, `Card.error`/`RecentResult.error`; было 40). Таймаут отправки: «Не знаю, ушло ли {имя ≤24}. Проверь в Telegram.» без `retry` |

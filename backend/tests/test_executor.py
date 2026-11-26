@@ -127,6 +127,9 @@ async def test_send_timeout_is_not_retryable() -> None:
 
     tg = Slow()
     r = await execute(make([REPLY]), Ports(tg, FakeCalendar()))
-    assert not r.ok and not r.retry and r.error.startswith("Couldn't send")
+    assert not r.ok and not r.retry and r.error == "Not sure it reached Amal. Check Telegram."
+    long = REPLY | {"chat_title": "A" * 40}  # the name is cut to 24, the phrase fits 80
+    r = await execute(make([long]), Ports(tg, FakeCalendar()))
+    assert len(r.error) <= 80 and "A" * 23 + "…" in r.error
     p, _, _ = ports(fail_on={"send_message"})  # other network errors stay retryable
     assert (await execute(make([REPLY]), p)).retry

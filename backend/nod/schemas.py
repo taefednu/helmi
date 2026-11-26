@@ -174,7 +174,7 @@ class RecentResult(_Model):
     card_id: str
     ok: bool
     summary: list[str]  # ok: lines for the DONE screen; failed: []
-    error: str = Field(max_length=40)  # failed: short reason; ok: ''
+    error: str = Field(max_length=80)  # failed: short reason; ok: ''
 
 
 class HelloPayload(_Model):
@@ -203,7 +203,7 @@ class AgentsPayload(_Model):
 
 class CardFailedPayload(_Model):
     card_id: str
-    error: str = Field(max_length=40)
+    error: str = Field(max_length=80)
     retry: Literal[True] | None = None
 
 

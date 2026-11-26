@@ -23,13 +23,18 @@ log = logging.getLogger(__name__)
 
 SUMMARY_LINES = 3
 SUMMARY_WIDTH = 32  # graphemes
-ERROR_MAX = 40
+ERROR_MAX = 80  # card.failed error budget (v2 CP2)
 TARGET_MAX = 24  # Receipt.target
 CALENDAR_TARGET = "Google Calendar"
 # F4-4: the card error when a send fails; {t} is the chat title, cut to fit ERROR_MAX
 _SEND_FAILED = {
     "en": "Couldn't send to {t}. Retry?",
     "ru": "Не получилось отправить {t}. Повторить?",  # noqa: RUF001
+}
+# a timed-out send may have gone out: no «Retry?», the user checks Telegram
+_SEND_UNSURE = {
+    "en": "Not sure it reached {t}. Check Telegram.",
+    "ru": "Не знаю, ушло ли {t}. Проверь в Telegram.",  # noqa: RUF001
 }
 
 
@@ -43,7 +48,7 @@ class Ports:
 class ExecResult:
     ok: bool
     summary: list[str] = field(default_factory=lambda: list[str]())  # ok: lines for the DONE screen
-    error: str = ""  # failed: <= 40 chars, no message content
+    error: str = ""  # failed: <= 80 chars, no message content
     partial: list[str] = field(
         default_factory=lambda: list[str]()
     )  # failed: kinds of actions already done
@@ -66,9 +71,9 @@ def _cut(s: str, n: int) -> str:
     return s if len(g) <= n else "".join(g[: n - 1]) + "…"
 
 
-def _send_failed(title: str) -> str:
-    tpl = _SEND_FAILED[get_settings().ui_lang]
-    return tpl.format(t=_cut(title, ERROR_MAX - len(tpl.format(t=""))))
+def _send_failed(title: str, unsure: bool = False) -> str:
+    tpl = (_SEND_UNSURE if unsure else _SEND_FAILED)[get_settings().ui_lang]
+    return tpl.format(t=_cut(title, min(TARGET_MAX, ERROR_MAX - len(tpl.format(t="")))))
 
 
 class _Fail(Exception):
@@ -140,8 +145,8 @@ async def execute(
         except Exception as e:  # any port failure; no retry inside (sends not idempotent)
             err, retry = "Calendar failed", True
             if isinstance(action, TgSendMessage | TgSendLink):
-                err = _send_failed(action.chat_title)
-                retry = not isinstance(e, TimeoutError)  # timed out: it may have gone out
+                timed_out = isinstance(e, TimeoutError)  # it may have gone out: no retry
+                err, retry = _send_failed(action.chat_title, timed_out), not timed_out
             log.error("card %s %s failed: %s", card.id, action.kind, type(e).__name__)
         else:
             done.append(action.kind)
