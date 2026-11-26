@@ -307,7 +307,7 @@ class ErrandsAgent:
                     self._memory,
                     "errands",
                     on_step,
-                    inp.chat_title,
+                    inp.chat_id,
                     # a counterparty's reply triggers this run: no projects for it
                     ("projects",) if inp.event == "reply" else (),
                 ),

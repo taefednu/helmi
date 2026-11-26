@@ -116,10 +116,28 @@ class Memory:
         banned = _NEVER.get(agent_id, set()) | set(deny)
         return [s for s in SECTIONS if s in chosen and s not in banned]
 
-    async def read(self, section: str, on_step: StepHook | None = None, person: str = "") -> str:
+    async def person_doc(self, chat_id: str, name: str) -> str:
+        """Doc id of the note about the peer of ``chat_id``; creates the Doc (titled ``name``) and
+        binds it to the chat id when none is mapped. Names are never used for lookup: a stranger
+        can rename themselves. Callers pass private chats only (a group id must not be bound)."""
+        async with self._db.execute(
+            "SELECT doc_id FROM people_docs WHERE chat_id=?", (chat_id,)
+        ) as cur:
+            row = await cur.fetchone()
+        if row:
+            return row["doc_id"]
+        folder = (await self.ensure())["people"]
+        doc_id = await self._drive.create_doc(name, folder, "")
+        await self._db.execute(
+            "INSERT INTO people_docs (chat_id, doc_id) VALUES (?, ?)", (chat_id, doc_id)
+        )
+        await self._db.commit()
+        return doc_id
+
+    async def read(self, section: str, on_step: StepHook | None = None, chat_id: str = "") -> str:
         """Text of one section (all Docs of a folder, joined), cut to memory_read_max_chars.
-        `people` yields only the Doc named like ``person`` (the run's correspondent), never the
-        rest of the folder: a message must not be able to pull notes about other people.
+        `people` yields only the Doc mapped to ``chat_id`` (the run's chat), never the rest of the
+        folder and never by name: a message must not be able to pull notes about other people.
         ``on_step`` gets «читаю „Проекты“…» before the slow part (F13-3)."""
         if section not in SECTIONS:
             raise KeyError(section)
@@ -129,8 +147,11 @@ class Memory:
         if section in _FOLDERS:
             listed = await self._drive.list_docs(node)
             if section == "people":
-                who = person.strip().casefold()
-                listed = [(d, n) for d, n in listed if who and n.strip().casefold() == who]
+                async with self._db.execute(
+                    "SELECT doc_id FROM people_docs WHERE chat_id=?", (chat_id,)
+                ) as cur:
+                    row = await cur.fetchone()
+                listed = [(d, n) for d, n in listed if row and d == row["doc_id"]]
             docs = [await self._drive.read_doc(d) for d, _ in listed]
             text = "\n\n".join(d.strip() for d in docs if d.strip())
         else:
@@ -141,7 +162,7 @@ class Memory:
         self,
         agent_id: str,
         on_step: StepHook | None,
-        person: str = "",
+        chat_id: str = "",
         deny: Collection[str] = (),
     ) -> Tool | None:
         """read_memory for this agent; None when its access is empty. The check is repeated on
@@ -155,7 +176,7 @@ class Memory:
             if not isinstance(section, str) or section not in await self.access(agent_id, deny):
                 return ToolOutput(f"no access to this section; allowed: {', '.join(allowed)}")
             try:
-                text = await self.read(section, on_step, person)
+                text = await self.read(section, on_step, chat_id)
             except (PortNotConnected, httpx.HTTPError) as e:
                 log.warning("memory read failed: %s", type(e).__name__)
                 return ToolOutput(_NO_MEMORY)
@@ -180,9 +201,9 @@ async def memory_tools(
     memory: Memory | None,
     agent_id: str,
     on_step: StepHook | None,
-    person: str = "",
+    chat_id: str = "",
     deny: Collection[str] = (),
 ) -> list[Tool]:
     """The tool list of an agent run: read_memory when memory is wired and the agent has access."""
-    tool = await memory.tool(agent_id, on_step, person, deny) if memory else None
+    tool = await memory.tool(agent_id, on_step, chat_id, deny) if memory else None
     return [tool] if tool else []

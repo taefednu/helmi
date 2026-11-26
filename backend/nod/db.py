@@ -72,6 +72,11 @@ CREATE TABLE IF NOT EXISTS memory_nodes (
     section  TEXT PRIMARY KEY,
     drive_id TEXT NOT NULL
 );
+-- people notes bound to the stable Telegram peer id, never to a display name (ids only).
+CREATE TABLE IF NOT EXISTS people_docs (
+    chat_id TEXT PRIMARY KEY,
+    doc_id  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS receipts (
     id          TEXT PRIMARY KEY,
     card_id     TEXT NOT NULL,

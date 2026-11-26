@@ -93,6 +93,29 @@ async def test_ru_names_by_ui_lang(db: aiosqlite.Connection) -> None:
     assert "Обо мне" in names(drive) and "Проекты" in names(drive)
 
 
+async def bind(
+    db: aiosqlite.Connection, drive: FakeDrive, mem: Memory, name: str, chat_id: str
+) -> None:
+    """Map an existing Doc named ``name`` to ``chat_id`` (the fact flow does this on creation)."""
+    ids = await mem.ensure()
+    (doc,) = [d for d, n in await drive.list_docs(ids["people"]) if n == name]
+    await db.execute("INSERT INTO people_docs VALUES (?, ?)", (chat_id, doc))
+
+
+async def test_people_bound_to_chat_id_not_name(db: aiosqlite.Connection) -> None:  # security
+    drive = FakeDrive()
+    mem = Memory(db, drive, settings())
+    ids = await mem.ensure()
+    doc = await mem.person_doc("42", "Alina")
+    assert await mem.person_doc("42", "Renamed") == doc  # stable by chat id
+    drive.files[doc]["text"] = "alina-secret"
+    assert await mem.read("people", chat_id="42") == "alina-secret"
+    # a stranger titled "Alina" in another chat reads nothing; so do a group and no chat
+    for other in ("777", "-100123", ""):
+        assert await mem.read("people", chat_id=other) == ""
+    assert [n for _, n in await drive.list_docs(ids["people"])] == ["Alina"]
+
+
 async def test_access_defaults_and_column(db: aiosqlite.Connection) -> None:  # F13-2
     mem = Memory(db, FakeDrive(), settings())
     assert await mem.access("inbox") == ["style", "people"]
@@ -113,7 +136,8 @@ async def test_tool_reads_allowed_and_refuses_foreign_section(
     ids = await mem.ensure()
     drive.files[ids["about"]]["text"] = SECRET
     await drive.create_doc("Amal", ids["people"], "Amal: investor")
-    tool = await mem.tool("errands", None, "Amal")
+    await bind(db, drive, mem, "Amal", "1")
+    tool = await mem.tool("errands", None, "1")
     assert tool is not None and tool.kind == "read"
     assert tool.input_schema["properties"]["section"]["enum"] == ["people", "projects"]
     assert (await tool.run({"section": "people"})).text == "Amal: investor"
@@ -262,6 +286,8 @@ async def test_people_only_the_current_correspondent_and_projects_by_trigger(
     ids = await mem.ensure()
     await drive.create_doc("Amal", ids["people"], "amal-note")
     await drive.create_doc("Alina", ids["people"], "alina-secret")
+    await bind(db, drive, mem, "Amal", "1")
+    await bind(db, drive, mem, "Alina", "2")
     await drive.create_doc("Atlas", ids["projects"], "atlas-note")
 
     async def tools(agent: Any, event: str = "start") -> list[Tool]:
