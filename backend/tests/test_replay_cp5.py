@@ -1,6 +1,7 @@
-"""CP5 T2: demo path steps 1-6 (spec-v2 §4). Step 6 is the phone: the agent page of "Clients" shows
-the edit made by voice in step 5, and the knowledge base on the Drive already holds the deck that
-step 4 sends. The scenario is the recorded one, no model, nothing sent before a tap (INV-1)."""
+"""CP5 T2: demo path steps 5 and 6 (spec-v2 §4) on the cp-5 scenario; steps 1-4 on it are walked by
+e2e_replay.py. Step 6 is the phone: the agent page of "Clients" shows the edit made by voice in
+step 5, and the knowledge base on the Drive holds the deck that step 4 sends. Recorded scenario,
+no model, nothing sent before a tap (INV-1)."""
 
 import re
 from typing import Any, cast
@@ -60,7 +61,7 @@ def play_step_6(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
 
 
 @pytest.mark.parametrize("lang", ["en", "ru"])
-def test_cp5_demo_steps_1_to_6_replay_three_times_the_same(
+def test_cp5_demo_step_6_phone_replays_three_times_the_same(
     monkeypatch: pytest.MonkeyPatch, lang: str
 ) -> None:  # tz: F19-1
     runs = [play_step_6(monkeypatch, lang) for _ in range(3)]
