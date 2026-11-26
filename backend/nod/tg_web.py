@@ -4,6 +4,7 @@ QR first (spec.md section 6); the 2FA password, if the account has one, is typed
 page. The password is passed to Telegram and never logged or stored.
 """
 
+import json
 from typing import Annotated, Any
 
 import segno
@@ -13,35 +14,28 @@ from pydantic import BaseModel, SecretStr
 
 from nod.adapters.telegram import TelegramLink
 from nod.gateway import require_local
-from nod.pages import page_head
+from nod.pages import fill, page_head
+from nod.phone_text import TEXT
 
-TG_PAGE = (
-    page_head("Helmi: connect Telegram")
-    + """<p id="m">Loading...</p>
-<div id="steps"><ol><li>Open Telegram on your phone.</li>
-<li>Settings, Devices, Link Desktop Device.</li><li>Scan this code.</li></ol></div>
+# Page texts are `{@key}` markers filled from phone_text.TEXT; T and E (JS) get the same texts.
+_TG_BODY = """<p id="m">{@tgw_loading}</p>
+<div id="steps"><ol><li>{@tgw_s1}</li>
+<li>{@tgw_s2}</li><li>{@tgw_s3}</li></ol></div>
 <div id="qr"></div><p id="t" class="dim"></p>
-<p><a href="#" id="alt">Use phone number instead</a></p>
-<form id="ph" hidden><p>Phone number, with country code:</p>
-<input id="n" type="tel" autocomplete="off" required><button>Send code</button></form>
-<form id="cd" hidden><p>Enter the code Telegram sent you:</p>
-<input id="c" inputmode="numeric" autocomplete="off" required><button>Sign in</button></form>
+<p><a href="#" id="alt">{@tgw_alt}</a></p>
+<form id="ph" hidden><p>{@tgw_phone}</p>
+<input id="n" type="tel" autocomplete="off" required><button>{@tgw_send_code}</button></form>
+<form id="cd" hidden><p>{@tgw_code}</p>
+<input id="c" inputmode="numeric" autocomplete="off" required><button>{@tgw_sign_in}</button></form>
 <p id="e"></p>
-<form id="f" hidden><p>Your account has a cloud password. Enter it:</p>
-<input id="p" type="password" autocomplete="off" required><button>Sign in</button></form>
-<p id="big" class="big" hidden>Connected \u2713</p>
+<form id="f" hidden><p>{@tgw_cloud}</p>
+<input id="p" type="password" autocomplete="off" required><button>{@tgw_sign_in}</button></form>
+<p id="big" class="big" hidden>{@tgw_connected}</p>
 <script>
-const T = {
-  not_configured: "Telegram is not configured. Set the Telegram app keys in the backend settings.",
-  login: "Connect your Telegram account.",
-  password: "Almost done.", connected: "You can close this page.",
-  error: "Could not connect to Telegram. Reload this page to try again."};
-const E = {
-  bad_phone: "That phone number is not valid. Check it and try again.",
-  wrong_code: "Wrong code. Try again.",
-  expired: "The code expired. Send a new one.",
-  flood: "Too many attempts. Wait a few minutes and try again.",
-  failed: "Could not do that. Reload this page and try again."};
+const T = {@T};
+const E = {@E};
+const NEW_CODE = {@NEW_CODE};
+const PW_BAD = {@PW_BAD};
 const $ = (id) => document.getElementById(id);
 let step = "qr";  // qr | phone | code
 function show() {
@@ -77,7 +71,8 @@ async function tick() {
   }
   $("m").textContent = T[s.state];
   $("qr").innerHTML = s.state === "login" && step === "qr" ? (s.qr_svg || "") : "";
-  $("t").textContent = s.state === "login" && s.qr_svg ? `New code in ${s.qr_refresh_in} s` : "";
+  $("t").textContent = s.state === "login" && s.qr_svg
+    ? NEW_CODE.replace("{n}", s.qr_refresh_in) : "";
   $("f").hidden = s.state !== "password";
   if (s.state !== "login") { step = "qr"; show(); }
   $("alt").hidden = s.state !== "login" || step !== "qr";
@@ -90,12 +85,26 @@ $("f").onsubmit = async (e) => {
   const r = await fetch("/api/telegram/password", {method: "POST",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify({password: $("p").value})});
   $("p").value = "";
-  if (r.status === 204) tick(); else $("m").textContent = "Wrong password. Try again.";
+  if (r.status === 204) tick(); else $("m").textContent = PW_BAD;
 };
 show(); tick();
 </script></body></html>
 """
-)
+
+_STATES = ("not_configured", "login", "password", "connected", "error")
+_ERRORS = ("bad_phone", "wrong_code", "expired", "flood", "failed")
+
+
+def tg_page(lang: str) -> str:
+    x = TEXT[lang]
+    js = {
+        "@T": {k: x[f"tgw_st_{k}"] for k in _STATES},
+        "@E": {k: x[f"tgw_e_{k}"] for k in _ERRORS},
+        "@NEW_CODE": x["tgw_new_code"],
+        "@PW_BAD": x["pw_bad"],
+    }
+    body = fill(_TG_BODY, {**x, **{k[1:]: json.dumps(v) for k, v in js.items()}})
+    return page_head(f"Helmi: {x['tgw_title']}", lang) + body
 
 
 def qr_svg(url: str) -> str:
@@ -135,8 +144,8 @@ def build_tg_router() -> APIRouter:
     r = APIRouter(dependencies=[Depends(require_local)])
 
     @r.get("/telegram")
-    async def page() -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
-        return HTMLResponse(TG_PAGE)
+    async def page(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(tg_page(request.app.state.settings.ui_lang))
 
     @r.get("/api/telegram/status")
     async def status(link: Link) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
