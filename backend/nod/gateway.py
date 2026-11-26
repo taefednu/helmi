@@ -812,6 +812,13 @@ def build_router() -> tuple[APIRouter, APIRouter]:
     async def queue(hub: HubDep) -> list[dict[str, Any]]:  # pyright: ignore[reportUnusedFunction]
         return [hub.view(c) for c in await hub.queue.active()]
 
+    @private.get("/api/receipts/{receipt_id}")
+    async def receipt(receipt_id: str, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        r = await hub.receipts.get(receipt_id)
+        if r is None:
+            return _err(404, "unknown_receipt", "unknown receipt")
+        return JSONResponse(dump(r))
+
     async def rest_decide(hub: Hub, card_id: str, decision: Decision, version: int) -> Response:
         res = await hub.decide(card_id, decision, version)
         if res.card is None:
