@@ -161,6 +161,13 @@ class Seed(_Rec):
         return self
 
 
+class Files(_Rec):
+    """Files already in the knowledge base («Files» of Helmi Memory) before the first client."""
+
+    t: Literal["files"]
+    names: list[str] = Field(min_length=1)
+
+
 class Created(_Rec):
     """What exists under a new agent once it is created (their agent_id is set then)."""
 
@@ -198,7 +205,7 @@ class AgentEditRec(_Rec):
         return self
 
 
-Rec = Incoming | Command | Voice | Seed | AgentDraftRec | AgentEditRec
+Rec = Incoming | Command | Voice | Seed | Files | AgentDraftRec | AgentEditRec
 Record = Annotated[Rec, Field(discriminator="t")]
 _record = TypeAdapter[Rec](Record)
 
@@ -374,6 +381,10 @@ class ReplayIngest:
     async def seed(self) -> None:
         """Items and pending cards of every ``seed`` record, before the first client."""
         for r in self._records:
+            if isinstance(r, Files):  # FakeDrive in replay: the phone's P6 lists real rows
+                assert self.hub.memory is not None  # set by the app before the ingest
+                for name in r.names:
+                    await self.hub.memory.add_file(name, "application/pdf", b"%PDF-1.4 demo")
             if not isinstance(r, Seed):
                 continue
             now = self.hub.now()
