@@ -1,4 +1,4 @@
-# ruff: noqa: RUF001  # user-facing Russian strings
+# user-facing Russian strings
 """Phone page: a web page of the backend opened in the phone browser over an HTTPS tunnel.
 
 Sign-in: the laptop (``/m/link``, local only) shows a one-time link (QR); opening it on the phone
@@ -8,7 +8,6 @@ reach a log line (``k=`` is redacted in gateway.RedactTokenFilter).
 
 import asyncio
 import hashlib
-import json
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -19,37 +18,18 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from nod.gateway import Hub, require_local
 from nod.pages import page_head
+from nod.phone_pages import (
+    connections_page,
+    exclusions_page,
+    main_page,
+    privacy_page,
+    telegram_page,
+)
+from nod.phone_text import TEXT
 from nod.settings import Settings
-from nod.tg_web import qr_svg
+from nod.tg_web import PasswordRequest, qr_svg
 
 COOKIE = "helmi_phone"
-
-TEXT = {
-    "en": {
-        "tg": "Telegram",
-        "google": "Google",
-        "open_tg": "Open Telegram and allow",
-        "show_qr": "Show QR",
-        "google_btn": "Connect Google",
-        "no_tg": "Telegram is not available right now.",
-        "link_off": "No tunnel address. Start tools/tunnel.sh first.",
-        "link_hint": "Scan with the phone or open the link there. Valid for {n} min, once.",
-        "bad_link": "This link is used or expired. Get a new one on the laptop: /m/link.",
-        "no_session": "Open the link from the laptop page /m/link.",
-    },
-    "ru": {
-        "tg": "Telegram",
-        "google": "Google",
-        "open_tg": "Открыть Telegram и разрешить",
-        "show_qr": "Показать QR",
-        "google_btn": "Подключить Google",
-        "no_tg": "Telegram сейчас недоступен.",
-        "link_off": "Нет адреса туннеля. Сначала запусти tools/tunnel.sh.",
-        "link_hint": "Отсканируй телефоном или открой ссылку там. Действует {n} мин, один раз.",
-        "bad_link": "Ссылка уже использована или истекла. Новая на ноутбуке: /m/link.",
-        "no_session": "Открой ссылку со страницы ноутбука /m/link.",
-    },
-}
 
 
 def _h(token: str) -> str:
@@ -145,40 +125,6 @@ async def require_local_or_phone(request: Request) -> None:
             raise HTTPException(status_code=403) from None
 
 
-# ── page ─────────────────────────────────────────────────────────────────────
-def _page(lang: str) -> str:
-    x = TEXT[lang]
-    return (
-        page_head("Helmi")
-        + f"""<p>{x["tg"]} <span id="tg">○</span> · {x["google"]} <span id="gg">○</span></p>
-<p><button id="otg">{x["open_tg"]}</button></p>
-<p><a href="#" id="qr_a">{x["show_qr"]}</a></p><div id="qr"></div><p id="e" class="dim"></p>
-<p><button id="ogg">{x["google_btn"]}</button></p>
-<script>
-const NO_TG = {json.dumps(x["no_tg"])};
-const $ = (id) => document.getElementById(id);
-$("otg").onclick = () => {{ location.href = "/m/telegram/open"; }};
-$("ogg").onclick = () => {{ location.href = "/google/start"; }};
-$("qr_a").onclick = async (e) => {{
-  e.preventDefault();
-  const r = await fetch("/m/api/telegram/qr", {{method: "POST"}});
-  const j = r.ok ? await r.json() : {{}};
-  $("qr").innerHTML = j.qr_svg || ""; $("e").textContent = j.qr_svg ? "" : NO_TG;
-}};
-async function tick() {{
-  const r = await fetch("/m/api/status");
-  if (r.ok) {{
-    const s = await r.json();
-    $("tg").textContent = s.telegram ? "●" : "○"; $("gg").textContent = s.google ? "●" : "○";
-  }}
-  setTimeout(tick, 2000);
-}}
-tick();
-</script></body></html>
-"""
-    )
-
-
 async def _tg_url(request: Request) -> str | None:
     """Starts the QR login (idempotent) and waits briefly for its tg://login URL."""
     link = request.app.state.tg_link
@@ -201,6 +147,13 @@ def build_phone_router() -> APIRouter:
 
     def note(request: Request, key: str, status: int) -> HTMLResponse:
         return HTMLResponse(page_head("Helmi") + f"<p>{TEXT[lang(request)][key]}</p>", status)
+
+    def state(request: Request) -> tuple[bool, bool]:
+        """Real statuses: Telegram signed in, Google token present."""
+        return (
+            request.app.state.tg_link.connected,
+            request.app.state.settings.google_token_path.exists(),
+        )
 
     @r.get("/m/link", dependencies=[Depends(require_local)])
     async def link_page(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
@@ -234,7 +187,7 @@ def build_phone_router() -> APIRouter:
             return resp
         if not await _session_ok(hub, request.cookies.get(COOKIE)):
             return note(request, "no_session", 401)
-        return HTMLResponse(_page(lang(request)))
+        return HTMLResponse(main_page(lang(request), *state(request)))
 
     @guarded.get("/m/api/status")
     async def status(request: Request) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
@@ -243,6 +196,36 @@ def build_phone_router() -> APIRouter:
             "telegram": request.app.state.tg_link.connected,
             "google": s.google_token_path.exists(),
         }
+
+    @guarded.get("/m/connections")
+    async def connections(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        rules = await request.app.state.hub.rules.all()
+        blocked = sum(1 for v in rules.values() if v == "block")
+        return HTMLResponse(connections_page(lang(request), *state(request), blocked))
+
+    @guarded.get("/m/telegram")
+    async def telegram(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(telegram_page(lang(request), state(request)[0]))
+
+    @guarded.get("/m/exclusions")
+    async def exclusions(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(exclusions_page(lang(request)))
+
+    @guarded.get("/m/privacy")
+    async def privacy(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(privacy_page(lang(request)))
+
+    @guarded.get("/m/api/telegram/state")
+    async def tg_state(request: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
+        return {"state": request.app.state.tg_link.state}
+
+    @guarded.post("/m/api/telegram/password")
+    async def tg_password(body: PasswordRequest, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
+        """2FA step of the sign-in (F1-4): the password goes to Telegram, never to a log."""
+        link = request.app.state.tg_link
+        if not await link.submit_password(body.password.get_secret_value()):
+            return JSONResponse({"code": "bad_request", "message": "wrong password"}, 400)
+        return Response(status_code=204)
 
     @guarded.post("/m/api/telegram/qr")
     async def tg_qr(request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]

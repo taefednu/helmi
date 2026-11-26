@@ -1,0 +1,148 @@
+# ruff: noqa: RUF001  # Cyrillic is the point of the language checks
+"""Phone pages (phone-ux-v2 P1, P4, P5, P7, exclusions): text, statuses, language, 2FA."""
+
+import logging
+import re
+from collections.abc import Callable
+from pathlib import Path
+from typing import cast
+
+import pytest
+from fastapi.testclient import TestClient
+
+from nod.adapters.telegram import TelegramLink
+from nod.phone_text import TEXT
+from tests.fake_tg import FakeTg
+from tests.test_live import msg
+from tests.test_phone import issue, make
+from tests.test_series import Series
+from tests.test_series import make_series as make_series
+
+PAGES = ["/m", "/m/connections", "/m/telegram", "/m/exclusions", "/m/privacy"]
+
+
+def phone(tmp_path: Path, ui_lang: str = "en") -> TestClient:
+    c = make(tmp_path, ui_lang=ui_lang)
+    c.__enter__()
+    c.get(f"/m?k={issue(c)}")
+    return c
+
+
+def set_tg(c: TestClient, state: str) -> None:
+    c.app.state.tg_link.state = state  # type: ignore[attr-defined]
+
+
+def test_every_page_needs_the_session(tmp_path: Path) -> None:
+    with make(tmp_path) as c:
+        assert all(c.get(p).status_code == 401 for p in PAGES)
+        assert c.post("/m/api/telegram/password", json={"password": "x"}).status_code == 401
+        assert c.get("/m/api/telegram/state").status_code == 401
+
+
+# tz: F21-1
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_every_phone_page_renders_in_both_languages(tmp_path: Path, lang: str) -> None:
+    assert TEXT["en"].keys() == TEXT["ru"].keys()  # no key missing in either language
+    c = phone(tmp_path, ui_lang=lang)
+    try:
+        pages = {p: c.get(p).text for p in PAGES}
+        set_tg(c, "connected")
+        pages |= {p + "+tg": c.get(p).text for p in PAGES}
+    finally:
+        c.__exit__(None, None, None)
+    for name, html in pages.items():
+        assert html.startswith("<!doctype html>") and f'lang="{lang}"' in html, name
+        assert "KeyError" not in html and "{n}" not in html, name
+        cyr = re.search("[а-яА-ЯёЁ]", html)
+        assert (cyr is not None) == (lang == "ru"), name  # en page has no Cyrillic
+
+
+# tz: F1-1
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_telegram_page_says_what_it_does_before_the_button(tmp_path: Path, lang: str) -> None:
+    with phone(tmp_path, ui_lang=lang) as c:
+        html = c.get("/m/telegram").text
+    x = TEXT[lang]
+    button = html.index(x["open_tg"])
+    for k in ("tg_lead", "does", "doesnt"):
+        assert html.index(x[k]) < button
+    assert 'href="/m/telegram/open"' in html and x["show_qr"] in html
+
+
+# tz: F15-1
+def test_connections_statuses_are_real_and_unready_items_are_not_clickable(
+    tmp_path: Path,
+) -> None:
+    x = TEXT["en"]
+    with phone(tmp_path, ui_lang="en") as c:
+        off = c.get("/m/connections").text
+        assert off.count(x["off"]) == 1 and x["on"] not in off  # Telegram off, Google not linked
+        assert 'href="/google/start"' in off
+        tok = tmp_path / "secrets" / "google_token.json"
+        tok.parent.mkdir()
+        tok.write_text("{}")
+        set_tg(c, "connected")
+        on = c.get("/m/connections").text
+        assert on.count(x["on"]) == 2 and x["off"] not in on and "/google/start" not in on
+        # web search, Gmail, Notion, own MCP: greyed «soon», no link, no connect button
+        soon = re.findall(r'<details class="card grey">(.*?)</details>', on, re.S)
+        assert len(soon) == 4 and all(x["soon"] in s and "href" not in s for s in soon)
+        assert all(x[k] in "".join(soon) for k in ("web", "gmail", "notion", "mcp"))
+        assert "<button" not in on
+
+
+# tz: F15-1
+def test_main_page_unready_parts_are_greyed_and_first_run_shows_steps(tmp_path: Path) -> None:
+    x = TEXT["en"]
+    with phone(tmp_path, ui_lang="en") as c:
+        first = c.get("/m").text
+        assert x["step1"] in first and x["step3"] in first and 'class="pause"' not in first
+        set_tg(c, "connected")
+        main = c.get("/m").text
+    assert main.count('class="pause"') == 2 and x["agent_inbox"] in main
+    for k in ("new_agent", "templates", "kb"):
+        grey = re.search(rf'<span class="card grey row"><span>{re.escape(x[k])}</span>', main)
+        assert grey is not None, k
+        assert not re.search(rf"<a[^>]*>[^<]*{re.escape(x[k])}", main), k  # never a link
+
+
+# tz: F16-2
+def test_exclusions_page_calls_the_chat_and_rule_api(tmp_path: Path) -> None:
+    with phone(tmp_path, ui_lang="en") as c:
+        html = c.get("/m/exclusions").text
+    assert "/m/api/chats?q=" in html and "/rule" in html and TEXT["en"]["excl_off"] in html
+    assert 'type="search"' in html
+
+
+# tz: F1-4
+def test_2fa_password_goes_to_telegram_and_never_to_a_log(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    fake = FakeTg()
+    fake.password = "s3cret-pw"
+    with phone(tmp_path) as c:
+        link = TelegramLink(fake)
+        link.state = "password"
+        c.app.state.tg_link = link  # type: ignore[attr-defined]
+        assert c.get("/m/api/telegram/state").json() == {"state": "password"}
+        bad = c.post("/m/api/telegram/password", json={"password": "s3cret-wrong"})
+        assert bad.status_code == 400 and "s3cret" not in bad.text
+        ok = c.post("/m/api/telegram/password", json={"password": "s3cret-pw"})
+        assert ok.status_code == 204 and link.connected
+    assert "s3cret" not in caplog.text
+
+
+# tz: F1-5
+def test_reconnecting_telegram_does_not_duplicate_subscriptions(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    link = cast("TelegramLink", s.client.app.state.tg_link)  # type: ignore[attr-defined]
+    for _ in range(2):  # a repeated sign-in event, then a full restart of the link
+        s.client.portal.call(link.start)  # pyright: ignore[reportOptionalMemberAccess]
+    assert len(s.tg.handlers) == 1 and len(s.tg.typing_handlers) == 1
+    s.deliver(msg(msg_id=1, text="hi"))
+    s.clock.t = 30
+    s.close()
+    assert len(s.queue()) == 1  # one message, one card
