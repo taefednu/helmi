@@ -187,13 +187,14 @@ interface Receipt {           // чек «что ушло» (F4, S8) — соб�
 | `card.decide` | `decision` += `'retry'` — только для `failed` с `retry`; создаёт новое исполнение с тем же текстом через окно отмены |
 | `client.state` | `{ foreground: boolean }` — Helmi открыт на очках; пока `true`, бот не шлёт уведомления (F3-3) |
 | `audio.start` | `purpose` += `'agent'` — удержание внутри агента: `{ purpose: 'agent', agent_id, item_id?: string }` → «сказать иначе» для дела или правка агента (F18, F7-4) |
+| `item.act` | `{ item_id }` — тап по ▶ на S7 у дела без `card_id` (например, `waiting` + «Напомнить им сейчас?»): бэкенд запускает агента, тот готовит карточку; ответ — `item.upsert` (`needs_you` + `card_id`). Ручной тап не считается в лимит пинков F17-1 |
 
 | REST | |
 |---|---|
 | `GET /api/receipts/{id}` | `Receipt` (Bearer); нет такого — 404 `{code: 'unknown_receipt'}` |
 | `GET /google/start` → 302 Google, `GET /google/callback` | OAuth (F8), только с машины бэкенда или через туннель; scopes ровно `calendar.events`, `calendar.readonly`, `drive.file` |
 
-Хранение (NF-4): `items`, `agents`, `receipts` — в SQLite; в `items` и `receipts` нет сырого текста собеседников (INV-5), только фразы агента и собственный исходящий текст.
+Хранение (NF-4): `items`, `agents`, `receipts` — в SQLite (служебные таблицы бэкенда `errands`, `nudges` — не на проводе); в `items` и `receipts` нет сырого текста собеседников (INV-5), только фразы агента и собственный исходящий текст.
 
 ## Изменения v1
 
@@ -220,3 +221,4 @@ interface Receipt {           // чек «что ушло» (F4, S8) — соб�
 | — | v2 CP1.5 (26.11): `Card.preview` без бюджета 140 — целиком, до 4096 (лимит Telegram); обрезка запрещена (`spec-v2.md` §0.3), очки листают. Новый тип `Item` (S6/S7) — пока только моки очков, на проводе с CP2 |
 | — | v2 CP1.5 (26.11): `Card.incoming?` — текст входящей серии для S2 (≤ 6 строк целиком, длиннее — «… ещё N строк» и свайп). Не хранится (INV-5), после перезапуска бэкенда отсутствует |
 | — | v2 CP1.5 (26.11): `Card.has_voice?` (не хранится), `Item.with?` (шапка S7) |
+| — | v2 CP2 (26.11): `audio.start {purpose:'agent'}` без `item_id` → `bad_request` (правка самого агента — CP4). Карточка дела пропущена/устарела → дело `waiting`, `card_id` снят. `item.act` для дела без карточки |
