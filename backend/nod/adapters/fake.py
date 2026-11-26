@@ -49,6 +49,10 @@ class FakeTelegram(_Fake):
 
 
 class FakeCalendar(_Fake):
+    def __init__(self, fail_on: set[str] | None = None) -> None:
+        super().__init__(fail_on)
+        self.busy_slots: list[tuple[datetime, datetime]] = []  # what ``busy`` answers
+
     async def create_event(
         self, title: str, start: datetime, end: datetime, attendees: list[str] | None
     ) -> str:
@@ -57,4 +61,4 @@ class FakeCalendar(_Fake):
 
     async def busy(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
         self._rec("busy", start, end)
-        return []
+        return [(a, b) for a, b in self.busy_slots if a < end and b > start]

@@ -33,6 +33,9 @@ def lock_session(path: Path) -> None:
             f.chmod(0o600)
 
 
+DIALOGS_SCAN = 300  # dialogs looked through when the user names a person
+
+
 class TgFloodWait(Exception):
     def __init__(self, seconds: int) -> None:
         super().__init__("flood wait")
@@ -129,6 +132,9 @@ class TgClient(Protocol):
     async def chat_info(self, chat_id: str) -> ChatInfo: ...
     async def is_archived(self, chat_id: str) -> bool: ...
     async def title(self, chat_id: str) -> str: ...
+    async def find_chats(self, name: str) -> list[tuple[str, str]]:
+        """Dialogs whose title contains ``name`` (case-insensitive): (marked chat id, title)."""
+        ...
     async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int: ...
     async def send_link(self, chat_id: str, url: str, text: str | None) -> int: ...
     async def my_recent_texts(self, chat_id: str, limit: int, scan: int) -> list[str]:
@@ -303,6 +309,16 @@ class TelethonClient:
 
     async def title(self, chat_id: str) -> str:
         return utils.get_display_name(await self._c.get_entity(_peer(chat_id)))
+
+    async def find_chats(self, name: str) -> list[tuple[str, str]]:
+        want = name.strip().lower()
+        out: list[tuple[str, str]] = []
+        if not want:
+            return out
+        async for d in self._c.iter_dialogs(limit=DIALOGS_SCAN):
+            if want in (d.name or "").lower():
+                out.append((str(utils.get_peer_id(d.entity)), d.name))
+        return out
 
     async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int:
         try:

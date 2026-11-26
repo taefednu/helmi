@@ -61,6 +61,7 @@ class FakeTg:
         self.photo_hangs = False  # download_photo never returns
         self.photos: dict[tuple[str, int], bytes] = {}  # (chat id, msg id) -> photo bytes
         self.photo_calls: list[tuple[str, int, int]] = []  # (chat_id, msg_id, max_bytes)
+        self.dialogs: list[tuple[str, str]] = []  # (marked chat id, title) for find_chats
         self.history: dict[str, list[RecentMessage]] = {}  # chat id -> messages, oldest first
         self.range_calls: list[tuple[str, int, int, int]] = []  # (chat_id, first, last, limit)
         self.typing_handlers: list[Callable[[str], Awaitable[None]]] = []
@@ -121,6 +122,9 @@ class FakeTg:
 
     async def title(self, chat_id: str) -> str:
         return f"title-{chat_id}"
+
+    async def find_chats(self, name: str) -> list[tuple[str, str]]:
+        return [d for d in self.dialogs if name.strip().lower() in d[1].lower()]
 
     async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int:
         if self.floods:
