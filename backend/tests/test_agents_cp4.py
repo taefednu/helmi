@@ -150,7 +150,7 @@ async def test_every_limited_field_of_a_draft_is_fitted_never_rejected() -> None
     qq = d.questions[0]
     assert utf16_len(qq.text) <= 60 and len(qq.options) == 3
     assert all(utf16_len(o.label) <= 20 for o in qq.options)
-    assert utf16_len(d.understood.where) <= 46 and utf16_len(d.understood.calls) <= 46
+    assert utf16_len(d.understood.where) <= 46 and utf16_len(d.understood.calls) <= 92
     assert "at most 46 characters" in DRAFT_SYSTEM  # the model is asked first
 
 
@@ -1050,3 +1050,12 @@ def test_the_inbox_switch_is_the_global_pause_and_a_custom_pause_stays_its_own(
     assert hub.agent == "live" and restart().agent == "live"  # its own flag pauses only itself
     tiles = {t["id"]: t.get("paused") for t in s.client.get("/m/api/agents").json()}
     assert tiles == {"inbox": None, "errands": None, aid: True}
+
+
+def test_a_long_calling_condition_is_kept_on_two_lines_not_cut_at_one() -> None:
+    """S11 (gate CP5 UX): "calls" is a prefix + the user's condition; it may take two lines."""
+    from nod.agent.spec import Understood
+
+    cond = "Зову тебя: когда клиент просит скидку или новый срок сдачи"  # 58 > 46
+    u = Understood(where="Все личные чаты", does="Отвечаю", calls=cond)
+    assert u.calls == cond

@@ -127,7 +127,7 @@ export const AgentSpec = z.object({
 export const Understood = z.object({
   where: z.string().max(46),
   does: z.string().max(46),
-  calls: z.string().max(46),
+  calls: z.string().max(92), // a prefix + the user's condition: S11 wraps it to 2 lines
 })
 
 export const DraftAssumed = z.enum([

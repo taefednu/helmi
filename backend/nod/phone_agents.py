@@ -148,6 +148,9 @@ const patch = async (b) => { if (await call("PATCH", A, b)) location.reload(); }
 const rules = () => [...document.querySelectorAll("[data-rule]")].map((e) => e.dataset.rule);
 const show = (id, on) => { $(id).hidden = !on; };
 setTimeout(() => { const t = $("toast"); if (t) t.remove(); }, 4000);
+// dates come in UTC ISO; show them in the browser's time zone and the page language
+document.querySelectorAll("time[datetime]").forEach((t) => { t.textContent = new Date(t.dateTime)
+  .toLocaleString(document.documentElement.lang, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); });
 $("iedit").onclick = () => { show("iform", true); show("ibox", false); };
 $("icancel").onclick = () => { show("iform", false); show("ibox", true); };
 $("isave").onclick = () => patch({instruction: $("ita").value.trim()});
@@ -192,14 +195,14 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
     )
     hist = "".join(
         f'<div class="card"><b>«{escape(h["summary"])}»</b><br>'
-        f'<small class="dim">{escape(str(h["at"])[:16].replace("T", " "))} · '
+        f'<small class="dim"><time datetime="{escape(str(h["at"]))}"></time> · '
         f"{x['src_' + str(h['source'])]}</small>"
         f'<button class="ghost" data-back="{escape(h["id"])}">{x["rollback"]}</button></div>'
         for h in d["history"]
     )
     errands = "".join(
         f'<div class="card"><b>{escape(i["title"])}</b><br><small class="dim">'
-        f"{x['st_' + str(i['state'])]} · {escape(str(i['updated_at'])[:16].replace('T', ' '))}"
+        f"{x['st_' + str(i['state'])]} · <time datetime=\"{escape(str(i['updated_at']))}\"></time>"
         "</small></div>"
         for i in d.get("recent_items", [])
     )

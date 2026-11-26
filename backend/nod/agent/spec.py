@@ -20,6 +20,7 @@ from nod.phrases import t
 from nod.schemas import IconKey, utf16_len
 
 NAME_MAX, TOAST_MAX, UNDERSTOOD_MAX = 20, 46, 46  # UTF-16 units, as the glasses count
+CALLS_MAX = 2 * UNDERSTOOD_MAX  # "calls" = a prefix + the user's condition: 2 lines on S11
 QUESTIONS_MAX = 2  # F11-4
 DisplayMode = Literal["cards", "compact", "prompter"]
 Section = Literal["about", "style", "people", "projects", "agents"]
@@ -93,12 +94,17 @@ class Understood(_M):
 
     where: str = Field(max_length=UNDERSTOOD_MAX)
     does: str = Field(max_length=UNDERSTOOD_MAX)
-    calls: str = Field(max_length=UNDERSTOOD_MAX)
+    calls: str = Field(max_length=CALLS_MAX)
 
-    @field_validator("where", "does", "calls", mode="before")
+    @field_validator("where", "does", mode="before")
     @classmethod
     def _fit(cls, v: object) -> object:
         return fit_words(v, UNDERSTOOD_MAX) if isinstance(v, str) else v
+
+    @field_validator("calls", mode="before")
+    @classmethod
+    def _fit_calls(cls, v: object) -> object:
+        return fit_words(v, CALLS_MAX) if isinstance(v, str) else v
 
 
 def scope_line(lang: str, scope: Scope, unresolved: list[str] | None = None) -> str:

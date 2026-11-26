@@ -154,7 +154,8 @@ def test_agent_page_shows_history_with_rollback_and_the_editable_parts(tmp_path:
         html = c.get("/m/agents/clients").text
     assert html.count('data-back="') == 2 and 'data-back="h2"' in html
     assert "Be dry, no apologies" in html and x["src_glasses"] in html and x["src_phone"] in html
-    assert x["rollback"] in html and "2026-11-25 18:30" in html
+    assert x["rollback"] in html and '<time datetime="2026-11-25T18:30:00+00:00"></time>' in html
+    assert "2026-11-25 18:30" not in html  # no raw UTC on the page: JS shows local time
     assert "working · created by voice" in html
     assert "Answer prices briefly." in html and x["change"] in html
     assert html.count("data-rule=") == 2 and html.count("data-del=") == 2
@@ -214,7 +215,8 @@ def test_agent_page_lists_recent_errands_or_says_there_are_none(tmp_path: Path, 
         empty = c.get("/m/agents/clients").text
     assert x["h_items"] in full and x["h_items"] in empty
     assert "Quote &lt;b&gt;" in full and "Invoice" in full  # escaped
-    assert x["st_needs_you"] in full and x["st_done"] in full and "2026-11-26 10:05" in full
+    assert x["st_needs_you"] in full and x["st_done"] in full
+    assert '<time datetime="2026-11-26T10:05:00+00:00"></time>' in full
     assert x["items_none"] in empty and x["items_none"] not in full
 
 
