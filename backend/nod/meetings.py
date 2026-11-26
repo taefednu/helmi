@@ -6,6 +6,7 @@ correspondent; nothing is sent here (INV-1). The bot notification is the usual o
 ``needs_you`` and the hub's notifier stays quiet while Helmi is open on the glasses (F10-2)."""
 
 import logging
+import re
 from datetime import datetime, timedelta
 from itertools import groupby
 from math import ceil
@@ -26,17 +27,26 @@ log = logging.getLogger(__name__)
 PREFIX = "meet:"  # item id: meet:<event id>:<chat id>, so a restart never makes a second card
 
 
+def _word(w: str, hay: str) -> bool:
+    return re.search(rf"\b{re.escape(w)}\b", hay) is not None
+
+
 def _knows(ev: CalEvent, who: str) -> bool:
     """Is this correspondent at the meeting?
 
     ponytail: no stable link between a calendar attendee and a Telegram chat exists (attendees are
     names or emails), so the promise counterpart's name, or its first word of 3+ letters, is looked
-    for in the attendees and the title. A namesake can match; add a name <-> email map in the
+    for as a whole word among the attendees ("Ali" is not "Alina"), and only the full name in the
+    title ("Dan" is not "Dance class"). A namesake can match; add a name <-> email map in the
     people notes if it bites."""
-    hay = " ".join([*ev.attendees, ev.title]).casefold()
-    words = who.split()
-    first = words[0] if words else ""
-    return who.casefold() in hay or (len(first) >= 3 and first.casefold() in hay)
+    name, who_words = who.casefold().strip(), who.split()
+    first = who_words[0].casefold() if who_words else ""
+    people = " ".join(ev.attendees).casefold()
+    return bool(name) and (
+        _word(name, ev.title.casefold())
+        or _word(name, people)
+        or (len(first) >= 3 and _word(first, people))
+    )
 
 
 class Meetings:
@@ -61,7 +71,9 @@ class Meetings:
             lead = now + timedelta(minutes=self._s.meeting_lead_minutes)
             # the port's end is exclusive and a card is due at exactly lead: ask a minute more
             events = await self.hub.ports.calendar.upcoming(now, lead + timedelta(minutes=1))
-            events = [ev for ev in events if ev.start <= lead]
+            await self._close_notes(events, now)
+            # Google also returns an event already under way: a card is for the coming ones only
+            events = [ev for ev in events if now <= ev.start <= lead]
             open_ = [p for p in await self.store.all() if p.state in ("open", "overdue")]
             for ev in events:
                 hers = sorted((p for p in open_ if _knows(ev, p.counterpart)), key=_chat)
@@ -69,6 +81,18 @@ class Meetings:
                     await self._card(ev, chat_id, list(group), now)
         except Exception as e:
             log.warning("meetings tick failed: %s", type(e).__name__)
+
+    async def _close_notes(self, events: list[CalEvent], now: datetime) -> None:
+        """A meeting item with nothing to tap (a note, a skipped or failed card) is done once the
+        meeting has started (or is gone from the calendar): never an item that does nothing."""
+        coming = {ev.id for ev in events if ev.start > now}
+        for it in await self.hub.items.by_agent("errands"):
+            if not self.owns(it) or it.card_id or it.state not in ("waiting", "failed"):
+                continue
+            if it.id.removeprefix(PREFIX).rsplit(":", 1)[0] in coming:
+                continue
+            done = {"state": "done", "line": t(self._s.ui_lang, "meet_done"), "ask": None}
+            await self.hub.item_put(it.model_copy(update={**done, "updated_at": now}))
 
     async def _card(self, ev: CalEvent, chat_id: str, ps: list[Promise], now: datetime) -> None:
         lang, item_id = self._s.ui_lang, f"{PREFIX}{ev.id}:{chat_id}"
@@ -123,7 +147,7 @@ class Meetings:
                     "with": display.fit(who, ITEM_WITH_MAX),
                     "title": display.fit(t(lang, "meet_title", n=who), ITEM_TITLE_MAX),
                     "line": display.fit(t(lang, "meet_line", m=mins), ITEM_LINE_MAX),
-                    "state": "needs_you",
+                    "state": "needs_you" if card else "waiting",  # a note has nothing to tap
                     "was": body,
                     "now": body,
                     "ask": t(lang, "meet_ask", n=who) if card else None,

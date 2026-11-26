@@ -59,6 +59,12 @@ def utf16_len(text: str) -> int:
     return len(text.encode("utf-16-le")) // 2
 
 
+def link_body(text: str | None, url: str) -> str:
+    """What Telegram gets for a shared link: the one place that decides it, so the preview the user
+    approves, the send and the receipt agree byte for byte (INV-8)."""
+    return f"{text}\n{url}" if text else url
+
+
 class Card(_Model):
     id: str  # ulid
     version: int = Field(ge=1)

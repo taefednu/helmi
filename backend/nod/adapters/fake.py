@@ -77,7 +77,7 @@ class FakeCalendar(_Fake):
 
     async def upcoming(self, start: datetime, end: datetime) -> list[CalEvent]:
         self._rec("upcoming", start, end)
-        return [e for e in self.events if start <= e.start < end]
+        return [e for e in self.events if e.end > start and e.start < end]  # as Google: by END
 
 
 class FakeDrive(_Fake):

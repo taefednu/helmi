@@ -36,6 +36,7 @@ from nod.schemas import (
     Item,
     TgSendLink,
     TgSendMessage,
+    link_body,
 )
 from nod.settings import Settings
 
@@ -243,8 +244,8 @@ _T: dict[str, dict[str, str]] = {
         "file_ask": "Send it?",
         "nofile_line": "No file on Drive",
         "nofile_now": "Couldn't find the file.",
-        "late_line": "Due, and no word",
-        "late_now": "The time has come and there is no answer.",
+        "late_line": "Due now",
+        "late_now": "The time has come.",
         "late_ask": "Remind them?",
         "snooze_ask": "Remind me in an hour?",
         "snoozed_line": "Will remind at {t}",
@@ -264,8 +265,8 @@ _T: dict[str, dict[str, str]] = {
         "file_ask": "Отправить?",
         "nofile_line": "Файла нет на Диске",
         "nofile_now": "Файл не нашёл.",
-        "late_line": "Срок пришёл, ответа нет",
-        "late_now": "Срок пришёл, а ответа нет.",
+        "late_line": "Срок пришёл",
+        "late_now": "Срок пришёл.",
         "late_ask": "Напомнить?",
         "snooze_ask": "Напомнить себе через час?",
         "snoozed_line": "Напомню в {t}",
@@ -308,7 +309,11 @@ class Promises:
                 return
             if (due := resolve_due(f, direction, now, self._s)) is None:
                 return
-            words = [w.strip() for w in f.keywords if w.strip()][:KEYWORDS_MAX]
+            cap = self._s.promise_keyword_max  # INV-5: one short word, never a piece of the text
+            words = [
+                w for w in (w.strip() for w in f.keywords) if w and " " not in w and len(w) <= cap
+            ]
+            words = words[:KEYWORDS_MAX]
             made = await self.store.add(
                 Promise(
                     str(ULID()), direction, chat_id, counterpart, what, words, due, "open", msg_id
@@ -342,6 +347,8 @@ class Promises:
                     await self._surface(fresh, now)
                 except Exception as e:  # one broken promise must not hide the others
                     log.error("promise %s not surfaced: %s", p.id, type(e).__name__)
+                    due = now + timedelta(minutes=self._s.promise_snooze_minutes)
+                    await self.store.save(replace(fresh, state="open", due_at=due))  # not stuck
 
     async def _find_file(self, p: Promise) -> tuple[str, str] | None:
         mem = self.hub.memory
@@ -379,7 +386,7 @@ class Promises:
                 kind="tg.send_link", chat_id=p.chat_id, chat_title=p.counterpart, url=url,
                 text=t["from_file"],
             )  # fmt: skip
-            preview = f"{t['from_file']} {url}"
+            preview = link_body(t["from_file"], url)
         elif p.direction == "mine":
             body, line, ask, preview = t["nofile_now"], t["nofile_line"], t["snooze_ask"], ""
         else:

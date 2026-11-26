@@ -281,6 +281,20 @@ async def test_inv5_no_message_text_in_the_table_or_the_logs(
     assert CANARY not in dump and CANARY not in caplog.text
 
 
+# tz: INV-5
+async def test_inv5_an_echo_in_what_or_keywords_is_not_stored(make: Callable[..., Any]) -> None:
+    e: Env = await make()
+    echo = f"акты будут {CANARY} в пятницу"
+    e.verdicts = [
+        found(what="x" * 50 + CANARY, keywords=[echo, CANARY.replace(" ", "") * 4, "deck"])
+    ]
+    (p,) = await e.out(text=echo)
+    assert p.keywords == ["deck"] and len(p.what) <= 46
+    async with e.db.execute("SELECT * FROM promises") as cur:
+        dump = json.dumps([dict(r) for r in await cur.fetchall()], default=str)
+    assert CANARY not in dump
+
+
 @pytest.mark.parametrize(
     "kw",
     [
@@ -351,6 +365,17 @@ async def test_inv6_incoming_outside_the_policy_never_reaches_the_detector(
     # control: the spy is live, an allowed chat does reach it
     assert len(await e.incoming("акты будут в пятницу", msg_id=77)) == 1
     assert [d for d, _ in e.calls] == ["theirs"]
+
+
+# tz: F9-2
+async def test_incoming_in_an_allowlisted_group_is_not_read_for_promises(
+    make: Callable[..., Any],
+) -> None:
+    e: Env = await make(group_allowlist="9")
+    e.verdicts = [found(), found()]
+    assert await e.incoming("акты будут в пятницу", chat=ChatInfo("group", 9, -9)) == []
+    assert e.calls == []  # a nudge card would otherwise be proposed into a group
+    assert len(await e.incoming("акты будут в пятницу", msg_id=77)) == 1  # private: read
 
 
 # tz: INV-7

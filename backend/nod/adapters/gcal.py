@@ -118,10 +118,12 @@ class GoogleCalendar:
             at = e.get("start", {}).get("dateTime")  # all-day events have only "date": skipped
             if e.get("status") == "cancelled" or not at:
                 continue
+            until = e.get("end", {}).get("dateTime", at)
             who = [a.get("displayName") or a.get("email", "") for a in e.get("attendees", [])]
             out.append(
                 CalEvent(
-                    e["id"], e.get("summary", ""), datetime.fromisoformat(at), [w for w in who if w]
+                    e["id"], e.get("summary", ""), datetime.fromisoformat(at),
+                    datetime.fromisoformat(until), [w for w in who if w],
                 )
             )
         return out

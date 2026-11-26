@@ -16,6 +16,7 @@ from nod.adapters.tg_client import (
     WrongPassword,
 )
 from nod.chat_policy import ChatInfo
+from nod.schemas import link_body
 
 
 class FakeQr:
@@ -149,7 +150,7 @@ class FakeTg:
         return len(self.sent)
 
     async def send_link(self, chat_id: str, url: str, text: str | None) -> int:
-        return await self.send_text(chat_id, f"{text} {url}", None)
+        return await self.send_text(chat_id, link_body(text, url), None)
 
     async def my_recent_texts(self, chat_id: str, limit: int, scan: int) -> list[str]:
         self.lookups.append(chat_id)

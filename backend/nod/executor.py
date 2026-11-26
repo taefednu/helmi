@@ -25,6 +25,7 @@ from nod.schemas import (
     Receipt,
     TgSendLink,
     TgSendMessage,
+    link_body,
     utf16_len,
 )
 from nod.settings import get_settings
@@ -119,7 +120,7 @@ async def _run(action: Action, ports: Ports, key: str) -> tuple[str, _Draft | No
             "tg.message", action.chat_title, action.text, ref
         )
     ref = str(await ports.telegram.send_link(action.chat_id, action.url, action.text))
-    body = f"{action.text}\n{action.url}" if action.text else action.url  # as Telegram got it
+    body = link_body(action.text, action.url)  # as Telegram got it
     if utf16_len(body) > PREVIEW_MAX:  # sent already: the receipt must not vanish, so cut the text
         room = max(PREVIEW_MAX - utf16_len(action.url) - 1, 0) * 2
         head = (action.text or "").encode("utf-16-le")[:room].decode("utf-16-le", "ignore")
