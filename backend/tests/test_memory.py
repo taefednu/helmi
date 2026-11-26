@@ -160,7 +160,7 @@ async def test_access_switched_off_after_build_stops_the_tool(db: aiosqlite.Conn
 
 
 async def test_read_emits_steps(db: aiosqlite.Connection) -> None:  # F13-3 backend part
-    for lang, step in (("ru", "читаю „Проекты“…"), ("en", "reading “Projects”…")):
+    for lang, step in (("ru", "читаю «Проекты»…"), ("en", "reading “Projects”…")):
         steps: list[str] = []
 
         async def on_step(t: str, steps: list[str] = steps) -> None:

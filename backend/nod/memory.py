@@ -46,7 +46,7 @@ _T: dict[str, dict[str, Any]] = {
             "about": "Кто я, чем занимаюсь, что важно знать обо мне.\n",
             "style": "Как я пишу людям: тон, длина, словечки.\n",
         },
-        "step": "читаю „{name}“…",
+        "step": "читаю «{name}»…",
     },
     "en": {
         "root": "Helmi Memory",
@@ -246,7 +246,7 @@ class Memory:
         """Text of one section (all Docs of a folder, joined), cut to memory_read_max_chars.
         `people` yields only the Doc mapped to ``chat_id`` (the run's chat), never the rest of the
         folder and never by name: a message must not be able to pull notes about other people.
-        ``on_step`` gets «читаю „Проекты“…» before the slow part (F13-3)."""
+        ``on_step`` gets "читаю «Проекты»…" before the slow part (F13-3)."""
         if section not in SECTIONS:
             raise KeyError(section)
         if on_step:
