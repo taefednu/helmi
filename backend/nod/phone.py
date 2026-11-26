@@ -113,6 +113,13 @@ async def _session_ok(hub: Hub, token: str | None) -> bool:
 async def require_phone(request: Request) -> None:
     if not await _session_ok(request.app.state.hub, request.cookies.get(COOKIE)):
         raise HTTPException(status_code=401)
+    origin = request.headers.get("origin")  # CSRF guard: a write from another site is refused
+    if (
+        request.method not in ("GET", "HEAD", "OPTIONS")
+        and origin is not None
+        and urlsplit(origin).netloc != request.headers.get("host", "")
+    ):
+        raise HTTPException(status_code=403)
 
 
 async def require_local_or_phone(request: Request) -> None:

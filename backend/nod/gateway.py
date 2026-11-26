@@ -889,6 +889,13 @@ async def require_local(request: Request) -> None:
         raise HTTPException(status_code=403)
 
 
+async def reject_tunnel(request: Request) -> None:
+    """Pairing start is open to any client, so it must not be reachable through the tunnel
+    (requests there also arrive from loopback; the tunnel adds these headers)."""
+    if "cf-connecting-ip" in request.headers or "x-forwarded-for" in request.headers:
+        raise HTTPException(status_code=403)
+
+
 class CommandRequest(BaseModel):
     text: str
 
@@ -938,7 +945,7 @@ def build_router() -> tuple[APIRouter, APIRouter]:
     async def pair_page() -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
         return HTMLResponse(PAIR_PAGE)
 
-    @public.post("/api/pair/start")
+    @public.post("/api/pair/start", dependencies=[Depends(reject_tunnel)])
     async def pair_start(hub: HubDep, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
         st = await hub.pair_start(request.client.host if request.client else "")
         return _err(503, "internal", "too many pairings") if st is None else JSONResponse(st)
