@@ -101,3 +101,11 @@ async def test_send_timeout_leaves_no_dead_card_id_and_offers_remind(make: Any) 
 async def test_retryable_send_failure_keeps_the_card_id(make: Any) -> None:
     it = await _send_fails(make, RuntimeError("net"))
     assert it.state == "failed" and it.card_id is not None and it.ask is None
+
+
+async def test_two_concurrent_reminds_make_one_run(make: Any) -> None:
+    env = await make(*nudge_script(2))
+    (e,) = await env.waiting(1, T0)
+    a, b = await asyncio.gather(env.errands.remind(e.item_id), env.errands.remind(e.item_id))
+    assert sorted([bool(a), bool(b)]) == [False, True]
+    assert len(await env.hub.queue.active()) == 1 and len(env.client.messages.calls) == 1

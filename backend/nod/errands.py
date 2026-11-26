@@ -456,11 +456,17 @@ class Errands:
     async def remind(self, item_id: str) -> bool:
         """Tap on an item without a card: the same follow-up as a nudge, not counted in F17-1.
         False: nothing to start (no errand, a card already, finished, paused)."""
-        item, e = await self.hub.items.get(item_id), await self.store.get(item_id)
-        if item is None or e is None or item.card_id or item.state not in ("waiting", "failed"):
+        e = await self.store.get(item_id)
+        if e is None:
             return False
-        async with self._lock(e.chat_id):
-            if self.hub.agent == "paused":
+        async with self._lock(e.chat_id):  # checked inside: a second tap waits and finds a card
+            item = await self.hub.items.get(item_id)
+            if (
+                item is None
+                or item.card_id
+                or item.state not in ("waiting", "failed")
+                or self.hub.agent == "paused"
+            ):
                 return False
             await self.store.mark_nudged(item_id, self.hub.now())  # the tap is the reminder
             await self._propose(
