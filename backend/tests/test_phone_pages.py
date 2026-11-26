@@ -41,10 +41,16 @@ def test_every_page_needs_the_session(tmp_path: Path) -> None:
         assert c.get("/m/api/telegram/state").status_code == 401
 
 
+def google_on(tmp_path: Path) -> None:
+    (tmp_path / "secrets").mkdir(exist_ok=True)
+    (tmp_path / "secrets" / "google_token.json").write_text("{}")  # the page only checks presence
+
+
 # tz: F21-1
 @pytest.mark.parametrize("lang", ["en", "ru"])
 def test_every_phone_page_renders_in_both_languages(tmp_path: Path, lang: str) -> None:
     assert TEXT["en"].keys() == TEXT["ru"].keys()  # no key missing in either language
+    google_on(tmp_path)  # the memory page with its «Files» block (button, drop zone, script)
     c = phone(tmp_path, ui_lang=lang)
     try:
         pages = {p: c.get(p).text for p in PAGES}

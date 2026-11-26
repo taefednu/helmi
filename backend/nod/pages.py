@@ -23,6 +23,8 @@ margin-top:.4rem;cursor:pointer}
 button:hover{background:#0f0;color:#000}
 #qr svg{display:block;width:300px;height:300px;margin:1rem 0;background:#fff}
 [hidden]{display:none}
+.drop{border:2px dashed #333;border-radius:12px;padding:1rem;margin:.6rem 0;text-align:center}
+.drop.over{border-color:#2bc952}
 """.strip()
 
 
@@ -54,6 +56,8 @@ nav{display:flex;flex-wrap:wrap;gap:.4rem 1rem;margin-top:2rem}
 summary{cursor:pointer;list-style:none}
 #qr svg{display:block;width:260px;height:260px;margin:1rem 0;background:#fff}
 [hidden]{display:none}
+.drop{border:2px dashed #333;border-radius:12px;padding:1rem;margin:.6rem 0;text-align:center}
+.drop.over{border-color:#2bc952}
 """.strip()
 
 

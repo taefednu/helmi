@@ -9,7 +9,6 @@ reaches a log line.
 import json
 import logging
 import uuid
-from collections.abc import Sequence
 from typing import Any
 
 import httpx
@@ -92,17 +91,17 @@ class GoogleDrive:
         return [(str(f["id"]), str(f.get("name", ""))) for f in r.json().get("files", [])]
 
     async def find(
-        self, name: str, exclude_parents: Sequence[str] = ()
+        self, name: str, parent: str, limit: int = 10
     ) -> list[tuple[str, str, str]]:
         esc = name.replace("\\", "\\\\").replace("'", "\\'")  # the name is model output
-        q = f"name contains '{esc}' and mimeType!='{FOLDER}' and trashed=false"
-        for pid in exclude_parents:  # ids of our own folders, never user input
-            q += f" and not '{pid}' in parents"
+        q = f"'{parent}' in parents and mimeType!='{FOLDER}' and trashed=false"  # our own id
+        if name:
+            q = f"name contains '{esc}' and " + q
         r = await self._call(
             "GET", f"{API}/files",
             params={
                 "q": q, "fields": "files(id,name,webViewLink)", "orderBy": "modifiedTime desc",
-                "pageSize": "10",
+                "pageSize": str(limit),
             },
         )  # fmt: skip
         return [
@@ -110,6 +109,24 @@ class GoogleDrive:
             for f in r.json().get("files", [])
             if f.get("webViewLink")
         ]
+
+    async def upload_file(
+        self, name: str, mime: str, data: bytes, parent: str
+    ) -> tuple[str, str]:
+        b = uuid.uuid4().hex
+        meta = json.dumps({"name": name, "parents": [parent]})
+        head = f"--{b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n"
+        body = (
+            head.encode() + f"--{b}\r\nContent-Type: {mime}\r\n\r\n".encode() + data
+            + f"\r\n--{b}--".encode()
+        )
+        r = await self._call(
+            "POST", f"{UPLOAD}/files",
+            params={"uploadType": "multipart", "fields": "id,webViewLink"},
+            content=body, headers={"Content-Type": f"multipart/related; boundary={b}"},
+        )  # fmt: skip
+        j = r.json()
+        return str(j["id"]), str(j.get("webViewLink", ""))
 
     async def read_doc(self, doc_id: str) -> str:
         r = await self._call(
