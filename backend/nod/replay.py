@@ -16,10 +16,13 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 from ulid import ULID
 
+from nod.agent.runtime import AgentError
+from nod.agent.spec import AgentDraft, Builder, EditOut
+from nod.agents import AgentDetail
 from nod.executor import ExecResult
 from nod.gateway import Clock, Hub
 from nod.ingest import Purpose
-from nod.schemas import Action, Card, Item, ItemState
+from nod.schemas import Action, Card, DraftAnswer, Item, ItemState
 
 log = logging.getLogger(__name__)
 
@@ -158,12 +161,50 @@ class Seed(_Rec):
         return self
 
 
-Record = Annotated[Incoming | Command | Voice | Seed, Field(discriminator="t")]
-_record = TypeAdapter[Incoming | Command | Voice | Seed](Record)
+class Created(_Rec):
+    """What exists under a new agent once it is created (their agent_id is set then)."""
+
+    items: list[ItemSpec] = []
+    cards: list[CardSpec] = []
+
+    @model_validator(mode="after")
+    def _ids(self) -> Self:
+        if any(c.id is None for c in self.cards):
+            raise ValueError("created cards need an id")
+        return self
+
+
+class AgentDraftRec(_Rec):
+    """Hold on the home screen: ``say`` is what STT would return (PCM is ignored)."""
+
+    t: Literal["agent_draft"]
+    say: str
+    draft: AgentDraft
+    created: Created = Created()
+
+
+class AgentEditRec(_Rec):
+    """Hold inside an agent: the recorded rewrite and the same card drafted again (INV-8)."""
+
+    t: Literal["agent_edit"]
+    say: str
+    edit: EditOut
+    card: EditSpec
+
+    @model_validator(mode="after")
+    def _card(self) -> Self:
+        if self.card.preview is None or not self.card.actions:
+            raise ValueError("card needs preview and actions")
+        return self
+
+
+Rec = Incoming | Command | Voice | Seed | AgentDraftRec | AgentEditRec
+Record = Annotated[Rec, Field(discriminator="t")]
+_record = TypeAdapter[Rec](Record)
 
 
 class Scenario:
-    def __init__(self, meta: Meta, records: list[Incoming | Command | Voice | Seed]) -> None:
+    def __init__(self, meta: Meta, records: list[Rec]) -> None:
         self.meta, self.records = meta, records
 
     def clock(self) -> Clock:
@@ -174,7 +215,7 @@ class Scenario:
 
 def load_scenario(path: Path) -> Scenario:
     meta: Meta | None = None
-    records: list[Incoming | Command | Voice | Seed] = []
+    records: list[Rec] = []
     try:
         lines = path.read_text(encoding="utf-8").splitlines()
     except OSError as e:
@@ -201,6 +242,24 @@ def _why(e: Exception) -> str:
     return f"invalid JSON ({e})"
 
 
+class _ReplayBuilder(Builder):
+    """No model: the recorded draft / rewrite answers (the same seam as the live Builder)."""
+
+    def __init__(self, ing: "ReplayIngest") -> None:
+        super().__init__(None, "replay")  # pyright: ignore[reportArgumentType]
+        self._ing = ing
+
+    async def draft(self, text: str) -> AgentDraft:
+        rec = self._ing.take_say(AgentDraftRec, text)
+        self._ing.made[rec.draft.spec.name] = rec
+        return rec.draft
+
+    async def edit(self, instruction: str, rules: list[str], utterance: str) -> EditOut:
+        rec = self._ing.take_say(AgentEditRec, utterance)
+        self._ing.redo = rec.card
+        return rec.edit
+
+
 class ReplayIngest:
     """Ingest that answers with the next unused matching scenario record.
 
@@ -217,6 +276,80 @@ class ReplayIngest:
         self._used: set[int] = set()
         self._open: tuple[int, str | None] = (0, None)  # open series, like live's counter
         hub.incoming = lambda: self._open
+        self.made: dict[str, AgentDraftRec] = {}  # agent name -> its recorded draft
+        self.redo: EditSpec | None = None  # the card text for the edit just applied
+        if any(isinstance(r, AgentDraftRec | AgentEditRec) for r in self._records):
+            self._wire_agents()
+
+    def _wire_agents(self) -> None:
+        hub = self.hub
+        hub.ctl.builder = _ReplayBuilder(self)
+        hub.transcribe = self._transcribe
+        hub.redraft = self._redraft
+        made = hub.ctl.create_from_draft
+
+        async def create(draft_id: str, answers: list[DraftAnswer]) -> AgentDetail | None:
+            agent = await made(draft_id, answers)
+            if agent is not None:
+                await self._populate(agent)
+            return agent
+
+        hub.ctl.create_from_draft = create
+
+    def take_say[R: AgentDraftRec | AgentEditRec](self, kind: type[R], text: str) -> R:
+        for i, r in enumerate(self._records):
+            if i not in self._used and isinstance(r, kind) and r.say.lower() in text.lower():
+                self._used.add(i)
+                return r
+        raise AgentError("no_record")
+
+    async def _transcribe(self, pcm: bytes) -> str:
+        """The next unused spoken agent command, whatever the PCM holds."""
+        for i, r in enumerate(self._records):
+            if i not in self._used and isinstance(r, AgentDraftRec | AgentEditRec):
+                return r.say
+        return ""
+
+    async def _populate(self, agent: AgentDetail) -> None:
+        """The items and cards recorded under the new agent (an incoming message already there)."""
+        rec = self.made.get(agent.spec.name)
+        if rec is None:
+            return
+        now = self.hub.now()
+        for c in rec.created.cards:
+            cid = c.id or ""
+            card = await self.hub.queue.create(
+                c.build(cid, now, "incoming").model_copy(update={"agent_id": agent.id}), now
+            )
+            if c.incoming:
+                self._text[cid] = c.incoming
+            await self.hub.card_new(card)
+        for i in rec.created.items:
+            if i.on_done:
+                self._on_done[i.id] = i.on_done
+            await self.hub.item_put(i.build(now).model_copy(update={"agent_id": agent.id}))
+
+    async def _redraft(self, agent_id: str) -> str | None:
+        """The agent's pending card, same id, new text from the recorded edit."""
+        redo, self.redo = self.redo, None
+        mine = [
+            c for c in await self.hub.queue.active()
+            if c.status == "pending" and c.agent_id == agent_id
+        ]  # fmt: skip
+        if redo is None or not mine:
+            return None
+        card = mine[-1]
+        begun = await self.hub.queue.begin_edit(card.id, card.version)
+        if begun is None:
+            return None
+        await self.hub.card_update(begun)
+        new = await self.hub.queue.set_pending(
+            card.id, self.hub.now(), **{k: v for k, v in redo if v is not None}
+        )
+        if new is None:
+            return None
+        await self.hub.card_update(new)
+        return card.id
 
     def _take[R: Incoming | Command | Voice](
         self, kind: type[R], ok: Callable[[R], bool]
