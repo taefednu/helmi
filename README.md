@@ -53,7 +53,7 @@ To walk a whole scenario in one command (backend, Vite and simulator are started
 uv run --directory tools python e2e_replay.py --scenario cp-5 --lang en
 ```
 
-`cp-2` covers demo steps 1 to 3, `cp-3` adds step 4, `cp-4` adds step 5, `cp-5` adds step 6 (the phone pages, checked in a browser with Playwright). Scenario format: `tools/replay/README.md`.
+`cp-2` covers demo steps 1 to 3, `cp-3` adds step 4, `cp-4` adds step 5, `cp-5` adds step 6, the phone pages, checked in a browser with Playwright. That step needs Node Playwright and `NOD_E2E_NODE_MODULES` pointing at the `node_modules` folder that has it (`npm i playwright && npx playwright install chromium` in any folder); without it the step is reported as NOT RUN. Scenario format: `tools/replay/README.md`.
 
 ### Mock mode (glasses only)
 
@@ -126,7 +126,7 @@ More: `docs/product/architecture.md`, `docs/product/spec-v2.md`.
 | Mode | What is real | What is not |
 |---|---|---|
 | `live` | Telegram messages, Anthropic calls, speech to text, Google Calendar and Drive, the Telegram bot | the glasses: the plugin runs in the Even Hub simulator |
-| `replay` | the plugin, the backend, the queue, the executor, the approve and undo timing | Telegram, Calendar and the model answers are recorded in `tools/replay/*.jsonl`; sends go to a log |
+| `replay` | the plugin, the backend, the queue, the executor, the approve and undo timing | Telegram, Calendar, Drive, the bot and the model answers are recorded in `tools/replay/*.jsonl`; sends go to a log; the phone page shows Telegram and Google as connected |
 | `mock` | the screens only | everything behind them |
 
 Replay exists so the demo path runs the same way every time and so tests need no network. Nothing in `live` is faked: a feature that is not ready is marked "soon" in the interface.
@@ -135,9 +135,9 @@ Replay exists so the demo path runs the same way every time and so tests need no
 
 ## Privacy
 
-- Helmi reads new messages only, not history. Personal chats are read except the ones you exclude. Groups are read only if you listed them. Bots, channels, service chats and archived chats are never read. A paused agent sees nothing.
+- A new incoming message starts the work. To understand it, the agent reads up to 30 earlier messages of that same chat, from both sides. Personal chats are read except the ones you exclude. Groups are read only if you listed them. Bots, channels, service chats and archived chats are never read. A paused agent sees nothing.
 - To write in your style, the drafting model gets up to 50 of your own recent messages in that one chat. Nothing is kept.
-- Sent to Anthropic: the message text the agent is working on, your instruction for the agent, and the recent messages above. Voice messages go to the speech-to-text provider you chose (Groq or OpenAI), are transcribed, and the audio is dropped. A photo goes to the model only when you ask for it on the card.
+- Sent to Anthropic: the new message, up to 30 earlier messages of that chat, up to 50 of your own messages there (for your style), your instruction for the agent, the Helmi Memory sections that agent is allowed to read, and your calendar's busy and free times when an errand needs them. Voice messages go to the speech-to-text provider you chose (Groq or OpenAI), are transcribed, and the audio is dropped. A photo goes to the model only when you ask for it on the card.
 - Message text and audio are not written to logs or to the database; a test plants marker strings in text, voice and photo and checks logs and DB for them.
 - Nothing is sent without your tap. After the tap you have 5 seconds to cancel. An approved card runs once, even if the tap arrives twice.
 - A reply written in your name is never cut on the glasses. If it does not fit, you page through it, and the action unlocks only when the whole text has been shown.
@@ -160,10 +160,10 @@ Hypotheses. We have not tested them with paying users, and we have no pricing ye
 | Role | Model |
 |---|---|
 | Triage of incoming messages | `claude-haiku-5-5` |
-| Agents, drafts, voice commands | `claude-sonnet-5-5` |
-| Hard commands | `claude-opus-5-5`, only behind a flag |
+| Sorting a voice command (agent, errand or plain command) | `claude-haiku-5-5` |
+| Agents, drafts, building and editing an agent | `claude-sonnet-5-5` |
 
-IDs and timeouts are settings (`NOD_TRIAGE_MODEL`, `NOD_AGENT_MODEL`, `NOD_HEAVY_MODEL`).
+IDs and timeouts are settings (`NOD_TRIAGE_MODEL`, `NOD_AGENT_MODEL`). `NOD_HEAVY_MODEL` (`claude-opus-5-5`) exists as a setting but nothing calls it yet.
 
 ## What existed before 23.11
 

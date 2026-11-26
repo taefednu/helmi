@@ -317,11 +317,10 @@ def walk_cp5(r: Run, lang: str, scen: Path) -> None:
     -> P3 (the edit, history, view) -> P6 (the deck in the knowledge base). Needs Playwright."""
     walk_cp4(r, lang)
     f = r.f
-    modules = Path(
-        os.environ.get("NOD_E2E_NODE_MODULES", str(Path.home() / "projects/bobr/node_modules"))
-    )
-    if shutil.which("node") is None or not (modules / "playwright").is_dir():
-        f.skip("step 6 phone", f"NOT RUN: node or {modules}/playwright is missing")
+    raw = os.environ.get("NOD_E2E_NODE_MODULES", "")  # a node_modules folder that has playwright
+    modules = Path(raw)
+    if not raw or shutil.which("node") is None or not (modules / "playwright").is_dir():
+        f.skip("step 6 phone", "NOT RUN: set NOD_E2E_NODE_MODULES (node_modules with playwright)")
         return
     recs = [json.loads(x) for x in scen.read_text(encoding="utf-8").splitlines()[1:] if x.strip()]
     draft = next(x for x in recs if x["t"] == "agent_draft")
