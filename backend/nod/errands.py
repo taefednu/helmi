@@ -87,6 +87,10 @@ _T: dict[str, dict[str, str]] = {
 }
 
 
+class _Paused(Exception):
+    """The user paused the agent between the checks and the LLM call."""
+
+
 @dataclass(frozen=True)
 class Errand:
     item_id: str
@@ -276,8 +280,9 @@ class Errands:
         """Run the agent, put the outcome into the item and, if it proposes, into a card (a
         pending card of the item is rewritten, not duplicated). True: a card was made/updated."""
         item = await self.hub.items.get(e.item_id)
-        if item is None:
+        if item is None or self.hub.agent == "paused":  # INV-7
             return False
+        orig = item
         inp = replace(inp, known_now=item.now, known_ask=item.ask or "")
         if working:
             item = item.model_copy(
@@ -293,12 +298,18 @@ class Errands:
             await self.hub.card_update(editing)
         cid = editing.id if editing else str(ULID())
         try:
+            if self.hub.agent == "paused":  # paused mid-flight, right before the LLM call (INV-7)  # pyright: ignore[reportUnnecessaryComparison]
+                raise _Paused
             hook = step_hook(self.hub.agent_step, cid, self._s.ui_lang)
             out = await self._agent.run(inp, hook)
             made = await self._apply(e, item, inp, out, source, editing, cid)
         except BaseException as exc:  # the card must never stay thinking
             if editing and (back := await self.hub.queue.cancel_edit(editing.id, self.hub.now())):
                 await self.hub.card_update(back)
+            if isinstance(exc, _Paused):
+                if working:
+                    await self.hub.item_put(orig)
+                return False
             if not isinstance(exc, AgentError):
                 raise
             code = exc.code

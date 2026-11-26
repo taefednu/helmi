@@ -217,3 +217,25 @@ def test_look_at_photo_is_refused_while_paused(make_series: Callable[..., Series
         f"/api/cards/{card['id']}/look?token={env.token}", json={"version": card["version"]}
     )
     assert r.status_code == 409 and env.tg.photo_calls == []
+
+
+# tz: INV-7
+def test_paused_during_triage_makes_no_agent_call(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    real = env.ingest.triage_fn
+    assert real is not None
+
+    async def triage(inp: Any) -> Any:
+        out = await real(inp)
+        env.ingest.hub.agent = "paused"  # the user pauses while triage runs
+        return out
+
+    env.ingest.triage_fn = triage
+    with env.ws() as ws:
+        ws.receive_json()
+        env.deliver(msg(msg_id=1, text="a"))
+        env.clock.t = 100
+        env.close()
+        assert quiet(ws) == []
+    assert len(env.triaged) == 1 and env.rt.users == [] and env.queue() == []
+    assert env.ingest._missed == {"7": 1}  # pyright: ignore[reportPrivateUsage]

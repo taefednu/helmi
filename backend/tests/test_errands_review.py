@@ -242,3 +242,33 @@ def test_system_phrases_follow_the_language() -> None:
     assert PHRASES["en"].keys() == PHRASES["ru"].keys()
     assert t("ru", "agent_failed", code="timeout") == "Агент: timeout"
     assert t("en", "agent_failed", code="timeout") == "Agent: timeout"
+
+
+# tz: INV-7
+async def test_pause_mid_tick(make: Any) -> None:
+    env: Env = await make(*nudge_script(3))
+    await env.waiting(3, T0)
+    env.clock.t = T0 + timedelta(hours=25)
+    real = env.errands._agent.run  # pyright: ignore[reportPrivateUsage]
+
+    async def run(*a: Any, **k: Any) -> Any:
+        out = await real(*a, **k)
+        env.hub.agent = "paused"  # user pauses while the first nudge runs
+        return out
+
+    env.errands._agent.run = run  # type: ignore[method-assign]  # pyright: ignore[reportPrivateUsage]
+    await env.errands.tick()
+    assert len(env.client.messages.calls) == 1
+
+
+# tz: INV-7
+async def test_pause_while_start_waits_for_lock(make: Any) -> None:
+    env: Env = await make(*first_message())
+    lock = env.locks.setdefault("7", asyncio.Lock())
+    await lock.acquire()
+    t = asyncio.create_task(env.errands.start(ROUTE))
+    await asyncio.sleep(0.05)
+    env.hub.agent = "paused"
+    lock.release()
+    await t
+    assert env.client.messages.calls == []

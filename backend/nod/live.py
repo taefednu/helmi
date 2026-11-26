@@ -405,12 +405,18 @@ class LiveIngest:
         log.info("series closed chat=%s items=%d in %.1f s", s.chat_id, len(items), t0 - s.first)
         inp = InboxInput(s.chat_id, s.title, s.sender, items)
         if self.triage_fn is not None:
+            if self.hub.agent == "paused":  # paused while waiting: no triage call (INV-7)  # pyright: ignore[reportUnnecessaryComparison]
+                self._miss(s.chat_id, len(items), s.first_msg_id, s.last_msg_id)
+                return
             try:
                 if not (await self.triage_fn(inp)).needs_action:
                     log.info("triage chat=%s: no action", s.chat_id)
                     return
             except AgentError as e:  # better to show a card than to miss one
                 log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
+        if self.hub.agent == "paused":  # paused during triage: no agent call (INV-7)  # pyright: ignore[reportUnnecessaryComparison]
+            self._miss(s.chat_id, len(items), s.first_msg_id, s.last_msg_id)
+            return
         cid = str(ULID())
         try:
             draft = await self._agent.run(inp)  # no THINKING for an incoming series: no steps
@@ -570,6 +576,8 @@ class LiveIngest:
                         )
                 except TimeoutError:
                     raise PhotoUnavailable from None
+                if self.hub.agent == "paused":  # INV-7: no LLM call; the card goes back unchanged  # pyright: ignore[reportUnnecessaryComparison]
+                    raise AgentError("paused")
                 hook = step_hook(self.hub.agent_step, card_id, self.hub.settings.ui_lang)
                 draft = await self._agent.run(ref.inp, hook, images=[Image(PHOTO_MEDIA_TYPE, data)])
                 del data
