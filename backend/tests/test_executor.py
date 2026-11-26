@@ -118,3 +118,15 @@ async def test_policy_checked_for_all_chats_before_first_send() -> None:
     p, tg, _ = ports(allowed={"1"})  # chat 1 allowed, chat 2 denied
     r = await execute(make([REPLY, {**REPLY, "chat_id": "2"}]), p)
     assert not r.ok and r.error == "Chat not allowed" and sent(tg) == []
+
+
+async def test_send_timeout_is_not_retryable() -> None:
+    class Slow(FakeTelegram):
+        async def send_message(self, *a: Any, **k: Any) -> int:
+            raise TimeoutError
+
+    tg = Slow()
+    r = await execute(make([REPLY]), Ports(tg, FakeCalendar()))
+    assert not r.ok and not r.retry and r.error.startswith("Couldn't send")
+    p, _, _ = ports(fail_on={"send_message"})  # other network errors stay retryable
+    assert (await execute(make([REPLY]), p)).retry

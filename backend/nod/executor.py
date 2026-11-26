@@ -141,6 +141,7 @@ async def execute(
             err, retry = "Calendar failed", True
             if isinstance(action, TgSendMessage | TgSendLink):
                 err = _send_failed(action.chat_title)
+                retry = not isinstance(e, TimeoutError)  # timed out: it may have gone out
             log.error("card %s %s failed: %s", card.id, action.kind, type(e).__name__)
         else:
             done.append(action.kind)
