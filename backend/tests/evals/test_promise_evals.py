@@ -48,7 +48,7 @@ async def _is_promise(direction: Direction, text: str) -> bool:
     if not key:
         pytest.skip("ANTHROPIC_API_KEY is not set")
     f = await detect_promise(
-        make_client(key), s.triage_model, direction, text, NOW, s.triage_timeout_seconds
+        make_client(key), s.triage_model, direction, text, NOW, s.promise_timeout_seconds
     )
     return f.is_promise and f.confidence >= s.promise_min_confidence and f.day != "none"
 

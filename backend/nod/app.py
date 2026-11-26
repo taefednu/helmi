@@ -119,7 +119,7 @@ def _brain(
     async def run_detect(direction: Direction, text: str, now_local: datetime) -> PromiseFound:
         return await detect_promise(
             client, settings.triage_model, direction, text, now_local,
-            settings.triage_timeout_seconds,
+            settings.promise_timeout_seconds,
         )  # fmt: skip
 
     return ClaudeRuntime(client, settings.agent_model), run_triage, run_route, run_detect

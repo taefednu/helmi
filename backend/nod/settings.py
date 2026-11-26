@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     heavy_model: str = Field("claude-opus-5-5", validation_alias="NOD_HEAVY_MODEL")
     # Agent loop limits (agent.md section Надёжность).
     triage_timeout_seconds: float = Field(5.0, validation_alias="NOD_TRIAGE_TIMEOUT_SECONDS")
+    promise_timeout_seconds: float = Field(20.0, validation_alias="NOD_PROMISE_TIMEOUT_SECONDS")
     agent_timeout_seconds: float = Field(20.0, validation_alias="NOD_AGENT_TIMEOUT_SECONDS")
     agent_max_iterations: int = Field(6, validation_alias="NOD_AGENT_MAX_ITERATIONS")
     # Series of messages = one thought (spec.md section 9): close after this much silence while
