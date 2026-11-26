@@ -62,3 +62,47 @@ class FakeCalendar(_Fake):
     async def busy(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
         self._rec("busy", start, end)
         return [(a, b) for a, b in self.busy_slots if a < end and b > start]
+
+
+class FakeDrive(_Fake):
+    """Drive in a dict: id -> {"name", "parent", "folder", "text", "trashed"}."""
+
+    def __init__(self, fail_on: set[str] | None = None) -> None:
+        super().__init__(fail_on)
+        self.files: dict[str, dict[str, Any]] = {}
+
+    def _new(self, name: str, parent: str | None, folder: bool, text: str) -> str:
+        fid = f"f{len(self.files) + 1}"
+        self.files[fid] = {
+            "name": name, "parent": parent, "folder": folder, "text": text, "trashed": False,
+        }  # fmt: skip
+        return fid
+
+    async def create_folder(self, name: str, parent: str | None = None) -> str:
+        self._rec("create_folder", name, parent)
+        return self._new(name, parent, True, "")
+
+    async def create_doc(self, name: str, parent: str, text: str) -> str:
+        self._rec("create_doc", name, parent)  # no text in the record: it is the user's notes
+        return self._new(name, parent, False, text)
+
+    async def is_alive(self, file_id: str) -> bool:
+        self._rec("is_alive", file_id)
+        f = self.files.get(file_id)
+        return f is not None and not f["trashed"]
+
+    async def list_docs(self, folder_id: str) -> list[str]:
+        self._rec("list_docs", folder_id)
+        rows = [
+            (f["name"], i) for i, f in self.files.items()
+            if f["parent"] == folder_id and not f["folder"] and not f["trashed"]
+        ]  # fmt: skip
+        return [i for _, i in sorted(rows)]
+
+    async def read_doc(self, doc_id: str) -> str:
+        self._rec("read_doc", doc_id)
+        return str(self.files[doc_id]["text"])
+
+    async def append_doc(self, doc_id: str, text: str) -> None:
+        self._rec("append_doc", doc_id)
+        self.files[doc_id]["text"] += "\n" + text
