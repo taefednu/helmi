@@ -178,11 +178,12 @@ class LiveIngest:
                 TelegramChatReader(client, self.hub.settings),
                 self.hub.settings,
                 self.hub.now,
+                self.hub.memory,
             )
             reader = TelegramChatReader(client, self.hub.settings)
             errands_agent = ErrandsAgent(
                 self.runtime, reader, self.hub.ports.calendar.busy, self.hub.settings,
-                self.hub.now, Errands.hint(self.hub.settings.ui_lang),
+                self.hub.now, Errands.hint(self.hub.settings.ui_lang), self.hub.memory,
             )  # fmt: skip
             self._errands = Errands(
                 self.hub, errands_agent, client, self.hub.settings,

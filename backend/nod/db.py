@@ -67,6 +67,16 @@ CREATE TABLE IF NOT EXISTS agents (
     created_via  TEXT NOT NULL,
     created_at   TEXT NOT NULL
 );
+-- F13: ids of the Helmi Memory folder and its sections on Drive (ids only, never text).
+CREATE TABLE IF NOT EXISTS memory_nodes (
+    section  TEXT PRIMARY KEY,
+    drive_id TEXT NOT NULL
+);
+-- people notes bound to the stable Telegram peer id, never to a display name (ids only).
+CREATE TABLE IF NOT EXISTS people_docs (
+    chat_id TEXT PRIMARY KEY,
+    doc_id  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS receipts (
     id          TEXT PRIMARY KEY,
     card_id     TEXT NOT NULL,
@@ -99,6 +109,7 @@ CREATE TABLE IF NOT EXISTS nudges (
 _LATE_COLUMNS = {
     "cards": ("run_at", "finished_at", "summary", "error", "agent_id", "retry"),
     "pairs": ("client",),
+    "agents": ("access_sections",),  # JSON list of memory sections; NULL = the default
 }
 
 

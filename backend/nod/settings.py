@@ -122,6 +122,8 @@ class Settings(BaseSettings):
         Path("./secrets/google_token.json"), validation_alias="GOOGLE_TOKEN_PATH"
     )
     google_calendar_id: str = Field("primary", validation_alias="GOOGLE_CALENDAR_ID")
+    # F13: the longest memory text an agent gets from one section (the rest is cut)
+    memory_read_max_chars: int = Field(8000, validation_alias="MEMORY_READ_MAX_CHARS")
 
     @field_validator(
         "group_allowlist", "chat_blocklist", "cors_origins", "pair_confirm_hosts", mode="before"

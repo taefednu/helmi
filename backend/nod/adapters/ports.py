@@ -38,3 +38,25 @@ class CalendarPort(Protocol):
     async def busy(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
         """Busy intervals (free/busy) inside [start, end)."""
         ...
+
+
+class DrivePort(Protocol):
+    """Docs the app itself created on Google Drive (scope drive.file sees nothing else)."""
+
+    async def create_folder(self, name: str, parent: str | None = None) -> str: ...
+
+    async def create_doc(self, name: str, parent: str, text: str) -> str:
+        """A Google Doc with this starting text; returns its id."""
+        ...
+
+    async def is_alive(self, file_id: str) -> bool:
+        """False when the file is gone or in the trash."""
+        ...
+
+    async def list_docs(self, folder_id: str) -> list[tuple[str, str]]:
+        """(id, name) of the Docs in a folder, by name."""
+        ...
+
+    async def read_doc(self, doc_id: str) -> str: ...
+
+    async def append_doc(self, doc_id: str, text: str) -> None: ...

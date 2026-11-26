@@ -30,6 +30,7 @@ from nod.adapters.tg_client import PhotoUnavailable
 from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
 from nod.items import AgentStore, ItemStore, ReceiptStore
+from nod.memory import Memory
 from nod.pages import page_head
 from nod.phrases import t
 from nod.queue import DecideResult, Queue
@@ -147,6 +148,7 @@ class Hub:
         self.items = ItemStore(db)
         self.receipts = ReceiptStore(db)
         self.agents = AgentStore(db, settings.ui_lang)
+        self.memory: Memory | None = None  # F13: set by the app once the Drive port exists
         self.queue.clock = now  # approved cards carry the time left in the undo window
         self.ingest: Ingest | None = None
         self.integrations: Callable[[], Integrations] | None = None  # live: real states

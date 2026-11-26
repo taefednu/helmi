@@ -6,6 +6,7 @@ The token file lives under backend/secrets (gitignored, mode 0600). Tokens, code
 secret never reach a log line or an error message.
 """
 
+import asyncio
 import base64
 import hashlib
 import json
@@ -131,6 +132,21 @@ def _pkce() -> tuple[str, str]:
     return verifier, base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
 
 
+_background: set[asyncio.Task[None]] = set()  # strong refs: a bare task can be collected
+
+
+async def _ensure_memory(request: Request) -> None:
+    """F13-1: the Helmi Memory folder right after sign-in. Never fails the sign-in; it is retried
+    lazily on the first memory read."""
+    memory = getattr(request.app.state, "memory", None)
+    if memory is None:
+        return
+    try:
+        await memory.ensure()
+    except Exception as e:
+        log.warning("memory folder not created yet: %s", type(e).__name__)
+
+
 def build_google_router(tokens: GoogleTokens) -> APIRouter:
     router = APIRouter(dependencies=[Depends(require_local)])
     pending: dict[str, tuple[str, float]] = {}  # state -> (PKCE verifier, expires monotonic)
@@ -183,6 +199,9 @@ def build_google_router(tokens: GoogleTokens) -> APIRouter:
                 502,
             )
         log.info("google connected")
+        task = asyncio.create_task(_ensure_memory(request))
+        _background.add(task)
+        task.add_done_callback(_background.discard)
         return RedirectResponse("/google/done", 302)
 
     @router.get("/google/done")
