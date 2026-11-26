@@ -261,6 +261,10 @@ class ItemActPayload(_Model):
     item_id: str
 
 
+class ItemDismissPayload(_Model):
+    item_id: str
+
+
 class AudioStartPayload(_Model):
     purpose: Literal["command", "edit", "agent"]
     card_id: str | None = None
@@ -371,6 +375,11 @@ class ItemActEvent(_Model):
     payload: ItemActPayload
 
 
+class ItemDismissEvent(_Model):
+    type: Literal["item.dismiss"]
+    payload: ItemDismissPayload
+
+
 class AudioStartEvent(_Model):
     type: Literal["audio.start"]
     payload: AudioStartPayload
@@ -436,6 +445,7 @@ ClientEvent = Annotated[
     CardDecideEvent
     | CardLookEvent
     | ItemActEvent
+    | ItemDismissEvent
     | AudioStartEvent
     | AudioEndEvent
     | AudioCancelEvent
