@@ -293,6 +293,12 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       return Promise.resolve()
     },
 
+    itemDismiss(itemId) {
+      const it = seedItems().find((i) => i.id === itemId)
+      if (it) play([{ type: 'item.upsert', payload: { ...it, state: 'done' } }], stepMs)
+      return Promise.resolve()
+    },
+
     itemAct(itemId) {
       // Как бэкенд: агент готовит карточку (card.new), дело становится needs_you с card_id (item.upsert).
       const it = seedItems().find((i) => i.id === itemId)

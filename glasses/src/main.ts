@@ -27,6 +27,7 @@ const quietApi: NodApi = {
     return r ? Promise.resolve(r) : Promise.reject(new Error('unknown_receipt'))
   },
   itemAct: () => Promise.resolve(),
+  itemDismiss: () => Promise.resolve(),
   clientState: () => undefined,
   setAgent: () => Promise.resolve(),
   clearQueue: () => Promise.resolve(),

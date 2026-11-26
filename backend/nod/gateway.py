@@ -54,6 +54,7 @@ from nod.schemas import (
     Integrations,
     Item,
     ItemActPayload,
+    ItemDismissPayload,
     PairConfirmRequest,
     Receipt,
     Status,
@@ -718,6 +719,8 @@ class Hub:
             await self._ws_look(conn, p)
         elif isinstance(p, ItemActPayload):
             await self._ws_item_act(conn, p)
+        elif isinstance(p, ItemDismissPayload):
+            await self._ws_item_dismiss(conn, p)
         elif isinstance(p, ClientStatePayload):
             conn.foreground = p.foreground
         elif isinstance(p, AgentSetPayload):
@@ -781,6 +784,16 @@ class Hub:
             await conn.error("bad_request", "item action unavailable")
         else:
             self.spawn(self._item_act(conn, p.item_id, self.item_act))
+
+    async def _ws_item_dismiss(self, conn: Conn, p: ItemDismissPayload) -> None:
+        """«Понял» on a note (``needs_you`` with no card and no question): done, nothing is sent."""
+        it = await self.items.get(p.item_id)
+        if it is None:
+            await conn.error("unknown_item", "unknown item")
+        elif it.state != "needs_you" or it.card_id is not None or it.ask is not None:
+            await conn.error("bad_request", "nothing to dismiss")
+        else:
+            await self.item_put(it.model_copy(update={"state": "done", "updated_at": self.now()}))
 
     async def _item_act(
         self, conn: Conn, item_id: str, run: Callable[[str], Awaitable[bool]]

@@ -284,6 +284,16 @@ describe('CP2: client.state, retry, receipts', () => {
     t.stop()
   })
 
+  it('itemDismiss sends item.dismiss; offline rejects', async () => {
+    const t = setup()
+    await flush()
+    await expect(t.api.itemDismiss('i1')).rejects.toThrow()
+    last().push(hello)
+    await t.api.itemDismiss('i1')
+    expect(last().json().at(-1)).toEqual({ type: 'item.dismiss', payload: { item_id: 'i1' } })
+    t.stop()
+  })
+
   it('retry is a card.decide with the version', async () => {
     const t = setup()
     await flush()

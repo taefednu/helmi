@@ -35,6 +35,7 @@ export type Effect =
       version: number
     }
   | { kind: 'item_act'; itemId: string } // S7 ▶ без карточки: item.act
+  | { kind: 'item_dismiss'; itemId: string } // S7 заметка, тап «Понял»: item.dismiss
   | { kind: 'fetch_receipt'; id: string } // S8: GET /api/receipts/{id}
   | { kind: 'look'; cardId: string; version: number } // «Show photo to AI»: card.look
   | { kind: 'split'; cardId: string; version: number } // «Split»: card.decide split

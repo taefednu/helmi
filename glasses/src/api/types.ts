@@ -283,6 +283,7 @@ export const ClientEvent = z.discriminatedUnion('type', [
     }),
   ),
   envelope('item.act', z.object({ item_id: z.string() })),
+  envelope('item.dismiss', z.object({ item_id: z.string() })),
   envelope('agent.create', z.object({ draft_id: z.string() })), // тап на S11
   envelope('client.state', z.object({ foreground: z.boolean() })),
   envelope('audio.end', empty),
