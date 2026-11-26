@@ -29,6 +29,7 @@ class CalEvent:
     id: str
     title: str
     start: datetime
+    end: datetime
     attendees: list[str]  # display names or emails, as the calendar gives them
 
 
@@ -50,7 +51,10 @@ class CalendarPort(Protocol):
         ...
 
     async def upcoming(self, start: datetime, end: datetime) -> list[CalEvent]:
-        """Events starting inside [start, end) (F10). Read only."""
+        """Events that are not over by ``start`` and begin before ``end`` (F10). Read only.
+
+        Like Google (``timeMin`` bounds the event END), an event already under way comes back
+        too: a caller that wants only the coming ones filters on ``ev.start``."""
         ...
 
 

@@ -4,13 +4,13 @@ Fake calendar, fake clock, fake bot outbox; no network, no sleeping."""
 
 import asyncio
 from collections.abc import AsyncIterator, Callable
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 
 from nod.adapters.ports import CalEvent
-from nod.meetings import Meetings
+from nod.meetings import Meetings, _knows  # pyright: ignore[reportPrivateUsage]
 from nod.notify import Notifier
 from tests.test_notify import Outbox
 from tests.test_promises_due import DUE, Env
@@ -32,8 +32,11 @@ async def make() -> AsyncIterator[Callable[..., Any]]:
         await e.db.close()
 
 
-def meet(e: Env, minutes: float, who: str = "amal@example.com", eid: str = "ev1") -> None:
-    e.cal.events.append(CalEvent(eid, "Sync", e.t + timedelta(minutes=minutes), [who]))
+def meet(
+    e: Env, minutes: float, who: str = "amal@example.com", eid: str = "ev1", title: str = "Sync"
+) -> None:
+    start = e.t + timedelta(minutes=minutes)
+    e.cal.events.append(CalEvent(eid, title, start, start + timedelta(minutes=30), [who]))
 
 
 async def settle(e: Env) -> None:
@@ -99,3 +102,76 @@ async def test_helmi_closed_sends_one_bot_notification(make: Callable[..., Any])
         await e.errands.tick()
         await settle(e)
         assert len(box.sent) == expect and box.edits == []
+
+
+async def items(e: Env) -> list[Any]:
+    return [i for i in await e.hub.items.by_agent("errands") if i.id.startswith("meet:")]
+
+
+# tz: F10-1
+async def test_only_mine_is_a_note_that_closes_when_the_meeting_starts(
+    make: Callable[..., Any],
+) -> None:
+    e: Env = await make()
+    await e.add("send the deck", direction="mine", due_at=DUE + timedelta(days=1))
+    meet(e, 5)
+    await e.errands.tick()
+    [it] = await items(e)
+    assert await cards(e) == [] and it.ask is None and it.card_id is None
+    assert it.state == "waiting"  # nothing to tap: not needs_you
+    e.t += timedelta(minutes=6)  # started; Google still returns it, as it is under way
+    await e.errands.tick()
+    [it] = await items(e)
+    assert it.state == "done" and await cards(e) == []
+
+
+# tz: F10-1
+async def test_skipped_or_failed_meeting_card_is_done_after_the_start(
+    make: Callable[..., Any],
+) -> None:
+    e: Env = await make()
+    await e.add("intro", direction="theirs", due_at=DUE + timedelta(days=1))
+    meet(e, 5)
+    await e.errands.tick()
+    [card] = await cards(e)
+    await e.hub.decide(card.id, "skip", 1)
+    [it] = await items(e)
+    assert it.state == "waiting" and it.card_id is None
+    await e.errands.tick()  # still before the start: the note stays
+    assert (await items(e))[0].state == "waiting"
+    e.t += timedelta(minutes=6)
+    await e.errands.tick()
+    assert (await items(e))[0].state == "done"
+    failed = (await items(e))[0].model_copy(update={"state": "failed", "card_id": None})
+    await e.hub.item_put(failed)
+    e.cal.events.clear()  # the meeting is over and gone from the calendar
+    await e.errands.tick()
+    assert (await items(e))[0].state == "done"
+
+
+# tz: F10-1
+async def test_a_meeting_already_under_way_gets_no_card(make: Callable[..., Any]) -> None:
+    e: Env = await make()
+    await e.add("intro", direction="theirs", due_at=DUE + timedelta(days=1))
+    meet(e, -20)  # started 20 minutes ago, ends in 10: Google returns it for timeMin = now
+    assert await e.cal.upcoming(e.t, e.t + timedelta(minutes=11)) != []
+    await e.errands.tick()
+    assert await cards(e) == [] and await items(e) == []
+
+
+@pytest.mark.parametrize(
+    ("who", "attendee", "title", "hit"),
+    [
+        ("Ali", "Alina", "Sync", False),
+        ("Ali", "ali@example.com", "Sync", True),
+        ("Ali", "Ali Karimov", "Sync", True),
+        ("Dan", "x@example.com", "Dance class", False),
+        ("Dan", "x@example.com", "Lunch with Dan", True),
+        ("Amal Karim", "x@example.com", "Call Amal", False),  # the title wants the full name
+        ("Amal Karim", "amal@example.com", "Sync", True),
+        ("Амал Каримов", "Амал", "Sync", True),
+    ],
+)
+def test_knows_matches_whole_words(who: str, attendee: str, title: str, hit: bool) -> None:
+    t0 = datetime(2026, 11, 26, tzinfo=UTC)
+    assert _knows(CalEvent("e", title, t0, t0, [attendee]), who) is hit
