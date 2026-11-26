@@ -331,6 +331,8 @@ class Errands:
                 state = "waiting"
             if editing:  # nothing to propose after all: the old proposal goes back untouched
                 f["card_id"] = item.card_id
+                if back := await self.hub.queue.cancel_edit(editing.id, now):
+                    await self.hub.card_update(back)
             else:
                 f["card_id"] = None
             ask = out.patch.get("ask") or (self._t["remind"] if state == "waiting" else None)
