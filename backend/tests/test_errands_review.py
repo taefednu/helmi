@@ -78,3 +78,26 @@ async def test_failed_card_error_names_fit_utf16() -> None:
 
     err = _send_failed("x" * 22 + "👍👍👍")
     assert utf16_len(err) <= 80 and "👍" not in err
+
+
+async def _send_fails(make: Any, exc: Exception) -> Item:
+    env = await make(*first_message())
+    await env.errands.start(ROUTE)
+
+    async def boom(*_a: Any) -> int:
+        raise exc
+
+    env.port.send_message = boom
+    it = await env.item()
+    await env.approve(it.card_id)
+    return await env.item()
+
+
+async def test_send_timeout_leaves_no_dead_card_id_and_offers_remind(make: Any) -> None:
+    it = await _send_fails(make, TimeoutError())  # may have gone out: no retry on the card
+    assert it.state == "failed" and it.card_id is None and it.ask == "Remind them now?"
+
+
+async def test_retryable_send_failure_keeps_the_card_id(make: Any) -> None:
+    it = await _send_fails(make, RuntimeError("net"))
+    assert it.state == "failed" and it.card_id is not None and it.ask is None

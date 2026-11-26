@@ -394,7 +394,7 @@ class Errands:
             return
         e = await self.store.get(item.id)
         now = self.hub.now()
-        if not res.ok:  # keep card_id: a retryable card can be retried from the item
+        if not res.ok:  # keep card_id only if retryable; else the item offers a fresh reminder
             msg = res.error
             await self.hub.item_put(
                 item.model_copy(
@@ -402,7 +402,8 @@ class Errands:
                         "state": "failed",
                         "line": _cut(msg, LINE_MAX),
                         "now": msg,
-                        "ask": None,
+                        "ask": None if res.retry else self._t["remind"],
+                        "card_id": item.card_id if res.retry else None,
                         "updated_at": now,
                     }
                 )
