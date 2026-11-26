@@ -194,3 +194,43 @@ def test_step_text_follows_language_and_fits() -> None:
     assert step_text("ru", "calendar") == "Смотрю календарь"
     assert step_text("en", "some long unknown phrase that goes past the budget").endswith("…")
     assert utf16_len(step_text("en", "x" * 99)) <= 32
+
+
+async def _sent_item(e: Env) -> Item:
+    await e.errands.start(ROUTE)
+    await e.approve((await e.item()).card_id or "")
+    return await e.item()
+
+
+async def test_waiting_phrase_states_only_what_is_known_about_reading(make: Any) -> None:
+    a: Env = await make(*first_message())
+    a.tg.read_max["7"] = 0  # Telegram says: not read
+    it = await _sent_item(a)
+    assert it.now == "I wrote to Alina at 11:30. Not read yet." and "not read yet" in it.line
+
+    b: Env = await make(*first_message())
+    b.tg.read_fails = True  # unknown: no read clause at all
+    it = await _sent_item(b)
+    assert it.now == "I wrote to Alina at 11:30." and it.line == "Wrote at 11:30"
+
+
+async def test_receipt_read_is_filled_on_get(make: Any) -> None:
+    a: Env = await make(*first_message())
+    it = await _sent_item(a)
+    rec = await a.hub.receipts.get(it.receipt_id or "")
+    assert rec is not None and rec.read is None
+    assert (await a.hub.with_read(rec)).read is False
+    a.tg.read_max["7"] = int(rec.ref)  # the other side read it
+    assert (await a.hub.with_read(rec)).read is True
+    a.tg.read_fails = True
+    assert (await a.hub.with_read(rec)).read is None
+
+
+# tz: INV-7
+async def test_paused_reword_makes_no_llm_call(make: Any) -> None:
+    a: Env = await make(*first_message(), reply(use("finish", "f", gist="g", proposal="p")))
+    await a.errands.start(ROUTE)
+    calls = len(a.client.messages.calls)
+    a.hub.agent = "paused"
+    await a.errands.reword((await a.item()).id, "offer Sunday")
+    assert len(a.client.messages.calls) == calls

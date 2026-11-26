@@ -52,8 +52,12 @@ _T: dict[str, dict[str, str]] = {
         "title": "Errand: {n}",
         "was": "You asked: {g}",
         "working": "Working on it…",
-        "sent_line": "Wrote at {t}, not read yet",
-        "sent_now": "I wrote to {n} at {t}. Not read yet.",
+        "sent_line": "Wrote at {t}",
+        "sent_now": "I wrote to {n} at {t}.",
+        "unread_line": ", not read yet",
+        "unread_now": " Not read yet.",
+        "read_line": ", read",
+        "read_now": " Read.",
         "done_line": "Done",
         "silence_line": "No answer yet",
         "remind": "Remind them now?",
@@ -66,8 +70,12 @@ _T: dict[str, dict[str, str]] = {
         "title": "Поручение: {n}",
         "was": "Ты просил: {g}",
         "working": "Работаю над этим…",
-        "sent_line": "Написал в {t}, пока не прочитали",
-        "sent_now": "Я написал им в {t}. Пока не прочитали.",
+        "sent_line": "Написал в {t}",
+        "sent_now": "Я написал им в {t}.",
+        "unread_line": ", пока не прочитали",
+        "unread_now": " Пока не прочитали.",
+        "read_line": ", прочитали",
+        "read_now": " Прочитали.",
         "done_line": "Готово",
         "silence_line": "Ответа пока нет",
         "remind": "Напомнить им сейчас?",
@@ -174,6 +182,7 @@ class Errands:
         hub.tick = self.tick
         hub.ended = self.ended
         hub.item_act = self.remind
+        hub.read_state = self.read_state
 
     @staticmethod
     def hint(lang: str) -> str:
@@ -250,9 +259,11 @@ class Errands:
     async def reword(self, item_id: str, instruction: str) -> None:
         """ "Offer Sunday": the user's spoken instruction inside the errand (F7-4)."""
         e = await self.store.get(item_id)
-        if e is None:
+        if e is None or self.hub.agent == "paused":
             return
         async with self._lock(e.chat_id):
+            if self.hub.agent == "paused":  # paused while waiting for the lock (INV-7)  # pyright: ignore[reportUnnecessaryComparison]
+                return
             inp = ErrandInput(
                 e.chat_id, e.chat_title, e.goal, "instruction", instruction=instruction
             )
@@ -390,6 +401,14 @@ class Errands:
         )
         return True
 
+    async def read_state(self, chat_id: str, msg_id: int) -> bool | None:
+        """True/False from Telegram's read marker; None when it cannot be asked."""
+        try:
+            return msg_id <= await self._client.read_outbox_max_id(chat_id)
+        except Exception as e:
+            log.warning("read state unavailable: %s", type(e).__name__)
+            return None
+
     # ── after the executor ───────────────────────────────────────────────
     async def executed(self, card_id: str, res: ExecResult) -> None:
         item = await self.hub.items.by_card(card_id)
@@ -419,11 +438,14 @@ class Errands:
         if deal:  # message and calendar event went out together: the errand is done
             upd: dict[str, Any] = {"state": "done", "line": self._t["done_line"]}
         else:
-            upd = {
-                "state": "waiting",
-                "line": _cut(self._t["sent_line"].format(t=t), LINE_MAX),
-                "now": self._t["sent_now"].format(n=who, t=t),
-            }
+            read = None  # only what is known goes into the phrase (F4-5)
+            rec = await self.hub.receipts.get(res.receipt_id) if res.receipt_id else None
+            if e is not None and rec is not None and rec.ref.isdigit():
+                read = await self.read_state(e.chat_id, int(rec.ref))
+            k = {None: "", False: "unread", True: "read"}[read]
+            line = self._t["sent_line"].format(t=t) + (self._t[f"{k}_line"] if k else "")
+            now_ = self._t["sent_now"].format(n=who, t=t) + (self._t[f"{k}_now"] if k else "")
+            upd = {"state": "waiting", "line": _cut(line, LINE_MAX), "now": now_}
         await self.hub.item_put(
             item.model_copy(
                 update={

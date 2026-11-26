@@ -46,7 +46,10 @@ from nod.schemas import (
     Item,
     ItemActPayload,
     PairConfirmRequest,
+    Receipt,
     Status,
+    TgSendLink,
+    TgSendMessage,
     client_event_adapter,
 )
 from nod.settings import Settings
@@ -170,6 +173,8 @@ class Hub:
         self.agent_voice: Callable[[str, bytes], Awaitable[None]] | None = None
         self.executed: Callable[[str, ExecResult], Awaitable[None]] | None = None
         self.tick: Callable[[], Awaitable[None]] | None = None
+        # live: has the other side read our message? (chat id, message id) -> True/False/None
+        self.read_state: Callable[[str, int], Awaitable[bool | None]] | None = None
         self._tick_task: asyncio.Task[None] | None = None
         # live: item.act (tap on an item without a card); False = nothing to start
         self.item_act: Callable[[str], Awaitable[bool]] | None = None
@@ -485,6 +490,19 @@ class Hub:
                     await self.card_failed(cid, "Internal error")
             except Exception as e2:
                 log.error("card %s could not be failed: %s", cid, type(e2).__name__)
+
+    async def with_read(self, r: Receipt) -> Receipt:
+        """F4-5: a sent message gets ``read`` from Telegram (None if unknown); events do not."""
+        if r.kind != "tg.message" or self.read_state is None or not r.ref.isdigit():
+            return r
+        card = await self.queue.get(r.card_id)
+        acts = card.actions if card else []
+        sends = [a for a in acts if isinstance(a, TgSendMessage | TgSendLink)]
+        head = r.target.removesuffix("…")  # the receipt target is a cut chat title
+        mine = next((a for a in sends if a.chat_title.startswith(head)), None)
+        if mine is None:
+            return r
+        return r.model_copy(update={"read": await self.read_state(mine.chat_id, int(r.ref))})
 
     async def settle_lost(self, card_ids: list[str]) -> None:
         """After a restart: cards that were executing are failed (result unknown); their items
@@ -920,7 +938,7 @@ def build_router() -> tuple[APIRouter, APIRouter]:
         r = await hub.receipts.get(receipt_id)
         if r is None:
             return _err(404, "unknown_receipt", "unknown receipt")
-        return JSONResponse(dump(r))
+        return JSONResponse(dump(await hub.with_read(r)))
 
     async def rest_decide(hub: Hub, card_id: str, decision: Decision, version: int) -> Response:
         res = await hub.decide(card_id, decision, version)

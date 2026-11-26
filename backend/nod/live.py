@@ -573,9 +573,7 @@ class LiveIngest:
                 except TimeoutError:
                     raise PhotoUnavailable from None
                 hook = step_hook(self.hub.agent_step, card_id, self.hub.settings.ui_lang)
-                draft = await self._agent.run(
-                    ref.inp, hook, images=[Image(PHOTO_MEDIA_TYPE, data)]
-                )
+                draft = await self._agent.run(ref.inp, hook, images=[Image(PHOTO_MEDIA_TYPE, data)])
                 del data
                 if draft is None or not draft.actions:
                     raise AgentError("no_draft")
@@ -656,8 +654,10 @@ class LiveIngest:
 
     async def agent_voice(self, item_id: str, pcm: bytes) -> None:
         """Hold inside an errand (``audio.start`` purpose agent): re-propose by the instruction."""
+        if self.hub.agent == "paused":  # the AI does nothing while paused (INV-7)
+            return
         text = await self._transcribe(pcm)
-        if self._errands is not None:
+        if self._errands is not None and self.hub.agent != "paused":  # pyright: ignore[reportUnnecessaryComparison]
             await self._errands.reword(item_id, text)
 
     async def cancel_voice(self, purpose: Purpose, card_id: str | None) -> None:

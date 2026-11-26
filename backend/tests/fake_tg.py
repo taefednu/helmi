@@ -54,6 +54,8 @@ class FakeTg:
         self.floods: list[int] = []  # FloodWait seconds to raise on the next sends, in order
         self.infos: dict[str, ChatInfo] = {}
         self.archived: set[str] = set()
+        self.read_max: dict[str, int] = {}  # chat id -> read_outbox_max_id
+        self.read_fails = False
         self.own_texts: dict[str, list[str]] = {}  # chat id -> user's texts, newest first
         self.history_calls: list[tuple[str, int, int]] = []  # (chat_id, limit, scan)
         self.lookups: list[str] = []  # every chat_id any method was asked about
@@ -119,6 +121,11 @@ class FakeTg:
 
     async def is_archived(self, chat_id: str) -> bool:
         return chat_id in self.archived
+
+    async def read_outbox_max_id(self, chat_id: str) -> int:
+        if self.read_fails:
+            raise RuntimeError("fake read_outbox_max_id failed")
+        return self.read_max.get(chat_id, 0)
 
     async def title(self, chat_id: str) -> str:
         return f"title-{chat_id}"

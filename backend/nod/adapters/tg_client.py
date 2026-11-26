@@ -131,6 +131,10 @@ class TgClient(Protocol):
 
     async def chat_info(self, chat_id: str) -> ChatInfo: ...
     async def is_archived(self, chat_id: str) -> bool: ...
+    async def read_outbox_max_id(self, chat_id: str) -> int:
+        """Highest id of our own messages in this chat that the other side has read (0: none)."""
+        ...
+
     async def title(self, chat_id: str) -> str: ...
     async def find_chats(self, name: str) -> list[tuple[str, str]]:
         """Dialogs whose title contains ``name`` (case-insensitive): (marked chat id, title)."""
@@ -307,6 +311,11 @@ class TelethonClient:
         peer = types.InputDialogPeer(await self._c.get_input_entity(_peer(chat_id)))
         res = await self._c(functions.messages.GetPeerDialogsRequest([peer]))
         return bool(res.dialogs) and res.dialogs[0].folder_id == ARCHIVE_FOLDER_ID
+
+    async def read_outbox_max_id(self, chat_id: str) -> int:
+        peer = types.InputDialogPeer(await self._c.get_input_entity(_peer(chat_id)))
+        res = await self._c(functions.messages.GetPeerDialogsRequest([peer]))
+        return int(res.dialogs[0].read_outbox_max_id) if res.dialogs else 0
 
     async def title(self, chat_id: str) -> str:
         return utils.get_display_name(await self._c.get_entity(_peer(chat_id)))
