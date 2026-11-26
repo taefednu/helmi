@@ -39,6 +39,7 @@ from nod.agent.triage import VoiceRoute
 from nod.chat_policy import allowed
 from nod.executor import ExecResult
 from nod.gateway import Hub
+from nod.meetings import Meetings
 from nod.promises import Promises
 from nod.schemas import ITEM_WITH_MAX, Action, CalCreateEvent, Card, Item, ItemState
 from nod.settings import Settings
@@ -179,9 +180,11 @@ class Errands:
         settings: Settings,
         lock: Callable[[str], asyncio.Lock],
         promises: Promises | None = None,
+        meetings: Meetings | None = None,
     ) -> None:
         self.hub, self._agent, self._client, self._s = hub, agent, client, settings
         self.promises = promises  # F9: due promises are items of this agent too
+        self.meetings = meetings  # F10: the card before a meeting is an item of this agent too
         self._lock = lock
         self.store = ErrandStore(hub.db)
         self._t = _T[settings.ui_lang]
@@ -428,6 +431,9 @@ class Errands:
         item = await self.hub.items.by_card(card_id)
         if item is None or item.agent_id != "errands":
             return
+        if self.meetings and self.meetings.owns(item):
+            await self.meetings.executed(item, res)
+            return
         if self.promises and (p := await self.promises.store.by_item(item.id)):
             await self.promises.executed(p, item, res)
             return
@@ -481,6 +487,9 @@ class Errands:
         """Skipped, expired or cleared card: nothing was sent, the item waits without a dead id."""
         item = await self.hub.items.by_card(card.id)
         if item is None or item.agent_id != "errands":
+            return
+        if self.meetings and self.meetings.owns(item):
+            await self.meetings.ended(item)
             return
         if self.promises and await self.promises.store.by_item(item.id):
             await self.promises.ended(item)
@@ -540,6 +549,8 @@ class Errands:
                 return True
 
             await self.promises.tick(take)
+        if self.meetings is not None:
+            await self.meetings.tick()
 
     async def _nudge_silent(self, now: datetime, day: str) -> None:
         room = self._s.nudges_per_day - await self.store.nudges_on(day)

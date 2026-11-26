@@ -37,6 +37,7 @@ from nod.chat_policy import allowed
 from nod.errands import Errands
 from nod.gateway import Hub
 from nod.ingest import Purpose
+from nod.meetings import Meetings
 from nod.phrases import catch_up_gist, t
 from nod.promises import Detect, Promises
 from nod.schemas import Action, Card, TgSendMessage
@@ -199,6 +200,7 @@ class LiveIngest:
             self._errands = Errands(
                 self.hub, errands_agent, client, self.hub.settings,
                 lambda cid: self._locks.setdefault(cid, asyncio.Lock()), self._promises,
+                Meetings(self.hub, self.hub.settings),
             )  # fmt: skip
         self._attached = client
 
