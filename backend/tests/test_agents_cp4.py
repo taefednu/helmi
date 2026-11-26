@@ -517,8 +517,10 @@ def test_voice_edit_rewrites_the_agent_redrafts_the_card_and_rolls_back(
         ws.send_bytes(b"\0" * 640)
         ws.send_json({"type": "audio.end", "payload": {}})
         frames = frames_until(ws, "agent.edited")
-    edited = frames[-1]["payload"]
-    assert edited["toast"] == "Писать сухо, без извинений" and edited["card_id"] == old["id"]
+        assert not any(f["type"] == "card.update" for f in frames)  # edited does not wait (#6)
+        edited = frames[-1]["payload"]
+        assert edited["toast"] == "Писать сухо, без извинений" and "card_id" not in edited
+        frames = frames_until(ws, "card.update") + frames_until(ws, "card.update")
     updates = [f["payload"] for f in frames if f["type"] == "card.update"]
     assert [u["status"] for u in updates] == ["thinking", "pending"]
     assert updates[-1]["id"] == old["id"] and updates[-1]["preview"] == "сухо: 5 тысяч, 2 недели"
@@ -781,6 +783,29 @@ async def test_the_errands_agent_gets_the_users_standing_orders() -> None:
     )
     await agent.run(ErrandInput("42", "Alina", "agree on Saturday", "start"))
     assert "Standing orders: be brief" in str(c.messages.calls[0]["system"])
+
+
+# tz: F11-2 (review CP4 #4)
+def test_a_taken_name_keeps_the_draft_for_a_retry(make_series: Callable[..., Series]) -> None:
+    s = make_series(stt=FakeStt("агент для клиентов"))
+    _login(s)
+    _hub(s).ctl.builder = builder(draft_json())[0]
+    _create(s)  # «Клиенты» is taken
+    with s.ws() as ws:
+        ws.receive_json()
+        ws.send_json(
+            {"type": "audio.start",
+             "payload": {"purpose": "command", "context": "home", "sample_rate": 16000}}
+        )  # fmt: skip
+        ws.send_bytes(b"\0" * 640)
+        ws.send_json({"type": "audio.end", "payload": {}})
+        d = frames_until(ws, "agent.draft")[-1]["payload"]
+        for _ in range(2):  # the second tap must still find the draft
+            ws.send_json(
+                {"type": "agent.create", "payload": {"draft_id": d["draft_id"], "answers": []}}
+            )
+            err = frames_until(ws, "error")[-1]["payload"]
+            assert err["code"] == "bad_request" and err["message"] == "name is taken"
 
 
 # tz: INV-7 (review CP4 #5)

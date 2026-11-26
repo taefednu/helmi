@@ -5,6 +5,7 @@ card is redrafted), roll back. The model only writes the spec text; nothing here
 """
 
 from collections import OrderedDict
+from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Literal
 
 from ulid import ULID
@@ -57,11 +58,13 @@ class AgentCtl:
         self, draft_id: str, answers: list[DraftAnswer]
     ) -> AgentDetail | None:
         """None: no such draft (forgotten after a restart or by newer ones)."""
-        draft = self._drafts.pop(draft_id, None)
+        draft = self._drafts.get(draft_id)
         if draft is None:
             return None
         spec = apply_answers(draft, [(a.question, a.option) for a in answers])
+        # ValueError (name taken): the draft stays for a retry
         agent = await self.hub.book.create(spec, "voice", self.hub.now())
+        del self._drafts[draft_id]
         await self.hub.publish("agent.created", {"agent_id": agent.id})
         await self.hub.push_agents()  # the new tile right after
         return agent
@@ -92,11 +95,16 @@ class AgentCtl:
         return hid
 
     async def changed(self, agent_id: str, history_id: str | None, toast: str | None) -> None:
-        """After new text: redraft the pending card (same id, INV-8) and tell the glasses."""
-        card_id = await self.hub.redraft(agent_id) if self.hub.redraft else None
+        """After new text: tell the glasses at once, then redraft the pending card in the
+        background (same id, INV-8; ``card.update`` shows it) so a slow model cannot time the
+        edit out."""
         if toast is not None:
             await self.hub.publish(
-                "agent.edited",
-                {"agent_id": agent_id, "history_id": history_id, "toast": toast}
-                | ({"card_id": card_id} if card_id else {}),
+                "agent.edited", {"agent_id": agent_id, "history_id": history_id, "toast": toast}
             )
+        if self.hub.redraft is not None:
+            self.hub.spawn(self._redraft(self.hub.redraft, agent_id))
+
+    @staticmethod
+    async def _redraft(run: Callable[[str], Awaitable[str | None]], agent_id: str) -> None:
+        await run(agent_id)
