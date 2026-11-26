@@ -168,6 +168,8 @@ const en = {
     splitUnavailable: 'Could not split',
     /** `stale_card`: карточку успели изменить, пока шло действие из меню. */
     stale: 'The card changed',
+    /** `unknown_draft` на создании агента (S11). */
+    draftGone: 'Draft expired, say it again',
     timeout: 'Took too long',
     notSent: 'Not sent',
     /** Ошибку можно повторить (`card.failed.retry`): действие и подсказка под причиной. */
@@ -386,6 +388,7 @@ const ru: Copy = {
     photoUnavailable: 'Фото недоступно',
     splitUnavailable: 'Не удалось разделить',
     stale: 'Карточка изменилась',
+    draftGone: 'Черновик устарел, скажи ещё раз',
     timeout: 'Слишком долго',
     notSent: 'Не отправлено',
     retry: '▶ Повторить?',

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { ServerEvent } from '../api/types'
+import type { Card, ServerEvent } from '../api/types'
 import { TIMERS } from '../config'
 import { seedAgentDraft, seedAgents, seedEditToast, seedItems } from '../mocks/seed'
 import type { AppEvent } from './events'
+import { copy } from '../copy'
 import { initialState, reduce, type AppState } from './machine'
 
 const NOW = new Date('2026-11-26T15:05:00+05:00')
@@ -63,7 +64,7 @@ describe('voice on the main screen creates an agent (F11)', () => {
     const a = atDraft()
     const b = run([g('tap')], a.s)
     expect(b.fx).toEqual([{ kind: 'agent_create', draftId: draft.draft_id }])
-    expect(b.s.screen).toBe('created')
+    expect(b.s.screen).toBe('thinking') // «создан» — только по agent.created
     const tile = {
       id: 'voice-6',
       name: 'Акты',
@@ -79,8 +80,31 @@ describe('voice on the main screen creates an agent (F11)', () => {
       b.s,
     )
     expect(c.s.screen).toBe('created')
+    expect(c.s.ctx).toBeNull()
     expect(c.s.agents.map((x) => x.name)).toContain('Акты')
     expect(run([tick(TIMERS.createdMs)], c.s).s.screen).toBe('idle')
+  })
+
+  it('tap then error unknown_draft shows the failed screen, never «created»', () => {
+    const s = run(
+      [
+        g('tap'),
+        srv({ type: 'error', payload: { code: 'unknown_draft', message: 'unknown draft' } }),
+      ],
+      atDraft().s,
+    ).s
+    expect(s).toMatchObject({ screen: 'failed', failureText: copy.failed.draftGone, ctx: null })
+    expect(run([tick(TIMERS.failedMs)], s).s.screen).toBe('idle')
+  })
+
+  it('tap then a silent server ends in timeout, not «created»', () => {
+    const slow = run([g('tap'), tick(TIMERS.thinkingTimeoutMs)], atDraft().s).s
+    expect(slow).toMatchObject({ screen: 'failed', failureText: copy.failed.timeout })
+  })
+
+  it('agent.created without our create tap does not pop the toast', () => {
+    const s = run([hello, srv({ type: 'agent.created', payload: { agent_id: 'x' } })]).s
+    expect(s.screen).toBe('idle')
   })
 
   it('double tap on S11 creates nothing and drops the draft', () => {
@@ -103,6 +127,47 @@ describe('voice on the main screen creates an agent (F11)', () => {
   it('a late draft after the user left thinking is ignored', () => {
     const s = run([hello, g('long_press'), g('long_release'), g('double_tap'), draftEv]).s
     expect(s.screen).toBe('idle')
+  })
+
+  describe('home hold routed by meaning: errand or plain command instead of a draft', () => {
+    const held = [hello, g('long_press'), g('long_release')]
+    const errand: Card = {
+      id: 'e1',
+      version: 1,
+      status: 'pending',
+      created_at: NOW.toISOString(),
+      source: 'command',
+      from: 'Alina',
+      gist: 'g',
+      proposal: 'p',
+      preview: 'v',
+      actions: [],
+    }
+    it('an errand proposal card ends on S2 and forgets the home context', () => {
+      const s = run([...held, srv({ type: 'card.new', payload: errand })]).s
+      expect(s).toMatchObject({ screen: 'card', cardId: 'e1', ctx: null })
+      expect(run([draftEv], s).s.screen).toBe('card') // опоздавший черновик не отнимает экран
+    })
+    it('card.thinking then the ready card ends on S2', () => {
+      const s = run([
+        ...held,
+        srv({ type: 'card.thinking', payload: { card_id: 'e1', from: 'Alina' } }),
+        srv({ type: 'card.new', payload: errand }),
+      ]).s
+      expect(s).toMatchObject({ screen: 'card', cardId: 'e1' })
+    })
+    it('a command result (card.done of the awaited card) ends on S1', () => {
+      const s = run([
+        ...held,
+        srv({ type: 'card.thinking', payload: { card_id: 'e1', from: 'Alina' } }),
+        srv({ type: 'card.done', payload: { card_id: 'e1', summary: ['ok'] } }),
+        tick(TIMERS.doneMs),
+      ]).s
+      expect(s.screen).toBe('idle')
+    })
+    it('a draft still opens S11 when the backend decides it is a new agent', () => {
+      expect(run([...held, draftEv]).s.screen).toBe('newagent')
+    })
   })
 
   it('ai_off error shows the reason instead of hanging in thinking', () => {
@@ -172,7 +237,23 @@ describe('voice inside an agent edits it (F12)', () => {
     expect(a.s.queue.find((c) => c.id === 'c1')?.preview).toBe('new text')
   })
 
-  it('agent.edited without our dictation does not pop a toast', () => {
-    expect(run([...inClients, edited]).s.screen).toBe('agent')
+  it('a late agent.edited (after the wait timed out) still shows the toast on S1, S6 and S7', () => {
+    const late = [g('long_press'), g('long_release'), tick(TIMERS.thinkingTimeoutMs)]
+    const a = run([...inClients, ...late, tick(TIMERS.failedMs), edited])
+    expect(a.s).toMatchObject({ screen: 'remembered', resume: null }) // таймаут увёл на S1
+    expect(a.s.remembered?.text).toBe(seedEditToast())
+    expect(run([tick(TIMERS.rememberedMs)], a.s).s.screen).toBe('idle')
+    const b = run([...inClients, g('tap'), edited])
+    expect(b.s).toMatchObject({ screen: 'remembered', resume: 'item' })
+    expect(run([hello, edited]).s).toMatchObject({ screen: 'remembered', resume: null })
+  })
+
+  it('agent.edited does not interrupt a card or a failure screen', () => {
+    const s = run(
+      [...inClients, g('long_press'), g('long_release'), g('double_tap')],
+      initialState(),
+    )
+    expect(s.s.screen).not.toBe('remembered')
+    expect(run([edited], { ...initialState(), screen: 'failed' }).s.screen).toBe('failed')
   })
 })
