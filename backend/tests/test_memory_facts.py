@@ -226,3 +226,24 @@ async def test_errands_reply_never_proposes_global_facts_even_with_access(  # se
     agent = ErrandsAgent(rt, NoReader(), busy, settings(), lambda: NOW, "", mem)  # type: ignore[arg-type]
     await agent.run(ErrandInput("7", "Amal", "meet", "reply"))  # type: ignore[arg-type]
     assert await mem.proposed_facts() == []
+
+
+async def test_reject_clears_the_text_but_keeps_the_row(db: aiosqlite.Connection) -> None:
+    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    fid = await mem.propose_fact("projects", "pilot with Acme")
+    assert fid and await mem.reject_fact(fid)
+    async with db.execute("SELECT status, text FROM memory_facts WHERE id=?", (fid,)) as cur:
+        row = await cur.fetchone()
+    assert row is not None and (row["status"], row["text"]) == ("rejected", "")
+
+
+async def test_recreated_memory_folder_forgets_the_people_docs(db: aiosqlite.Connection) -> None:
+    drive = FakeDrive()
+    mem = Memory(db, drive, settings(), lambda: NOW)
+    first = await mem.person_doc("42", "Amal")
+    ids = await mem.ensure()
+    drive.files[ids["root"]]["trashed"] = True  # the user trashed the folder
+    await mem.ensure()
+    second = await mem.person_doc("42", "Amal")
+    assert second != first and not drive.files[second]["trashed"]
+    assert drive.files[second]["parent"] != ids["root"]

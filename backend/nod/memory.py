@@ -103,6 +103,7 @@ class Memory:
             root = ids.get("root")
             if root is None or not await self._drive.is_alive(root):
                 await self._db.execute("DELETE FROM memory_nodes")  # the folder is gone: restart
+                await self._db.execute("DELETE FROM people_docs")  # they lived in it
                 root = await self._drive.create_folder(self._t["root"])
                 await self._save("root", root)
                 ids = {"root": root}
@@ -222,7 +223,7 @@ class Memory:
     async def reject_fact(self, fact_id: str) -> bool:
         """✗: nothing is written anywhere. A confirmed fact stays (it is already in the Doc)."""
         cur = await self._db.execute(
-            "UPDATE memory_facts SET status='rejected' WHERE id=? AND status='proposed'",
+            "UPDATE memory_facts SET status='rejected', text='' WHERE id=? AND status='proposed'",
             (fact_id,),
         )
         await self._db.commit()
