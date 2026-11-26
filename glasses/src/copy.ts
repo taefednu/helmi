@@ -242,9 +242,6 @@ const en = {
     understood: 'Understood it like this:',
     /** Пометка у строки, которую бэкенд додумал сам. */
     assumed: ' (assumed)',
-    /** Строка пересказа ≤ BUDGET.line (46) вместе с пометкой: длиннее переносится за контейнер. */
-    line: (text: string, assumed: boolean, mark: string): string =>
-      assumed ? fit(text, BUDGET.line - mark.length) + mark : fit(text, BUDGET.line),
     hint: 'Tap — create · Hold — adjust',
     created: 'Agent created',
     createdHint: 'Set it up in detail on the phone',
@@ -443,7 +440,6 @@ const ru: Copy = {
     header: (name) => `Новый агент · «${fit(name, BUDGET.header - 16)}»`,
     understood: 'Понял так:',
     assumed: ' (предположил)',
-    line: en.newAgent.line,
     hint: 'Тап — создать · Удерживай — поправить',
     created: 'Агент создан',
     createdHint: 'Настроить подробно — в телефоне',
