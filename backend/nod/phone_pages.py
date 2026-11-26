@@ -100,6 +100,46 @@ document.querySelectorAll("[data-fact]").forEach((card) => {
 """
 
 
+_FILES_JS = """
+const list = $("files"), zone = $("drop"), pick = $("pick");
+async function msg(r) { try { return (await r.json()).detail || ERR; } catch { return ERR; } }
+function show(rows) {
+  list.replaceChildren();
+  if (!rows.length) { list.textContent = NONE; return; }
+  rows.forEach((r) => {
+    const a = document.createElement("a");
+    a.className = "card"; a.textContent = r.name;
+    if (r.link.startsWith("https://")) { a.href = r.link; a.target = "_blank"; a.rel = "noopener"; }
+    list.append(a);
+  });
+}
+async function load() {
+  const r = await fetch("/m/api/files");
+  if (r.ok) show(await r.json()); else $("e").textContent = await msg(r);
+}
+async function send(files) {
+  if (!files.length) return;
+  const fd = new FormData();
+  for (const f of files) fd.append("files", f);
+  $("e").textContent = "";
+  const r = await fetch("/m/api/files", {method: "POST", body: fd});
+  if (!r.ok) $("e").textContent = await msg(r);
+  await load();
+}
+$("add").onclick = () => pick.click();
+pick.onchange = () => { send(pick.files); pick.value = ""; };
+["dragenter", "dragover"].forEach((ev) => zone.addEventListener(ev, (e) => {
+  e.preventDefault(); zone.classList.add("over");
+}));
+["dragleave", "drop"].forEach((ev) => zone.addEventListener(ev, (e) => {
+  e.preventDefault(); zone.classList.remove("over");
+}));
+zone.addEventListener("drop", (e) => send(e.dataTransfer.files));
+["dragover", "drop"].forEach((ev) => window.addEventListener(ev, (e) => e.preventDefault()));
+load();
+"""
+
+
 def memory_page(
     lang: str,
     google: bool,
@@ -122,6 +162,12 @@ def memory_page(
             if root
             else ""
         )
+        link += (
+            f"<h2>{x['files_h']}</h2><p class=\"dim\">{x['files_lead']}</p>"
+            f'<div id="drop" class="drop"><button id="add">{x["files_add"]}</button>'
+            f'<input id="pick" type="file" multiple hidden>'
+            f'<small class="dim">{x["files_drop"]}</small></div><div id="files"></div>'
+        )
     else:
         tree = f'<a class="card" href="/google/start"><b>{x["mem_connect"]}</b></a>'
         link = ""
@@ -138,7 +184,10 @@ def memory_page(
         + (cards or f'<p class="dim">{x["mem_none"]}</p>')
         + '<p id="e" class="dim"></p>'
     )
-    return _doc(lang, x["kb"], body, _MEM_JS if facts else "", {"ERR": x["mem_err"]})
+    return _doc(
+        lang, x["kb"], body, (_MEM_JS if facts else "") + (_FILES_JS if google else ""),
+        {"ERR": x["mem_err"], "NONE": x["files_none"]},
+    )  # fmt: skip
 
 
 def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
