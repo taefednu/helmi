@@ -11,13 +11,15 @@ import hashlib
 import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from nod.gateway import Hub, require_local
 from nod.pages import page_head
+from nod.phone_agents import agent_page, new_agent_page
 from nod.phone_pages import (
     connections_page,
     exclusions_page,
@@ -133,6 +135,18 @@ async def require_local_or_phone(request: Request) -> None:
             raise HTTPException(status_code=403) from None
 
 
+async def _api_get(request: Request, path: str) -> Any | None:
+    """GET a /m/api route of this same app with the caller's session (the pages render from the
+    public REST contract, not from the stores); None on any non-200."""
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=request.app),
+        base_url=f"{request.url.scheme}://{request.headers.get('host', 'localhost')}",
+        headers={"cookie": request.headers.get("cookie", "")},
+    ) as c:
+        resp = await c.get(path)
+    return resp.json() if resp.status_code == 200 else None
+
+
 async def _tg_url(request: Request) -> str | None:
     """Starts the QR login (idempotent) and waits briefly for its tg://login URL."""
     link = request.app.state.tg_link
@@ -197,7 +211,8 @@ def build_phone_router() -> APIRouter:
             return note(request, "no_session", 401)
         memory = request.app.state.memory
         n = len(await memory.proposed_facts()) if memory else 0
-        return HTMLResponse(main_page(lang(request), *state(request), n))
+        tiles = await _api_get(request, "/m/api/agents")
+        return HTMLResponse(main_page(lang(request), *state(request), n, tiles))
 
     @guarded.get("/m/api/status")
     async def status(request: Request) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
@@ -206,6 +221,17 @@ def build_phone_router() -> APIRouter:
             "telegram": request.app.state.tg_link.connected,
             "google": s.google_token_path.exists(),
         }
+
+    @guarded.get("/m/agents/new")
+    async def agent_new(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(new_agent_page(lang(request)))
+
+    @guarded.get("/m/agents/{agent_id}")
+    async def agent_view(request: Request, agent_id: str, new: int = 0) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        detail = await _api_get(request, f"/m/api/agents/{quote(agent_id, safe='')}")
+        if detail is None:
+            return note(request, "not_found", 404)
+        return HTMLResponse(agent_page(lang(request), detail, bool(new)))
 
     @guarded.get("/m/connections")
     async def connections(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
