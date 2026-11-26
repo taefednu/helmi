@@ -513,7 +513,7 @@ def test_access_log_google_callback_code_and_state_redacted() -> None:
     rec = logging.LogRecord(
         "uvicorn.access", logging.INFO, "", 0,
         '%s - "%s %s HTTP/%s" %d',
-        ("1.2.3.4:5", "GET", "/google/callback?code=SECRETCODE&state=STATE1&error_code=7", "1.1", 302),
+        ("1.2.3.4:5", "GET", "/g/cb?code=SECRETCODE&state=STATE1&error_code=7", "1.1", 302),
         None,
     )  # fmt: skip
     assert RedactTokenFilter().filter(rec)
