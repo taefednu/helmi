@@ -5,7 +5,10 @@ the scenario and checks GET /api/queue and /api/status after every step. Frames:
 Scenario: `--scenario cp-1|demo|<path>` or env NOD_REPLAY_SCENARIO (default demo = spec.md §7;
 cp-1 = roadmap CP1: series -> card -> send -> undo -> send, photo card, counter in IDLE;
 cp-2 = demo steps 1-3 of spec-v2 §4, file cp-2.<--lang>.jsonl, default en;
-cp-3 = cp-2 plus step 4, the Amal deck promise; cp-4 = cp-3 plus step 5, agent by voice + edit).
+cp-3 = cp-2 plus step 4, the Amal deck promise; cp-4 = cp-3 plus step 5, agent by voice + edit;
+cp-5 = cp-4 plus step 6, the phone: P1 -> "Clients" -> P3 -> P6 in Playwright (tools/phone_e2e.cjs;
+node_modules with playwright: env NOD_E2E_NODE_MODULES, default ~/projects/bobr/node_modules;
+none -> "SKIP step 6 ... NOT RUN", only real failures exit non-zero)).
 Run: `uv run --directory tools python e2e_replay.py --scenario cp-1` (outside the sandbox: the
 simulator and vite need ports and a display). demo ends with the backend killed (OFFLINE) and
 restarted (IDLE again). Everything it started is killed at the end, also on failure.
@@ -17,6 +20,7 @@ Exit 0 = every step ok, 1 = a step failed.
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -308,6 +312,44 @@ def walk_cp4(r: Run, lang: str) -> None:
     f.report("console has no errors or warnings", not bad, "; ".join(bad))
 
 
+def walk_cp5(r: Run, lang: str, scen: Path) -> None:
+    """Steps 1-5 as cp-4, then step 6 on the phone: sign in by the one-time link, P1 -> the agent
+    -> P3 (the edit, history, view) -> P6 (the deck in the knowledge base). Needs Playwright."""
+    walk_cp4(r, lang)
+    f = r.f
+    modules = Path(
+        os.environ.get("NOD_E2E_NODE_MODULES", str(Path.home() / "projects/bobr/node_modules"))
+    )
+    if shutil.which("node") is None or not (modules / "playwright").is_dir():
+        f.skip("step 6 phone", f"NOT RUN: node or {modules}/playwright is missing")
+        return
+    recs = [json.loads(x) for x in scen.read_text(encoding="utf-8").splitlines()[1:] if x.strip()]
+    draft = next(x for x in recs if x["t"] == "agent_draft")
+    edit = next(x for x in recs if x["t"] == "agent_edit")["edit"]
+    deck = next(x for x in recs if x["t"] == "files")["names"][0]
+    link = r.api.get("/m/link").text  # local only; the real sign-in, as on the laptop
+    m = re.search(r"/m\?k=([\w-]+)", link)
+    f.report("phone: /m/link gives a one-time link", m is not None)
+    if m is None:
+        return
+    arg = {
+        "base": API, "k": m.group(1), "out": str(OUT), "modules": str(modules),
+        "name": draft["draft"]["spec"]["name"], "instruction": edit["new_instruction"],
+        "toast": edit["toast"], "deck": deck,
+    }  # fmt: skip
+    done = subprocess.run(
+        ["node", str(Path(__file__).with_name("phone_e2e.cjs")), json.dumps(arg)],
+        capture_output=True, text=True, timeout=120,
+    )  # fmt: skip
+    try:
+        checks = json.loads(done.stdout.strip().splitlines()[-1])["checks"]
+    except (IndexError, ValueError, KeyError):
+        f.report("phone: script ran", False, done.stderr[-300:])
+        return
+    for name, ok, note in checks:
+        f.report(name, ok, note)
+
+
 def walk_cp1(r: Run) -> None:
     f = r.f
     time.sleep(2)
@@ -365,7 +407,7 @@ def walk_cp1(r: Run) -> None:
     f.report("console has no errors or warnings", not bad, "; ".join(bad))
 
 
-SCENARIOS = ("demo", "cp-1", "cp-2", "cp-3", "cp-4")  # cp-2..cp-4: files <name>.<lang>.jsonl
+SCENARIOS = ("demo", "cp-1", "cp-2", "cp-3", "cp-4", "cp-5")  # cp-2..5: <name>.<lang>.jsonl
 BRIDGE_MARK = "Bridge initialized"  # SDK log on every page load; "[nod] ready" only on the first
 SCREENS = ROOT / "glasses" / "e2e" / "__screens__"
 
@@ -445,7 +487,7 @@ def run(args: argparse.Namespace) -> int:
         old.unlink()
     name = args.scenario or os.environ.get("NOD_REPLAY_SCENARIO") or "demo"
     lang = args.lang
-    stem = f"{name}.{lang}" if name in ("cp-2", "cp-3", "cp-4") else name
+    stem = f"{name}.{lang}" if name in ("cp-2", "cp-3", "cp-4", "cp-5") else name
     scen = Path(name) if name.endswith(".jsonl") else ROOT / "tools" / "replay" / f"{stem}.jsonl"
     if not scen.is_file() or (scen.stem.split(".")[0] not in SCENARIOS):
         print(f"FAIL unknown scenario {name} (known: {', '.join(SCENARIOS)})")
@@ -459,6 +501,8 @@ def run(args: argparse.Namespace) -> int:
         "NOD_REPLAY_TIME_SCALE": str(args.time_scale),
         "NOD_LANG": lang,
     }
+    if scen.stem.startswith("cp-5"):  # a dummy address: /m/link only answers with one set
+        backend_env["NOD_PUBLIC_URL"] = "https://helmi-e2e.example.com"
     meta = json.loads(scen.read_text().splitlines()[0])
     vite_env = base | {
         "VITE_NOD_MODE": "replay",
@@ -500,6 +544,8 @@ def run(args: argparse.Namespace) -> int:
             try:
                 if args.restart:
                     walk_restart(Run(f, args.time_scale))
+                elif scen.stem.startswith("cp-5"):
+                    walk_cp5(Run(f, args.time_scale), lang, scen)
                 elif scen.stem.startswith("cp-4"):
                     walk_cp4(Run(f, args.time_scale), lang)
                 elif scen.stem.startswith("cp-3"):
