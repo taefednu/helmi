@@ -1270,6 +1270,8 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     case 'restored': {
       const p = Snapshot.safeParse(e.snapshot)
       if (!p.success) return s
+      // F21-1: язык из снимка — до первого hello, иначе старт и OFFLINE идут на языке сборки.
+      if (p.data.status?.lang) setLang(p.data.status.lang)
       const kept = p.data.queue.filter(isKept)
       const have = new Set(s.queue.map((c) => c.id))
       const next: AppState = {
@@ -1308,7 +1310,12 @@ export function reduce(state: AppState, event: AppEvent): { state: AppState; eff
   if (shown(next) !== null && shown(next) !== shown(state))
     next = { ...next, guardMs: byUser ? APPROVE_GUARD_MS : 0 }
   // restored сам читает снимок: писать его обратно незачем.
-  if (event.kind !== 'restored' && (next.queue !== state.queue || next.token !== state.token)) {
+  if (
+    event.kind !== 'restored' &&
+    (next.queue !== state.queue ||
+      next.token !== state.token ||
+      next.status?.lang !== state.status?.lang)
+  ) {
     effects.push({ kind: 'persist' })
   }
   return { state: next, effects }
