@@ -37,6 +37,7 @@ from nod.chat_policy import allowed
 from nod.errands import Errands
 from nod.gateway import Hub
 from nod.ingest import Purpose
+from nod.phrases import t
 from nod.schemas import Action, Card, TgSendMessage
 from nod.settings import Settings
 from nod.stt import Stt, SttError, pcm_to_wav
@@ -44,11 +45,8 @@ from nod.style import style_samples
 
 log = logging.getLogger(__name__)
 
-COMMAND_PROPOSAL = "Noted"
-COMMAND_GIST = "You asked: "
 FROM_MAX, GIST_MAX = 24, 90  # Card budgets
 ERROR_MAX = 80  # card.failed error budget (v2 CP2)
-AGENT_FAILED = "Agent: {code}"  # code is short and never carries chat text
 Triage = Callable[[InboxInput], Awaitable[TriageResult]]
 Route = Callable[[str], Awaitable[VoiceRoute]]  # spoken command: errand or plain command
 VOICE_LOST = "[voice message, not transcribed]"  # the agent learns a voice came in
@@ -57,10 +55,6 @@ PHOTO_MEDIA_TYPE = "image/jpeg"  # Telegram always re-encodes photos to JPEG
 # Catch-up card after Resume (decision 26.11): shown on the glasses as any card, no actions.
 CATCH_UP_READ_MAX = 50  # messages read per chat on a catch-up tap
 CATCH_UP_FROM = "Helmi"
-CATCH_UP_GIST = "While paused: {n} messages"
-CATCH_UP_GIST_ONE = "While paused: 1 message"
-CATCH_UP_PROPOSAL = "Go through them?"
-CATCH_UP_PREVIEW = "Tap: read and sort them. Double tap: skip, nothing is read."
 
 
 def _cut(s: str, n: int) -> str:
@@ -215,7 +209,7 @@ class LiveIngest:
             await self.hub.card_new(await self.hub.queue.create(card, now))
         except Exception as e:  # never leave a thinking card without an end
             log.error("card %s not created: %s", cid, type(e).__name__)
-            await self.hub.card_failed(cid, "Failed")
+            await self.hub.card_failed(cid, t(self.hub.settings.ui_lang, "failed"))
 
     # ── Telegram ─────────────────────────────────────────────────────────
     def _voice_over_limit(self, m: IncomingMessage) -> bool:
@@ -453,7 +447,10 @@ class LiveIngest:
             self._parts.pop(cid, None)
             # the user must learn that something came in and was not read
             await self.hub.card_thinking(cid, display.from_(s.sender))
-            msg = AGENT_FAILED.format(code=e.code) if isinstance(e, AgentError) else "Failed"
+            lang = self.hub.settings.ui_lang
+            msg = t(lang, "failed")
+            if isinstance(e, AgentError):
+                msg = t(lang, "agent_failed", code=e.code)
             await self.hub.card_failed(cid, msg[:ERROR_MAX])
 
     def _remember(self, card_id: str, s: _Series) -> None:
@@ -495,10 +492,11 @@ class LiveIngest:
         n = sum(self._missed.values())
         if n == 0 or self._agent is None:
             return
+        lang = self.hub.settings.ui_lang
         fields = {
-            "gist": CATCH_UP_GIST.format(n=n) if n > 1 else CATCH_UP_GIST_ONE,
-            "proposal": CATCH_UP_PROPOSAL,
-            "preview": CATCH_UP_PREVIEW,
+            "gist": t(lang, "catch_up_gist", n=n) if n > 1 else t(lang, "catch_up_gist_one"),
+            "proposal": t(lang, "catch_up_proposal"),
+            "preview": t(lang, "catch_up_preview"),
         }
         try:
             for c in await self.hub.queue.active():
@@ -623,7 +621,9 @@ class LiveIngest:
                 if route.kind == "errand" and route.counterpart.strip():
                     await self._errands.start(route)
                     return
-        await self._card("command", "You", COMMAND_GIST + text, COMMAND_PROPOSAL, text, [])
+        lang = self.hub.settings.ui_lang
+        gist, prop = t(lang, "command_gist") + text, t(lang, "command_proposal")
+        await self._card("command", t(lang, "command_from"), gist, prop, text, [])
 
     async def _transcribe(self, pcm: bytes) -> str:
         if self.stt is None:

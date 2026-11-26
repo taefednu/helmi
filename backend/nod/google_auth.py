@@ -23,6 +23,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from nod.adapters.ports import PortNotConnected
 from nod.gateway import require_local
 from nod.pages import page_head
+from nod.phrases import t
 from nod.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -35,7 +36,6 @@ SCOPES = (
 )
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
-NOT_CONNECTED = "Google не подключён"
 _EARLY = 60  # seconds: refresh this long before the access token expires
 
 DONE_PAGE = page_head("Helmi: Google") + (
@@ -89,7 +89,7 @@ class GoogleTokens:
             r = await c.post(TOKEN_URL, data=form)
         if r.status_code != 200:
             log.error("google token endpoint answered %s", r.status_code)
-            raise PortNotConnected(NOT_CONNECTED)
+            raise PortNotConnected(t(self._s.ui_lang, "google_off"))
         return r.json()
 
     def _load(self) -> dict[str, Any]:
@@ -114,7 +114,7 @@ class GoogleTokens:
         """Raises PortNotConnected (shown on the card) when Google is not linked."""
         tok = self._load()
         if not tok.get("refresh_token") or not self._s.google_client_id:
-            raise PortNotConnected(NOT_CONNECTED)
+            raise PortNotConnected(t(self._s.ui_lang, "google_off"))
         if force or tok.get("expires_at", 0) - _EARLY <= time.time():
             fresh = await self._post(
                 {"grant_type": "refresh_token", "refresh_token": tok["refresh_token"]}

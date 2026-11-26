@@ -17,6 +17,7 @@ from nod import display
 from nod.adapters.ports import CalendarPort, PortNotConnected, TelegramPort
 from nod.display import graphemes
 from nod.items import ReceiptStore
+from nod.phrases import t
 from nod.schemas import (
     PREVIEW_MAX,
     Action,
@@ -65,6 +66,10 @@ class ExecResult:
     retry: bool = False  # failed: nothing went out and the cause may pass (not a policy refusal)
 
 
+def _p(key: str, **kw: object) -> str:
+    return t(get_settings().ui_lang, key, **kw)
+
+
 def _fit(s: str) -> str:
     s = " ".join(s.split())
     g = graphemes(s)
@@ -100,7 +105,7 @@ async def _run(action: Action, ports: Ports, key: str) -> tuple[str, _Draft | No
     """Executes one action: its summary line and the receipt data. Raises _Fail with a short
     error."""
     if action.kind == "reminder.create":
-        raise _Fail("Not supported")
+        raise _Fail(_p("not_supported"))
     if action.kind == "cal.create_event":
         ref = await ports.calendar.create_event(
             action.title, action.start, action.end, action.attendees, key
@@ -130,7 +135,7 @@ async def execute(
 ) -> ExecResult:
     if card.status != "approved":
         log.warning("card %s refused: status %s", card.id, card.status)
-        return ExecResult(ok=False, error="Not approved")
+        return ExecResult(ok=False, error=_p("not_approved"))
     for a in card.actions:  # policy for ALL chats before the first send: no half-sent cards
         if not isinstance(a, TgSendMessage | TgSendLink):
             continue
@@ -138,10 +143,10 @@ async def execute(
             ok = await ports.telegram.is_chat_allowed(a.chat_id)
         except Exception as e:  # e.g. Telegram not connected: fail closed, nothing sent
             log.warning("card %s refused: chat check failed (%s)", card.id, type(e).__name__)
-            return ExecResult(ok=False, error="Telegram unavailable", retry=True)
+            return ExecResult(ok=False, error=_p("tg_unavailable"), retry=True)
         if not ok:
             log.warning("card %s refused: chat not allowed for %s", card.id, a.kind)
-            return ExecResult(ok=False, error="Chat not allowed")
+            return ExecResult(ok=False, error=_p("chat_not_allowed"))
     lines: list[str] = []
     done: list[str] = []
     made: list[str] = []  # receipt ids
@@ -155,7 +160,7 @@ async def execute(
         except PortNotConnected as e:  # not linked yet: the reason is meant for the user
             err, retry = str(e), True
         except Exception as e:  # any port failure; no retry inside (sends not idempotent)
-            err, retry = "Calendar failed", True
+            err, retry = _p("cal_failed"), True
             if isinstance(action, TgSendMessage | TgSendLink):
                 timed_out = isinstance(e, TimeoutError)  # it may have gone out: no retry
                 err, retry = _send_failed(action.chat_title, timed_out), not timed_out
@@ -180,6 +185,6 @@ async def execute(
             continue
         log.warning("card %s stopped at %s, done=%s", card.id, action.kind, done)
         if done:  # part went out: asking again would send it twice
-            err, retry = f"Sent part; {err[:1].lower()}{err[1:]}", False
+            err, retry = _p("sent_part", err=f"{err[:1].lower()}{err[1:]}"), False
         return ExecResult(ok=False, error=err[:ERROR_MAX], partial=done, retry=retry)
     return ExecResult(ok=True, summary=lines[:SUMMARY_LINES], receipt_id=made[0] if made else None)

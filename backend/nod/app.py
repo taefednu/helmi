@@ -28,6 +28,7 @@ from nod.google_auth import GoogleTokens, build_google_router
 from nod.ingest import Ingest
 from nod.live import LiveIngest, Route, Triage
 from nod.notify import Notifier
+from nod.phrases import t
 from nod.queue import Queue
 from nod.replay import ReplayIngest, ReplayOutbox, load_scenario
 from nod.schemas import Integrations
@@ -53,8 +54,11 @@ def install_app_logging() -> None:
 class _NoTelegram:
     """Live without a Telegram link: every call fails with the reason, never a fake success."""
 
+    def __init__(self, lang: str) -> None:
+        self.lang = lang
+
     async def _no(self) -> NoReturn:
-        raise PortNotConnected("Telegram не подключён")
+        raise PortNotConnected(t(self.lang, "tg_off"))
 
     async def send_message(self, chat_id: str, text: str, reply_to: int | None = None) -> int:
         return await self._no()
@@ -82,7 +86,8 @@ def build_ports(
     """
     if settings.mode != "live":
         return Ports(telegram=FakeTelegram(), calendar=FakeCalendar())
-    telegram = LiveTelegramPort(link, settings) if link is not None else _NoTelegram()
+    lang = settings.ui_lang
+    telegram = LiveTelegramPort(link, settings) if link is not None else _NoTelegram(lang)
     return Ports(
         telegram=telegram, calendar=GoogleCalendar(settings, google or GoogleTokens(settings))
     )

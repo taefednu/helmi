@@ -175,9 +175,11 @@ async def test_busy_parses_free_busy(tmp_path: Path) -> None:
 
 
 async def test_without_token_calendar_says_google_not_connected(tmp_path: Path) -> None:
-    cal = GoogleCalendar(cfg(tmp_path), GoogleTokens(cfg(tmp_path), Google().transport))
-    with pytest.raises(PortNotConnected, match="Google не подключён"):
-        await cal.create_event("Sync", START, END, None)
+    for lang, phrase in (("ru", "Google не подключён"), ("en", "Google isn't connected")):
+        s = cfg(tmp_path, NOD_LANG=lang)
+        cal = GoogleCalendar(s, GoogleTokens(s, Google().transport))
+        with pytest.raises(PortNotConnected, match=phrase):
+            await cal.create_event("Sync", START, END, None)
 
 
 def test_live_ports_have_no_fakes(tmp_path: Path) -> None:  # invariant 0.6
@@ -190,7 +192,7 @@ def test_live_ports_have_no_fakes(tmp_path: Path) -> None:  # invariant 0.6
 
 
 async def test_live_card_without_links_fails_with_the_reason(tmp_path: Path) -> None:
-    ports: Ports = build_ports(cfg(tmp_path, mode="live"))
+    ports: Ports = build_ports(cfg(tmp_path, mode="live", NOD_LANG="ru"))
     res = await execute(make([EVENT]), ports)
     assert not res.ok and res.error == "Google не подключён"
     with pytest.raises(PortNotConnected, match="Telegram не подключён"):

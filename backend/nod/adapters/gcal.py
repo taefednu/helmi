@@ -15,7 +15,8 @@ from urllib.parse import quote
 import httpx
 
 from nod.adapters.ports import PortNotConnected
-from nod.google_auth import NOT_CONNECTED, GoogleTokens
+from nod.google_auth import GoogleTokens
+from nod.phrases import t
 from nod.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -52,7 +53,7 @@ class GoogleCalendar:
                 continue
             if r.status_code in (401, 403):
                 log.error("google calendar refused: %s", r.status_code)
-                raise PortNotConnected(NOT_CONNECTED)
+                raise PortNotConnected(t(self._s.ui_lang, "google_off"))
             r.raise_for_status()
             return r.json()
         raise AssertionError("unreachable")  # pragma: no cover

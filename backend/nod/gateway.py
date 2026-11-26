@@ -31,6 +31,7 @@ from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
 from nod.items import AgentStore, ItemStore, ReceiptStore
 from nod.pages import page_head
+from nod.phrases import t
 from nod.queue import DecideResult, Queue
 from nod.schemas import (
     AgentSetPayload,
@@ -313,8 +314,8 @@ class Hub:
         return t
 
     async def close(self) -> None:
-        for t in self._timers.values():  # a sleeping window must not delay (or trigger) a send
-            t.cancel()
+        for tm in self._timers.values():  # a sleeping window must not delay (or trigger) a send
+            tm.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
     async def expire_once(self) -> None:
@@ -469,7 +470,7 @@ class Hub:
                 res = await execute(approved, self.ports, self.receipts, self.now())
             except Exception as e:
                 log.error("card %s executor crashed: %s", cid, type(e).__name__)
-                res = ExecResult(ok=False, error="Internal error")
+                res = ExecResult(ok=False, error=t(self.settings.ui_lang, "internal"))
             log.info(
                 "card %s executed ok=%s in %.0f ms", cid, res.ok, (time.monotonic() - t0) * 1e3
             )
@@ -486,8 +487,9 @@ class Hub:
         except Exception as e:  # never leave the card in executing
             log.error("card %s execution task failed: %s", cid, type(e).__name__)
             try:
-                if await self.queue.mark_failed(cid, self.now(), "Internal error") is not None:
-                    await self.card_failed(cid, "Internal error")
+                msg = t(self.settings.ui_lang, "internal")
+                if await self.queue.mark_failed(cid, self.now(), msg) is not None:
+                    await self.card_failed(cid, msg)
             except Exception as e2:
                 log.error("card %s could not be failed: %s", cid, type(e2).__name__)
 
@@ -511,7 +513,8 @@ class Hub:
             if self.executed is None:
                 return
             try:
-                await self.executed(cid, ExecResult(ok=False, error="Unknown result"))
+                lost = ExecResult(ok=False, error=t(self.settings.ui_lang, "unknown_result"))
+                await self.executed(cid, lost)
             except Exception as e:
                 log.error("card %s item not updated: %s", cid, type(e).__name__)
 

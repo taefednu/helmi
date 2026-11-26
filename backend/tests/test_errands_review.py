@@ -234,3 +234,11 @@ async def test_paused_reword_makes_no_llm_call(make: Any) -> None:
     a.hub.agent = "paused"
     await a.errands.reword((await a.item()).id, "offer Sunday")
     assert len(a.client.messages.calls) == calls
+
+
+def test_system_phrases_follow_the_language() -> None:
+    from nod.phrases import PHRASES, t
+
+    assert PHRASES["en"].keys() == PHRASES["ru"].keys()
+    assert t("ru", "agent_failed", code="timeout") == "Агент: timeout"
+    assert t("en", "agent_failed", code="timeout") == "Agent: timeout"
