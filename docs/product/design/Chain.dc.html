@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Helmi — цепочка дела</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3DDC6A}a:hover{color:#7DF0A0}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0B0D0C;color:#EDEFEE;font-family:Inter,system-ui,sans-serif;padding:52px 20px 24px;display:flex;flex-direction:column">
+<a href="Home.dc.html" style="text-decoration:none;font-size:15px;padding:4px 0;align-self:flex-start">‹ Поручения</a>
+<h1 style="margin:14px 0 0;font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:24px;line-height:1.2">Встреча с Alina в субботу</h1>
+<p style="margin:6px 0 0;font-size:14px;color:#A8B0AB">Три агента передали дело друг другу</p>
+<ol style="list-style:none;margin:20px 0 0;padding:0;display:flex;flex-direction:column">
+<li style="display:flex;gap:14px"><span style="display:flex;flex-direction:column;align-items:center"><span style="width:30px;height:30px;border-radius:50%;background:#0F2A18;border:1.5px solid #3DDC6A;display:flex;align-items:center;justify-content:center;font-size:13px;color:#3DDC6A;font-weight:700">1</span><span style="flex:1;width:2px;background:#1F5A33;margin:4px 0"></span></span><span style="padding-bottom:16px"><span style="display:block;font-weight:600;font-size:15px">Входящие</span><span style="display:block;font-size:13.5px;line-height:1.45;color:#A8B0AB;margin-top:2px">Alina: «Ты в субботу свободен?» — это не ответ, а договорённость. Передал Поручениям.</span><span style="display:block;font-size:12px;color:#6F7873;margin-top:4px">14:02</span></span></li>
+<li style="display:flex;gap:14px"><span style="display:flex;flex-direction:column;align-items:center"><span style="width:30px;height:30px;border-radius:50%;background:#0F2A18;border:1.5px solid #3DDC6A;display:flex;align-items:center;justify-content:center;font-size:13px;color:#3DDC6A;font-weight:700">2</span><span style="flex:1;width:2px;background:#1F5A33;margin:4px 0"></span></span><span style="padding-bottom:16px"><span style="display:block;font-weight:600;font-size:15px">Поручения</span><span style="display:block;font-size:13.5px;line-height:1.45;color:#A8B0AB;margin-top:2px">В субботу в 14:00 спортзал. Предложил 16:30 — ты одобрил тапом в очках.</span><span style="display:inline-block;margin-top:6px;font-size:12.5px;background:#151917;border-radius:8px;padding:4px 8px">Чек: «Давай в 16:30?» · Alina прочитала</span></span></li>
+<li style="display:flex;gap:14px"><span style="display:flex;flex-direction:column;align-items:center"><span style="width:30px;height:30px;border-radius:50%;background:#0F2A18;border:1.5px solid #3DDC6A;display:flex;align-items:center;justify-content:center;font-size:13px;color:#3DDC6A;font-weight:700">3</span><span style="flex:1;width:2px;background:#1F5A33;margin:4px 0"></span></span><span style="padding-bottom:16px"><span style="display:block;font-weight:600;font-size:15px">Календарь</span><span style="display:block;font-size:13.5px;line-height:1.45;color:#A8B0AB;margin-top:2px">Alina согласилась. Встреча «Alina» сб 16:30 в календаре.</span></span></li>
+<li style="display:flex;gap:14px"><span style="display:flex;flex-direction:column;align-items:center"><span style="width:30px;height:30px;border-radius:50%;background:#151917;border:1.5px solid #3A403C;display:flex;align-items:center;justify-content:center;font-size:13px;color:#9AA39E;font-weight:700">4</span></span><span><span style="display:block;font-weight:600;font-size:15px">Обещания</span><span style="display:block;font-size:13.5px;line-height:1.45;color:#A8B0AB;margin-top:2px">Ты написал «возьму плед». Напомню в субботу в 15:00.</span></span></li>
+</ol>
+<p style="margin:16px 0 8px;font-size:13px;color:#9AA39E">Так цепочка видна в очках</p>
+<div style="background:#000;border-radius:12px;aspect-ratio:2/1;padding:12px 14px;box-sizing:border-box;color:#3DDC6A;font-size:11.5px;line-height:1.6;box-shadow:inset 0 0 0 1px #1A2A1F">
+<div style="color:#2BA84F">Поручения · Alina</div>
+<div style="color:#1E7A3A">Входящие → Поручения → Календарь</div>
+<div style="margin-top:4px">Alina согласилась на сб 16:30. Встреча в календаре.</div>
+<div style="color:#B0FFC2;margin-top:4px">■ Готово · напомню про плед в 15:00</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

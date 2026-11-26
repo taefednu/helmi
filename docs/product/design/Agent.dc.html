@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Helmi — агент Клиенты</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3DDC6A}a:hover{color:#7DF0A0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0B0D0C;color:#EDEFEE;font-family:Inter,system-ui,sans-serif;padding:46px 20px 20px;display:flex;flex-direction:column">
+<div style="display:flex;justify-content:space-between;align-items:center">
+<a href="Home.dc.html" style="text-decoration:none;font-size:15px;padding:4px 0">‹ Агенты</a>
+<a href="Share.dc.html" style="display:flex;gap:6px;align-items:center;text-decoration:none;font-size:14px;background:#151917;border-radius:10px;padding:7px 11px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#3DDC6A" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M12 3v13M7 8l5-5 5 5"/></svg>Поделиться</a>
+</div>
+<div style="margin-top:12px;display:flex;gap:14px;align-items:center">
+<span style="width:52px;height:52px;border-radius:15px;background:#0F2A18;display:flex;align-items:center;justify-content:center"><svg width="26" height="26" viewBox="0 0 34 34" fill="none" stroke="#3DDC6A" stroke-width="2.6" aria-hidden="true"><circle cx="13" cy="12" r="5"/><path d="M4 28c1-6 5-9 9-9s8 3 9 9M22 9a4 4 0 0 1 0 8M25 20c3 1 5 4 5 8"/></svg></span>
+<span><span style="display:block;font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:24px">Клиенты</span><span style="display:block;font-size:13px;color:#9AA39E;margin-top:2px">Работает · создан голосом · ответил 3 раза</span></span>
+</div>
+<p style="margin:14px 0 6px;font-size:12px;color:#9AA39E;letter-spacing:0.05em">КАК СЕБЯ ВЕДЁТ</p>
+<div style="background:#151917;border-radius:14px;padding:13px 14px;font-size:14px;line-height:1.5">Отвечаю клиентам про цены и сроки. Коротко, без извинений. Жалобы — сразу тебе. <a href="Onb4.dc.html" style="text-decoration:none">Изменить</a></div>
+<div style="margin-top:8px;display:flex;flex-direction:column;gap:1px;background:#0B0D0C;border-radius:14px;overflow:hidden">
+<a href="Agent.dc.html" style="display:flex;justify-content:space-between;background:#151917;padding:12px 14px;text-decoration:none;color:#EDEFEE;font-size:14px"><span>Свои правила</span><span style="color:#9AA39E">2 ›</span></a>
+<a href="Chain.dc.html" style="display:flex;justify-content:space-between;background:#151917;padding:12px 14px;text-decoration:none;color:#EDEFEE;font-size:14px"><span>История изменений</span><span style="color:#9AA39E">«без извинений» · вчера ›</span></a>
+</div>
+<p style="margin:14px 0 6px;font-size:12px;color:#9AA39E;letter-spacing:0.05em">КАК ВЫГЛЯДИТ В ОЧКАХ</p>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+<sc-for list="{{views}}" as="v" hint-placeholder-count="3"><button type="button" onClick="{{v.pick}}" aria-pressed="{{v.sel}}" style="{{v.style}}">{{v.label}}</button></sc-for>
+</div>
+<div style="margin-top:8px;background:#000;border-radius:12px;aspect-ratio:2/1;padding:11px 13px;box-sizing:border-box;color:#3DDC6A;font-size:11px;line-height:1.55;white-space:pre-line;box-shadow:inset 0 0 0 1px #1A2A1F">{{preview}}</div>
+<p style="margin:14px 0 6px;font-size:12px;color:#9AA39E;letter-spacing:0.05em">ЧТО ЕМУ ДОСТУПНО</p>
+<div style="display:flex;flex-direction:column;gap:1px;background:#0B0D0C;border-radius:14px;overflow:hidden">
+<div style="display:flex;justify-content:space-between;align-items:center;background:#151917;padding:11px 14px;font-size:14px"><span>Память · Клиенты, Цены</span><span style="width:40px;height:24px;border-radius:12px;background:#3DDC6A;position:relative"><span style="position:absolute;right:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff"></span></span></div>
+<div style="display:flex;justify-content:space-between;align-items:center;background:#151917;padding:11px 14px;font-size:14px"><span>Google Календарь</span><span style="width:40px;height:24px;border-radius:12px;background:#333836;position:relative"><span style="position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff"></span></span></div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(p){ super(p); this.state = { view: 1 }; }
+renderVals() {
+const V = ['Коротко', 'Карточки', 'Суфлёр'];
+const views = V.map((label, i) => ({ label, sel: this.state.view === i ? 'true' : 'false',
+pick: () => this.setState({ view: i }),
+style: 'border-radius:10px;padding:9px 4px;font-size:13px;background:' + (this.state.view === i ? '#0F2A18' : '#151917') + ';color:' + (this.state.view === i ? '#3DDC6A' : '#C9CFCB') + ';border:1px solid ' + (this.state.view === i ? '#3DDC6A' : 'transparent') }));
+const P = [
+'Клиенты\n★ Client Y недоволен сроком — нужно твоё ок\n◐ 2 заявки — ответил по шаблону',
+'Клиенты · Client Y\n«Вы обещали в среду, уже четверг»\n▶ Ответить: «Сдвинули из-за правок. Сдадим в пятницу до 18:00.»',
+'Клиенты · сводка за день\nТри клиента спросили про цены, всем отправил прайс. Client Y недоволен сроком — ждёт твоего ответа.'
+];
+return { views, preview: P[this.state.view] };
+}
+}
+</script>
+</body>
+</html>

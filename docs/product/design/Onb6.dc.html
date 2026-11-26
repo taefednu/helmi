@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Helmi Pro</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3DDC6A}a:hover{color:#7DF0A0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0B0D0C;color:#EDEFEE;font-family:Inter,system-ui,sans-serif;padding:56px 24px 28px;display:flex;flex-direction:column;position:relative;overflow:hidden">
+<div aria-hidden="true" style="position:absolute;right:-120px;top:140px;width:380px;height:380px;border-radius:50%;background:radial-gradient(circle,rgba(61,220,106,0.14),rgba(61,220,106,0) 70%)"></div>
+<div style="display:flex;gap:6px;position:relative">
+<div style="flex:1;height:4px;border-radius:2px;background:#3DDC6A"></div><div style="flex:1;height:4px;border-radius:2px;background:#3DDC6A"></div><div style="flex:1;height:4px;border-radius:2px;background:#3DDC6A"></div><div style="flex:1;height:4px;border-radius:2px;background:#3DDC6A"></div><div style="flex:1;height:4px;border-radius:2px;background:#3DDC6A"></div><div style="flex:1;height:4px;border-radius:2px;background:#3DDC6A"></div>
+</div>
+<p style="margin:22px 0 0;font-size:13px;color:#3DDC6A;font-weight:600;letter-spacing:0.06em;position:relative">ШАГ 6 ИЗ 6</p>
+<h1 style="margin:8px 0 0;font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:30px;line-height:1.12;position:relative">Команда без лимитов</h1>
+<p style="margin:8px 0 0;font-size:14.5px;line-height:1.45;color:#A8B0AB;position:relative">Сколько угодно своих агентов, память и все подключения.</p>
+<div style="margin-top:20px;display:flex;flex-direction:column;gap:10px;position:relative">
+<sc-for list="{{plans}}" as="p" hint-placeholder-count="2">
+<button type="button" onClick="{{p.pick}}" aria-pressed="{{p.sel}}" style="{{p.style}}">
+<span style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-weight:700;font-size:17px">{{p.name}}</span><span style="font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:20px">{{p.price}}</span></span>
+<span style="display:block;margin-top:6px;font-size:13.5px;line-height:1.5;color:#A8B0AB;white-space:pre-line">{{p.list}}</span>
+</button>
+</sc-for>
+</div>
+<div style="margin-top:14px;display:flex;gap:10px;align-items:center;background:#0F2A18;border-radius:12px;padding:11px 14px;font-size:13.5px;color:#BDEBC9;position:relative"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3DDC6A" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/></svg>Сейчас бета — Pro бесплатно для первых пользователей</div>
+<div style="flex:1"></div>
+<a href="Home.dc.html" style="display:block;text-align:center;text-decoration:none;background:#3DDC6A;color:#06120A;font-weight:700;font-size:16px;border-radius:14px;padding:16px;position:relative">Начать с Pro</a>
+<a href="Home.dc.html" style="display:block;text-align:center;margin-top:8px;font-size:14px;color:#9AA39E;text-decoration:none;padding:4px;position:relative">Продолжить бесплатно</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(p){ super(p); this.state = { sel: 1 }; }
+renderVals() {
+const P = [
+{ n: 'Free', pr: '0 $', l: 'Входящие и Поручения в личке\n1 свой агент\nБот Helmi и очки G2' },
+{ n: 'Pro', pr: '12 $/мес', l: 'Агенты без лимита\nГрупповые чаты и сводки групп\nПамять на твоём Google Диске\nПередача дел · Поделиться агентом · Slack' }
+];
+const plans = P.map((p, i) => {
+const s = this.state.sel === i;
+return { name: p.n, price: p.pr, list: p.l, sel: s ? 'true' : 'false',
+pick: () => this.setState({ sel: i }),
+style: 'text-align:left;color:#EDEFEE;border-radius:16px;padding:16px;background:' + (s ? '#101C14' : '#151917') + ';border:1.5px solid ' + (s ? '#3DDC6A' : 'transparent') };
+});
+return { plans };
+}
+}
+</script>
+</body>
+</html>

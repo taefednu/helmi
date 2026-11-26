@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Helmi — друг получил агента</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Manrope:wght@600;700;800&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#3DDC6A}a:hover{color:#7DF0A0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:844px;box-sizing:border-box;background:#0B0D0C;color:#EDEFEE;font-family:Inter,system-ui,sans-serif;padding:52px 20px 24px;display:flex;flex-direction:column">
+<p style="margin:0;font-size:13px;color:#9AA39E">Ilian поделился агентом</p>
+<div style="margin-top:12px;display:flex;gap:14px;align-items:center">
+<span style="width:56px;height:56px;border-radius:16px;background:#0F2A18;border:1px solid #1F5A33;display:flex;align-items:center;justify-content:center"><svg width="28" height="28" viewBox="0 0 34 34" fill="none" stroke="#3DDC6A" stroke-width="2.6" aria-hidden="true"><circle cx="13" cy="12" r="5"/><path d="M4 28c1-6 5-9 9-9s8 3 9 9M22 9a4 4 0 0 1 0 8M25 20c3 1 5 4 5 8"/></svg></span>
+<h1 style="margin:0;font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:28px">Клиенты</h1>
+</div>
+<p style="margin:18px 0 6px;font-size:12px;color:#9AA39E;letter-spacing:0.05em">ИНСТРУКЦИЯ ЦЕЛИКОМ</p>
+<div style="background:#151917;border-radius:14px;padding:13px 14px;font-size:14px;line-height:1.5">Отвечаю клиентам про цены и сроки. Коротко, без извинений. Жалобы — сразу тебе.</div>
+<div style="margin-top:8px;display:flex;gap:8px;align-items:center;font-size:12.5px;color:#9AA39E"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#3DDC6A" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/></svg>Без твоего тапа агент ничего не отправит</div>
+<p style="margin:20px 0 6px;font-size:12px;color:#9AA39E;letter-spacing:0.05em">ГДЕ ЕМУ РАБОТАТЬ У ТЕБЯ</p>
+<div style="display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{folders}}" as="f" hint-placeholder-count="3">
+<button type="button" onClick="{{f.toggle}}" aria-pressed="{{f.on}}" style="display:flex;justify-content:space-between;align-items:center;background:#151917;border:0;border-radius:14px;padding:12px 16px;color:#EDEFEE;text-align:left;font-size:15px">{{f.name}}<span style="{{f.track}}"><span style="{{f.knob}}"></span></span></button>
+</sc-for>
+</div>
+<div style="flex:1"></div>
+<a href="Home.dc.html" style="display:block;text-align:center;text-decoration:none;background:#3DDC6A;color:#06120A;font-weight:700;font-size:16px;border-radius:14px;padding:16px">Добавить в Helmi</a>
+<a href="Home.dc.html" style="display:block;text-align:center;margin-top:8px;font-size:14px;color:#9AA39E;text-decoration:none;padding:4px">Не сейчас</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+constructor(p){ super(p); this.state = { on: [true, false, false] }; }
+renderVals() {
+const N = ['Папка «Заказы» · 18 чатов', 'Папка «Работа» · 22 чата', 'Выбрать отдельные чаты'];
+const folders = N.map((name, i) => {
+const on = this.state.on[i];
+return { name, on: on ? 'true' : 'false',
+toggle: () => { const x = this.state.on.slice(); x[i] = !on; this.setState({ on: x }); },
+track: 'width:44px;height:26px;border-radius:13px;position:relative;flex-shrink:0;margin-left:10px;background:' + (on ? '#3DDC6A' : '#333836'),
+knob: 'position:absolute;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;' + (on ? 'right:3px' : 'left:3px') };
+});
+return { folders };
+}
+}
+</script>
+</body>
+</html>
