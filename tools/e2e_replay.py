@@ -194,7 +194,9 @@ def walk_cp2(r: Run, lang: str) -> None:
     f = r.f
     time.sleep(2)
     f.frame("home_tiles")
-    text = "встречаемся в четверг в 15:00?" if lang == "ru" else "are we still on for Thursday at 3?"
+    text = "are we still on for Thursday at 3?"
+    if lang == "ru":
+        text = "встречаемся в четверг в 15:00?"
     r.inject("100200300", text=text)  # step 1: the bot message is recorded, not sent
     r.inject_done()
     r.until(
