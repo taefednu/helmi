@@ -3,6 +3,7 @@
 
 import logging
 import re
+import sqlite3
 from collections.abc import Callable
 from pathlib import Path
 from typing import cast
@@ -10,6 +11,7 @@ from typing import cast
 import pytest
 from fastapi.testclient import TestClient
 
+from nod.adapters.fake import FakeDrive
 from nod.adapters.telegram import TelegramLink
 from nod.phone_text import TEXT
 from tests.fake_tg import FakeTg
@@ -18,7 +20,7 @@ from tests.test_phone import issue, make
 from tests.test_series import Series
 from tests.test_series import make_series as make_series
 
-PAGES = ["/m", "/m/connections", "/m/telegram", "/m/exclusions", "/m/privacy"]
+PAGES = ["/m", "/m/connections", "/m/telegram", "/m/exclusions", "/m/privacy", "/m/memory"]
 
 
 def phone(tmp_path: Path, ui_lang: str = "en") -> TestClient:
@@ -100,7 +102,7 @@ def test_main_page_unready_parts_are_greyed_and_first_run_shows_steps(tmp_path: 
         set_tg(c, "connected")
         main = c.get("/m").text
     assert main.count('class="pause"') == 2 and x["agent_inbox"] in main
-    for k in ("new_agent", "templates", "kb"):
+    for k in ("new_agent", "templates"):
         grey = re.search(rf'<span class="card grey row"><span>{re.escape(x[k])}</span>', main)
         assert grey is not None, k
         assert not re.search(rf"<a[^>]*>[^<]*{re.escape(x[k])}", main), k  # never a link
@@ -146,3 +148,56 @@ def test_reconnecting_telegram_does_not_duplicate_subscriptions(
     s.clock.t = 30
     s.close()
     assert len(s.queue()) == 1  # one message, one card
+
+
+def seed_fact(
+    tmp_path: Path, fid: str, section: str = "style", text: str = "writes short", title: str = ""
+) -> None:
+    db = sqlite3.connect(tmp_path / "nod.sqlite")
+    db.execute(
+        "INSERT INTO memory_facts (id, section, text, source, status, created_at, title) "
+        "VALUES (?, ?, ?, 'chat', 'proposed', '2026-11-26T10:00:00+00:00', ?)",
+        (fid, section, text, title),
+    )
+    db.commit()
+    db.close()
+
+
+# tz: F13-4
+def test_memory_page_lists_proposed_facts_and_the_kb_card_links_to_it(tmp_path: Path) -> None:
+    x = TEXT["en"]
+    with phone(tmp_path) as c:
+        set_tg(c, "connected")
+        assert x["mem_none"] in c.get("/m/memory").text
+        seed_fact(tmp_path, "f1", text="writes <short>", title="Amal <b>")
+        page = c.get("/m/memory").text
+        assert "writes &lt;short&gt;" in page and 'data-fact="f1"' in page  # escaped
+        assert "Amal &lt;b&gt;" in page  # where it came from, escaped
+        assert x["mem_recent"] in page and x["mem_connect"] in page  # no Google yet
+        card = re.search(
+            r'<a class="card row" href="/m/memory"><span>[^<]*</span>(.*?)</a>', c.get("/m").text
+        )
+        assert card is not None and ">1<" in card.group(1)  # the badge
+
+
+def test_tapping_yes_appends_to_drive_once_and_no_writes_nothing(tmp_path: Path) -> None:
+    with phone(tmp_path) as c:
+        drive = cast(FakeDrive, c.app.state.memory._drive)  # type: ignore[attr-defined]
+        seed_fact(tmp_path, "yes", "style", "writes short")
+        seed_fact(tmp_path, "no", "style", "likes emoji")
+        assert c.post("/m/api/facts/no/reject").status_code == 204
+        assert not drive.calls and "likes emoji" not in c.get("/m/memory").text  # ✗: no write
+        assert c.post("/m/api/facts/yes/confirm").status_code == 204
+        assert c.post("/m/api/facts/yes/confirm").status_code == 204  # a double tap
+        texts = [f["text"] for f in drive.files.values()]
+        assert sum(t.count("- writes short") for t in texts) == 1
+        assert not any("likes emoji" in t for t in texts)
+        assert c.post("/m/api/facts/nope/confirm").status_code == 404
+        assert c.post("/m/api/facts/no/confirm").status_code == 404  # rejected stays rejected
+        assert "writes short" not in c.get("/m/memory").text
+
+
+def test_fact_api_needs_the_session(tmp_path: Path) -> None:
+    with make(tmp_path) as c:
+        assert c.post("/m/api/facts/x/confirm").status_code == 401
+        assert c.post("/m/api/facts/x/reject").status_code == 401

@@ -22,6 +22,7 @@ from nod.phone_pages import (
     connections_page,
     exclusions_page,
     main_page,
+    memory_page,
     privacy_page,
     telegram_page,
 )
@@ -187,7 +188,9 @@ def build_phone_router() -> APIRouter:
             return resp
         if not await _session_ok(hub, request.cookies.get(COOKIE)):
             return note(request, "no_session", 401)
-        return HTMLResponse(main_page(lang(request), *state(request)))
+        memory = request.app.state.memory
+        n = len(await memory.proposed_facts()) if memory else 0
+        return HTMLResponse(main_page(lang(request), *state(request), n))
 
     @guarded.get("/m/api/status")
     async def status(request: Request) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
@@ -202,6 +205,20 @@ def build_phone_router() -> APIRouter:
         rules = await request.app.state.hub.rules.all()
         blocked = sum(1 for v in rules.values() if v == "block")
         return HTMLResponse(connections_page(lang(request), *state(request), blocked))
+
+    @guarded.get("/m/memory")
+    async def memory_view(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        memory = request.app.state.memory
+        google = state(request)[1]
+        return HTMLResponse(
+            memory_page(
+                lang(request),
+                google,
+                await memory.root_id(),
+                await memory.counts(),
+                await memory.proposed_facts(),
+            )
+        )
 
     @guarded.get("/m/telegram")
     async def telegram(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]

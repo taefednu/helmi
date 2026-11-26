@@ -142,6 +142,8 @@ class Settings(BaseSettings):
     google_calendar_id: str = Field("primary", validation_alias="GOOGLE_CALENDAR_ID")
     # F13: the longest memory text an agent gets from one section (the rest is cut)
     memory_read_max_chars: int = Field(8000, validation_alias="MEMORY_READ_MAX_CHARS")
+    # F13-4: the longest fact phrase an agent may propose (INV-5: a short phrase, not a message)
+    memory_fact_max_chars: int = Field(200, validation_alias="MEMORY_FACT_MAX_CHARS")
 
     @field_validator(
         "group_allowlist", "chat_blocklist", "cors_origins", "pair_confirm_hosts", mode="before"

@@ -128,6 +128,8 @@ update_item with state "done" and no proposal.
 - instruction: rebuild the proposal the way the user said, same errand.
 - silence: propose a short, polite follow-up message. {nudge_hint}
 - Times: use now for the current date; ISO 8601 with the UTC offset for propose_event and free_busy.
+- If propose_fact is there and the errand shows something stable worth remembering (a preference, \
+a role, a project), call it once in your own words. Otherwise do not.
 
 update_item sets what the user reads on the errand screen, in {lang}, short: title (the errand), \
 line (one phrase for the list), was (what the user asked), now (what happened or what the person \
@@ -313,6 +315,7 @@ class ErrandsAgent:
                     inp.chat_id,
                     # a counterparty's reply triggers this run: no projects for it
                     ("projects",) if inp.event == "reply" else (),
+                    inp.chat_title,
                 ),
             ],
             limits=Limits(s.agent_max_iterations, s.agent_timeout_seconds),

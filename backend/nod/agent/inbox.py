@@ -109,6 +109,8 @@ never drop it. If finish is rejected as too long, shorten the words and call it 
 it ("which perfume?", "what is that?") and do not guess. Propose a neutral short reply that holds \
 without the image (for example that the user will look later), and write "photo not viewed" in gist.
 - If the series needs no reply from the user after all, call finish alone without propose_reply.
+- If propose_fact is there and the series shows something stable worth remembering (a preference, \
+a role, a project), call it once in your own words. Otherwise do not.
 
 Work in few turns. The series is already in the input. In your first turn call read_chat and \
 my_style together (and now only if time matters). In the next turn call propose_reply and finish \
@@ -226,7 +228,10 @@ class InboxAgent:
             user=render_series(inp),
             tools=[
                 *build_inbox_tools(inp, self._reader, self._now, s.timezone),
-                *await memory_tools(self._memory, "inbox", on_step, inp.chat_id),
+                *await memory_tools(
+                    self._memory, "inbox", on_step, inp.chat_id, chat_title=inp.chat_title,
+                    fact_sections=("people",),
+                ),
             ],
             limits=Limits(s.agent_max_iterations, s.agent_timeout_seconds),
             on_step=on_step,

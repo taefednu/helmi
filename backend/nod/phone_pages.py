@@ -2,6 +2,7 @@
 the router in phone.py reads the state and passes it in. Server-rendered, a little plain JS."""
 
 import json
+from html import escape
 
 from nod.pages import phone_head
 from nod.phone_text import TEXT
@@ -56,7 +57,7 @@ boxes.forEach((b) => { b.onchange = async () => {
 """
 
 
-def main_page(lang: str, tg: bool, google: bool) -> str:
+def main_page(lang: str, tg: bool, google: bool, facts: int = 0) -> str:
     x = TEXT[lang]
     status = (
         f'<p><a href="/m/connections">{x["tg"]} {_dot(tg)} · {x["google"]} {_dot(google)}</a></p>'
@@ -81,9 +82,63 @@ def main_page(lang: str, tg: bool, google: bool) -> str:
         + f'<p class="dim"><small>{x["pause_note"]}</small></p>'
         + _soon(lang, x["new_agent"], info=False)
         + _soon(lang, x["templates"], info=False)
-        + _soon(lang, x["kb"], info=False)
+        + f'<a class="card row" href="/m/memory"><span>{x["kb"]}</span>'
+        + (f'<span class="ok">{facts}</span>' if facts else "")
+        + "</a>"
     )
     return _doc(lang, x["agents"], body, _PAUSE_JS)
+
+
+_MEM_JS = """
+document.querySelectorAll("[data-fact]").forEach((card) => {
+  card.querySelectorAll("button").forEach((b) => { b.onclick = async () => {
+    const r = await fetch("/m/api/facts/" + card.dataset.fact + "/" + b.dataset.do,
+      {method: "POST"});
+    if (r.ok) card.remove(); else $("e").textContent = ERR;
+  }; });
+});
+"""
+
+
+def memory_page(
+    lang: str,
+    google: bool,
+    root: str | None,
+    counts: dict[str, int | None],
+    facts: list[tuple[str, str, str, str, str]],
+) -> str:
+    """P6: the tree of Helmi Memory, what Helmi learned recently (✓/✗), the Drive link."""
+    x = TEXT[lang]
+    if google:
+        tree = "".join(
+            f'<div class="card row"><span>{x["sec_" + s]}</span>'
+            + (f'<span class="dim">{n}</span>' if n is not None else "")
+            + "</div>"
+            for s, n in counts.items()
+        )
+        link = (
+            f'<a href="https://drive.google.com/drive/folders/{escape(root)}">'
+            f"<button>{x['mem_open']}</button></a>"
+            if root
+            else ""
+        )
+    else:
+        tree = f'<a class="card" href="/google/start"><b>{x["mem_connect"]}</b></a>'
+        link = ""
+    cards = "".join(
+        f'<div class="card" data-fact="{escape(fid)}"><b>{escape(text)}</b><br>'
+        f'<small class="dim">{x["sec_" + sec]} · {x.get("src_" + src, "")}'
+        f'{" · " + escape(chat) if chat else ""}</small>'
+        f'<div class="row"><button data-do="confirm">{x["yes"]} ✓</button>'
+        f'<button data-do="reject">{x["no"]} ✗</button></div></div>'
+        for fid, sec, text, src, chat in facts
+    )
+    body = (
+        f'<p class="dim">{x["mem_lead"]}</p>{tree}{link}<h2>{x["mem_recent"]}</h2>'
+        + (cards or f'<p class="dim">{x["mem_none"]}</p>')
+        + '<p id="e" class="dim"></p>'
+    )
+    return _doc(lang, x["kb"], body, _MEM_JS if facts else "", {"ERR": x["mem_err"]})
 
 
 def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:

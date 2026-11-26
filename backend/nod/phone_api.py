@@ -2,9 +2,11 @@
 
 from typing import Annotated, Literal
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 
+from nod.adapters.ports import PortNotConnected
 from nod.adapters.tg_client import Dialog
 from nod.chat_policy import _norm  # pyright: ignore[reportPrivateUsage]
 from nod.chat_rules import Rule
@@ -72,5 +74,22 @@ def build_phone_api_router() -> APIRouter:
     async def set_pause(body: PauseBody, request: Request) -> PauseBody:
         await hub_of(request).set_agent("paused" if body.paused else "live")
         return body
+
+    @r.post("/facts/{fact_id}/confirm", status_code=204)
+    async def confirm_fact(fact_id: str, request: Request) -> None:
+        """F13-4 ✓: the fact is appended to its Doc on Drive (the user's own tap, not an agent)."""
+        try:
+            found = await request.app.state.memory.confirm_fact(fact_id)
+        except PortNotConnected:
+            raise HTTPException(409, "google_off") from None
+        except httpx.HTTPError:
+            raise HTTPException(502, "drive_error") from None
+        if not found:
+            raise HTTPException(404, "no_such_fact")
+
+    @r.post("/facts/{fact_id}/reject", status_code=204)
+    async def reject_fact(fact_id: str, request: Request) -> None:
+        if not await request.app.state.memory.reject_fact(fact_id):
+            raise HTTPException(404, "no_such_fact")
 
     return r
