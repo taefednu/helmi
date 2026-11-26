@@ -11,6 +11,7 @@ dependencies = [
     "httpx>=0.28.1",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
+    "python-multipart>=0.0.34",
     "python-ulid>=4.2.0",
     "segno>=1.6.6",
     "sqlmodel>=0.0.50",

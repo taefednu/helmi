@@ -1,6 +1,5 @@
 """In-memory ports for tests, replay and dev. No network. Record calls; can be told to fail."""
 
-from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -116,14 +115,22 @@ class FakeDrive(_Fake):
         return [(i, n) for n, i in sorted(rows)]
 
     async def find(
-        self, name: str, exclude_parents: Sequence[str] = ()
+        self, name: str, parent: str, limit: int = 10
     ) -> list[tuple[str, str, str]]:
         self._rec("find", name)
         return [
-            (i, f["name"], f"https://drive.fake/{i}") for i, f in self.files.items()
+            (i, f["name"], f"https://drive.fake/{i}") for i, f in reversed(self.files.items())
             if name.casefold() in f["name"].casefold() and not f["folder"] and not f["trashed"]
-            and f["parent"] not in exclude_parents
-        ]  # fmt: skip
+            and f["parent"] == parent
+        ][:limit]  # fmt: skip
+
+    async def upload_file(
+        self, name: str, mime: str, data: bytes, parent: str
+    ) -> tuple[str, str]:
+        self._rec("upload_file", name, len(data))  # never the bytes
+        fid = self._new(name, parent, False, "")
+        self.files[fid] |= {"mime": mime, "bytes": data}
+        return fid, f"https://drive.fake/{fid}"
 
     async def read_doc(self, doc_id: str) -> str:
         self._rec("read_doc", doc_id)

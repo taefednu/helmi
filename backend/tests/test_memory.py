@@ -47,9 +47,9 @@ async def test_ensure_creates_the_structure_once(db: aiosqlite.Connection) -> No
     drive = FakeDrive()
     mem = Memory(db, drive, settings("en"))
     ids = await mem.ensure()
-    assert set(ids) == {"root", *SECTIONS}
+    assert set(ids) == {"root", *SECTIONS, "files"}
     assert names(drive) == sorted(
-        ["Helmi Memory", "About me", "How I write", "People", "Projects", "Agents"]
+        ["Helmi Memory", "About me", "How I write", "People", "Projects", "Agents", "Files"]
     )
     root = ids["root"]
     assert all(f["parent"] == root for i, f in drive.files.items() if i != root)
@@ -64,7 +64,7 @@ async def test_existing_structure_is_not_overwritten(db: aiosqlite.Connection) -
     ids = await Memory(db, drive, settings()).ensure()
     drive.files[ids["about"]]["text"] = "edited by the user"
     again = await Memory(db, drive, settings()).ensure()  # a restart: new object, same database
-    assert again == ids and len(drive.files) == 6
+    assert again == ids and len(drive.files) == 7
     assert drive.files[ids["about"]]["text"] == "edited by the user"
 
 
@@ -77,7 +77,7 @@ async def test_trashed_root_is_recreated_and_partial_run_resumes(
         await mem.ensure()  # root made, the first Doc failed
     drive.fail_on.clear()
     ids = await mem.ensure()
-    assert len(drive.files) == 6 and len(await _rows(db)) == 6  # no second root
+    assert len(drive.files) == 7 and len(await _rows(db)) == 7  # no second root
     drive.files[ids["root"]]["trashed"] = True
     assert (await mem.ensure())["root"] != ids["root"]
 
@@ -272,10 +272,10 @@ def test_google_callback_creates_the_folder(tmp_path: Path) -> None:  # F13-1: a
         assert c.get("/google/callback", params={"code": "c", "state": state}).status_code == 302
         drive = cast(FakeDrive, c.app.state.memory._drive)  # type: ignore[attr-defined]
         for _ in range(50):
-            if len(drive.files) == 6:
+            if len(drive.files) == 7:
                 break
             time.sleep(0.05)
-        assert len(drive.files) == 6
+        assert len(drive.files) == 7
 
 
 async def test_people_only_the_current_correspondent_and_projects_by_trigger(
@@ -319,15 +319,43 @@ async def test_people_only_the_current_correspondent_and_projects_by_trigger(
     assert "never" in reply.description
 
 
-async def test_file_search_never_returns_anything_under_helmi_memory(  # security, F9
+async def test_file_search_looks_only_in_the_files_folder(  # security, F9
     db: aiosqlite.Connection,
 ) -> None:
     drive = FakeDrive()
     mem = Memory(db, drive, settings())
     ids = await mem.ensure()
-    for folder in ids.values():  # a doc in the root and in every section: not one is offered
+    for folder in (v for k, v in ids.items() if k != "files"):  # notes everywhere else
         await drive.create_doc("pitch notes", folder, "private")
-    outside = await drive.create_doc("pitch deck", "elsewhere", "public")
-    assert await mem.find_file(["pitch"]) == ("pitch deck", f"https://drive.fake/{outside}")
-    drive.files[outside]["trashed"] = True
+    await drive.create_doc("pitch deck", "elsewhere", "public")  # not uploaded through Helmi
     assert await mem.find_file(["pitch"]) is None
+    old, _ = await mem.add_file("pitch old.pdf", "application/pdf", b"1")
+    new, link = await mem.add_file("pitch v3.pdf", "application/pdf", b"2")
+    assert await mem.find_file(["nothing", "pitch"]) == ("pitch v3.pdf", link)  # newest first
+    assert [i for i, _, _ in await mem.list_files()] == [new, old]
+    drive.files[new]["trashed"] = True
+    assert (await mem.find_file(["pitch"]))[0] == "pitch old.pdf"  # type: ignore[index]
+
+
+async def test_an_existing_root_without_files_just_gets_the_folder(
+    db: aiosqlite.Connection,
+) -> None:
+    drive = FakeDrive()
+    mem = Memory(db, drive, settings("ru"))
+    ids = await mem.ensure()
+    await db.execute("DELETE FROM memory_nodes WHERE section='files'")
+    await db.commit()
+    before = dict(drive.files)
+    again = await mem.ensure()
+    assert {k: v for k, v in again.items() if k != "files"} == {
+        k: v for k, v in ids.items() if k != "files"
+    }
+    assert [f["name"] for i, f in drive.files.items() if i not in before] == ["Файлы"]
+
+
+async def test_a_hostile_mime_never_reaches_the_port(db: aiosqlite.Connection) -> None:
+    drive = FakeDrive()
+    mem = Memory(db, drive, settings())
+    fid, _ = await mem.add_file("a.bin", "x/y\r\nX-Evil: 1", b"abc")
+    assert drive.files[fid]["mime"] == "application/octet-stream"
+    assert "abc" not in repr(drive.calls)  # the record has a size, never the bytes

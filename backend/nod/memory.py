@@ -10,6 +10,7 @@ limited to the sections of its `access`. The notes are the user's own text, not 
 import asyncio
 import json
 import logging
+import re
 import secrets
 from collections.abc import Callable, Collection
 from datetime import UTC, datetime
@@ -26,6 +27,7 @@ log = logging.getLogger(__name__)
 
 SECTIONS = ("about", "style", "people", "projects", "agents")
 _FOLDERS = ("people", "projects", "agents")  # sections that are folders of Docs
+FILES = "files"  # the folder of uploaded files (F9): not a SECTION, no agent reads it
 DEFAULT_ACCESS: dict[str, list[str]] = {
     "inbox": ["style", "people"],
     "errands": ["people", "projects"],
@@ -42,6 +44,7 @@ _T: dict[str, dict[str, Any]] = {
         "people": "Люди",
         "projects": "Проекты",
         "agents": "Агенты",
+        "files": "Файлы",
         "starter": {
             "about": "Кто я, чем занимаюсь, что важно знать обо мне.\n",
             "style": "Как я пишу людям: тон, длина, словечки.\n",
@@ -55,6 +58,7 @@ _T: dict[str, dict[str, Any]] = {
         "people": "People",
         "projects": "Projects",
         "agents": "Agents",
+        "files": "Files",
         "starter": {
             "about": "Who I am, what I do, what is worth knowing about me.\n",
             "style": "How I write to people: tone, length, favourite words.\n",
@@ -107,10 +111,10 @@ class Memory:
                 root = await self._drive.create_folder(self._t["root"])
                 await self._save("root", root)
                 ids = {"root": root}
-            for sec in SECTIONS:
+            for sec in (*SECTIONS, FILES):
                 if sec in ids:
                     continue
-                if sec in _FOLDERS:
+                if sec in _FOLDERS or sec == FILES:
                     ids[sec] = await self._drive.create_folder(self._t[sec], root)
                 else:
                     ids[sec] = await self._drive.create_doc(
@@ -230,18 +234,35 @@ class Memory:
         return cur.rowcount == 1
 
     async def find_file(self, words: Collection[str]) -> tuple[str, str] | None:
-        """(name, link) of the newest file whose name contains one of ``words`` (F9). Helmi's own
-        notes (the memory folder, people Docs) are never offered: they are the user's private
-        notes, not something to send. Raises what the port raises (the caller says "not found")."""
-        ids = set((await self._ids()).values())  # the root and every section folder / Doc
-        skip = set(ids)
+        """(name, link) of the newest file of the «Files» folder whose name contains one of
+        ``words`` (F9). Only that folder: Helmi's notes and people Docs (and anything the user
+        has not put there through Helmi) are never offered. Raises what the port raises (the
+        caller says "not found")."""
+        ids = await self._ids()
+        folder = ids.get(FILES)
+        if folder is None:
+            return None
+        skip = set(ids.values())
         async with self._db.execute("SELECT doc_id FROM people_docs") as cur:
             skip |= {r["doc_id"] for r in await cur.fetchall()}
         for w in words:
-            for fid, name, link in await self._drive.find(w, sorted(ids)):
+            for fid, name, link in await self._drive.find(w, folder):
                 if fid not in skip:
                     return name, link
         return None
+
+    async def list_files(self, limit: int = 50) -> list[tuple[str, str, str]]:
+        """(id, name, link) of the «Files» folder, newest first."""
+        return await self._drive.find("", (await self.ensure())[FILES], limit)
+
+    async def add_file(self, name: str, mime: str, data: bytes) -> tuple[str, str]:
+        """Puts the bytes into «Files» as they are; returns (id, link). Only the size and the id
+        are logged. Nothing is kept here: the bytes go straight to the port."""
+        if not re.fullmatch(r"[\w.+-]+/[\w.+-]+", mime):
+            mime = "application/octet-stream"  # also keeps a header-injecting type out
+        fid, link = await self._drive.upload_file(name, mime, data, (await self.ensure())[FILES])
+        log.info("file uploaded: %s, %d bytes", fid, len(data))
+        return fid, link
 
     async def read(self, section: str, on_step: StepHook | None = None, chat_id: str = "") -> str:
         """Text of one section (all Docs of a folder, joined), cut to memory_read_max_chars.
