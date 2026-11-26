@@ -80,6 +80,8 @@ class Settings(BaseSettings):
     promise_mine_hour: int = Field(10, validation_alias="NOD_PROMISE_MINE_HOUR")
     promise_theirs_hour: int = Field(18, validation_alias="NOD_PROMISE_THEIRS_HOUR")
     promise_snooze_minutes: int = Field(60, validation_alias="NOD_PROMISE_SNOOZE_MINUTES")
+    # a search word of a promise is one short word: a longer one is an echo of the message (INV-5)
+    promise_keyword_max: int = Field(30, validation_alias="NOD_PROMISE_KEYWORD_MAX")
     # Before a meeting (F10): the card comes this many minutes ahead; the calendar is asked no
     # more often than every poll seconds.
     meeting_lead_minutes: int = Field(10, validation_alias="NOD_MEETING_LEAD_MINUTES")

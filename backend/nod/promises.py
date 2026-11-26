@@ -309,7 +309,11 @@ class Promises:
                 return
             if (due := resolve_due(f, direction, now, self._s)) is None:
                 return
-            words = [w.strip() for w in f.keywords if w.strip()][:KEYWORDS_MAX]
+            cap = self._s.promise_keyword_max  # INV-5: one short word, never a piece of the text
+            words = [
+                w for w in (w.strip() for w in f.keywords) if w and " " not in w and len(w) <= cap
+            ]
+            words = words[:KEYWORDS_MAX]
             made = await self.store.add(
                 Promise(
                     str(ULID()), direction, chat_id, counterpart, what, words, due, "open", msg_id
