@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "pack": "pnpm build && evenhub pack app.json dist -o helmi.ehpk --sdk-ver 0.0.16",
+    "pack": "VITE_NOD_MODE=live pnpm build && evenhub pack app.json dist -o helmi.ehpk --sdk-ver 0.0.16",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && prettier --check .",
