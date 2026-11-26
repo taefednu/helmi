@@ -90,8 +90,14 @@ def main_page(
         f'<div class="card row"><a class="grow" href="/m/agents/{quote(str(t["id"]), safe="")}">'
         f'<span class="glyph">{glyph(str(t["icon_key"]))}</span> <b>{escape(str(t["name"]))}</b>'
         f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
-        f'</small></a><input type="checkbox" class="pause" data-id="{escape(str(t["id"]))}" '
-        f'aria-label="{x["pause_one"]}"{"" if t.get("paused") else " checked"}></div>'
+        f"</small></a>"
+        + (  # its runs have no per-agent pause: no switch that would flip back
+            f'<small class="dim">{x["no_pause"]}</small>'
+            if t["id"] == "errands"
+            else f'<input type="checkbox" class="pause" data-id="{escape(str(t["id"]))}" '
+            f'aria-label="{x["pause_one"]}"{"" if t.get("paused") else " checked"}>'
+        )
+        + "</div>"
         for t in tiles or []
     )
     body = (
