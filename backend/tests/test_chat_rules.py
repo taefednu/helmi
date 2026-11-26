@@ -57,3 +57,18 @@ def test_blocklist_added_after_first_start_is_enforced(make_series: Callable[...
     call(env, fresh.set, "late", "allow", "Late")  # the phone cannot lift it
     call(env, fresh.clear, "late")
     assert s.chat_blocklist == ["late"] and call(env, fresh.all) == {"late": "block"}
+
+
+# tz: INV-6
+def test_rule_set_while_the_series_is_open_keeps_it_from_the_llm(
+    make_series: Callable[..., Series],
+) -> None:
+    """Gate CP3: a chat excluded on the phone while its series waits for silence is dropped at
+    close; nothing reaches triage or the agent (and the promise detector)."""
+    env = make_series()
+    rules = env.ingest.hub.rules  # pyright: ignore[reportAttributeAccessIssue]
+    env.deliver(msg(msg_id=1, text="secret"))  # the series is open
+    call(env, rules.set, "7", "block", "Amal")
+    env.clock.t = 30
+    env.close()
+    assert env.triaged == [] and env.rt.users == []

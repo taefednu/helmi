@@ -33,7 +33,7 @@ from nod.agent.inbox import (
 from nod.agent.runtime import AgentError, AgentRuntime, Image
 from nod.agent.steps import step_hook
 from nod.agent.triage import TriageResult, VoiceRoute
-from nod.chat_policy import allowed
+from nod.chat_policy import ChatInfo, allowed
 from nod.errands import Errands
 from nod.gateway import Hub
 from nod.ingest import Purpose
@@ -112,6 +112,12 @@ class _Series:
     photo_msg: int | None = None  # the last photo message of the series (id only, no bytes)
     ids: list[int | None] = field(default_factory=lambda: list[int | None]())  # msg id per item
     private: bool = False  # a private chat: only there promises are looked for (F9)
+    chat: ChatInfo | None = None  # re-checked at close: a chat excluded meanwhile is dropped
+
+
+async def _not_archived() -> bool:
+    # ponytail: archive is checked when each message arrives; not re-asked at close (API call)
+    return False
 
 
 @dataclass(frozen=True)
@@ -327,6 +333,7 @@ class LiveIngest:
             s = self._series(
                 chat_id, m.chat_title, m.sender_name, m.msg_id, m.chat.kind == "private"
             )
+            s.chat = m.chat
             slot = len(s.items)
             s.items.append(None)  # keeps the order while the audio is transcribed
             s.ids.append(m.msg_id)
@@ -354,6 +361,7 @@ class LiveIngest:
         else:
             return
         s = self._series(chat_id, m.chat_title, m.sender_name, m.msg_id, m.chat.kind == "private")
+        s.chat = m.chat
         if m.photo:
             s.photo_msg = m.msg_id
         s.items.append(item)
@@ -430,6 +438,10 @@ class LiveIngest:
         if self.hub.agent == "paused":  # paused while the series was open: only the count is kept
             lo, hi = s.first_msg_id, s.last_msg_id
             self._miss(s.chat_id, len(items), lo, hi)
+            return
+        if s.chat is not None and not await allowed(s.chat, self.hub.settings, _not_archived):
+            # excluded on the phone while the series was open: nothing reaches the AI (INV-6)
+            log.info("series chat=%s dropped: excluded while open", s.chat_id)
             return
         if self._agent is None:  # dev inject without Telegram: nothing can read the chat
             log.info("series chat=%s dropped: no Telegram", s.chat_id)
@@ -531,7 +543,8 @@ class LiveIngest:
         for item, msg_id in pairs:
             sender = item.sender or s.sender
             one = _Series(
-                s.chat_id, s.title, sender, now, now, [item], ids=[msg_id], private=s.private
+                s.chat_id, s.title, sender, now, now, [item], ids=[msg_id], private=s.private,
+                chat=s.chat,
             )
             one.last_msg_id = one.first_msg_id = msg_id
             if item.kind == "photo":
@@ -589,14 +602,15 @@ class LiveIngest:
                 if not got:
                     continue
                 title = await self._attached.title(chat_id)
-                private = (await self._attached.chat_info(chat_id)).kind == "private"
+                info = await self._attached.chat_info(chat_id)
+                private = info.kind == "private"
             except Exception as e:
                 log.error("catch-up chat=%s not read: %s", chat_id, type(e).__name__)
                 continue
             now = self._clock()
             items = [SeriesItem("text", m.text, sender=m.sender) for m in got]
             s = _Series(chat_id, title, got[-1].sender, now, now, list(items), got[-1].msg_id)  # pyright: ignore[reportArgumentType]
-            s.private = private
+            s.private, s.chat = private, info
             s.ids = [m.msg_id for m in got]
             self._closing.append(s)
             self.hub.spawn(self._process(s))
