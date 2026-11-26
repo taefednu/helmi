@@ -106,6 +106,13 @@ class FakeDrive(_Fake):
         ]  # fmt: skip
         return [(i, n) for n, i in sorted(rows)]
 
+    async def find(self, name: str) -> list[tuple[str, str, str]]:
+        self._rec("find", name)
+        return [
+            (i, f["name"], f"https://drive.fake/{i}") for i, f in self.files.items()
+            if name.casefold() in f["name"].casefold() and not f["folder"] and not f["trashed"]
+        ]  # fmt: skip
+
     async def read_doc(self, doc_id: str) -> str:
         self._rec("read_doc", doc_id)
         return str(self.files[doc_id]["text"])

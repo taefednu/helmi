@@ -90,6 +90,22 @@ class GoogleDrive:
         )
         return [(str(f["id"]), str(f.get("name", ""))) for f in r.json().get("files", [])]
 
+    async def find(self, name: str) -> list[tuple[str, str, str]]:
+        esc = name.replace("\\", "\\\\").replace("'", "\\'")  # the name is model output
+        q = f"name contains '{esc}' and mimeType!='{FOLDER}' and trashed=false"
+        r = await self._call(
+            "GET", f"{API}/files",
+            params={
+                "q": q, "fields": "files(id,name,webViewLink)", "orderBy": "modifiedTime desc",
+                "pageSize": "10",
+            },
+        )  # fmt: skip
+        return [
+            (str(f["id"]), str(f.get("name", "")), str(f["webViewLink"]))
+            for f in r.json().get("files", [])
+            if f.get("webViewLink")
+        ]
+
     async def read_doc(self, doc_id: str) -> str:
         r = await self._call(
             "GET", f"{API}/files/{doc_id}/export", params={"mimeType": "text/plain"}

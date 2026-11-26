@@ -134,6 +134,19 @@ class Memory:
         await self._db.commit()
         return doc_id
 
+    async def find_file(self, words: Collection[str]) -> tuple[str, str] | None:
+        """(name, link) of the newest file whose name contains one of ``words`` (F9). Helmi's own
+        notes (the memory folder, people Docs) are never offered: they are the user's private
+        notes, not something to send. Raises what the port raises (the caller says "not found")."""
+        skip = set((await self._ids()).values())
+        async with self._db.execute("SELECT doc_id FROM people_docs") as cur:
+            skip |= {r["doc_id"] for r in await cur.fetchall()}
+        for w in words:
+            for fid, name, link in await self._drive.find(w):
+                if fid not in skip:
+                    return name, link
+        return None
+
     async def read(self, section: str, on_step: StepHook | None = None, chat_id: str = "") -> str:
         """Text of one section (all Docs of a folder, joined), cut to memory_read_max_chars.
         `people` yields only the Doc mapped to ``chat_id`` (the run's chat), never the rest of the

@@ -192,10 +192,13 @@ class LiveIngest:
                 self.hub.now, Errands.hint(self.hub.settings.ui_lang), self.hub.memory,
             )  # fmt: skip
             if self.promise_fn is not None:
-                self._promises = Promises(self.hub, self.promise_fn, self.hub.settings)
+                self._promises = Promises(
+                    self.hub, self.promise_fn, self.hub.settings,
+                    lambda cid: self._locks.setdefault(cid, asyncio.Lock()),
+                )  # fmt: skip
             self._errands = Errands(
                 self.hub, errands_agent, client, self.hub.settings,
-                lambda cid: self._locks.setdefault(cid, asyncio.Lock()),
+                lambda cid: self._locks.setdefault(cid, asyncio.Lock()), self._promises,
             )  # fmt: skip
         self._attached = client
 
