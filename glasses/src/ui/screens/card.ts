@@ -44,6 +44,8 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
   const at = card ? readAt(card, replyPageOf(s)) : { msg: 0, reply: 0 }
   // Карточка дела (тап по S7): шапка агента, без «n из m» и без «Свайп — дальше».
   const errand = s.errandItem !== null
+  // Карточка кастомного агента (тап по плитке): в шапке его иконка и имя, Входящие без изменений.
+  const own = errand || (s.agentId !== null && s.agentId !== 'inbox')
   // S15 «Пауза снята»: фраза (3), вопрос ▶ в рамке (4), две подсказки (1); без `who` и без листания.
   const catchUp = card?.source === 'catch_up' && !errand
   const hint = catchUp
@@ -69,7 +71,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 4,
         w: 20,
         h: 20,
-        icon: errand ? iconOf(s) : 'inbox',
+        icon: own ? iconOf(s) : 'inbox',
         tone: 'dim',
       },
     ],
@@ -82,7 +84,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 0,
         w: 420,
         h: 30,
-        content: card ? (errand ? nameOf(s) : copy.card.header(age(card.created_at, now))) : '',
+        content: card ? (own ? nameOf(s) : copy.card.header(age(card.created_at, now))) : '',
         brightness: 2,
       },
       {

@@ -3,6 +3,7 @@ import type { ServerEvent } from '../api/types'
 import { APPROVE_GUARD_MS } from '../config'
 import { seed, seedAgentCards, seedAgents, seedItems } from '../mocks/seed'
 import type { AppEvent } from './events'
+import { pageFor } from '../ui/screens'
 import { initialState, reduce, type AppState } from './machine'
 
 const NOW = new Date('2026-11-26T15:05:00+05:00')
@@ -52,6 +53,17 @@ describe('custom agent with a pending card (CP4 live fix)', () => {
     const inbox = run([hello, g('tap')]).s
     expect(inbox.screen).toBe('card')
     expect(inbox.cardId).not.toBe(digest.id)
+  })
+
+  it('S2 header shows the agent icon and name; the inbox keeps its header', () => {
+    const hdr = (s: AppState) => pageFor(s).containers.find((c) => c.name === 'hdr')?.content
+    const icon = (s: AppState) => pageFor(s).images?.find((i) => i.name === 'icon')?.icon
+    const own = run([hello, g('swipe_down'), g('tap')]).s
+    expect(hdr(own)).toBe(tiles.find((a) => a.id === 'digest')?.name)
+    expect(icon(own)).toBe('digest')
+    const inbox = run([hello, g('tap')]).s
+    expect(hdr(inbox)).toMatch(/·/)
+    expect(icon(inbox)).toBe('inbox')
   })
 
   it('deleted while we are inside: back to S1', () => {
