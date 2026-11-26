@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from nod.adapters.ports import CalendarPort, TelegramPort
+from nod.adapters.ports import CalendarPort, PortNotConnected, TelegramPort
 from nod.display import graphemes
 from nod.schemas import Action, Card, TgSendLink, TgSendMessage
 from nod.settings import get_settings
@@ -90,6 +90,8 @@ async def execute(card: Card, ports: Ports) -> ExecResult:
             lines.append(_fit(await _run(action, ports)))
         except _Fail as e:
             err = e.error
+        except PortNotConnected as e:  # not linked yet: the reason is meant for the user
+            err = str(e)
         except Exception as e:  # any port failure; no retry (sends not idempotent)
             err = "Calendar failed" if action.kind == "cal.create_event" else "Send failed"
             log.error("card %s %s failed: %s", card.id, action.kind, type(e).__name__)

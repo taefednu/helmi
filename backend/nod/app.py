@@ -5,11 +5,15 @@ import logging
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from datetime import datetime
+from typing import NoReturn
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import FastAPI
 
 from nod.adapters.fake import FakeCalendar, FakeTelegram
+from nod.adapters.gcal import GoogleCalendar
+from nod.adapters.ports import PortNotConnected
 from nod.adapters.telegram import LiveTelegramPort, TelegramLink
 from nod.adapters.tg_client import TelethonClient, TgClient
 from nod.agent.claude import ClaudeRuntime, make_client
@@ -20,6 +24,7 @@ from nod.bot import Bot
 from nod.db import open_db
 from nod.executor import Ports
 from nod.gateway import Clock, Cors204, Hub, install_log_redaction, register
+from nod.google_auth import GoogleTokens, build_google_router
 from nod.ingest import Ingest
 from nod.live import LiveIngest, Triage
 from nod.notify import Notifier
@@ -45,14 +50,42 @@ def install_app_logging() -> None:
     lg.setLevel(logging.INFO)
 
 
-def build_ports(settings: Settings, link: TelegramLink | None = None) -> Ports:
-    """The one place ports are assembled.
+class _NoTelegram:
+    """Live without a Telegram link: every call fails with the reason, never a fake success."""
 
-    ``link`` (live mode only) gives the real Telegram port; it refuses to send until Telegram is
-    connected. Calendar stays fake until phase 4.
+    async def _no(self) -> NoReturn:
+        raise PortNotConnected("Telegram не подключён")
+
+    async def send_message(self, chat_id: str, text: str, reply_to: int | None = None) -> int:
+        return await self._no()
+
+    async def send_link(self, chat_id: str, url: str, text: str | None = None) -> int:
+        return await self._no()
+
+    async def resolve_chat_title(self, chat_id: str) -> str:
+        return await self._no()
+
+    async def is_chat_allowed(self, chat_id: str) -> bool:
+        return await self._no()
+
+
+def build_ports(
+    settings: Settings,
+    link: TelegramLink | None = None,
+    google: GoogleTokens | None = None,
+) -> Ports:
+    """The one place ports are assembled. Mock and replay get fakes; live never does (a fake
+    "success" would tell the user something was sent or booked when it was not).
+
+    Live Telegram refuses to send until connected; live Calendar reads the token file on every
+    call, so linking Google needs no restart and, before it, the card fails "Google не подключён".
     """
-    telegram = LiveTelegramPort(link, settings) if link is not None else FakeTelegram()
-    return Ports(telegram=telegram, calendar=FakeCalendar())
+    if settings.mode != "live":
+        return Ports(telegram=FakeTelegram(), calendar=FakeCalendar())
+    telegram = LiveTelegramPort(link, settings) if link is not None else _NoTelegram()
+    return Ports(
+        telegram=telegram, calendar=GoogleCalendar(settings, google or GoogleTokens(settings))
+    )
 
 
 def _brain(settings: Settings) -> tuple[AgentRuntime | None, Triage | None]:
@@ -74,9 +107,11 @@ def create_app(
     now: Clock | None = None,
     ingest_factory: Callable[[Hub], Ingest] | None = None,
     tg_client: TgClient | None = None,
+    google_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     """``now`` is the app clock (replay passes a fixed one); ``ingest_factory`` gets the Hub;
-    ``tg_client`` replaces the Telethon client in live mode (tests)."""
+    ``tg_client`` replaces the Telethon client in live mode and ``google_transport`` the
+    network under Google calls (tests)."""
     settings = settings or get_settings()
     tz = ZoneInfo(settings.timezone)
     clock: Clock = now or (lambda: datetime.now(tz))
@@ -104,6 +139,7 @@ def create_app(
         return await link.client.my_id() if link.client is not None and link.connected else None
 
     link = TelegramLink(tg_client if live else None, on_connected, settings.tg_qr_refresh_seconds)
+    google = GoogleTokens(settings, google_transport)
     install_log_redaction()
     install_app_logging()
 
@@ -111,7 +147,7 @@ def create_app(
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         # replay is a scripted demo: its own throwaway DB, never the live NOD_DB_PATH
         db = await open_db(":memory:" if settings.mode == "replay" else settings.db_path)
-        ports = build_ports(settings, link if live else None)
+        ports = build_ports(settings, link if live else None, google)
         hub = Hub(db, Queue(db, settings.card_ttl_minutes), ports, settings, clock)
         if live:
             hub.integrations = lambda: Integrations(
@@ -157,6 +193,7 @@ def create_app(
     )
     register(app)
     app.include_router(build_tg_router())
+    app.include_router(build_google_router(google))
     return app
 
 
