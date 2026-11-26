@@ -40,10 +40,12 @@ Replay plays a recorded scenario from `tools/replay/`. Telegram and Calendar are
 ```bash
 pnpm install
 cp .env.example backend/.env           # keep the backend block, set NOD_MODE=replay
+                                       # and NOD_REPLAY_SCENARIO=../tools/replay/cp-5.en.jsonl (the whole demo path;
+                                       # without it the short demo.jsonl plays)
 cp .env.example glasses/.env.local     # keep the VITE_NOD_* block, set VITE_NOD_MODE=replay
 uv run --directory backend uvicorn nod.app:app --port 8787
 pnpm -C glasses dev                    # second terminal
-pnpm sim                               # third terminal: the Even Hub simulator
+pnpm sim                               # third terminal: the Even Hub simulator (dev and sim use port 5173; free it first)
 uv run --directory tools python replay/play.py --auto   # feeds the scenario's incoming messages
 ```
 

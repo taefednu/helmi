@@ -378,6 +378,7 @@ def walk_cp1(r: Run) -> None:
     )
     f.send("click")  # tap on SENDING = undo
     r.screen_after("card_amal_after_undo")
+    f.settle(quiet_s=2.0)  # the «Undone» toast eats taps until it is gone; let the card come back
     r.until(
         "undo: card pending again, nothing sent",
         lambda st, q: st["waiting"] == 1 and st["done_today"] == 0,

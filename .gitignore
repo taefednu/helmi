@@ -38,3 +38,7 @@ nod-v2-pack.zip
 
 # cloudflared binary (tools/tunnel.sh)
 tools/bin/
+
+# sandbox mount stubs created when commands run from tools/
+tools/.claude/
+tools/.mcp.json
