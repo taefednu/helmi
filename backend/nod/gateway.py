@@ -24,6 +24,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ValidationError
 from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
+from starlette.types import Receive, Scope, Send
 from ulid import ULID
 
 from nod.adapters.tg_client import PhotoUnavailable
@@ -833,6 +834,11 @@ def _bearer(header: str | None) -> str | None:
 
 # ── CORS: preflight 204 per contract ─────────────────────────────────────────
 class Cors204(CORSMiddleware):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket") and scope["path"].startswith("/m/"):
+            return await self.app(scope, receive, send)  # phone routes: same-origin, no CORS
+        await super().__call__(scope, receive, send)
+
     def preflight_response(self, request_headers: Headers) -> Response:
         r = super().preflight_response(request_headers)
         if r.status_code != 200:

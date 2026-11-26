@@ -4,13 +4,19 @@ from collections.abc import Callable
 
 from nod.adapters.tg_client import Dialog
 from nod.gateway import Hub
+from nod.phone_auth import require_phone
 from tests.test_live import msg
 from tests.test_series import Series
 from tests.test_series import make_series as make_series  # fixture re-export
 
 
-def _dialogs(env: Series) -> None:
-    env.tg.all_dialogs = [
+def _login(s: Series) -> None:
+    s.client.app.dependency_overrides[require_phone] = lambda: None  # type: ignore[attr-defined]
+
+
+def _dialogs(s: Series) -> None:
+    _login(s)
+    s.tg.all_dialogs = [
         Dialog("7", "Amal", "private", ("amal",)),
         Dialog("-100500", "Team", "group"),
         Dialog("-1009", "News", "channel"),
@@ -20,9 +26,9 @@ def _dialogs(env: Series) -> None:
 
 # tz: F16-2
 def test_list_search_and_toggle_exclusions(make_series: Callable[..., Series]) -> None:
-    env = make_series()
-    _dialogs(env)
-    c = env.client
+    s = make_series()
+    _dialogs(s)
+    c = s.client
     rows = c.get("/m/api/chats").json()
     assert [r["chat_id"] for r in rows] == ["7", "-100500"]  # no channels, no bots
     assert all(set(r) == {"chat_id", "title", "kind", "rule"} for r in rows)  # no texts
@@ -30,31 +36,55 @@ def test_list_search_and_toggle_exclusions(make_series: Callable[..., Series]) -
 
     assert c.put("/m/api/chats/7/rule", json={"rule": "block", "title": "Amal"}).status_code == 204
     assert c.get("/m/api/chats").json()[0]["rule"] == "block"
-    env.deliver(msg(msg_id=1, text="hi"))  # the new rule is live at once (INV-6)
-    env.clock.t = 30
-    env.close()
-    assert env.triaged == []
+    s.deliver(msg(msg_id=1, text="hi"))  # the new rule is live at once (INV-6)
+    s.clock.t = 30
+    s.close()
+    assert s.triaged == []
 
     assert c.delete("/m/api/chats/7/rule").status_code == 204
     assert c.get("/m/api/chats").json()[0]["rule"] is None
 
 
 def test_chats_list_without_telegram_is_503(make_series: Callable[..., Series]) -> None:
-    assert make_series(no_tg=True).client.get("/m/api/chats").status_code == 503
+    s = make_series(no_tg=True)
+    _login(s)
+    assert s.client.get("/m/api/chats").status_code == 503
+
+
+def test_phone_routes_are_closed_without_a_session_and_have_no_cors(
+    make_series: Callable[..., Series],
+) -> None:
+    c = make_series().client
+    for call in (
+        c.get("/m/api/chats"), c.put("/m/api/chats/7/rule", json={"rule": "block"}),
+        c.delete("/m/api/chats/7/rule"), c.get("/m/api/pause"),
+        c.put("/m/api/pause", json={"paused": True}),
+    ):  # fmt: skip
+        assert call.status_code == 403
+    r = c.get("/m/api/pause", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in r.headers
+    pre = c.options(
+        "/m/api/pause",
+        headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "PUT"},
+    )
+    assert "access-control-allow-origin" not in pre.headers
+    ok = c.get("/api/status", headers={"Origin": "https://x.example"})
+    assert ok.headers.get("access-control-allow-origin") == "*"  # the glasses API keeps CORS
 
 
 # tz: F16-1
 def test_pause_via_phone_survives_restart(make_series: Callable[..., Series]) -> None:
-    env = make_series()
-    hub: Hub = env.ingest.hub  # pyright: ignore[reportAttributeAccessIssue]
-    assert env.client.get("/m/api/pause").json() == {"paused": False}
-    assert env.client.put("/m/api/pause", json={"paused": True}).json() == {"paused": True}
+    s = make_series()
+    _login(s)
+    hub: Hub = s.ingest.hub  # pyright: ignore[reportAttributeAccessIssue]
+    assert s.client.get("/m/api/pause").json() == {"paused": False}
+    assert s.client.put("/m/api/pause", json={"paused": True}).json() == {"paused": True}
     assert hub.agent == "paused"
 
     again = Hub(hub.db, hub.queue, hub.ports, hub.settings, hub.now)  # "restart", same database
-    env.client.portal.call(again.load_pause)  # pyright: ignore[reportOptionalMemberAccess]
+    s.client.portal.call(again.load_pause)  # pyright: ignore[reportOptionalMemberAccess]
     assert again.agent == "paused"
 
-    env.client.put("/m/api/pause", json={"paused": False})
-    env.client.portal.call(again.load_pause)  # pyright: ignore[reportOptionalMemberAccess]
+    s.client.put("/m/api/pause", json={"paused": False})
+    s.client.portal.call(again.load_pause)  # pyright: ignore[reportOptionalMemberAccess]
     assert again.agent == "live"
