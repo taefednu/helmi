@@ -131,6 +131,8 @@ const en = {
     title: 'Thinking…',
     step: (text: string): string => fit(text, BUDGET.step),
     still: 'Still thinking…',
+    /** S9 агента: что делает агент (дело). */
+    working: (what: string): string => `● Working on ${fit(what, BUDGET.gist)}`,
   },
   done: {
     title: 'Done',
@@ -325,6 +327,7 @@ const ru: Copy = {
     title: 'Думаю…',
     step: en.thinking.step,
     still: 'Всё ещё думаю…',
+    working: (what) => `● Готовлю ${fit(what, BUDGET.gist)}`,
   },
   done: {
     title: 'Готово',
