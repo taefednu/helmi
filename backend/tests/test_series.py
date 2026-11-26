@@ -362,7 +362,13 @@ def test_split_makes_a_card_per_message_and_sends_nothing(
         assert _split(env, card).status_code == 200
         env.clock.t += 25
         env.close()  # the three one-message series run as spawned tasks; let them finish
-        env.client.portal.call(asyncio.sleep, 0.05)  # pyright: ignore[reportOptionalMemberAccess]
+        hub = env.ingest.hub  # pyright: ignore[reportAttributeAccessIssue]
+
+        async def drained() -> None:  # wait for the spawned series, not for a fixed time
+            while hub._tasks:  # pyright: ignore[reportPrivateUsage]
+                await asyncio.gather(*hub._tasks, return_exceptions=True)  # pyright: ignore[reportPrivateUsage]
+
+        env.client.portal.call(drained)  # pyright: ignore[reportOptionalMemberAccess]
         frames = [f for f in frames_until(ws, "card.new")]
         assert frames[0]["type"] == "card.update" and frames[0]["payload"]["status"] == "skipped"
     cards = env.queue()
