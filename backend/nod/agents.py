@@ -120,7 +120,8 @@ class AgentBook:
 
     async def routable(self, chat_id: str, title: str, private: bool) -> list[AgentBrief]:
         """Custom agents that may take a message of this chat: enabled, not paused, triggered by
-        a message and whose scope fits. A ``topic`` scope fits any chat; the triage decides."""
+        a message and whose scope fits. A ``topic`` scope fits any chat; the triage decides from
+        ``about``: what the agent does, then its when_to_call as an extra hint."""
         async with self._db.execute(
             "SELECT * FROM agents WHERE kind='custom' AND enabled=1 AND paused=0 "
             "ORDER BY created_at, id"
@@ -141,9 +142,10 @@ class AgentBook:
                 else True
             )
             if fits:
-                about = (
-                    sc.topic if sc.kind == "topic" else spec.when_to_call or spec.instruction[:120]
-                )
+                # what the agent DOES (its topic or instruction); when_to_call is only a hint
+                about = sc.topic if sc.kind == "topic" else spec.instruction[:120]
+                if spec.when_to_call:
+                    about = f"{about}. {spec.when_to_call}"
                 out.append(AgentBrief(id=r["id"], name=r["name"], about=about))
         return out
 

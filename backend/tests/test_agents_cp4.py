@@ -557,6 +557,7 @@ async def test_triage_gets_the_agent_descriptions_and_must_answer_the_agent() ->
     assert '<agent id="a1" name="Кл&quot;иенты">цены и сроки</agent>' in body  # escaped data
     assert '<agent id="inbox">' in body and body.index("<agents>") < body.index("<chat")
     assert "agent" in call["output_config"]["format"]["schema"]["required"]
+    assert "whose job" in call["system"][0]["text"]  # route by what the agent does
     plain = FakeClient(reply(text(verdict), stop="end_turn"))
     await triage(plain, "haiku", series("hi"), 5)  # type: ignore[arg-type]
     assert "<agents>" not in plain.messages.calls[0]["messages"][0]["content"]  # as before
@@ -581,6 +582,10 @@ async def test_which_custom_agents_may_take_a_chat() -> None:
     topic = await make("Темы", scope={"kind": "topic", "topic": "цены"})
     cmd = await make("Голос", triggers=["command"])
     assert await ids("7", "Amal", True) == [priv, topic]  # a private chat
+    about = {b.id: b.about for b in await book.routable("7", "Amal", True)}
+    assert "цены и сроки" in about[priv]  # what the agent DOES, not only when it calls the user
+    assert about[priv].endswith("Жалобы и спорное")  # when_to_call stays as an extra hint
+    assert about[topic] == "цены. Жалобы и спорное"
     assert await ids("-5", "x", False) == [named, topic]  # a listed chat by id
     assert await ids("-9", "team", False) == [named, topic]  # by name, any case
     assert await ids("-9", "News", False) == [topic]  # a group that is not listed
