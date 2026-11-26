@@ -15,7 +15,7 @@ import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, time, timedelta
-from typing import Literal
+from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
 import aiosqlite
@@ -282,6 +282,10 @@ Take = Callable[[], Awaitable[bool]]  # one more card today? True counts it (F17
 
 
 class Promises:
+    @property
+    def _t(self) -> dict[str, Any]:  # F21-1: the language can change while running
+        return _T[self._s.ui_lang]
+
     def __init__(
         self,
         hub: Hub,
@@ -292,7 +296,6 @@ class Promises:
         self.hub, self._detect, self._s = hub, detect, settings
         self._lock = lock
         self.store = PromiseStore(hub.db)
-        self._t = _T[settings.ui_lang]
 
     async def observe(
         self, direction: Direction, chat_id: str, counterpart: str, msg_id: int, text: str

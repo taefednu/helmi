@@ -71,6 +71,24 @@ document.querySelectorAll(".pause").forEach((b) => { b.onchange = async () => {
 """
 
 
+_LANG_JS = """
+document.querySelectorAll("[data-lang]").forEach((b) => { b.onclick = async () => {
+  const r = await fetch("/m/api/lang", {method: "PUT",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify({lang: b.dataset.lang})});
+  if (r.ok) location.reload();
+}; });
+"""
+
+
+def _lang_row(lang: str) -> str:
+    """F21-1: the language switch at the bottom of P1; each name is in its own tongue."""
+    pick = " · ".join(
+        f"<b>{n}</b>" if code == lang else f'<a href="#" data-lang="{code}">{n}</a>'
+        for code, n in (("ru", "Русский"), ("en", "English"))
+    )
+    return f'<p class="dim">{TEXT[lang]["lang_label"]}: {pick}</p>'
+
+
 def main_page(
     lang: str, tg: bool, google: bool, facts: int = 0, tiles: list[dict[str, Any]] | None = None
 ) -> str:
@@ -85,7 +103,7 @@ def main_page(
             f'<a class="card" href="/google/start">{x["step2"]}</a>'
             f'<span class="card">{x["step3"]}</span>'
         )
-        return _doc(lang, x["agents"], status + steps)
+        return _doc(lang, x["agents"], status + steps + _lang_row(lang), _LANG_JS)
     rows = "".join(
         f'<div class="card row"><a class="grow" href="/m/agents/{quote(str(t["id"]), safe="")}">'
         f'<span class="glyph">{glyph(str(t["icon_key"]))}</span> <b>{escape(str(t["name"]))}</b>'
@@ -108,8 +126,9 @@ def main_page(
         + f'<a class="card row" href="/m/memory"><span>{x["mem_recent"]}</span>'
         + (f'<span class="ok">{facts}</span>' if facts else "")
         + "</a>"
+        + _lang_row(lang)
     )
-    return _doc(lang, x["agents"], body, _PAUSE_JS if rows else "")
+    return _doc(lang, x["agents"], body, (_PAUSE_JS if rows else "") + _LANG_JS)
 
 
 _MEM_JS = """

@@ -181,6 +181,7 @@ class Status(_Model):
     incoming: int  # series being collected or worked on (IDLE counter, decisions 25.11)
     incoming_from: str | None = None  # sender when exactly one series is still open, else absent
     integrations: Integrations
+    lang: Literal["en", "ru"] = "en"  # F21-1: interface language (phone settings), glasses follow
 
 
 # ── WS payloads ──────────────────────────────────────────────────────────────

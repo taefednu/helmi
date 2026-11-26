@@ -71,7 +71,7 @@ def test_every_phone_page_renders_in_both_languages(tmp_path: Path, lang: str) -
     for name, html in pages.items():
         assert html.startswith("<!doctype html>") and f'lang="{lang}"' in html, name
         assert "KeyError" not in html and "{n}" not in html, name
-        cyr = re.search("[а-яА-ЯёЁ]", html)
+        cyr = re.search("[а-яА-ЯёЁ]", html.replace("Русский", ""))  # the switch: own tongue
         assert (cyr is not None) == (lang == "ru"), name  # en page has no Cyrillic
 
 

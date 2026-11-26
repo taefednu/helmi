@@ -83,6 +83,9 @@ class AgentBook:
     def __init__(self, db: aiosqlite.Connection, lang: Literal["en", "ru"]) -> None:
         self._db, self._lang = db, lang
 
+    def set_lang(self, lang: Literal["en", "ru"]) -> None:
+        self._lang = lang
+
     # ── reads ────────────────────────────────────────────────────────────
     def _spec(self, r: aiosqlite.Row) -> AgentSpec:
         base = r["kind"] == "base"

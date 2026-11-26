@@ -117,6 +117,15 @@ class AgentStore:
         self._db, self._names = db, _BASE[lang]
         self._seeded = False
 
+    async def set_lang(self, lang: Literal["en", "ru"]) -> None:
+        """F21-1: tiles and the names of the base agents follow the interface language."""
+        self._names = _BASE[lang]
+        for id_ in ("inbox", "errands"):
+            await self._db.execute(
+                "UPDATE agents SET name=? WHERE id=? AND kind='base'", (self._names[id_], id_)
+            )
+        await self._db.commit()
+
     async def seed(self, now: datetime) -> None:
         """First start: the base agents ``inbox`` and ``errands``. Idempotent."""
         for i, (id_, mode) in enumerate((("inbox", "cards"), ("errands", "compact"))):

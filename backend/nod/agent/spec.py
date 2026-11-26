@@ -280,6 +280,9 @@ class Builder:
     ) -> None:
         self._client, self._model, self._lang, self._timeout = client, model, lang, timeout
 
+    def set_lang(self, lang: str) -> None:
+        self._lang = lang
+
     def _system(self, base: str) -> str:
         who = "Russian" if self._lang == "ru" else "English"
         return f"{base}\nInterface language: {who}. Write every text for the user in it."

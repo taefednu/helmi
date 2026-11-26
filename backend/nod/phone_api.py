@@ -42,6 +42,10 @@ class FileRow(BaseModel):
     link: str
 
 
+class LangBody(BaseModel):
+    lang: Literal["en", "ru"]
+
+
 class RuleBody(BaseModel):
     rule: Rule
     title: str = ""
@@ -126,6 +130,10 @@ def build_phone_api_router() -> APIRouter:
             if d.chat_id == chat_id:
                 return d.usernames
         return ()
+
+    @r.put("/lang", status_code=204)
+    async def set_lang(body: LangBody, request: Request) -> None:
+        await hub_of(request).set_lang(body.lang)
 
     @r.put("/chats/{chat_id}/rule", status_code=204)
     async def set_rule(chat_id: str, body: RuleBody, request: Request) -> None:
