@@ -3,7 +3,8 @@
 Starts the backend (port 8799, temp DB), vite (5142) and the simulator (automation 9942), walks
 the scenario and checks GET /api/queue and /api/status after every step. Frames: tools/out/e2e/.
 Scenario: `--scenario cp-1|demo|<path>` or env NOD_REPLAY_SCENARIO (default demo = spec.md §7;
-cp-1 = roadmap CP1: series -> card -> send -> undo -> send, photo card, counter in IDLE).
+cp-1 = roadmap CP1: series -> card -> send -> undo -> send, photo card, counter in IDLE;
+cp-2 = demo steps 1-3 of spec-v2 §4, file cp-2.<--lang>.jsonl, default en).
 Run: `uv run --directory tools python e2e_replay.py --scenario cp-1` (outside the sandbox: the
 simulator and vite need ports and a display). demo ends with the backend killed (OFFLINE) and
 restarted (IDLE again). Everything it started is killed at the end, also on failure.
@@ -187,6 +188,31 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     f.report("console after restart: only expected offline noise", not bad, "; ".join(bad))
 
 
+def walk_cp2(r: Run) -> None:
+    """R1: demo path steps 1-3 (spec-v2 §4). Navigation (tile order, one tap per screen) follows
+    the S1/S6/S8 screens and is NOT yet verified against the simulator; the API checks are exact."""
+    f = r.f
+    time.sleep(2)
+    f.frame("home_tiles")
+    r.inject("100200300", text="thursday at 3?")  # step 1: the bot message is recorded, not sent
+    r.inject_done()
+    r.until("Amal card pending", lambda st, q: st["waiting"] == 1)
+    f.send("click")  # step 2: Inbox tile -> Amal card
+    r.screen_after("inbox_card_amal")
+    r.approve("amal", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
+    r.screen_after("receipt_amal", settle=False)
+    f.send("click")  # back to the tiles (assumed)
+    f.send("down")  # step 3: Errands tile -> Alina item -> card
+    f.send("click")
+    r.screen_after("errands_item_alina")
+    f.send("click")
+    r.screen_after("errands_card_alina")
+    r.approve("alina", lambda st, q: st["done_today"] == 2 and st["waiting"] == 0)
+    r.screen_after("receipt_alina", settle=False)
+    bad = console_problems(f, {})
+    f.report("console has no errors or warnings", not bad, "; ".join(bad))
+
+
 def walk_cp1(r: Run) -> None:
     f = r.f
     time.sleep(2)
@@ -244,7 +270,7 @@ def walk_cp1(r: Run) -> None:
     f.report("console has no errors or warnings", not bad, "; ".join(bad))
 
 
-SCENARIOS = ("demo", "cp-1")
+SCENARIOS = ("demo", "cp-1", "cp-2")  # cp-2: files cp-2.<lang>.jsonl
 BRIDGE_MARK = "Bridge initialized"  # SDK log on every page load; "[nod] ready" only on the first
 SCREENS = ROOT / "glasses" / "e2e" / "__screens__"
 
@@ -323,8 +349,10 @@ def run(args: argparse.Namespace) -> int:
     for old in OUT.glob("*.png"):
         old.unlink()
     name = args.scenario or os.environ.get("NOD_REPLAY_SCENARIO") or "demo"
-    scen = Path(name) if name.endswith(".jsonl") else ROOT / "tools" / "replay" / f"{name}.jsonl"
-    if not scen.is_file() or (scen.stem not in SCENARIOS):
+    lang = args.lang
+    stem = f"{name}.{lang}" if name == "cp-2" else name
+    scen = Path(name) if name.endswith(".jsonl") else ROOT / "tools" / "replay" / f"{stem}.jsonl"
+    if not scen.is_file() or (scen.stem.split(".")[0] not in SCENARIOS):
         print(f"FAIL unknown scenario {name} (known: {', '.join(SCENARIOS)})")
         return 1
     tmp = Path(tempfile.mkdtemp(prefix="nod-e2e-"))
@@ -334,10 +362,12 @@ def run(args: argparse.Namespace) -> int:
         "NOD_DB_PATH": str(tmp / "nod.sqlite"),
         "NOD_REPLAY_SCENARIO": str(scen),
         "NOD_REPLAY_TIME_SCALE": str(args.time_scale),
+        "NOD_LANG": lang,
     }
     meta = json.loads(scen.read_text().splitlines()[0])
     vite_env = base | {
         "VITE_NOD_MODE": "replay",
+        "VITE_NOD_LANG": lang,
         "VITE_NOD_DEMO_NOW": meta["now"],  # the plugin clock runs from the scenario clock start
         "VITE_NOD_API_URL": API,
         "VITE_NOD_WS_URL": f"ws://localhost:{API_PORT}/ws",
@@ -375,6 +405,8 @@ def run(args: argparse.Namespace) -> int:
             try:
                 if args.restart:
                     walk_restart(Run(f, args.time_scale))
+                elif scen.stem.startswith("cp-2"):
+                    walk_cp2(Run(f, args.time_scale))
                 elif scen.stem == "demo":
                     walk(Run(f, args.time_scale), start_backend, kill_backend)
                 else:
@@ -398,6 +430,7 @@ def main() -> None:
     p.add_argument(
         "--scenario", help="demo | cp-1 | path to .jsonl (default: $NOD_REPLAY_SCENARIO)"
     )
+    p.add_argument("--lang", choices=("en", "ru"), default="en", help="cp-2 content + NOD_LANG")
     p.add_argument("--time-scale", type=float, default=1.0, help="NOD_REPLAY_TIME_SCALE")
     p.add_argument("--restart", action="store_true", help="F2-10: kill the plugin, cards remain")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # run the finally blocks
