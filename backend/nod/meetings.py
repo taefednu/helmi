@@ -7,6 +7,7 @@ correspondent; nothing is sent here (INV-1). The bot notification is the usual o
 
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from itertools import groupby
 from math import ceil
@@ -59,7 +60,7 @@ class Meetings:
     def owns(item: Item) -> bool:
         return item.id.startswith(PREFIX)
 
-    async def tick(self) -> None:
+    async def tick(self, take: Callable[[], Awaitable[bool]]) -> None:
         """Calendar failure or a broken event never raises: no card is better than a loud tick."""
         if self.hub.agent == "paused":  # INV-7
             return
@@ -78,7 +79,7 @@ class Meetings:
             for ev in events:
                 hers = sorted((p for p in open_ if _knows(ev, p.counterpart)), key=_chat)
                 for chat_id, group in groupby(hers, key=_chat):
-                    await self._card(ev, chat_id, list(group), now)
+                    await self._card(ev, chat_id, list(group), now, take)
         except Exception as e:
             log.warning("meetings tick failed: %s", type(e).__name__)
 
@@ -94,7 +95,14 @@ class Meetings:
             done = {"state": "done", "line": t(self._s.ui_lang, "meet_done"), "ask": None}
             await self.hub.item_put(it.model_copy(update={**done, "updated_at": now}))
 
-    async def _card(self, ev: CalEvent, chat_id: str, ps: list[Promise], now: datetime) -> None:
+    async def _card(
+        self,
+        ev: CalEvent,
+        chat_id: str,
+        ps: list[Promise],
+        now: datetime,
+        take: Callable[[], Awaitable[bool]],
+    ) -> None:
         lang, item_id = self._s.ui_lang, f"{PREFIX}{ev.id}:{chat_id}"
         if await self.hub.items.get(item_id) is not None:
             return
@@ -112,6 +120,8 @@ class Meetings:
         theirs = next((p for p in ps if p.direction == "theirs"), None)
         card: Card | None = None
         if theirs is not None:
+            if not await take():  # F17-1: over the day's cap, so no card (retried while it is near)
+                return
             preview = t(lang, "meet_nudge", w=theirs.what)
             card = await self.hub.queue.create(
                 Card.model_validate(

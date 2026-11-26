@@ -66,6 +66,22 @@ async def test_event_in_10_minutes_gives_one_card_with_both_directions(
 
 
 # tz: F10-1
+# tz: F17-1
+async def test_meeting_card_counts_toward_the_daily_nudge_cap(make: Callable[..., Any]) -> None:
+    e: Env = await make()
+    await e.add("intro to the investor", direction="theirs", due_at=DUE + timedelta(days=5))
+    meet(e, 10)
+    for _ in range(3):  # three nudges already today (local day of T0)
+        await e.errands.store.count_nudge("2026-11-26")
+    await e.errands.tick()
+    assert await cards(e) == []
+    e.t += timedelta(days=1)  # next local day, but the meeting is gone: move it too
+    meet(e, 10, eid="ev2")
+    await e.errands.tick()
+    assert len(await cards(e)) == 1
+    assert await e.errands.store.nudges_on("2026-11-27") == 1  # the card is counted
+
+
 async def test_event_earlier_than_10_minutes_waits(make: Callable[..., Any]) -> None:
     e: Env = await make()
     await e.add("intro", direction="theirs", due_at=DUE + timedelta(days=1))

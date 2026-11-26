@@ -543,17 +543,17 @@ class Errands:
         now = self.hub.now()
         day = now.astimezone(ZoneInfo(self._s.timezone)).date().isoformat()
         await self._nudge_silent(now, day)
-        if self.promises is not None:  # F9: due promises share the day's cap
 
-            async def take() -> bool:
-                if self._s.nudges_per_day - await self.store.nudges_on(day) <= 0:
-                    return False
-                await self.store.count_nudge(day)
-                return True
+        async def take() -> bool:  # F9 / F10: due promises and meeting cards share the day's cap
+            if self._s.nudges_per_day - await self.store.nudges_on(day) <= 0:
+                return False
+            await self.store.count_nudge(day)
+            return True
 
+        if self.promises is not None:
             await self.promises.tick(take)
         if self.meetings is not None:
-            await self.meetings.tick()
+            await self.meetings.tick(take)
 
     async def _nudge_silent(self, now: datetime, day: str) -> None:
         room = self._s.nudges_per_day - await self.store.nudges_on(day)
