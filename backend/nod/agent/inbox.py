@@ -119,12 +119,21 @@ my_style together (and now only if time matters). In the next turn call propose_
 together."""
 
 
+CALL_USER_LINE = """
+
+You also have call_user. When the case matches <when_to_call> above, or the standing orders say \
+to hand it to the user, call call_user with a one-line reason (at most 46 characters, in the \
+language of the user's interface) and then call finish alone, without propose_reply: the user \
+reads your note. Never draft a reply to such a case."""
+
+
 def build_inbox_tools(
     inp: InboxInput,
     reader: ChatReader,
     now: Callable[[], datetime],
     tz: str,
     reply: bool = True,
+    on_call: Callable[[str], None] | None = None,
 ) -> list[Tool]:
     """Tools for one run. chat_id and chat_title come from `inp`, the model never passes them."""
     proposed = False
@@ -171,8 +180,16 @@ def build_inbox_tools(
             ),
         )
 
+    async def call_user(args: dict[str, Any]) -> ToolOutput:
+        reason = args.get("reason")
+        if not isinstance(reason, str) or not reason.strip():
+            return ToolOutput("reason is required")
+        assert on_call is not None
+        on_call(reason)
+        return ToolOutput("the user will see your note; call finish alone")
+
     no_args: dict[str, Any] = {"type": "object", "properties": {}}
-    return [
+    tools = [
         Tool(
             "read_chat",
             "read",
@@ -206,6 +223,22 @@ def build_inbox_tools(
             step="draft_reply",
         ),
     ][: None if reply else -1]  # a custom agent without "reply" cannot propose one
+    if on_call is not None:  # a custom agent only: a note for the user, nothing is sent
+        tools.append(
+            Tool(
+                "call_user",
+                "read",
+                "Hand the case to the user: a one-line reason they will read. Sends nothing.",
+                {
+                    "type": "object",
+                    "properties": {"reason": {"type": "string"}},
+                    "required": ["reason"],
+                },
+                call_user,
+                step="call_user",
+            )
+        )
+    return tools
 
 
 class InboxAgent:
@@ -239,13 +272,27 @@ class InboxAgent:
         own agents (F11-5): ``extra`` is their instruction and rules, ``actions`` the propose_*
         tools they may use, ``deny`` memory sections closed to them."""
         s = self._settings
-        return await self._runtime.run(
-            system=INBOX_SYSTEM + extra,
+        custom = agent_id != "inbox"
+        called: list[str] = []
+        draft = await self._runtime.run(
+            system=INBOX_SYSTEM + extra + (CALL_USER_LINE if custom else ""),
             user=render_series(inp),
             tools=[
-                *build_inbox_tools(inp, self._reader, self._now, s.timezone, "reply" in actions),
+                *build_inbox_tools(
+                    inp,
+                    self._reader,
+                    self._now,
+                    s.timezone,
+                    "reply" in actions,
+                    called.append if custom else None,
+                ),
                 *await memory_tools(
-                    self._memory, agent_id, on_step, inp.chat_id, deny, inp.chat_title,
+                    self._memory,
+                    agent_id,
+                    on_step,
+                    inp.chat_id,
+                    deny,
+                    inp.chat_title,
                     fact_sections=("people",) if "fact" in actions else (),
                 ),
             ],
@@ -254,3 +301,6 @@ class InboxAgent:
             images=images,
             agent=agent_id,
         )
+        if called and (draft is None or not draft.actions):
+            return Draft("", "", call_user=called[0])
+        return draft

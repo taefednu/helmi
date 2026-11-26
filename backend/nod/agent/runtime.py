@@ -75,6 +75,7 @@ class Draft:
     gist: str  # not yet cut to the display budgets: the caller trims before building a Card
     proposal: str
     actions: list[Action] = field(default_factory=lambda: list[Action]())
+    call_user: str = ""  # a custom agent hands the case to the user: a note, never an action
 
     @property
     def preview(self) -> str:

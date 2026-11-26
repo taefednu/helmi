@@ -42,7 +42,15 @@ from nod.ingest import Purpose
 from nod.meetings import Meetings
 from nod.phrases import catch_up_gist, t
 from nod.promises import Detect, Promises
-from nod.schemas import Action, Card, TgSendMessage
+from nod.schemas import (
+    ITEM_LINE_MAX,
+    ITEM_TITLE_MAX,
+    ITEM_WITH_MAX,
+    Action,
+    Card,
+    Item,
+    TgSendMessage,
+)
 from nod.settings import Settings
 from nod.stt import Stt, SttError, pcm_to_wav
 from nod.style import style_samples
@@ -501,6 +509,8 @@ class LiveIngest:
             draft = await self._run_agent(target, inp)
             if draft is None or not draft.actions:
                 log.info("agent chat=%s proposed nothing", s.chat_id)
+                if target != "inbox":  # F11-5: the user's agent must not go quiet: a note
+                    await self._call_user(target, s, draft.call_user if draft else "")
                 return
             actions: list[Action] = [
                 a.model_copy(update={"reply_to": s.last_msg_id})
@@ -538,6 +548,29 @@ class LiveIngest:
             if isinstance(e, AgentError):
                 msg = t(lang, "agent_failed", code=e.code)
             await self.hub.card_failed(cid, msg[:ERROR_MAX])
+
+    async def _call_user(self, agent_id: str, s: _Series, reason: str) -> None:
+        """A custom agent hands the case to the user (``when_to_call``, or nothing to propose):
+        an item that needs the user, with the agent's one-line reason. No card, nothing to send
+        (INV-1); only agent phrases are stored, never the correspondent's text (INV-5)."""
+        lang = self.hub.settings.ui_lang
+        who = display.fit(s.sender, ITEM_WITH_MAX)
+        line = display.fit(reason, ITEM_LINE_MAX) or t(lang, "call_line")
+        await self.hub.item_put(
+            Item.model_validate(
+                {
+                    "id": str(ULID()),
+                    "agent_id": agent_id,
+                    "with": who,
+                    "state": "needs_you",
+                    "title": display.fit(t(lang, "call_title", n=who), ITEM_TITLE_MAX),
+                    "line": line,
+                    "was": line,
+                    "now": "",
+                    "updated_at": self.hub.now(),
+                }
+            )
+        )
 
     async def _run_agent(
         self,

@@ -14,6 +14,7 @@ from fastapi import FastAPI
 
 from nod.agent.claude import ClaudeRuntime
 from nod.agent.errands import ErrandInput, ErrandsAgent
+from nod.agent.inbox import InboxAgent
 from nod.agent.runtime import AgentError
 from nod.agent.spec import QUESTIONS_MAX, AgentDraft, AgentSpec, Builder, apply_answers
 from nod.agent.triage import TriageResult, triage
@@ -286,7 +287,77 @@ def test_the_custom_agent_has_only_its_allowed_propose_tools(
     _ask(s)
     assert "propose_reply" not in rec.tool_names[0]  # no reply tool: no card at all
     assert s.queue() == []
-    assert all(n.startswith(("read_", "my_", "now", "finish")) for n in rec.tool_names[0])
+    assert all(
+        n.startswith(("read_", "my_", "now", "finish", "call_user")) for n in rec.tool_names[0]
+    )
+
+
+# tz: F11-5
+def test_an_agent_that_hands_the_case_over_leaves_a_note_for_the_user_and_no_card(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    rec = _use(s, builder()[0], lambda: aid)
+    aid = _create(s)
+    seen: list[list[str]] = []
+
+    async def run(**kw: Any) -> Any:  # a model that calls call_user, then finishes alone
+        rec.systems.append(kw["system"])
+        seen.append([t.name for t in kw["tools"]])
+        tool = next(t for t in kw["tools"] if t.name == "call_user")
+        assert tool.kind == "read"  # a note: no write, no propose
+        await tool.run({"reason": "Просят скидку: " + "очень " * 20})
+        return None
+
+    s.rt.run = run  # type: ignore[method-assign]
+    with s.ws() as ws:
+        ws.receive_json()
+        _ask(s, "дайте скидку 30%")
+        item = frames_until(ws, "item.upsert")[-1]["payload"]
+        tiles = frames_until(ws, "agents")[-1]["payload"]["agents"]
+        tile = next(t for t in tiles if t["id"] == aid)
+    assert (
+        item["agent_id"] == aid and item["state"] == "needs_you" and item["with"] == "Amal Karimov"
+    )
+    assert item["line"].startswith("Просят скидку") and len(item["line"]) <= 46
+    assert "дайте скидку" not in json.dumps(item, ensure_ascii=False)  # INV-5
+    assert tile["needs_you"] == 1 and tile["line"] == item["line"]
+    assert s.queue() == [] and s.tg.sent == []  # INV-1: no card, nothing sent
+    assert "call_user" in rec.systems[0] and "call_user" in seen[0]
+
+
+def test_a_custom_agent_that_proposes_nothing_still_tells_the_user(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    _use(s, builder()[0], lambda: aid, call_through=False)
+    aid = _create(s)
+    with s.ws() as ws:
+        ws.receive_json()
+        _ask(s)
+        item = frames_until(ws, "item.upsert")[-1]["payload"]
+    assert item["state"] == "needs_you" and item["line"] == "The agent hands this to you"
+
+
+async def test_the_inbox_has_no_call_user_and_a_custom_run_gets_the_note() -> None:
+    inp = series("скидку обсуждать не будем?")
+    c = FakeClient(
+        reply(
+            use("call_user", "t1", reason="Про скидку"), use("finish", "t2", gist="", proposal="")
+        )
+    )
+    agent = InboxAgent(ClaudeRuntime(c, "m"), FakeReader(), Settings(), lambda: NOW)  # type: ignore[call-arg,arg-type]
+    d = await agent.run(inp, agent_id="a1", actions=["reply"])
+    assert d is not None and d.call_user == "Про скидку" and d.actions == []
+    names = [t["name"] for t in c.messages.calls[0]["tools"]]
+    assert "call_user" in names
+    c2 = FakeClient(reply(use("finish", "t2", gist="", proposal="")))
+    await InboxAgent(ClaudeRuntime(c2, "m"), FakeReader(), Settings(), lambda: NOW).run(inp)  # type: ignore[call-arg,arg-type]
+    assert "call_user" not in [t["name"] for t in c2.messages.calls[0]["tools"]]
 
 
 # tz: F11-5
