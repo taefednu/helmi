@@ -65,7 +65,7 @@ _WINDOW_SLACK = 0.05  # s: the timer wakes just after run_at, so the claim sees 
 
 
 # ── token redaction in uvicorn logs ────────────────────────────────────
-_TOKEN_RE = re.compile(r"(token=)[^&\s\"]*")
+_TOKEN_RE = re.compile(r"(\b(?:token|code|state)=)[^&\s\"]*")  # + the Google callback
 
 
 class RedactTokenFilter(logging.Filter):

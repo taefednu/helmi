@@ -507,3 +507,15 @@ def test_pair_start_global_ceiling(make_env: Callable[..., Env]) -> None:
         for i in range(4)
     ]
     assert [c.post("/api/pair/start").status_code for c in clients] == [200, 200, 200, 503]
+
+
+def test_access_log_google_callback_code_and_state_redacted() -> None:
+    rec = logging.LogRecord(
+        "uvicorn.access", logging.INFO, "", 0,
+        '%s - "%s %s HTTP/%s" %d',
+        ("1.2.3.4:5", "GET", "/google/callback?code=SECRETCODE&state=STATE1&error_code=7", "1.1", 302),
+        None,
+    )  # fmt: skip
+    assert RedactTokenFilter().filter(rec)
+    out = rec.getMessage()
+    assert "SECRETCODE" not in out and "STATE1" not in out and "error_code=7" in out
