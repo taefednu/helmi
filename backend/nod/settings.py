@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     upload_max_mb: int = Field(25, validation_alias="NOD_UPLOAD_MAX_MB")  # one upload, all files
     card_ttl_minutes: int = Field(120, validation_alias="NOD_CARD_TTL_MINUTES")
     recent_result_minutes: int = Field(10, validation_alias="NOD_RECENT_RESULT_MINUTES")
+    # INV-5: how long card, receipt and errand texts stay in SQLite before they are deleted
+    text_retention_hours: int = Field(48, validation_alias="NOD_TEXT_RETENTION_HOURS")
     expiry_check_seconds: float = Field(30, validation_alias="NOD_EXPIRY_CHECK_SECONDS")
     pair_code_ttl_minutes: int = Field(10, validation_alias="NOD_PAIR_CODE_TTL_MINUTES")
     pair_max_live_codes: int = Field(5, validation_alias="NOD_PAIR_MAX_LIVE_CODES")

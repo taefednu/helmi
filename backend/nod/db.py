@@ -1,5 +1,6 @@
 """SQLite connection and schema. Tables are added here (cards, pairs, tokens)."""
 
+from datetime import UTC, datetime
 from pathlib import Path
 
 import aiosqlite
@@ -196,3 +197,24 @@ async def open_db(path: Path | str) -> aiosqlite.Connection:
     await db.execute("UPDATE agents SET display_mode='compact' WHERE display_mode='items'")
     await db.commit()
     return db
+
+
+async def purge_texts(db: aiosqlite.Connection, cutoff: datetime) -> None:
+    """INV-5: text the agent wrote (card, receipt, errand, promise) lives NOD_TEXT_RETENTION_HOURS.
+
+    Rows are deleted, not blanked: nothing reads them after the window. Cards still in work and
+    errands/promises still open are kept (crash recovery, NF-4): they are live, not history.
+    """
+    c = cutoff.astimezone(UTC).isoformat()  # UTC ISO strings sort in time order
+    await db.execute(
+        "DELETE FROM cards WHERE status NOT IN ('thinking','pending','approved','executing') "
+        "AND COALESCE(finished_at, created_at) < ?", (c,))  # fmt: skip
+    await db.execute("DELETE FROM receipts WHERE at < ?", (c,))
+    await db.execute(
+        "DELETE FROM errands WHERE item_id IN (SELECT id FROM items WHERE state='done' "
+        "AND updated_at < ?)", (c,))  # fmt: skip
+    await db.execute("DELETE FROM items WHERE state='done' AND updated_at < ?", (c,))
+    await db.execute(
+        "DELETE FROM promises WHERE state IN ('done','dismissed') AND due_at < ?", (c,)
+    )
+    await db.commit()

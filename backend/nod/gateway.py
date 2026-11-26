@@ -32,6 +32,7 @@ from nod.agent.runtime import AgentError
 from nod.agent_ctl import AgentCtl
 from nod.agents import AgentBook
 from nod.chat_rules import ChatRules
+from nod.db import purge_texts
 from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
 from nod.items import AgentStore, ItemStore, ReceiptStore
@@ -426,7 +427,11 @@ class Hub:
         """A catch-up card that ended without a tap (expired, cleared) = skip what was missed."""
         if c.source == "catch_up" and self.catch_up is not None:
             await self.catch_up(False)
+    async def purge_texts(self) -> None:
+        await purge_texts(self.db, self.now() - timedelta(hours=self.settings.text_retention_hours))
 
+
+        await self.purge_texts()
     async def expiry_loop(self) -> None:
         while True:
             await asyncio.sleep(self.settings.expiry_check_seconds)

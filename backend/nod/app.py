@@ -205,6 +205,7 @@ def create_app(
         await hub.rules.seed()
         await hub.load_lang()
         await hub.load_pause()
+        await hub.purge_texts()
         n, lost = await hub.queue.recover(hub.now())
         if n:
             log.warning("recovered %d interrupted cards", n)
