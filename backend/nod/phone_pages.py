@@ -412,10 +412,26 @@ def exclusions_page(lang: str) -> str:
     return _doc(lang, x["exclusions"], body, _EXCL_JS, consts)
 
 
-def privacy_page(lang: str) -> str:
+_ERASE_JS = """
+$("erase").onclick = async () => {
+  if (!confirm(ASK)) return;
+  const r = await fetch("/m/api/open-texts", {method: "POST"});
+  if (!r.ok) { $("erase-msg").textContent = ERR; return; }
+  location.reload();
+};
+"""
+
+
+def privacy_page(lang: str, open_texts: int) -> str:
     x = TEXT[lang]
     body = "".join(
         f'<div class="card"><b>{x[k + "_h"]}</b><br>{x[k]}</div>'
         for k in ("p_read", "p_goes", "p_not", "p_off")
     )
-    return _doc(lang, x["privacy"], body)
+    body += (
+        f'<div class="card"><span id="open-n">{x["p_open"].format(n=open_texts)}</span> · '
+        f'<button class="danger" id="erase">{x["p_erase"]}</button>'
+        '<p id="erase-msg" class="dim"></p></div>'
+    )
+    consts = {"ASK": x["p_erase_ask"], "ERR": x["p_erase_err"]}
+    return _doc(lang, x["privacy"], body, _ERASE_JS, consts)

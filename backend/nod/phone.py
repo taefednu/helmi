@@ -267,7 +267,9 @@ def build_phone_router() -> APIRouter:
 
     @guarded.get("/m/privacy")
     async def privacy(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
-        return HTMLResponse(privacy_page(lang(request)))
+        return HTMLResponse(
+            privacy_page(lang(request), await request.app.state.hub.open_text_count())
+        )
 
     @guarded.get("/m/api/telegram/state")
     async def tg_state(request: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]

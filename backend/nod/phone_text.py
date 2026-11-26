@@ -116,6 +116,11 @@ TEXT = {
         "p_not_h": "What is not stored",
         "p_not": "Chat texts and voice recordings. Audio is deleted right after it is "
         "transcribed. No keys are kept in the glasses plugin.",
+        "p_open": "Open errands and promises with text: {n}",
+        "p_erase": "Erase",
+        "p_erase_ask": "Close all open errands and promises and erase their text now? "
+        "This cannot be undone.",
+        "p_erase_err": "Could not erase. Try again.",
         "p_off_h": "How to turn it off",
         "p_off": "Pause the agents on the main page, switch chats off in Exclusions, or "
         "disconnect Telegram in its settings.",
@@ -305,6 +310,11 @@ TEXT = {
         "p_not_h": "Что не хранится",
         "p_not": "Тексты переписки и голосовые записи. Аудио удаляется сразу после "
         "расшифровки. Ключей в плагине очков нет.",
+        "p_open": "Открытых дел с текстом: {n}",
+        "p_erase": "Стереть",
+        "p_erase_ask": "Закрыть все открытые дела и обещания и стереть их текст прямо сейчас? "
+        "Это нельзя отменить.",
+        "p_erase_err": "Не удалось стереть. Попробуй ещё раз.",
         "p_off_h": "Как выключить",
         "p_off": "Поставь агентов на паузу на главной, выключи чаты в «Исключениях» или "
         "отключи Telegram в его настройках.",

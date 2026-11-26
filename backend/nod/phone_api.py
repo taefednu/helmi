@@ -51,6 +51,10 @@ class RuleBody(BaseModel):
     title: str = ""
 
 
+class OpenTexts(BaseModel):
+    open: int
+
+
 class PauseBody(BaseModel):
     paused: bool
 
@@ -144,6 +148,18 @@ def build_phone_api_router() -> APIRouter:
     @r.delete("/chats/{chat_id}/rule", status_code=204)
     async def clear_rule(chat_id: str, request: Request) -> None:
         await hub_of(request).rules.clear(chat_id, await usernames_of(request, chat_id))
+
+    @r.get("/open-texts")
+    async def get_open_texts(request: Request) -> OpenTexts:
+        """INV-5: how many open errands and promises hold text right now."""
+        return OpenTexts(open=await hub_of(request).open_text_count())
+
+    @r.post("/open-texts")
+    async def erase_open_texts(request: Request) -> OpenTexts:
+        """The «Erase» button: close them all and delete their text at once (not after 48 h)."""
+        hub = hub_of(request)
+        await hub.close_open_texts(None, erase=True)
+        return OpenTexts(open=await hub.open_text_count())
 
     @r.get("/pause")
     async def get_pause(request: Request) -> PauseBody:
