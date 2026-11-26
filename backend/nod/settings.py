@@ -83,6 +83,8 @@ class Settings(BaseSettings):
     # Telegram's QR token lives ~30 s; refresh a bit earlier so a scan never hits a dying code.
     tg_qr_refresh_seconds: float = Field(25.0, validation_alias="NOD_TG_QR_REFRESH_SECONDS")
     tg_floodwait_max_seconds: int = Field(30, validation_alias="NOD_TG_FLOODWAIT_MAX_SECONDS")
+    # NF-1: a send that hangs fails the card (the user may retry); never re-sent automatically.
+    tg_send_timeout_seconds: float = Field(15.0, validation_alias="NOD_TG_SEND_TIMEOUT_SECONDS")
     # Voice messages above these are not downloaded (STT providers cap uploads at 25 MB).
     voice_max_bytes: int = Field(25 * 1024 * 1024, validation_alias="NOD_VOICE_MAX_BYTES")
     voice_max_seconds: int = Field(600, validation_alias="NOD_VOICE_MAX_SECONDS")

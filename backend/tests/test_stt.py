@@ -119,3 +119,26 @@ def test_pcm_to_wav() -> None:
     with wave.open(io.BytesIO(pcm_to_wav(pcm))) as w:
         assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2)
         assert w.getnframes() == 160
+
+
+# tz: NF-1
+async def test_one_retry_on_network_error_or_5xx(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+
+    def flaky(req: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        if len(calls) == 1:
+            raise httpx.ConnectError("down", request=req)
+        return httpx.Response(200, json={"text": "ok"})
+
+    assert await _stt(monkeypatch, "groq", httpx.MockTransport(flaky)).transcribe(b"x", "a") == "ok"
+    assert len(calls) == 2
+    calls.clear()
+
+    def always_5xx(req: httpx.Request) -> httpx.Response:
+        calls.append(1)
+        return httpx.Response(503)
+
+    with pytest.raises(SttError, match="503"):
+        await _stt(monkeypatch, "groq", httpx.MockTransport(always_5xx)).transcribe(b"x", "a")
+    assert len(calls) == 2  # exactly one retry, then the failure is surfaced

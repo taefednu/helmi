@@ -270,3 +270,20 @@ async def test_phone_and_code_never_logged(caplog: pytest.LogCaptureFixture) -> 
     await link.submit_code(fake.phone, "11111")
     await link.submit_code(fake.phone, fake.code)
     assert not any(x in caplog.text for x in ("998901234567", "998900000000", "54321", "11111"))
+
+
+# tz: NF-1
+async def test_hanging_send_times_out_and_is_not_resent(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = FakeTg(authorized=True)
+    sent: list[int] = []
+
+    async def hang(chat_id: str, text: str, reply_to: int | None) -> int:
+        sent.append(1)
+        await asyncio.Event().wait()
+        return 0
+
+    monkeypatch.setattr(fake, "send_text", hang)
+    port, _ = await connected_port(fake, tg_send_timeout_seconds=0.01)
+    with pytest.raises(TimeoutError):
+        await port.send_message("1", "hi")
+    assert sent == [1]  # a send is not idempotent: no automatic second try

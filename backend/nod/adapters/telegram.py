@@ -213,13 +213,15 @@ class LiveTelegramPort:
             self._uniform(self._s.tg_send_delay_min_ms, self._s.tg_send_delay_max_ms) / 1000
         )
         try:
-            return await op(c)
+            async with asyncio.timeout(self._s.tg_send_timeout_seconds):
+                return await op(c)
         except TgFloodWait as e:
             if e.seconds > self._s.tg_floodwait_max_seconds:
                 raise
             log.warning("telegram flood wait %ss, retrying once", e.seconds)
             await self._sleep(e.seconds)
-            return await op(c)
+            async with asyncio.timeout(self._s.tg_send_timeout_seconds):
+                return await op(c)
 
     async def send_message(self, chat_id: str, text: str, reply_to: int | None = None) -> int:
         return await self._send(lambda c: c.send_text(chat_id, text, reply_to))

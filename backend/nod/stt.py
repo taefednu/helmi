@@ -64,15 +64,23 @@ class _HttpStt:
         if self._language:
             data["language"] = self._language
         try:
-            async with httpx.AsyncClient(timeout=self._timeout, transport=self._transport) as c:
-                r = await c.post(
-                    f"{self._base}/audio/transcriptions",
-                    headers={"Authorization": f"Bearer {self._key}"},
-                    data=data,
-                    files={"file": (filename, audio)},
-                )
-        except httpx.HTTPError as e:
-            raise SttError(f"{self.name}: {type(e).__name__}") from None
+            for attempt in (1, 2):  # NF-1: one retry on a network error or 5xx (idempotent)
+                try:
+                    async with httpx.AsyncClient(
+                        timeout=self._timeout, transport=self._transport
+                    ) as c:
+                        r = await c.post(
+                            f"{self._base}/audio/transcriptions",
+                            headers={"Authorization": f"Bearer {self._key}"},
+                            data=data,
+                            files={"file": (filename, audio)},
+                        )
+                except httpx.HTTPError as e:
+                    if attempt == 2:
+                        raise SttError(f"{self.name}: {type(e).__name__}") from None
+                    continue
+                if r.status_code < 500 or attempt == 2:
+                    break
         finally:
             log.info("stt %s: %d bytes, %.2fs", self.name, len(audio), time.monotonic() - started)
         if r.status_code != 200:
