@@ -583,6 +583,24 @@ export function seedAgentCards(now: Date = clockNow()): Card[] {
         },
       ],
     },
+    {
+      ...base,
+      id: 'seed-card-digest',
+      agent_id: 'digest',
+      created_at: ago(20),
+      from: 'Amal',
+      gist: pick('Amal спрашивает про счёт за ноябрь', 'Amal asks about the November invoice'),
+      proposal: pick('Ответить сегодня', 'Reply today'),
+      preview: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '100100',
+          chat_title: 'Amal',
+          text: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+        },
+      ],
+    },
   ]
 }
 
@@ -629,8 +647,8 @@ export function seedAgents(now: Date = clockNow()): AgentTile[] {
       id: 'digest',
       name: pick('Дайджест', 'Digest'),
       icon_key: 'digest',
-      line: pick('Всё спокойно', 'All quiet'),
-      needs_you: 0,
+      line: pick('Amal ждёт счёт', 'Amal waits for the invoice'),
+      needs_you: 1,
       paused: true,
       display_mode: 'compact',
     },
