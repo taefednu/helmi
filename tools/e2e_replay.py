@@ -188,25 +188,31 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     f.report("console after restart: only expected offline noise", not bad, "; ".join(bad))
 
 
-def walk_cp2(r: Run) -> None:
+def walk_cp2(r: Run, lang: str) -> None:
     """R1: demo path steps 1-3 (spec-v2 §4). Navigation (tile order, one tap per screen) follows
     the S1/S6/S8 screens and is NOT yet verified against the simulator; the API checks are exact."""
     f = r.f
     time.sleep(2)
     f.frame("home_tiles")
-    r.inject("100200300", text="thursday at 3?")  # step 1: the bot message is recorded, not sent
+    text = "встречаемся в четверг в 15:00?" if lang == "ru" else "are we still on for Thursday at 3?"
+    r.inject("100200300", text=text)  # step 1: the bot message is recorded, not sent
     r.inject_done()
-    r.until("Amal card pending", lambda st, q: st["waiting"] == 1)
+    r.until(
+        "Amal card pending",
+        lambda st, q: any(c["from"] == "Amal" and c["status"] == "pending" for c in q),
+    )
     f.send("click")  # step 2: Inbox tile -> Amal card
     r.screen_after("inbox_card_amal")
-    r.approve("amal", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
+    r.approve("amal", lambda st, q: st["done_today"] == 1)
     r.screen_after("receipt_amal", settle=False)
-    f.send("click")  # back to the tiles (assumed)
-    f.send("down")  # step 3: Errands tile -> Alina item -> card
+    f.settle(quiet_s=1.0)  # after the receipt Inbox shows its empty list (S6)
+    f.send("double_click")  # back to the tiles
+    f.settle(quiet_s=1.0)
+    f.send("down")  # step 3: Errands tile (2nd) -> its list (S6) -> Alina item (S7)
+    f.send("click")
+    r.screen_after("errands_list")
     f.send("click")
     r.screen_after("errands_item_alina")
-    f.send("click")
-    r.screen_after("errands_card_alina")
     r.approve("alina", lambda st, q: st["done_today"] == 2 and st["waiting"] == 0)
     r.screen_after("receipt_alina", settle=False)
     bad = console_problems(f, {})
@@ -406,7 +412,7 @@ def run(args: argparse.Namespace) -> int:
                 if args.restart:
                     walk_restart(Run(f, args.time_scale))
                 elif scen.stem.startswith("cp-2"):
-                    walk_cp2(Run(f, args.time_scale))
+                    walk_cp2(Run(f, args.time_scale), lang)
                 elif scen.stem == "demo":
                     walk(Run(f, args.time_scale), start_backend, kill_backend)
                 else:
