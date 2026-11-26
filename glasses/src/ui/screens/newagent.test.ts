@@ -35,10 +35,10 @@ describe.each(['ru', 'en'] as const)('S11 / S12 copy (%s)', (lang) => {
     expect(len(h)).toBeLessThanOrEqual(BUDGET.header)
     expect(h).toMatch(/[»”]$/)
   })
-  it('an assumed line ends with the mark and fits BUDGET.gist; a stated line has no mark', () => {
+  it('an assumed line ends with the mark and fits BUDGET.line; a stated line has no mark', () => {
     const marked = t.newAgent.line('Ж'.repeat(90), true, t.newAgent.assumed)
     expect(marked.endsWith(t.newAgent.assumed)).toBe(true)
-    expect(len(marked)).toBeLessThanOrEqual(BUDGET.gist)
+    expect(len(marked)).toBeLessThanOrEqual(BUDGET.line)
     expect(t.newAgent.line('Слежу за чатами', false, t.newAgent.assumed)).toBe('Слежу за чатами')
   })
   it('S12 title and phrase fit BUDGET.line', () => {
@@ -84,6 +84,11 @@ describe('S11 «Понял так»', () => {
     const p = pageFor(s11({ ...longDraft, assumed: ['scope', 'instruction', 'when_to_call'] }))
     sane(p)
     expect(len(text(p))).toBeLessThanOrEqual(BUDGET.screen)
+  })
+  it('every «Понял так» line fits 46 even when the backend sends 66', () => {
+    const p = pageFor(s11({ ...longDraft, assumed: ['scope'] }))
+    const body = p.containers.find((c) => c.name === 'body')?.content ?? ''
+    for (const line of body.split('\n')) expect(len(line)).toBeLessThanOrEqual(46)
   })
 })
 

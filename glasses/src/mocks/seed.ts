@@ -583,6 +583,24 @@ export function seedAgentCards(now: Date = clockNow()): Card[] {
         },
       ],
     },
+    {
+      ...base,
+      id: 'seed-card-digest',
+      agent_id: 'digest',
+      created_at: ago(20),
+      from: 'Amal',
+      gist: pick('Amal спрашивает про счёт за ноябрь', 'Amal asks about the November invoice'),
+      proposal: pick('Ответить сегодня', 'Reply today'),
+      preview: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '100100',
+          chat_title: 'Amal',
+          text: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+        },
+      ],
+    },
   ]
 }
 
@@ -629,8 +647,8 @@ export function seedAgents(now: Date = clockNow()): AgentTile[] {
       id: 'digest',
       name: pick('Дайджест', 'Digest'),
       icon_key: 'digest',
-      line: pick('Всё спокойно', 'All quiet'),
-      needs_you: 0,
+      line: pick('Amal ждёт счёт', 'Amal waits for the invoice'),
+      needs_you: 1,
       paused: true,
       display_mode: 'compact',
     },
@@ -681,8 +699,8 @@ export function seedAgentDraft(): AgentDraft & { draft_id: string } {
     understood: {
       where: pick('Слежу за чатами из папки «Работа».', 'I watch the chats in the Work folder.'),
       does: pick(
-        'Про цены и сроки отвечаю сам, но сначала показываю тебе.',
-        'I answer about prices and deadlines myself, but show you first.',
+        'Отвечаю про цены и сроки, показав тебе.',
+        'I answer on prices and dates, showing you.',
       ),
       calls: pick('Жалобы и спорное — сразу тебе.', 'Complaints and disputes: straight to you.'),
     },

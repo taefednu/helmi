@@ -18,6 +18,7 @@ describe('preview', () => {
       incoming: 'idle',
       home: 'idle',
       home_more: 'idle',
+      agent_card: 'card',
       undoing: 'sending',
       catch_up: 'card',
       errands: 'agent',

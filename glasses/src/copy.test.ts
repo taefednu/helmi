@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { copy } from './copy'
+import { copy, dictionaries } from './copy'
 import { BUDGET, fit } from './lib/budget'
 
 const seg = new Intl.Segmenter()
 const len = (s: string) => Array.from(seg.segment(s)).length
 const long = (n: number) => '😀Я'.repeat(n)
 const banned = /[✓✕ʻ]/
+
+describe('pairing copy', () => {
+  it('ru has no English word on the code line', () => {
+    expect(dictionaries.ru.pairing.code('ABC123')).toBe('Код: ABC123')
+  })
+})
 
 function strings(v: unknown): string[] {
   if (typeof v === 'string') return [v]

@@ -220,6 +220,17 @@ export type TileRow = { kind: 'agent'; tile: AgentTile } | { kind: 'more'; n: nu
 
 const isInbox = (c: CardT): boolean => (c.agent_id ?? 'inbox') === 'inbox'
 
+/** Ожидающие карточки агента, которых нет в делах (карточки дел и Поручений открывает S7, не список). */
+const agentCardsOf = (s: AppState, agentId: string): CardT[] =>
+  agentId === 'errands'
+    ? []
+    : s.queue.filter(
+        (c) =>
+          c.status === 'pending' &&
+          (c.agent_id ?? 'inbox') === agentId &&
+          !s.items.some((i) => i.card_id === c.id),
+      )
+
 /** Плитки: с сервера; пока их нет (старый бэкенд, до hello) — одна плитка Входящих из очереди. */
 export function tilesOf(s: AppState): AgentTile[] {
   if (s.agents.length > 0) return s.agents
@@ -308,7 +319,7 @@ export function visibleCards(s: AppState): CardT[] {
   if (s.screen === 'card' && s.errandItem !== null)
     return s.queue.filter((c) => c.id === s.cardId && c.status === 'pending')
   return s.queue.filter(
-    (c) => (c.status === 'pending' && isInbox(c)) || (c.id === s.cardId && isHeld(c)),
+    (c) => (c.id === s.cardId && isHeld(c)) || agentCardsOf(s, s.agentId ?? 'inbox').includes(c),
   )
 }
 
@@ -427,6 +438,7 @@ function go(s: AppState, screen: Screen): AppState {
     retryId: null,
     errandItem: screen === 'card' ? s.errandItem : null,
     screen,
+    agentId: screen === 'idle' ? null : s.agentId,
     exitGuardMs: screen === 'idle' && fromWork ? 0 : s.exitGuardMs,
     screenMs: 0,
     slow: false,
@@ -476,6 +488,7 @@ function settle(s: AppState): AppState {
     ...s,
     cardId: null,
     index: 0,
+    agentId: s.screen === 'card' ? null : s.agentId,
     screen: s.screen === 'card' ? 'idle' : s.screen,
     offlinePrev: s.offlinePrev === 'card' ? 'idle' : s.offlinePrev,
     listening:
@@ -503,10 +516,9 @@ function leaveTransient(s: AppState): AppState {
 
 /** Тап по плитке: Входящие с ожидающей карточкой — карточки (S2), остальные — список дел агента (S6). */
 function openAgent(s: AppState, agentId: string): AppState {
-  const first =
-    agentId === 'inbox' ? s.queue.find((c) => c.status === 'pending' && isInbox(c)) : undefined
+  const first = agentCardsOf(s, agentId)[0]
   return first
-    ? { ...go(s, 'card'), cardId: first.id }
+    ? { ...go(s, 'card'), agentId, cardId: first.id }
     : { ...go(s, 'agent'), agentId, itemIndex: 0 }
 }
 
@@ -1009,8 +1021,15 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     }
     case 'status':
       return { ...s, status: ev.payload }
-    case 'agents':
-      return { ...s, agents: ev.payload.agents }
+    case 'agents': {
+      const next = { ...s, agents: ev.payload.agents }
+      // Агента удалили, пока очки внутри: назад на главный (S1).
+      const gone =
+        s.agentId !== null && s.agentId !== 'inbox' && !next.agents.some((a) => a.id === s.agentId)
+      const inside =
+        s.screen === 'agent' || s.screen === 'item' || s.screen === 'card' || s.screen === 'receipt'
+      return gone && inside ? go(next, 'idle') : next
+    }
     case 'agent.draft':
       // Только как ответ на нашу диктовку на главном; опоздавший черновик (ушли двойным тапом) не оживляем.
       return s.screen === 'thinking' && s.ctx?.context === 'home'
