@@ -174,6 +174,8 @@ export const Status = z.object({
   done_today: z.number().int(),
   incoming: z.number().int(),
   incoming_from: z.string().max(24).optional(),
+  // F2-11: сколько серий триаж скрыл сегодня; необязателен (старые снимки и бэкенд без поля = 0).
+  hidden_today: z.number().int().min(0).optional(),
   // ai — движок агента (нет ключа Anthropic → down). Необязателен: старые снимки в localStorage его не имеют.
   // F21-1: язык интерфейса с телефона; необязателен (mock и старые снимки без него).
   lang: z.enum(['en', 'ru']).optional(),

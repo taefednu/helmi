@@ -210,6 +210,9 @@ const en = {
     /** Вторая строка дела: одна фраза агента под знаком состояния. */
     rowLine: (line: string): string => `   ${fit(line, BUDGET.line - 3)}`,
     empty: 'All done. Nothing new.',
+    /** Пусто во Входящих, второй строкой: сколько сообщений триаж скрыл сегодня (F2-11). */
+    hiddenToday: (n: number): string =>
+      `Today I hid ${n} ${n === 1 ? 'message' : 'messages'} that ${n === 1 ? "doesn't" : "don't"} need you.`,
     /** Шапка S7: агент и, если есть, с кем дело; влезает в BUDGET.header. */
     itemHeader: (agent: string, who?: string): string =>
       fit(who ? `${agent} · ${who}` : agent, BUDGET.header),
@@ -417,6 +420,8 @@ const ru: Copy = {
     row: en.agent.row,
     rowLine: en.agent.rowLine,
     empty: 'Всё сделано. Новых дел нет.',
+    hiddenToday: (n) =>
+      `Сегодня скрыл ${n} ${plural(n, 'сообщение, которое не требует', 'сообщения, которые не требуют', 'сообщений, которые не требуют')} тебя.`,
     itemHeader: en.agent.itemHeader,
     act: en.agent.act,
     nowDone: en.agent.nowDone,

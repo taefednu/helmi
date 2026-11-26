@@ -238,3 +238,27 @@ describe('S7: the item (F6-3)', () => {
     )
   })
 })
+
+describe('F2-11: hidden count on the empty Inbox', () => {
+  const inbox = (hidden: number | undefined) =>
+    base({
+      screen: 'agent',
+      agentId: 'inbox',
+      items: [],
+      status: { ...initialState().status, hidden_today: hidden },
+    })
+  const row = (s: AppState, name: string) =>
+    pageFor(s).containers.find((c) => c.name === name)?.content
+
+  it('shows «Today I hid N…» from status under the empty line', () => {
+    expect(row(inbox(37), 'item1')).toBe(copy.agent.empty)
+    expect(row(inbox(37), 'item2')).toBe(copy.agent.hiddenToday(37))
+    expect(row(inbox(37), 'item2')).toContain('37')
+    expect(row(inbox(5), 'item2')).toContain('5')
+  })
+  it('nothing hidden (0 or no field) and other agents: no line', () => {
+    expect(row(inbox(0), 'item2')).toBe('')
+    expect(row(inbox(undefined), 'item2')).toBe('')
+    expect(row({ ...inbox(37), agentId: 'errands' }, 'item2')).toBe('')
+  })
+})

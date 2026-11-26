@@ -54,6 +54,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'newAgent.header': ['Clients'],
   'remembered.title': ['Clients'],
   'remembered.what': ['Write dry, no apologies'],
+  'agent.hiddenToday': [37],
 }
 
 function leaves(v: unknown, path: string, out: [string, string][]): [string, string][] {
@@ -95,13 +96,16 @@ describe.each(['en', 'ru'] as const)('copy lint (%s)', (lang) => {
     for (const [path, s] of all)
       for (const [name, re] of FORBIDDEN) {
         // glasses-ux-v2 §3 S6 задаёт «Всё сделано. Новых дел нет.» дословно: точки там — концы фраз.
-        if (name === 'dotted abbreviation' && path === 'agent.empty') continue
+        if (name === 'dotted abbreviation' && ['agent.empty', 'agent.hiddenToday'].includes(path))
+          continue
         expect(s, `${path}: ${name}`).not.toMatch(re)
       }
   })
 
   it('one line fits BUDGET.line, headers fit BUDGET.header', () => {
     for (const [path, s] of all) {
+      // S6 «Сегодня скрыл N сообщений…» дословно из glasses-ux-v2: две строки в контейнере 64 px.
+      if (path === 'agent.hiddenToday') continue
       expect(len(s), `${path}: ${s}`).toBeLessThanOrEqual(
         isHeader(path) ? BUDGET.header : BUDGET.line,
       )

@@ -286,6 +286,7 @@ export function seed(now: Date = clockNow()) {
     waiting: queue.length,
     done_today: 0,
     incoming: 0,
+    hidden_today: 37,
     integrations: { telegram: 'ok', calendar: 'ok', stt: 'ok' },
   }
 

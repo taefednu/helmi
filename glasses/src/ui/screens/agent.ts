@@ -41,6 +41,7 @@ export function agentScreen(s: AppState): PageSpec {
   const rowH = compact ? 40 : 64
   const start = windowStart(s.itemIndex, all.length, size)
   const box = { x: 0, w: 576, capture: false, padding: 4 } as const
+  const hidden = s.agentId === 'inbox' ? (s.status.hidden_today ?? 0) : 0
   const rows: ContainerSpec[] = Array.from({ length: size }, (_, k) => {
     const item = all[start + k]
     const empty = all.length === 0 && k === 0
@@ -61,7 +62,10 @@ export function agentScreen(s: AppState): PageSpec {
           : join(first, copy.agent.rowLine(item.line))
         : empty
           ? copy.agent.empty
-          : '',
+          : // F2-11: пустой список Входящих — вторая строка «Сегодня скрыл N…»
+            hidden > 0 && all.length === 0 && k === 1
+            ? copy.agent.hiddenToday(hidden)
+            : '',
       brightness: item ? brightnessOf(item.state) : 3,
     }
   })
