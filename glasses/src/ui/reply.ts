@@ -85,8 +85,10 @@ export function msgPages(c: Card): string[] {
   }
 }
 
-/** Шагов чтения: страницы входящего, затем страницы ответа (первая — общая с последней входящего). */
-export const readPages = (c: Card): number => msgPages(c).length + replyPages(c).length - 1
+/** Шагов чтения: страницы входящего, затем страницы ответа (первая — общая с последней входящего).
+ *  S15 («Пауза снята») — один экран: тап сразу отвечает «да». */
+export const readPages = (c: Card): number =>
+  c.source === 'catch_up' ? 1 : msgPages(c).length + replyPages(c).length - 1
 
 /** Шаг чтения → страница `msg` и страница ответа: сначала листается входящее, потом ответ. */
 export function readAt(c: Card, step: number): { msg: number; reply: number } {

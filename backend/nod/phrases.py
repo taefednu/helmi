@@ -23,8 +23,10 @@ PHRASES: dict[str, dict[str, str]] = {
         "command_from": "You",
         "command_gist": "You asked: ",
         "command_proposal": "Noted",
-        "catch_up_gist": "While paused: {n} messages",
-        "catch_up_gist_one": "While paused: 1 message",
+        "catch_up_gist": "While Inbox was paused, {n} {w} came in.",
+        "msg_one": "message",
+        "msg_few": "messages",
+        "msg_many": "messages",
         "catch_up_proposal": "Go through them?",
         "catch_up_preview": "Tap: read and sort them. Double tap: skip, nothing is read.",
     },
@@ -44,8 +46,10 @@ PHRASES: dict[str, dict[str, str]] = {
         "command_from": "Ты",
         "command_gist": "Ты просил: ",
         "command_proposal": "Принято",
-        "catch_up_gist": "Пока на паузе: {n} сообщ.",
-        "catch_up_gist_one": "Пока на паузе: 1 сообщение",
+        "catch_up_gist": "Пока «Входящие» были на паузе, пришло {n} {w}.",
+        "msg_one": "сообщение",
+        "msg_few": "сообщения",
+        "msg_many": "сообщений",
         "catch_up_proposal": "Разобрать?",
         "catch_up_preview": "Тап: прочитать и разобрать. Двойной тап: пропустить, ничего не читаю.",
     },
@@ -54,3 +58,15 @@ PHRASES: dict[str, dict[str, str]] = {
 
 def t(lang: str, key: str, **kw: object) -> str:
     return PHRASES[lang][key].format(**kw) if kw else PHRASES[lang][key]
+
+
+def catch_up_gist(lang: str, n: int) -> str:
+    """S15 sentence with the count and the right noun form (ru: 1 / 2-4 / 5+, 11-14 are 5+)."""
+    form = "many"
+    if n % 10 == 1 and n % 100 != 11:
+        form = "one"
+    elif 2 <= n % 10 <= 4 and not 12 <= n % 100 <= 14:
+        form = "few"
+    if lang == "en":
+        form = "one" if n == 1 else "many"
+    return t(lang, "catch_up_gist", n=n, w=t(lang, f"msg_{form}"))

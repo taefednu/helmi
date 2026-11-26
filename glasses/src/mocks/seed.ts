@@ -282,7 +282,10 @@ export function seed(now: Date = clockNow()) {
     id: 'seed-catch-up',
     created_at: ago(0),
     from: 'Helmi',
-    gist: pick('Пока был на паузе: 7 сообщений', 'While paused: 7 messages'),
+    gist: pick(
+      'Пока «Входящие» были на паузе, пришло 7 сообщений.',
+      'While Inbox was paused, 7 messages came in.',
+    ),
     proposal: pick('Разобрать их?', 'Go through them?'),
     preview: pick(
       'Тап — прочитать и разобрать. Двойной тап — пропустить, ничего не читается.',

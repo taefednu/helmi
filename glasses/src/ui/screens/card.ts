@@ -44,8 +44,11 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
   const at = card ? readAt(card, replyPageOf(s)) : { msg: 0, reply: 0 }
   // Карточка дела (тап по S7): шапка агента, без «n из m» и без «Свайп — дальше».
   const errand = s.errandItem !== null
-  const hint =
-    card && card.status !== 'pending' && card.status in copy.card.held
+  // S15 «Пауза снята»: фраза (3), вопрос ▶ в рамке (4), две подсказки (1); без `who` и без листания.
+  const catchUp = card?.source === 'catch_up' && !errand
+  const hint = catchUp
+    ? copy.card.catchUp.hint
+    : card && card.status !== 'pending' && card.status in copy.card.held
       ? copy.card.held[card.status as Held]
       : at.msg + at.reply < total - 1
         ? copy.card.hintMore(at.msg + at.reply + 1, total)
@@ -101,7 +104,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 32,
         w: 576,
         h: 30,
-        content: card ? whoLine(card) : '',
+        content: card && !catchUp ? whoLine(card) : '',
         brightness: 4,
       },
       {
@@ -112,7 +115,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 62,
         w: 576,
         h: 84,
-        content: card ? (msgPages(card)[at.msg] ?? '') : '',
+        content: catchUp ? (card?.gist ?? '') : card ? (msgPages(card)[at.msg] ?? '') : '',
         brightness: 3,
       },
       {
@@ -123,7 +126,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 150,
         w: 576,
         h: 96,
-        content: showPage(pages[at.reply] ?? ''),
+        content: catchUp ? copy.card.catchUp.act : showPage(pages[at.reply] ?? ''),
         brightness: 4,
         padding: 4,
         borderWidth: 1,

@@ -98,6 +98,8 @@ const en = {
     hintDo: 'Tap — do · Swipe — next',
     /** Карточка дела, открытая с экрана дела: одна, листается свайпом до конца. */
     hintErrand: 'Tap — yes · Double tap — back',
+    /** S15: «Пока «Входящие» были на паузе…» — текст фразы приходит с бэкенда, остальное здесь. */
+    catchUp: { act: '▶ Go through them?', hint: 'Tap — yes · Double tap — skip' },
     /** Карточка уже не ждёт тапа (approved/executing/expired): подсказка вместо `hint`. */
     held: {
       approved: 'Approved · Double tap — close',
@@ -295,6 +297,7 @@ const ru: Copy = {
     hintMore: (page, total) => `Свайп — дочитать · ${page}/${total}`,
     hintDo: 'Тап — сделать · Свайп — дальше',
     hintErrand: 'Тап — да · Двойной тап — назад',
+    catchUp: { act: '▶ Разобрать?', hint: 'Тап — да · Двойной тап — пропустить' },
     held: {
       approved: 'Принято · Двойной тап — закрыть',
       executing: 'Отправляю… · Двойной тап — закрыть',

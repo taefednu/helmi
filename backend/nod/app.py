@@ -31,6 +31,7 @@ from nod.live import LiveIngest, Route, Triage
 from nod.memory import Memory
 from nod.notify import Notifier
 from nod.phone import build_phone_router
+from nod.phone_api import build_phone_api_router
 from nod.phrases import t
 from nod.promises import Detect, Direction, PromiseFound, detect_promise
 from nod.queue import Queue
@@ -185,6 +186,8 @@ def create_app(
                 stt="ok" if isinstance(hub.ingest, LiveIngest) and hub.ingest.stt else "down",
                 ai="ok" if isinstance(hub.ingest, LiveIngest) and hub.ingest.runtime else "down",
             )
+        await hub.rules.seed()
+        await hub.load_pause()
         n, lost = await hub.queue.recover(hub.now())
         if n:
             log.warning("recovered %d interrupted cards", n)
@@ -232,6 +235,7 @@ def create_app(
     app.include_router(build_tg_router())
     app.include_router(build_google_router(google))
     app.include_router(build_phone_router())
+    app.include_router(build_phone_api_router())
     return app
 
 

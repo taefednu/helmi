@@ -24,9 +24,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ValidationError
 from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
+from starlette.types import Receive, Scope, Send
 from ulid import ULID
 
 from nod.adapters.tg_client import PhotoUnavailable
+from nod.chat_rules import ChatRules
 from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
 from nod.items import AgentStore, ItemStore, ReceiptStore
@@ -172,6 +174,7 @@ class Hub:
         self.resumed: Callable[[], Awaitable[None]] | None = None
         self.catch_up: Callable[[bool], Coroutine[Any, Any, None]] | None = None
         self.agent: Literal["live", "paused"] = "live"
+        self.rules = ChatRules(db, settings)  # F16-2: exclusions, live through the settings lists
         # live: errands (CP2 C5). agent_voice(item_id, pcm) = hold inside an item ("say it
         # differently", F7-4); executed(card_id, result) after the executor ran a card (the item
         # follows); tick() on every expiry check (nudges after silence, F7-5).
@@ -223,6 +226,23 @@ class Hub:
             agent=self.agent, mode=self.settings.mode, waiting=waiting, done_today=done,
             incoming=n, incoming_from=who, integrations=ok,
         )  # fmt: skip
+
+    async def load_pause(self) -> None:
+        """Startup: the pause survives a restart (``agents.paused`` of the base ``inbox``)."""
+        await self.agents.seed(self.now())
+        async with self.db.execute("SELECT paused FROM agents WHERE id='inbox'") as cur:
+            row = await cur.fetchone()
+        self.agent = "paused" if row is not None and row["paused"] else "live"
+
+    async def set_agent(self, state: Literal["live", "paused"]) -> None:
+        """Pause or resume (glasses ``agent.set`` and the phone). Resume runs the catch-up hook."""
+        was, self.agent = self.agent, state
+        paused = int(state == "paused")
+        await self.db.execute("UPDATE agents SET paused=? WHERE id='inbox'", (paused,))
+        await self.db.commit()
+        await self.push_status()
+        if was == "paused" and state == "live" and self.resumed is not None:
+            await self.resumed()
 
     async def push_status(self) -> None:
         """Broadcast ``status`` if it changed since the last one sent."""
@@ -667,10 +687,7 @@ class Hub:
         elif isinstance(p, ClientStatePayload):
             conn.foreground = p.foreground
         elif isinstance(p, AgentSetPayload):
-            was, self.agent = self.agent, p.state
-            await self.push_status()
-            if was == "paused" and p.state == "live" and self.resumed is not None:
-                await self.resumed()
+            await self.set_agent(p.state)
         elif type_ == "queue.clear":
             for c in await self.queue.clear():
                 await self.card_update(c)
@@ -819,6 +836,11 @@ def _bearer(header: str | None) -> str | None:
 
 # ── CORS: preflight 204 per contract ─────────────────────────────────────────
 class Cors204(CORSMiddleware):
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] in ("http", "websocket") and scope["path"].startswith("/m/"):
+            return await self.app(scope, receive, send)  # phone routes: same-origin, no CORS
+        await super().__call__(scope, receive, send)
+
     def preflight_response(self, request_headers: Headers) -> Response:
         r = super().preflight_response(request_headers)
         if r.status_code != 200:

@@ -9,6 +9,7 @@ import pytest
 
 from nod.adapters.tg_client import RecentMessage
 from nod.live import CATCH_UP_FROM, CATCH_UP_READ_MAX
+from nod.phrases import catch_up_gist
 from tests.test_live import FakeStt, frames_until, msg
 from tests.test_series import Series, quiet
 from tests.test_series import make_series as make_series  # fixture re-export
@@ -239,3 +240,14 @@ def test_paused_during_triage_makes_no_agent_call(make_series: Callable[..., Ser
         assert quiet(ws) == []
     assert len(env.triaged) == 1 and env.rt.users == [] and env.queue() == []
     assert env.ingest._missed == {"7": 1}  # pyright: ignore[reportPrivateUsage]
+
+
+# tz: F16-1
+def test_catch_up_sentence_follows_the_catalog_in_both_languages() -> None:
+    assert catch_up_gist("ru", 7) == "Пока «Входящие» были на паузе, пришло 7 сообщений."
+    assert catch_up_gist("ru", 1).endswith("1 сообщение.")
+    assert catch_up_gist("ru", 3).endswith("3 сообщения.")
+    assert catch_up_gist("ru", 12).endswith("12 сообщений.")
+    assert catch_up_gist("ru", 21).endswith("21 сообщение.")
+    assert catch_up_gist("en", 1) == "While Inbox was paused, 1 message came in."
+    assert catch_up_gist("en", 2) == "While Inbox was paused, 2 messages came in."

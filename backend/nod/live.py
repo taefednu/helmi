@@ -37,7 +37,7 @@ from nod.chat_policy import allowed
 from nod.errands import Errands
 from nod.gateway import Hub
 from nod.ingest import Purpose
-from nod.phrases import t
+from nod.phrases import catch_up_gist, t
 from nod.promises import Detect, Promises
 from nod.schemas import Action, Card, TgSendMessage
 from nod.settings import Settings
@@ -537,7 +537,7 @@ class LiveIngest:
             return
         lang = self.hub.settings.ui_lang
         fields = {
-            "gist": t(lang, "catch_up_gist", n=n) if n > 1 else t(lang, "catch_up_gist_one"),
+            "gist": catch_up_gist(lang, n),
             "proposal": t(lang, "catch_up_proposal"),
             "preview": t(lang, "catch_up_preview"),
         }
