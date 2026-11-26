@@ -178,7 +178,7 @@ def create_app(
         ports = build_ports(settings, link if live else None, google)
         hub = Hub(db, Queue(db, settings.card_ttl_minutes), ports, settings, clock)
         drive = GoogleDrive(settings, google) if live else FakeDrive()
-        app.state.memory = hub.memory = Memory(db, drive, settings)
+        app.state.memory = hub.memory = Memory(db, drive, settings, clock)
         if live:
             hub.integrations = lambda: Integrations(
                 telegram="ok" if link.connected else "down",

@@ -86,6 +86,18 @@ CREATE TABLE IF NOT EXISTS people_docs (
     chat_id TEXT PRIMARY KEY,
     doc_id  TEXT NOT NULL
 );
+-- F13-4: facts the agent proposes to remember; its own short phrase, never a message text (INV-5).
+-- chat_id/title only for section 'people' (the note is bound to the chat id, never to a name).
+CREATE TABLE IF NOT EXISTS memory_facts (
+    id         TEXT PRIMARY KEY,
+    section    TEXT NOT NULL,
+    text       TEXT NOT NULL,
+    source     TEXT NOT NULL,
+    status     TEXT NOT NULL CHECK (status IN ('proposed', 'confirmed', 'rejected')),
+    created_at TEXT NOT NULL,
+    chat_id    TEXT NOT NULL DEFAULT '',
+    title      TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS receipts (
     id          TEXT PRIMARY KEY,
     card_id     TEXT NOT NULL,
