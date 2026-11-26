@@ -31,6 +31,10 @@ CREATE TABLE IF NOT EXISTS pairs (
     token       TEXT,
     client      TEXT
 );
+CREATE TABLE IF NOT EXISTS bot_chat (
+    id          INTEGER PRIMARY KEY CHECK (id = 1),
+    chat_id     INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tokens (
     token       TEXT PRIMARY KEY,
     created_at  TEXT NOT NULL

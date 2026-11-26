@@ -102,6 +102,10 @@ class TgClient(Protocol):
     async def connect(self) -> None: ...
     async def disconnect(self) -> None: ...
     async def is_authorized(self) -> bool: ...
+    async def my_id(self) -> int:
+        """Telegram user id of the signed-in account (the owner of this Helmi)."""
+        ...
+
     async def qr_login(self) -> QrSession: ...
     async def sign_in_password(self, password: str) -> None:
         """Raises ``WrongPassword``."""
@@ -220,6 +224,10 @@ class TelethonClient:
         ok = await self._c.is_user_authorized()
         lock_session(self._path)
         return ok
+
+    async def my_id(self) -> int:
+        me: Any = await self._c.get_me()
+        return int(me.id)
 
     async def qr_login(self) -> QrSession:
         return _Qr(await self._c.qr_login(), lambda: lock_session(self._path))

@@ -42,6 +42,7 @@ class FakeQr:
 class FakeTg:
     def __init__(self, authorized: bool = False) -> None:
         self.authorized = authorized
+        self.owner_id = 777
         self.outcomes: asyncio.Queue[str] = asyncio.Queue()  # "timeout" | "password" | "ok"
         self.qr = FakeQr(self.outcomes)
         self.password = "right"
@@ -74,6 +75,9 @@ class FakeTg:
 
     async def is_authorized(self) -> bool:
         return self.authorized
+
+    async def my_id(self) -> int:
+        return self.owner_id
 
     async def qr_login(self) -> FakeQr:
         return self.qr

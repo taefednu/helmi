@@ -65,6 +65,13 @@ class Settings(BaseSettings):
     # Undo window (spec.md section 9): an approved card waits this long before the executor.
     undo_seconds: float = Field(5.0, validation_alias="NOD_UNDO_SECONDS")
 
+    # Helmi bot (Bot API): notifies the owner when a card waits and Helmi is closed. No token = off.
+    telegram_bot_token: SecretStr = Field(SecretStr(""), validation_alias="TELEGRAM_BOT_TOKEN")
+    bot_timeout_seconds: float = Field(5.0, validation_alias="NOD_BOT_TIMEOUT_SECONDS")
+    bot_poll_seconds: int = Field(25, validation_alias="NOD_BOT_POLL_SECONDS")
+    notify_batch_seconds: float = Field(120.0, validation_alias="NOD_NOTIFY_BATCH_SECONDS")
+    ui_lang: Literal["en", "ru"] = Field("en", validation_alias="NOD_UI_LANG")
+
     telegram_api_id: str = Field("", validation_alias="TELEGRAM_API_ID")
     telegram_api_hash: SecretStr = Field(SecretStr(""), validation_alias="TELEGRAM_API_HASH")
     telegram_session_path: Path = Field(
