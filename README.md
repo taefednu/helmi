@@ -1,12 +1,186 @@
-# Helmi — стартовый пакет монорепо
+# Helmi
 
 > Your agent does the work. You just nod.
-Telegram-агент для умных очков Even G2. Хакатон Heads Up: Even Realities, дедлайн 30.11.2026, 00:59 (Ташкент).
 
-1. Распакуй в пустую папку, например `D:\nod`, так, чтобы `CLAUDE.md` лежал прямо в ней.
-2. Открой эту папку в Claude Code. Модель Opus уже прописана в `.claude/settings.json` (проверь `/model`).
-3. Вставь промпт из чата (он просит выполнить `SETUP_PROMPT.md`).
-4. Когда пришлёт отчёт — **перезапусти Claude Code** в этой папке и запускай `/phase 1`, `/phase 2` … по `docs/product/plan.md`.
+Helmi is a set of personal AI agents that live in your Telegram account and are driven from Even G2 smart glasses. You describe an agent in plain words ("answer clients about prices and deadlines"). The agent reads incoming messages, drafts replies in your style, finds files, checks your calendar, and puts the finished action on the glasses as a card. You tap once to approve. Nothing leaves your account without that tap, and after the tap you get 5 seconds to cancel.
 
-Команды: `/phase N`, `/sim [mock|live|replay]`, `/verify`, `/demo [N]`, `/review`, `/kb`, `/fable <задача>`.
-Что делаешь руками (ключи, Telegram, Google): `docs/product/setup-manual.md`.
+Built for the Heads Up hackathon by Even Realities (DoraHacks). Main track: AI Assistants & Work. Second track: Messaging & News. Also entered for Best Telegram integration.
+
+The internal package is still called `nod` (paths, `package_id`). The product name is Helmi.
+
+*Коротко по-русски: Helmi — система ИИ-агентов в твоём Telegram с управлением с очков Even G2. Агент готовит действие, ты подтверждаешь тапом, без тапа ничего не уходит. Запуск и детали ниже, на английском.*
+
+## Video
+
+Coming 29.11. The link will be added here and in the DoraHacks submission.
+
+## How it works
+
+The demo path, in order:
+
+1. The glasses are closed. The Helmi bot sends one Telegram message that the glasses show as a notification: "Amal: meeting Thursday, reply is ready".
+2. Open Helmi on the glasses. The home screen has one tile per agent; a bright tile means the agent needs you. Open Inbox, read the card (who wrote, the gist, the exact reply), tap to approve. The screen counts down 5 seconds, then the reply goes out and a receipt shows what was sent.
+3. In Errands, Alina proposes Saturday 14:00, which clashes with the gym in your calendar. The agent offers 16:30 and a calendar event in one card. One tap sends the reply and creates the event.
+4. Promises: you wrote to Amal "I'll send the deck tomorrow". The next day Helmi finds the file on your Drive and offers to send it. One tap.
+5. Hold the temple on the home screen and say "Make an agent that answers clients about prices and deadlines". Helmi repeats what it understood, you tap, and a "Clients" tile appears with its first card. Inside the agent, hold and say "no apologies": Helmi answers "Remembered", and the draft is rewritten.
+6. On the phone page: the agent's behaviour, how it looks on the glasses, what it may access, and the knowledge base on your Google Drive.
+
+Every agent looks the same on the glasses: a list of its items, one item, one ready action. A new agent needs no new screen.
+
+What else is in the build: default agents Inbox and Errands; reading voice messages (transcribed, audio discarded); message series merged into one card; a "Helmi Memory" folder on your Drive that agents read from; pause and chat exclusions on the phone; interface in English and Russian; an MCP endpoint so your other AI tools can add files to the knowledge base.
+
+## Run it
+
+Requirements: Node 22 and pnpm 10, Python 3.12 and [uv](https://docs.astral.sh/uv/), the Even Hub CLI and simulator (`npm i -g @evenrealities/evenhub-cli @evenrealities/evenhub-simulator`).
+
+### Replay mode (no keys, no accounts)
+
+Replay plays a recorded scenario from `tools/replay/`. Telegram and Calendar are fake adapters; a "sent" message goes to a log, never to Telegram.
+
+```bash
+pnpm install
+cp .env.example backend/.env           # keep the backend block, set NOD_MODE=replay
+cp .env.example glasses/.env.local     # keep the VITE_NOD_* block, set VITE_NOD_MODE=replay
+uv run --directory backend uvicorn nod.app:app --port 8787
+pnpm -C glasses dev                    # second terminal
+pnpm sim                               # third terminal: the Even Hub simulator
+uv run --directory tools python replay/play.py --auto   # feeds the scenario's incoming messages
+```
+
+To walk a whole scenario in one command (backend, Vite and simulator are started and killed for you):
+
+```bash
+uv run --directory tools python e2e_replay.py --scenario cp-4 --lang en
+```
+
+`cp-2` covers demo steps 1 to 3, `cp-3` adds step 4, `cp-4` adds step 5. Scenario format: `tools/replay/README.md`.
+
+### Mock mode (glasses only)
+
+`VITE_NOD_MODE=mock` (the default) never touches the network. Every screen is filled from `glasses/src/mocks/seed.ts`.
+
+### Live mode
+
+Copy `.env.example` to `backend/.env` and fill in the keys. The names, from `backend/nod/settings.py`:
+
+| Name | What for |
+|---|---|
+| `ANTHROPIC_API_KEY` | triage, agents, drafts |
+| `TELEGRAM_API_ID`, `TELEGRAM_API_HASH` | your Telegram app key from my.telegram.org |
+| `TELEGRAM_BOT_TOKEN` | the Helmi notification bot (create it with @BotFather) |
+| `STT_PROVIDER` and `GROQ_API_KEY` or `OPENAI_API_KEY` | voice to text |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Calendar and Drive (OAuth client, app in Testing mode) |
+| `NOD_GROUP_ALLOWLIST`, `NOD_CHAT_BLOCKLIST` | which groups the agent may read, which chats never |
+
+Set `NOD_MODE=live` and start the backend as above. Then:
+
+- Connect Telegram by QR on `http://localhost:8787/telegram`, or from the phone page.
+- Connect Google from the phone page (`/m`). The Google app stays in Testing mode, so the token lives 7 days: reconnect before a long session.
+- Phone page: run `tools/tunnel.sh` (a cloudflared quick tunnel, no account), open `http://localhost:8787/m/link` on the laptop and follow the link on the phone.
+
+### Packaging (`.ehpk`)
+
+```bash
+pnpm -C glasses run pack     # builds and writes glasses/helmi.ehpk
+```
+
+Use `run pack`: a bare `pnpm pack` is a built-in pnpm command. The package contains the built plugin and `app.json`, and no keys.
+
+### On a real phone
+
+The plugin gets the backend address at build time from `VITE_NOD_API_URL` and `VITE_NOD_WS_URL` (`glasses/src/config.ts`). The default is `localhost:8787`, which only works in the simulator. On a phone, build with the tunnel or LAN address of the backend and add that exact origin to the network whitelist in `glasses/app.json`; the whitelist ships with `http://localhost:8787` only. CORS on the backend is configured with `NOD_CORS_ORIGINS`. We tested the plugin in the simulator; no G2 hardware was used.
+
+### Tests
+
+```bash
+pnpm -C glasses typecheck && pnpm -C glasses lint && pnpm -C glasses test
+uv run --directory backend ruff check . && uv run --directory backend pyright && uv run --directory backend pytest -q
+```
+
+## Architecture
+
+```mermaid
+flowchart LR
+  G2["Even G2 / simulator<br/>plugin: Vite + TypeScript"] <-->|"WebSocket + REST"| B
+  P["Phone page /m<br/>agents, settings, knowledge base"] <-->|HTTPS via tunnel| B
+  subgraph B["Backend: Python, FastAPI, SQLite"]
+    I["ingest"] --> T["triage"] --> A["agent runtime"] --> Q["queue: cards"]
+    Q --> E["executor"]
+  end
+  TG["Telegram (Telethon, your account)"] --> I
+  A --> AN["Anthropic API"]
+  A --> GO["Google Calendar + Drive"]
+  E -->|"only after a tap"| TG
+  E -->|"only after a tap"| GO
+```
+
+- The plugin never holds keys. All network calls go through `glasses/src/api/`; all strings are in `glasses/src/copy.ts`; settings are in `glasses/src/config.ts` and `backend/nod/settings.py`.
+- Agents have `read_*` tools and `propose_*` tools. There is no write tool. A proposal becomes a card; only `backend/nod/executor.py` writes to Telegram or Calendar, and only for a card in the `approved` state. A hook and tests guard this.
+- The queue is in SQLite, so cards survive a backend restart and a sleeping WebView.
+- The agent engine is our own `AgentRuntime`. We tried Hermes in a spike and dropped it: it needs Python 3.14 and added 1.6 s per card (`docs/research/spike-hermes-phone-2026-11-25.md`).
+
+More: `docs/product/architecture.md`, `docs/product/spec-v2.md`.
+
+## Live vs replay
+
+| Mode | What is real | What is not |
+|---|---|---|
+| `live` | Telegram messages, Anthropic calls, speech to text, Google Calendar and Drive, the Telegram bot | the glasses: the plugin runs in the Even Hub simulator |
+| `replay` | the plugin, the backend, the queue, the executor, the approve and undo timing | Telegram, Calendar and the model answers are recorded in `tools/replay/*.jsonl`; sends go to a log |
+| `mock` | the screens only | everything behind them |
+
+Replay exists so the demo path runs the same way every time and so tests need no network. Nothing in `live` is faked: a feature that is not ready is marked "soon" in the interface.
+
+<!-- OWNER TO FILL BEFORE SUBMIT: which scenes of the video were recorded live and which in replay. -->
+
+## Privacy
+
+- Helmi reads new messages only, not history. Personal chats are read except the ones you exclude. Groups are read only if you listed them. Bots, channels, service chats and archived chats are never read. A paused agent sees nothing.
+- To write in your style, the drafting model gets up to 50 of your own recent messages in that one chat. Nothing is kept.
+- Sent to Anthropic: the message text the agent is working on, your instruction for the agent, and the recent messages above. Voice messages go to the speech-to-text provider you chose (Groq or OpenAI), are transcribed, and the audio is dropped. A photo goes to the model only when you ask for it on the card.
+- Message text and audio are not written to logs or to the database; a test plants marker strings in text, voice and photo and checks logs and DB for them.
+- Nothing is sent without your tap. After the tap you have 5 seconds to cancel. An approved card runs once, even if the tap arrives twice.
+- A reply written in your name is never cut on the glasses. If it does not fit, you page through it, and the action unlocks only when the whole text has been shown.
+- Every finished action has a receipt that links to the real message or event.
+- Keys live in `backend/.env` only. The plugin and `app.json` have none, because an `.ehpk` can be unpacked. Telegram session files and Google tokens are in `.gitignore`.
+- You use your own Telegram account. Sends are paced (0.5 to 1.5 s), there are no bulk actions, and a FloodWait longer than the limit fails the card instead of waiting it out.
+
+## Business
+
+Hypotheses. We have not tested them with paying users, and we have no pricing yet.
+
+- **Who:** people whose Telegram is their work: founders, freelancers, community managers, anyone with dozens of work chats and clients. Everyone has a different Telegram, so a single generic auto-reply fits nobody. Agents made from your own words do.
+- **Why they would pay:** the pain is "I read it on my glasses, cannot answer, reach for the phone". Helmi turns many notifications into a few cards where your tap is needed. Approve-before-send is what makes it safe enough to hand an agent your Telegram.
+- **Why glasses:** one glance, hands free, a tap that others do not notice. An agent that acts needs a place to ask "do this?" that is next to your eyes.
+- **Where it can go:** more connectors through MCP (Gmail, Notion and others), more agent templates, and later an interface for Telegram's own agent if it opens an API. Telegram's agent (Dictator) is unannounced and has no public API, so today Helmi is the agent itself.
+- **Not built:** hosting for many users and multi-account Telegram. Today it is one user per backend instance.
+
+## Models
+
+| Role | Model |
+|---|---|
+| Triage of incoming messages | `claude-haiku-5-5` |
+| Agents, drafts, voice commands | `claude-sonnet-5-5` |
+| Hard commands | `claude-opus-5-5`, only behind a flag |
+
+IDs and timeouts are settings (`NOD_TRIAGE_MODEL`, `NOD_AGENT_MODEL`, `NOD_HEAVY_MODEL`).
+
+## What existed before 23.11
+
+The first commit of this repository is dated 25.11.2026. Before that:
+
+- the agent harness: rules, skills and hooks for Claude Code (`CLAUDE.md`, `.claude/`), with general rules carried over from the author's earlier projects;
+- the official `evenhub-templates` skeleton (`asr`): from it we kept `index.html`, the Vite and tsconfig setup and the scripts, and rewrote the rest;
+- open-source libraries: Even Hub SDK, Telethon, FastAPI, the Anthropic SDK, zod, Vite and others (see `glasses/package.json`, `backend/pyproject.toml`).
+
+All product code (plugin screens, backend, agents, phone page, replay) was written during the hackathon.
+
+## Feature requests to Even
+
+1. Background notifications for plugins: a push from the plugin's server that G2 shows while the plugin is closed. Today the only way in from a closed state is a Telegram message that the system shows.
+2. Home-screen widgets: a small dim block (time, next meeting, a counter) without an open app.
+3. Opening external links from the plugin WebView (`openUrl`, including `tg://`), so that services on the same phone can be connected.
+
+## Status and limits
+
+What works, what is "soon" and what is still unchecked on live accounts: `docs/STATUS.md`.
