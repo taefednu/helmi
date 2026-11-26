@@ -1,0 +1,374 @@
+{
+ "_doc": "Layers are stacked in order; \".\": transparent. Model picks keys only from this list. Anchors: face interior x10..21 y9..18, eyes y12-13 (x12-13, x18-19), mouth y15-17, body x4..27 y20..31.",
+ "layers": [
+  "head",
+  "mouth",
+  "eyes",
+  "top",
+  "prop"
+ ],
+ "parts": {
+  "head": {
+   "round": {
+    "file": "parts/head/round.txt",
+    "tags": [
+     "friendly",
+     "generic",
+     "человек"
+    ]
+   },
+   "square": {
+    "file": "parts/head/square.txt",
+    "tags": [
+     "business",
+     "strong",
+     "офис"
+    ]
+   },
+   "long": {
+    "file": "parts/head/long.txt",
+    "tags": [
+     "thinker",
+     "учёный",
+     "вытянутая"
+    ]
+   },
+   "robot": {
+    "file": "parts/head/robot.txt",
+    "tags": [
+     "tech",
+     "ai",
+     "робот",
+     "it"
+    ]
+   },
+   "animal": {
+    "file": "parts/head/animal.txt",
+    "tags": [
+     "pet",
+     "cat",
+     "кот",
+     "животное"
+    ]
+   }
+  },
+  "top": {
+   "peaked_cap": {
+    "file": "parts/top/peaked_cap.txt",
+    "tags": [
+     "mail",
+     "courier",
+     "почта",
+     "курьер"
+    ]
+   },
+   "cap": {
+    "file": "parts/top/cap.txt",
+    "tags": [
+     "sport",
+     "fitness",
+     "спорт",
+     "тренер"
+    ]
+   },
+   "hood": {
+    "file": "parts/top/hood.txt",
+    "tags": [
+     "research",
+     "scout",
+     "поиск",
+     "исследователь"
+    ]
+   },
+   "bun": {
+    "file": "parts/top/bun.txt",
+    "tags": [
+     "secretary",
+     "calendar",
+     "секретарь",
+     "календарь"
+    ]
+   },
+   "crown": {
+    "file": "parts/top/crown.txt",
+    "tags": [
+     "boss",
+     "vip",
+     "руководитель"
+    ]
+   },
+   "helmet": {
+    "file": "parts/top/helmet.txt",
+    "tags": [
+     "builder",
+     "safety",
+     "строитель",
+     "техника"
+    ]
+   },
+   "headphones": {
+    "file": "parts/top/headphones.txt",
+    "tags": [
+     "music",
+     "audio",
+     "музыка",
+     "звук"
+    ]
+   },
+   "hat": {
+    "file": "parts/top/hat.txt",
+    "tags": [
+     "detective",
+     "chef",
+     "стиль",
+     "шляпа"
+    ]
+   },
+   "mohawk": {
+    "file": "parts/top/mohawk.txt",
+    "tags": [
+     "creative",
+     "rock",
+     "творчество"
+    ]
+   },
+   "bald": {
+    "file": "parts/top/bald.txt",
+    "tags": [
+     "neutral",
+     "нейтральный"
+    ]
+   },
+   "bandana": {
+    "file": "parts/top/bandana.txt",
+    "tags": [
+     "craft",
+     "cook",
+     "кухня",
+     "мастер"
+    ]
+   },
+   "antenna": {
+    "file": "parts/top/antenna.txt",
+    "tags": [
+     "tech",
+     "signal",
+     "ai",
+     "связь"
+    ]
+   }
+  },
+  "eyes": {
+   "dots": {
+    "file": "parts/eyes/dots.txt",
+    "tags": [
+     "neutral",
+     "нейтральный"
+    ]
+   },
+   "glasses": {
+    "file": "parts/eyes/glasses.txt",
+    "tags": [
+     "lawyer",
+     "analyst",
+     "юрист",
+     "аналитик"
+    ]
+   },
+   "monocle": {
+    "file": "parts/eyes/monocle.txt",
+    "tags": [
+     "expert",
+     "finance",
+     "эксперт",
+     "финансы"
+    ]
+   },
+   "squint": {
+    "file": "parts/eyes/squint.txt",
+    "tags": [
+     "grumpy",
+     "critic",
+     "строгий"
+    ]
+   },
+   "big": {
+    "file": "parts/eyes/big.txt",
+    "tags": [
+     "curious",
+     "friendly",
+     "любопытный"
+    ]
+   },
+   "visor": {
+    "file": "parts/eyes/visor.txt",
+    "tags": [
+     "tech",
+     "ai",
+     "security",
+     "техника"
+    ]
+   }
+  },
+  "mouth": {
+   "smile": {
+    "file": "parts/mouth/smile.txt",
+    "tags": [
+     "friendly",
+     "sales",
+     "доброжелательный"
+    ]
+   },
+   "flat": {
+    "file": "parts/mouth/flat.txt",
+    "tags": [
+     "business",
+     "neutral",
+     "деловой"
+    ]
+   },
+   "mustache": {
+    "file": "parts/mouth/mustache.txt",
+    "tags": [
+     "classic",
+     "chef",
+     "усы"
+    ]
+   },
+   "beard": {
+    "file": "parts/mouth/beard.txt",
+    "tags": [
+     "wise",
+     "archive",
+     "борода",
+     "мудрый"
+    ]
+   }
+  },
+  "prop": {
+   "bag": {
+    "file": "parts/prop/bag.txt",
+    "tags": [
+     "mail",
+     "courier",
+     "почта"
+    ]
+   },
+   "briefcase": {
+    "file": "parts/prop/briefcase.txt",
+    "tags": [
+     "lawyer",
+     "business",
+     "юрист",
+     "дела"
+    ]
+   },
+   "loupe": {
+    "file": "parts/prop/loupe.txt",
+    "tags": [
+     "search",
+     "research",
+     "поиск"
+    ]
+   },
+   "phone": {
+    "file": "parts/prop/phone.txt",
+    "tags": [
+     "call",
+     "sales",
+     "звонки",
+     "телефон"
+    ]
+   },
+   "headset": {
+    "file": "parts/prop/headset.txt",
+    "tags": [
+     "support",
+     "call",
+     "поддержка"
+    ]
+   },
+   "folders": {
+    "file": "parts/prop/folders.txt",
+    "tags": [
+     "archive",
+     "docs",
+     "документы",
+     "архив"
+    ]
+   },
+   "mug": {
+    "file": "parts/prop/mug.txt",
+    "tags": [
+     "coffee",
+     "break",
+     "кофе",
+     "чай"
+    ]
+   },
+   "dumbbell": {
+    "file": "parts/prop/dumbbell.txt",
+    "tags": [
+     "fitness",
+     "sport",
+     "фитнес",
+     "спорт"
+    ]
+   },
+   "laptop": {
+    "file": "parts/prop/laptop.txt",
+    "tags": [
+     "code",
+     "work",
+     "ноутбук",
+     "работа"
+    ]
+   },
+   "heart": {
+    "file": "parts/prop/heart.txt",
+    "tags": [
+     "care",
+     "health",
+     "здоровье",
+     "забота"
+    ]
+   },
+   "coin": {
+    "file": "parts/prop/coin.txt",
+    "tags": [
+     "finance",
+     "money",
+     "финансы",
+     "деньги"
+    ]
+   },
+   "brush": {
+    "file": "parts/prop/brush.txt",
+    "tags": [
+     "art",
+     "design",
+     "дизайн",
+     "рисование"
+    ]
+   },
+   "key": {
+    "file": "parts/prop/key.txt",
+    "tags": [
+     "access",
+     "home",
+     "доступ",
+     "ключи"
+    ]
+   },
+   "mic": {
+    "file": "parts/prop/mic.txt",
+    "tags": [
+     "voice",
+     "speaker",
+     "голос",
+     "подкаст"
+    ]
+   }
+  }
+ }
+}

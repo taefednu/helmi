@@ -168,7 +168,9 @@ def build_phone_router() -> APIRouter:
         return request.app.state.settings.ui_lang
 
     def note(request: Request, key: str, status: int) -> HTMLResponse:
-        return HTMLResponse(page_head("Helmi") + f"<p>{TEXT[lang(request)][key]}</p>", status)
+        return HTMLResponse(
+            page_head("Helmi", lang(request)) + f"<p>{TEXT[lang(request)][key]}</p>", status
+        )
 
     def state(request: Request) -> tuple[bool, bool]:
         """Real statuses: Telegram signed in, Google token present. The scripted demo (replay)
@@ -189,7 +191,8 @@ def build_phone_router() -> APIRouter:
         url = f"{base}/m?k={await issue_link(request.app.state.hub)}"
         hint = TEXT[lang(request)]["link_hint"].format(n=s.phone_link_ttl_minutes)
         return HTMLResponse(
-            page_head("Helmi") + f'<div id="qr">{qr_svg(url)}</div><p class="dim">{hint}</p>'
+            page_head("Helmi", lang(request))
+            + f'<div id="qr">{qr_svg(url)}</div><p class="dim">{hint}</p>'
             f'<p><a href="{url}">{url}</a></p></body></html>'
         )
 

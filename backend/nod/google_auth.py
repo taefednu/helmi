@@ -1,4 +1,3 @@
-# ruff: noqa: RUF001  # user-facing Russian strings
 """Google OAuth (Web application client): /google/start -> consent -> /google/callback.
 
 Plain httpx against Google's endpoints (no sync google-auth flow, easy to fake in tests).
@@ -24,6 +23,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from nod.adapters.ports import PortNotConnected
 from nod.pages import page_head
 from nod.phone import redirect_uri_for, require_local_or_phone
+from nod.phone_text import TEXT
 from nod.phrases import t
 from nod.settings import Settings
 
@@ -39,10 +39,17 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 _EARLY = 60  # seconds: refresh this long before the access token expires
 
-DONE_PAGE = page_head("Helmi: Google") + (
-    '<p class="big">Google подключён / connected ✓</p>'
-    '<p class="dim">Эту страницу можно закрыть. You can close this page.</p></body></html>\n'
-)
+
+def _page(lang: str, body_key: str, cls: str = "") -> str:
+    x = TEXT[lang]
+    return page_head(f"Helmi: {x['google']}", lang) + f"<p{cls}>{x[body_key]}</p>"
+
+
+def done_page(lang: str) -> str:
+    return (
+        _page(lang, "g_done", ' class="big"')
+        + f'<p class="dim">{TEXT[lang]["g_close"]}</p></body></html>\n'
+    )
 
 
 def _write_token(settings: Settings, data: dict[str, Any]) -> None:
@@ -158,7 +165,7 @@ def build_google_router(tokens: GoogleTokens) -> APIRouter:
     async def start(request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
         s = settings(request)
         if not s.google_client_id:
-            return HTMLResponse(page_head("Helmi: Google") + "<p>Google не настроен.</p>", 503)
+            return HTMLResponse(_page(s.ui_lang, "g_off"), 503)
         now = time.monotonic()
         for k in [k for k, (_, exp, _r) in pending.items() if exp <= now]:
             del pending[k]
@@ -187,18 +194,12 @@ def build_google_router(tokens: GoogleTokens) -> APIRouter:
     ) -> Response:
         entry = pending.pop(state, None)  # single use
         if error or not code or entry is None or entry[1] <= time.monotonic():
-            return HTMLResponse(
-                page_head("Helmi: Google") + "<p>Не вышло. Откройте /google/start заново.</p>", 400
-            )
+            return HTMLResponse(_page(settings(request).ui_lang, "g_retry"), 400)
         try:
             await tokens.exchange(code, entry[0], entry[2])
         except (PortNotConnected, httpx.HTTPError) as e:
             log.error("google sign-in failed: %s", type(e).__name__)
-            return HTMLResponse(
-                page_head("Helmi: Google")
-                + "<p>Google отказал. Откройте /google/start заново.</p>",
-                502,
-            )
+            return HTMLResponse(_page(settings(request).ui_lang, "g_denied"), 502)
         log.info("google connected")
         task = asyncio.create_task(_ensure_memory(request))
         _background.add(task)
@@ -206,7 +207,7 @@ def build_google_router(tokens: GoogleTokens) -> APIRouter:
         return RedirectResponse("/google/done", 302)
 
     @router.get("/google/done")
-    async def done() -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
-        return HTMLResponse(DONE_PAGE)
+    async def done(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(done_page(settings(request).ui_lang))
 
     return router

@@ -1,6 +1,8 @@
 """Shared look of the local pages (/pair, /telegram): the glasses display, green on black.
 No external fonts, images or scripts; the QR keeps its white field so phones can scan it."""
 
+import re
+
 FAVICON = (
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E"
     "%3Crect width='16' height='16' fill='%23000'/%3E"
@@ -44,10 +46,16 @@ border-radius:12px;padding:.8rem 1rem;text-align:center;font-weight:600}
 """.strip()
 
 
-def page_head(title: str) -> str:
+def fill(template: str, text: dict[str, str]) -> str:
+    """Replaces ``{@key}`` markers with the page texts of one language (the page code itself
+    has braces, so ``str.format`` is not an option)."""
+    return re.sub(r"\{@(\w+)\}", lambda m: text[m[1]], template)
+
+
+def page_head(title: str, lang: str) -> str:
     """Document start up to and including the logo; the page appends its body and ``</html>``."""
     return (
-        '<!doctype html>\n<html lang="en"><head><meta charset="utf-8">'
+        f'<!doctype html>\n<html lang="{lang}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width">'
         f'<title>{title}</title><link rel="icon" href="{FAVICON}">'
         f"<style>{PAGE_CSS}</style></head><body><header>HELMI <span>●</span></header>\n"

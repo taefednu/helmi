@@ -37,7 +37,8 @@ from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
 from nod.items import AgentStore, ItemStore, ReceiptStore
 from nod.memory import Memory
-from nod.pages import page_head
+from nod.pages import fill, page_head
+from nod.phone_text import TEXT
 from nod.phrases import t
 from nod.queue import DecideResult, Queue
 from nod.schemas import (
@@ -1094,13 +1095,11 @@ def _err(status: int, code: str, message: str) -> JSONResponse:
     return JSONResponse({"code": code, "message": message}, status_code=status)
 
 
-PAIR_PAGE = (
-    page_head("Helmi: pair glasses")
-    + """<p id="m">Pair your glasses with this backend.</p>
-<ol><li>Put on the glasses and open Helmi.</li><li>Read the 6-digit code on the display.</li>
-<li>Type it here.</li></ol>
+_PAIR_BODY = """<p id="m">{@pair_lead}</p>
+<ol><li>{@pair_s1}</li><li>{@pair_s2}</li>
+<li>{@pair_s3}</li></ol>
 <form id="f"><input id="c" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off"
-required autofocus><button>Pair</button></form><p id="e"></p>
+required autofocus><button>{@pair_btn}</button></form><p id="e"></p>
 <script>
 document.getElementById("f").onsubmit = async (e) => {
   e.preventDefault();
@@ -1109,12 +1108,16 @@ document.getElementById("f").onsubmit = async (e) => {
     body: JSON.stringify({code: document.getElementById("c").value})});
   if (r.status === 204) {
     document.getElementById("f").hidden = true;
-    document.getElementById("e").innerHTML = '<span class="big">Paired \u2713</span>';
-  } else document.getElementById("e").textContent = "Wrong or expired code.";
+    document.getElementById("e").innerHTML = '<span class="big">{@pair_ok}</span>';
+  } else document.getElementById("e").textContent = "{@pair_bad}";
 };
 </script></body></html>
 """
-)
+
+
+def pair_page_html(lang: str) -> str:
+    x = TEXT[lang]
+    return page_head(f"Helmi: {x['pair_title']}", lang) + fill(_PAIR_BODY, x)
 
 
 def build_router() -> tuple[APIRouter, APIRouter]:
@@ -1126,8 +1129,8 @@ def build_router() -> tuple[APIRouter, APIRouter]:
         return {"ok": True, "mode": request.app.state.settings.mode}
 
     @public.get("/pair", dependencies=[Depends(require_local)])
-    async def pair_page() -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
-        return HTMLResponse(PAIR_PAGE)
+    async def pair_page(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(pair_page_html(request.app.state.settings.ui_lang))
 
     # open through the tunnel too: a real phone pairs over HTTPS; confirm stays laptop-only
     @public.post("/api/pair/start")

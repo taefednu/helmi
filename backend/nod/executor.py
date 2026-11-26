@@ -116,7 +116,7 @@ async def _run(action: Action, ports: Ports, key: str) -> tuple[str, _Draft | No
         )
     if action.kind == "tg.send_message":
         ref = str(await ports.telegram.send_message(action.chat_id, action.text, action.reply_to))
-        return f"Sent to {action.chat_title}", _Draft(
+        return _p("sent_to", name=action.chat_title), _Draft(
             "tg.message", action.chat_title, action.text, ref
         )
     ref = str(await ports.telegram.send_link(action.chat_id, action.url, action.text))
@@ -125,7 +125,9 @@ async def _run(action: Action, ports: Ports, key: str) -> tuple[str, _Draft | No
         room = max(PREVIEW_MAX - utf16_len(action.url) - 1, 0) * 2
         head = (action.text or "").encode("utf-16-le")[:room].decode("utf-16-le", "ignore")
         body = f"{head}\n{action.url}"[:PREVIEW_MAX] if head else action.url[:PREVIEW_MAX]
-    return f"Link sent to {action.chat_title}", _Draft("tg.message", action.chat_title, body, ref)
+    return _p("link_sent_to", name=action.chat_title), _Draft(
+        "tg.message", action.chat_title, body, ref
+    )
 
 
 async def execute(
