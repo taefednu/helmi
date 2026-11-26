@@ -7,6 +7,7 @@ import { initialState, replyKeyOf, type AppState, type Screen } from '../../stat
 import { cardScreen } from './card'
 import { pageFor, type PageSpec } from './index'
 import { levelBar } from './listening'
+import { SEND_LINES, replyPages, showPage } from '../reply'
 
 const seg = new Intl.Segmenter()
 const len = (s: string) => Array.from(seg.segment(s)).length
@@ -325,12 +326,37 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview, undo_ms: 5000 })
     const p = pageFor({ ...stateOf('sending', [c], false), undoLeftMs: 3200 })
     const by = Object.fromEntries(p.containers.map((x) => [x.name, x]))
-    expect(by.done?.content).toBe('To: Amal')
+    expect(by.done?.content).toBe('To: Amal · 1/3')
     expect(by.hint?.content).toBe('Sending in 4… Tap — undo')
     const t = by.text
     expect(t && t.y + t.h).toBeLessThanOrEqual(by.hint?.y ?? 0)
     expect(t?.content.split('\n').length).toBeLessThanOrEqual(7)
     expect(p.containers.map((x) => x.content).join('').length).toBeLessThan(1000)
+  })
+
+  it('sending: a long reply is paged in full, countdown and recipient on every page', () => {
+    const preview = Array.from({ length: 100 }, (_, i) => `word${i}`)
+      .join(' ')
+      .slice(0, 600)
+    const c = mk(1, { status: 'approved', preview, undo_ms: 5000 })
+    const st = { ...stateOf('sending', [c], false), undoLeftMs: 3200 }
+    const total = replyPages(c, SEND_LINES).length
+    expect(total).toBeGreaterThan(1)
+    const parts: string[] = []
+    for (let i = 0; i < total; i++) {
+      const by = Object.fromEntries(
+        pageFor({ ...st, replyKey: replyKeyOf(c), replyPage: i }).containers.map((x) => [
+          x.name,
+          x,
+        ]),
+      )
+      expect(by.hint?.content).toBe('Sending in 4… Tap — undo')
+      expect(by.hint?.capture).toBe(true)
+      expect(by.done?.content).toBe(`To: Amal · ${i + 1}/${total}`)
+      parts.push(by.text?.content ?? '')
+    }
+    expect(parts.join('\n')).toBe(replyPages(c, SEND_LINES).map(showPage).join('\n'))
+    expect(parts.join(' ').split(/\s+/).join(' ')).toBe(preview)
   })
 
   it('menu only where it makes sense, listening level grows', () => {

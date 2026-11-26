@@ -7,6 +7,8 @@ export const REPLY_LINE = 46
 export const REPLY_LINES = 3
 /** Строк входящего на странице `msg` (576×84 px): замер по скриншоту, S2-incoming-long.png. */
 export const MSG_LINES = 3
+/** Строк ответа на странице S5 (контейнер `text` 214 px, ≈ 27 px на строку). */
+export const SEND_LINES = 7
 
 const bodyOf = (a: Action): string => {
   switch (a.kind) {
@@ -58,7 +60,8 @@ export function replyText(c: Card): string {
 /** Что рисуем: replyText без глифов, которых нет в шрифте (данные карточки не трогаем). */
 export const renderText = (c: Card): string => renderable(replyText(c))
 
-export const replyPages = (c: Card): string[] => paginate(renderText(c))
+export const replyPages = (c: Card, perPage = REPLY_LINES): string[] =>
+  paginate(renderText(c), perPage)
 
 /** Страница для контейнера: явные переносы по строкам (контейнер сам по ширине не режет). */
 export const showPage = (page: string): string =>

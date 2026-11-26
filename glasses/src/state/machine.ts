@@ -10,7 +10,7 @@ import {
   config,
 } from '../config'
 import { copy } from '../copy'
-import { readPages } from '../ui/reply'
+import { SEND_LINES, readPages, replyPages } from '../ui/reply'
 import type { AppEvent, Effect, MenuAction } from './events'
 
 /**
@@ -406,7 +406,7 @@ function gesture(
         if (card.source === 'catch_up')
           return dropCurrent({ ...s, queue: setStatus(s.queue, card.id, 'skipped') })
         return {
-          ...go(s, 'sending'),
+          ...turn(go(s, 'sending'), card, 0),
           queue: setStatus(s.queue, card.id, 'approved'),
           undoLeftMs: null,
         }
@@ -436,6 +436,12 @@ function gesture(
       const card = currentCard(s)
       // Отмена — только пока окно открыто с запасом на сеть (сервер считает окно с момента approve,
       // а undo_ms доходит позже) и пока undo ещё не отправлен.
+      // Свайп листает длинный ответ (ничего не режем, spec-v2 §0.3); тап — по-прежнему отмена.
+      if (card && (g === 'swipe_up' || g === 'swipe_down')) {
+        const last = replyPages(card, SEND_LINES).length - 1
+        const at = replyPageOf(s)
+        return turn(s, card, Math.max(0, Math.min(last, at + (g === 'swipe_down' ? 1 : -1))))
+      }
       if ((g !== 'tap' && g !== 'double_tap') || card?.status !== 'approved' || s.undoing) return s
       if (s.undoLeftMs !== null && s.undoLeftMs <= UNDO_RESERVE_MS) return s
       fx.push({ kind: 'decide', cardId: card.id, decision: 'undo', version: card.version })

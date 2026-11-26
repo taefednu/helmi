@@ -127,6 +127,9 @@ const en = {
   /** Окно отмены после тапа: сервер держит карточку NOD_UNDO_SECONDS до исполнителя. */
   sending: {
     to: (chat: string): string => `To: ${fit(chat, BUDGET.from)}`,
+    /** Ответ длинный и листается: страница рядом с адресатом, отсчёт остаётся в `hint`. */
+    toPage: (chat: string, page: number, total: number): string =>
+      `To: ${fit(chat, BUDGET.from)} · ${page}/${total}`,
     countdown: (n: number): string => `Sending in ${n}… Tap — undo`,
     /** Окно кончилось (или счёт ещё не пришёл): отменять уже нельзя. */
     now: 'Sending…',
@@ -289,6 +292,7 @@ const ru: Copy = {
   },
   sending: {
     to: (chat) => `Кому: ${fit(chat, BUDGET.from)}`,
+    toPage: (chat, page, total) => `Кому: ${fit(chat, BUDGET.from)} · ${page}/${total}`,
     countdown: (n) => `Отправлю через ${n}… Тап — отменить`,
     now: 'Отправляю…',
     undoing: 'Отменяю…',

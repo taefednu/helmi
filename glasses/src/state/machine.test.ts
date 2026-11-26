@@ -9,7 +9,7 @@ import {
   UNDO_RESERVE_MS,
 } from '../config'
 import { copy } from '../copy'
-import { msgPages, readAt, replyPages } from '../ui/reply'
+import { SEND_LINES, msgPages, readAt, replyPages } from '../ui/reply'
 import { pageFor } from '../ui/screens'
 import {
   type AppState,
@@ -464,6 +464,35 @@ describe('undo window (SENDING)', () => {
     expect([s.screen, s.undoLeftMs]).toEqual(['sending', 5000])
     expect(run(s, tick(2000)).s.undoLeftMs).toBe(3000)
     expect(run(s, tick(9000)).s.undoLeftMs).toBe(0)
+  })
+
+  it('swipe pages a long reply on SENDING, tap still undoes', () => {
+    const preview = Array.from({ length: 100 }, (_, i) => `word${i}`)
+      .join(' ')
+      .slice(0, 600)
+    const upd = (over: Partial<Card>): AppEvent =>
+      srv({ type: 'card.update', payload: card('1', { preview, ...over }) })
+    const reads = Array.from({ length: 20 }, () => g('swipe_down'))
+    const s = run(
+      open(1),
+      upd({}),
+      tick(APPROVE_GUARD_MS),
+      ...reads,
+      g('tap'),
+      upd({ status: 'approved', undo_ms: 5000 }),
+    ).s
+    expect(s.screen).toBe('sending')
+    expect(replyPageOf(s)).toBe(0)
+    const last = replyPages(card('1', { preview }), SEND_LINES).length - 1
+    expect(last).toBeGreaterThan(0)
+    const p1 = run(s, g('swipe_down'))
+    expect([p1.s.screen, replyPageOf(p1.s), p1.s.undoing, p1.fx]).toEqual(['sending', 1, false, []])
+    expect(replyPageOf(run(p1.s, g('swipe_up')).s)).toBe(0)
+    expect(replyPageOf(run(s, g('swipe_up')).s)).toBe(0)
+    expect(replyPageOf(run(s, ...reads).s)).toBe(last)
+    expect(decides(run(p1.s, g('tap')).fx)).toEqual([
+      { kind: 'decide', cardId: '1', decision: 'undo', version: 1 },
+    ])
   })
 
   for (const gesture of ['tap', 'double_tap'] as const)

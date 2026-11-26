@@ -31,6 +31,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'done.sentTo': ['Alina'],
   'done.event': ['Sat 16:30'],
   'sending.to': ['Alina'],
+  'sending.toPage': ['Alina', 2, 3],
   'sending.countdown': [5],
   'failed.reason': ['Telegram is down'],
   'pairing.open': ['nod.example.com/pair'],
