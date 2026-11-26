@@ -173,7 +173,7 @@ def build_inbox_tools(
                 "properties": {"limit": {"type": "integer", "description": "1-30, default 30"}},
             },
             read_chat,
-            step=f"reading chat with {inp.chat_title}",
+            step="read_chat",
         ),
         Tool(
             "my_style",
@@ -181,7 +181,7 @@ def build_inbox_tools(
             "The user's recent own messages in this chat (JSON list), to copy their writing style.",
             no_args,
             my_style,
-            step="matching your style",
+            step="my_style",
         ),
         Tool("now", "read", "Current date, time and time zone of the user.", no_args, now_tool),
         Tool(
@@ -194,7 +194,7 @@ def build_inbox_tools(
                 "required": ["text"],
             },
             propose_reply,
-            step="drafting reply",
+            step="draft_reply",
         ),
     ]
 

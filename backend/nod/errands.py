@@ -34,6 +34,7 @@ from nod.agent.errands import (
 )
 from nod.agent.inbox import SeriesItem
 from nod.agent.runtime import AgentError
+from nod.agent.steps import step_hook
 from nod.agent.triage import VoiceRoute
 from nod.chat_policy import allowed
 from nod.executor import ExecResult
@@ -249,7 +250,7 @@ class Errands:
     async def reword(self, item_id: str, instruction: str) -> None:
         """ "Offer Sunday": the user's spoken instruction inside the errand (F7-4)."""
         e = await self.store.get(item_id)
-        if e is None or self.hub.agent == "paused":
+        if e is None:
             return
         async with self._lock(e.chat_id):
             inp = ErrandInput(
@@ -279,9 +280,11 @@ class Errands:
         editing: Card | None = None
         if item.card_id and (editing := await self.hub.queue.begin_edit(item.card_id)):
             await self.hub.card_update(editing)
+        cid = editing.id if editing else str(ULID())
         try:
-            out = await self._agent.run(inp)
-            made = await self._apply(e, item, inp, out, source, editing)
+            hook = step_hook(self.hub.agent_step, cid, self._s.ui_lang)
+            out = await self._agent.run(inp, hook)
+            made = await self._apply(e, item, inp, out, source, editing, cid)
         except BaseException as exc:  # the card must never stay thinking
             if editing and (back := await self.hub.queue.cancel_edit(editing.id, self.hub.now())):
                 await self.hub.card_update(back)
@@ -320,6 +323,7 @@ class Errands:
         out: ErrandOutcome,
         source: Any,
         editing: Card | None,
+        cid: str,
     ) -> bool:
         now = self.hub.now()
         f = self._fields(item, out.patch)
@@ -352,7 +356,6 @@ class Errands:
             if card is not None:
                 await self.hub.card_update(card)
         else:
-            cid = str(ULID())
             card = await self.hub.queue.create(
                 Card.model_validate(
                     {
@@ -490,11 +493,15 @@ class Errands:
             if room <= 0:
                 break
             async with self._lock(e.chat_id):
+                # re-checked under the lock: a tap or another tick may have got here first
+                room = self._s.nudges_per_day - await self.store.nudges_on(day)
+                fresh = {x.item_id for x in await self.store.silent_since(before)}
+                if room <= 0 or e.item_id not in fresh:
+                    continue
                 # marked first: a failing run must not fire again on every tick
                 await self.store.mark_nudged(e.item_id, now)
                 made = await self._propose(
                     e, ErrandInput(e.chat_id, e.chat_title, e.goal, "silence"), "proactive"
                 )
-            if made:
-                await self.store.count_nudge(day)
-                room -= 1
+                if made:
+                    await self.store.count_nudge(day)

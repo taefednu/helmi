@@ -170,6 +170,7 @@ class Hub:
         self.agent_voice: Callable[[str, bytes], Awaitable[None]] | None = None
         self.executed: Callable[[str, ExecResult], Awaitable[None]] | None = None
         self.tick: Callable[[], Awaitable[None]] | None = None
+        self._tick_task: asyncio.Task[None] | None = None
         # live: item.act (tap on an item without a card); False = nothing to start
         self.item_act: Callable[[str], Awaitable[bool]] | None = None
         # live: a card ended without a send (skipped, expired, cleared): its item goes on waiting
@@ -300,10 +301,11 @@ class Hub:
         await self.push_status()
 
     # ── background work ──────────────────────────────────────────────────
-    def spawn(self, coro: Coroutine[Any, Any, None]) -> None:
+    def spawn(self, coro: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
         t = asyncio.create_task(coro)
         self._tasks.add(t)
         t.add_done_callback(self._tasks.discard)
+        return t
 
     async def close(self) -> None:
         for t in self._timers.values():  # a sleeping window must not delay (or trigger) a send
@@ -316,8 +318,9 @@ class Hub:
             await self.card_update(c)
             await self._forget_missed(c)
         await self.run_due()  # safety net if a window timer was lost
-        if self.tick is not None:
-            self.spawn(self._tick(self.tick))  # a slow agent run must not stall the expiry loop
+        if self.tick is not None and (self._tick_task is None or self._tick_task.done()):
+            # background: a slow agent run must not stall the expiry loop; one at a time
+            self._tick_task = self.spawn(self._tick(self.tick))
 
     async def _tick(self, tick: Callable[[], Awaitable[None]]) -> None:
         try:

@@ -249,7 +249,7 @@ def build_errand_tools(
             "(ISO 8601 with offset). Free time is what is not listed.",
             free,
             free_busy,
-            step="checking your calendar",
+            step="calendar",
         ),
         Tool(
             "propose_message",
@@ -258,7 +258,7 @@ def build_errand_tools(
             "errand. Nothing is sent until the user approves.",
             {"type": "object", "properties": {"text": {"type": s}}, "required": ["text"]},
             propose_message,
-            step="drafting message",
+            step="draft_message",
         ),
         Tool(
             "propose_event",
@@ -266,7 +266,7 @@ def build_errand_tools(
             "Propose a calendar event. Nothing is created until the user approves.",
             ev,
             propose_event,
-            step="planning the event",
+            step="plan_event",
         ),
         # kind "read": it only fills the local patch (no outside effect)
         Tool(

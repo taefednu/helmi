@@ -151,3 +151,46 @@ async def test_expire_once_does_not_wait_for_the_tick(make: Any) -> None:
     await asyncio.wait_for(started.wait(), 1)
     assert not gate.is_set()
     gate.set()
+
+
+async def test_ticks_are_single_flight(make: Any) -> None:
+    env: Env = await make()
+    gate = asyncio.Event()
+    calls: list[int] = []
+
+    async def slow() -> None:
+        calls.append(1)
+        await gate.wait()
+
+    env.hub.tick = slow
+    await env.hub.expire_once()
+    await env.hub.expire_once()  # the first tick is still running
+    await asyncio.sleep(0)
+    assert calls == [1]
+    gate.set()
+
+
+async def test_concurrent_ticks_keep_the_daily_cap(make: Any) -> None:
+    env: Env = await make(*nudge_script(3), NOD_NUDGES_PER_DAY=1)
+    await env.waiting(3, T0)
+    env.clock.t = T0 + timedelta(hours=25)
+    await asyncio.gather(*(env.errands.tick() for _ in range(3)))
+    assert len(await env.hub.queue.active()) == 1
+    assert await env.errands.store.nudges_on("2026-11-27") == 1
+
+
+async def test_errand_run_broadcasts_agent_steps_in_ui_lang(make: Any) -> None:
+    env: Env = await make(*first_message())
+    await env.errands.start(ROUTE)
+    steps = [f["payload"]["text"] for f in env.ws.frames if f["type"] == "agent.step"]
+    assert steps == ["Drafting a message"]
+    cid = (await env.item()).card_id
+    assert [f["payload"]["card_id"] for f in env.ws.frames if f["type"] == "agent.step"] == [cid]
+
+
+def test_step_text_follows_language_and_fits() -> None:
+    from nod.agent.steps import step_text
+
+    assert step_text("ru", "calendar") == "Смотрю календарь"
+    assert step_text("en", "some long unknown phrase that goes past the budget").endswith("…")
+    assert utf16_len(step_text("en", "x" * 99)) <= 32

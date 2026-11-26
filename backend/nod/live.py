@@ -31,6 +31,7 @@ from nod.agent.inbox import (
     SeriesItem,
 )
 from nod.agent.runtime import AgentError, AgentRuntime, Image
+from nod.agent.steps import step_hook
 from nod.agent.triage import TriageResult, VoiceRoute
 from nod.chat_policy import allowed
 from nod.errands import Errands
@@ -418,7 +419,7 @@ class LiveIngest:
                 log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
         cid = str(ULID())
         try:
-            draft = await self._agent.run(inp)  # no step hook: the glasses stay quiet
+            draft = await self._agent.run(inp)  # no THINKING for an incoming series: no steps
             if draft is None or not draft.actions:
                 log.info("agent chat=%s proposed nothing", s.chat_id)
                 return
@@ -571,7 +572,10 @@ class LiveIngest:
                         )
                 except TimeoutError:
                     raise PhotoUnavailable from None
-                draft = await self._agent.run(ref.inp, images=[Image(PHOTO_MEDIA_TYPE, data)])
+                hook = step_hook(self.hub.agent_step, card_id, self.hub.settings.ui_lang)
+                draft = await self._agent.run(
+                    ref.inp, hook, images=[Image(PHOTO_MEDIA_TYPE, data)]
+                )
                 del data
                 if draft is None or not draft.actions:
                     raise AgentError("no_draft")
