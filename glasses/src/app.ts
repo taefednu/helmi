@@ -42,6 +42,9 @@ export function createApp(deps: AppDeps) {
           void dispatch({ kind: 'item_act_failed', itemId: fx.itemId })
         })
         break
+      case 'item_dismiss':
+        api.itemDismiss(fx.itemId).catch((e: unknown) => logFail('item dismiss failed', e))
+        break
       case 'fetch_receipt':
         api
           .receipt(fx.id)

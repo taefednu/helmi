@@ -34,6 +34,8 @@ export interface NodApi {
   clearQueue(): Promise<void>
   /** S7 ▶ у дела без карточки («Напомнить им сейчас?»): бэкенд готовит карточку, ответ — item.upsert. */
   itemAct(itemId: string): Promise<void>
+  /** S7 заметка агента, тап «Понял»: бэкенд закрывает дело (done), ответ — item.upsert. */
+  itemDismiss(itemId: string): Promise<void>
   /** Чек «что ушло» (S8): GET /api/receipts/{id}; нет такого (404) → отказ. */
   receipt(id: string): Promise<Receipt>
   /** Helmi на переднем плане / нет: пока true, бот не шлёт уведомления. Уходит и после каждого hello. */

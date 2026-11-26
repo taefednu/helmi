@@ -76,6 +76,7 @@ describe('contract fixtures', () => {
       'item.upsert',
       'client.state',
       'item.act',
+      'item.dismiss',
       'agent.draft',
       'agent.created',
       'agent.edited',

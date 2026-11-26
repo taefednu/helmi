@@ -547,6 +547,10 @@ function retry(s: AppState, card: CardT, fx: Effect[], origin: 'card' | 'item'):
   }
 }
 
+/** Заметка: дело ждёт пользователя, но тапнуть нечего (ни карточки, ни вопроса агента). */
+export const isNote = (it: ItemT): boolean =>
+  it.state === 'needs_you' && it.card_id === undefined && it.ask === undefined
+
 /** Тап по действию на S7: чек, подтверждение карточки дела или повтор; иначе делать нечего. */
 function itemAct(s: AppState, fx: Effect[]): AppState {
   const it = currentItem(s)
@@ -572,6 +576,11 @@ function itemAct(s: AppState, fx: Effect[]): AppState {
   if (remind && it.ask !== undefined) {
     fx.push({ kind: 'item_act', itemId: it.id })
     return { ...go(s, 'thinking'), steps: [], actingItem: it.id }
+  }
+  // Заметка агента (позвал пользователя): ни карточки, ни вопроса — тап «Понял» закрывает дело, ничего не уходит.
+  if (isNote(it)) {
+    fx.push({ kind: 'item_dismiss', itemId: it.id })
+    return { ...go(s, 'agent'), itemId: null }
   }
   return { ...s, acted: true }
 }

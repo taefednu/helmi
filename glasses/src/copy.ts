@@ -221,6 +221,8 @@ const en = {
       list: 'Tap — open · Hold — tell the agent',
       act: 'Tap — yes · Hold — say it differently',
       back: 'Double tap — back',
+      /** Заметка агента без карточки и вопроса: тап закрывает. */
+      note: 'Tap — got it',
       /** Тап по действию, для которого на сервере нет карточки или действия. */
       unavailable: 'Not available yet',
     },
@@ -423,6 +425,7 @@ const ru: Copy = {
       list: 'Тап — открыть · Удерживай — сказать агенту',
       act: 'Тап — да · Удерживай — сказать иначе',
       back: 'Двойной тап — назад',
+      note: 'Тап — понял',
       unavailable: 'Пока недоступно',
     },
     prompter: {

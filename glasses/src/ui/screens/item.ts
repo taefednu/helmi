@@ -1,5 +1,11 @@
 import { copy } from '../../copy'
-import { currentItem, displayModeOf, promptChunks, type AppState } from '../../state/machine'
+import {
+  currentItem,
+  displayModeOf,
+  isNote,
+  promptChunks,
+  type AppState,
+} from '../../state/machine'
 import { iconOf, nameOf } from './agent'
 import { wrapLines } from '../reply'
 import type { PageSpec } from './page'
@@ -86,7 +92,9 @@ export function itemScreen(s: AppState): PageSpec {
     ? copy.agent.hint.unavailable
     : act !== '' && !done
       ? copy.agent.hint.act
-      : copy.agent.hint.back
+      : item && isNote(item)
+        ? copy.agent.hint.note
+        : copy.agent.hint.back
   return {
     menu: false,
     images: [{ id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s), tone: 'dim' }],
