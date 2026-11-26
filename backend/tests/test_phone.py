@@ -127,6 +127,16 @@ def test_link_page_needs_a_tunnel_address(tmp_path: Path) -> None:
         assert PUBLIC + "/m?k=" in c.get("/m/link", headers=LOCAL).text
 
 
+def test_write_from_a_foreign_origin_is_refused(tmp_path: Path) -> None:  # CSRF
+    with make(tmp_path) as c:
+        c.get(f"/m?k={issue(c)}")  # signed in
+        url = "/m/api/facts/x/confirm"
+        evil = c.post(url, headers={"Origin": "https://evil.example"})
+        assert evil.status_code == 403
+        assert c.post(url, headers={"Origin": PUBLIC}).status_code != 403  # same origin
+        assert c.post(url).status_code != 403  # no Origin header (not a browser form)
+
+
 def test_k_is_redacted_in_logs() -> None:
     rec = logging.LogRecord(
         "uvicorn.access", logging.INFO, "", 0, "GET /m?k=SECRET-1 HTTP/1.1", (), None
