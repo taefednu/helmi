@@ -96,7 +96,7 @@ interface Status {
 | `card.update` | `Card` | правка голосом, смена статуса |
 | `card.done` | `{ card_id, summary: string[] }` | исполнено, строки для экрана DONE |
 | `card.failed` | `{ card_id, error: string }` | короткая причина ≤80 |
-| `error` | `{ code, message }` | ошибка; `code` ∈ `stale_card`, `unknown_card`, `unknown_item`, `bad_request`, `unauthorized`, `internal` |
+| `error` | `{ code, message }` | ошибка; `code` ∈ `stale_card`, `unknown_card`, `unknown_item`, `bad_request`, `unauthorized`, `internal`; после `audio.end` без речи (тишина или расшифровка без букв) — `{code:'bad_request', message:'no_speech'}` |
 
 ## Клиент → сервер (WS)
 
