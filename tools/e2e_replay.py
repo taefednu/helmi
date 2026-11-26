@@ -4,7 +4,8 @@ Starts the backend (port 8799, temp DB), vite (5142) and the simulator (automati
 the scenario and checks GET /api/queue and /api/status after every step. Frames: tools/out/e2e/.
 Scenario: `--scenario cp-1|demo|<path>` or env NOD_REPLAY_SCENARIO (default demo = spec.md §7;
 cp-1 = roadmap CP1: series -> card -> send -> undo -> send, photo card, counter in IDLE;
-cp-2 = demo steps 1-3 of spec-v2 §4, file cp-2.<--lang>.jsonl, default en).
+cp-2 = demo steps 1-3 of spec-v2 §4, file cp-2.<--lang>.jsonl, default en;
+cp-3 = cp-2 plus step 4, the Amal deck promise).
 Run: `uv run --directory tools python e2e_replay.py --scenario cp-1` (outside the sandbox: the
 simulator and vite need ports and a display). demo ends with the backend killed (OFFLINE) and
 restarted (IDLE again). Everything it started is killed at the end, also on failure.
@@ -188,7 +189,7 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     f.report("console after restart: only expected offline noise", not bad, "; ".join(bad))
 
 
-def walk_cp2(r: Run, lang: str) -> None:
+def walk_cp2(r: Run, lang: str, left: int = 0) -> None:
     """R1: demo path steps 1-3 (spec-v2 §4). Navigation (tile order, one tap per screen) follows
     the S1/S6/S8 screens and is NOT yet verified against the simulator; the API checks are exact."""
     f = r.f
@@ -217,8 +218,30 @@ def walk_cp2(r: Run, lang: str) -> None:
     r.screen_after("errands_item_alina")
     f.send("click")  # S7 tap opens the errand card (the send itself is a second tap)
     r.screen_after("errands_card_alina")
-    r.approve("alina", lambda st, q: st["done_today"] == 2 and st["waiting"] == 0)
+    r.approve("alina", lambda st, q: st["done_today"] == 2 and st["waiting"] == left)
     r.screen_after("receipt_alina", settle=False)
+    bad = console_problems(f, {})
+    f.report("console has no errors or warnings", not bad, "; ".join(bad))
+
+
+def walk_cp3(r: Run, lang: str) -> None:
+    """Steps 1-3 as cp-2, then step 4: the promise item (Errands -> Amal deck -> card -> send)."""
+    walk_cp2(r, lang, left=1)  # cp-3 seeds the deck card: it waits through steps 1-3
+    f = r.f
+    f.settle(quiet_s=2.0)  # DONE leaves by itself (TIMERS.doneMs) to the Errands list
+    f.send("double_click")  # list -> tiles (one more would quit the app)
+    f.settle(quiet_s=1.0)
+    f.settle(quiet_s=1.0)
+    f.frame("home_tiles_deck", expect_change=False)  # the cursor stays on the Errands tile
+    f.send("click")
+    r.screen_after("errands_list_deck")  # the needs_you deck item sorts above the done Alina one
+    f.send("click")
+    r.screen_after("errands_item_deck")
+    f.send("click")  # S7 tap opens the card with the file link
+    r.screen_after("errands_card_deck")
+    # /api/queue has active cards only; the fake adapter is in-process: one send = one more done
+    r.approve("deck", lambda st, q: st["done_today"] == 3 and st["waiting"] == 0 and q == [])
+    r.screen_after("receipt_deck", settle=False)
     bad = console_problems(f, {})
     f.report("console has no errors or warnings", not bad, "; ".join(bad))
 
@@ -280,7 +303,7 @@ def walk_cp1(r: Run) -> None:
     f.report("console has no errors or warnings", not bad, "; ".join(bad))
 
 
-SCENARIOS = ("demo", "cp-1", "cp-2")  # cp-2: files cp-2.<lang>.jsonl
+SCENARIOS = ("demo", "cp-1", "cp-2", "cp-3")  # cp-2/cp-3: files <name>.<lang>.jsonl
 BRIDGE_MARK = "Bridge initialized"  # SDK log on every page load; "[nod] ready" only on the first
 SCREENS = ROOT / "glasses" / "e2e" / "__screens__"
 
@@ -360,7 +383,7 @@ def run(args: argparse.Namespace) -> int:
         old.unlink()
     name = args.scenario or os.environ.get("NOD_REPLAY_SCENARIO") or "demo"
     lang = args.lang
-    stem = f"{name}.{lang}" if name == "cp-2" else name
+    stem = f"{name}.{lang}" if name in ("cp-2", "cp-3") else name
     scen = Path(name) if name.endswith(".jsonl") else ROOT / "tools" / "replay" / f"{stem}.jsonl"
     if not scen.is_file() or (scen.stem.split(".")[0] not in SCENARIOS):
         print(f"FAIL unknown scenario {name} (known: {', '.join(SCENARIOS)})")
@@ -415,6 +438,8 @@ def run(args: argparse.Namespace) -> int:
             try:
                 if args.restart:
                     walk_restart(Run(f, args.time_scale))
+                elif scen.stem.startswith("cp-3"):
+                    walk_cp3(Run(f, args.time_scale), lang)
                 elif scen.stem.startswith("cp-2"):
                     walk_cp2(Run(f, args.time_scale), lang)
                 elif scen.stem == "demo":
@@ -440,7 +465,7 @@ def main() -> None:
     p.add_argument(
         "--scenario", help="demo | cp-1 | path to .jsonl (default: $NOD_REPLAY_SCENARIO)"
     )
-    p.add_argument("--lang", choices=("en", "ru"), default="en", help="cp-2 content + NOD_LANG")
+    p.add_argument("--lang", choices=("en", "ru"), default="en", help="cp-2/3 content + NOD_LANG")
     p.add_argument("--time-scale", type=float, default=1.0, help="NOD_REPLAY_TIME_SCALE")
     p.add_argument("--restart", action="store_true", help="F2-10: kill the plugin, cards remain")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # run the finally blocks
