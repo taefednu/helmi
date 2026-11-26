@@ -108,7 +108,11 @@ def main():
             g = compose(parts, layers, index, ROOT / 'assets/characters')
             tiles.append((' '.join(parts[l] for l in layers[:2]) + '\n' + ' '.join(parts[l] for l in layers[2:]),
                           tint(up(to_img(g), 96))))
-        sheet(tiles, 5, (130, 124)).save(out / 'parts-sheet.png')
+        sheet(tiles, 5, (130, 136)).save(out / 'parts-sheet.png')
+        default = {'head': 'round', 'mouth': 'smile', 'eyes': 'dots'}  # catalog: each part on a plain build
+        cat = [(f'{l}.{k}', tint(up(to_img(compose({**default, l: k}, layers, index, ROOT / 'assets/characters')), 64)))
+               for l in layers for k in sorted(index[l])]
+        sheet(cat, 10, (76, 82)).save(out / 'parts-catalog.png')
     print(f'{sum(len(f) for f in heroes.values())} frames, {len(heroes)} heroes -> {out}, {gl}')
 
 if __name__ == '__main__':
