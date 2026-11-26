@@ -3,8 +3,8 @@
 With an agent runtime, messages of one chat are buffered into a series (one thought): it closes
 after ``series_silence_seconds`` of quiet (typing counts as activity) or ``series_max_seconds``
 after the first message, goes through triage and the Inbox agent, and becomes ONE card per chat
-(a still-pending card is updated instead). Without a runtime (no Anthropic key) the phase-3
-template card stays as the fallback.
+(a still-pending card is updated instead). Without a runtime (no Anthropic key) no card is
+created and the status reports the AI as down.
 
 Every incoming message goes through ``chat_policy.allowed`` first. Voice audio stays in memory and
 is dropped after transcription. Logs carry ids, sizes and error type names only: never message
