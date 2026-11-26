@@ -8,6 +8,7 @@ import pytest
 from nod.settings import Settings
 from nod.stt import (
     GroqStt,
+    NoSpeech,
     OpenAIStt,
     SttError,
     _build,  # pyright: ignore[reportPrivateUsage]
@@ -81,7 +82,7 @@ async def test_timeout_and_empty_and_bad_json(monkeypatch: pytest.MonkeyPatch) -
     with pytest.raises(SttError, match="ReadTimeout"):
         await _stt(monkeypatch, "openai", httpx.MockTransport(boom)).transcribe(b"x", "a.wav")
     empty = httpx.MockTransport(lambda r: httpx.Response(200, json={"text": "  "}))
-    with pytest.raises(SttError, match="empty"):
+    with pytest.raises(NoSpeech, match="no speech"):
         await _stt(monkeypatch, "openai", empty).transcribe(b"x", "a.wav")
     bad = httpx.MockTransport(lambda r: httpx.Response(200, text="<html>"))
     with pytest.raises(SttError, match="bad response"):
@@ -142,3 +143,17 @@ async def test_one_retry_on_network_error_or_5xx(monkeypatch: pytest.MonkeyPatch
     with pytest.raises(SttError, match="503"):
         await _stt(monkeypatch, "groq", httpx.MockTransport(always_5xx)).transcribe(b"x", "a")
     assert len(calls) == 2  # exactly one retry, then the failure is surfaced
+
+
+@pytest.mark.parametrize("text", ["そのようにしました。", "...", "你好"])
+async def test_no_speech_transcripts_are_dropped(
+    monkeypatch: pytest.MonkeyPatch, text: str
+) -> None:
+    t = httpx.MockTransport(lambda r: httpx.Response(200, json={"text": text}))
+    with pytest.raises(NoSpeech):
+        await _stt(monkeypatch, "openai", t).transcribe(b"x", "a.wav")
+
+
+async def test_russian_phrase_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+    t = httpx.MockTransport(lambda r: httpx.Response(200, json={"text": "Напиши Алине, ok"}))
+    assert await _stt(monkeypatch, "openai", t).transcribe(b"x", "a.wav") == "Напиши Алине, ok"

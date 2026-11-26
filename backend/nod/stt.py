@@ -4,8 +4,11 @@ Audio is passed in memory and never stored (spec.md section 6). Logs carry sizes
 durations only, never the transcript.
 """
 
+import array
 import io
 import logging
+import math
+import re
 import time
 import wave
 from typing import Protocol
@@ -22,6 +25,27 @@ OPENAI_BASE = "https://api.openai.com/v1"
 
 class SttError(Exception):
     """Provider failed (network, auth, quota, timeout). Message must not contain audio text."""
+
+
+class NoSpeech(SttError):
+    """The audio held no speech (silence, or a transcript that is empty or in a foreign script)."""
+
+
+def pcm_rms(pcm: bytes) -> float:
+    """RMS of PCM s16le mono, in sample units."""
+    a = array.array("h", pcm[: len(pcm) // 2 * 2])
+    return math.sqrt(sum(x * x for x in a) / len(a)) if a else 0.0
+
+
+_LETTERS = re.compile("[a-zA-Z\u0430-\u044f\u0451\u0410-\u042f\u0401]")
+
+
+def is_speech(text: str, hint: str) -> bool:
+    """False for an empty or letterless transcript and, on a ru/en hint, for one with no Latin or
+    Cyrillic letter (STT on silence invents Japanese or Chinese). Other hints: any letter passes."""
+    if not any(c.isalpha() for c in text):
+        return False
+    return hint.lower() not in ("ru", "en") or _LETTERS.search(text) is not None
 
 
 class Stt(Protocol):
@@ -89,8 +113,8 @@ class _HttpStt:
             text = str(r.json()["text"]).strip()
         except (ValueError, KeyError, TypeError):
             raise SttError(f"{self.name}: bad response") from None
-        if not text:
-            raise SttError(f"{self.name}: empty transcript")
+        if not is_speech(text, self._language):
+            raise NoSpeech(f"{self.name}: no speech in transcript")
         return text
 
 

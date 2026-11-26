@@ -64,6 +64,7 @@ from nod.schemas import (
     client_event_adapter,
 )
 from nod.settings import Settings
+from nod.stt import NoSpeech
 
 log = logging.getLogger(__name__)
 
@@ -954,7 +955,10 @@ class Hub:
             if a.purpose == "edit" and a.card_id is not None:
                 if card := await self.queue.cancel_edit(a.card_id, self.now()):
                     await self.card_update(card)
-            await conn.error("internal", "voice failed")
+            if isinstance(e, NoSpeech):  # glasses show their generic failure line
+                await conn.error("bad_request", "no_speech")
+            else:
+                await conn.error("internal", "voice failed")
 
 
 def _bearer(header: str | None) -> str | None:

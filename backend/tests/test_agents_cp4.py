@@ -683,7 +683,7 @@ def test_voice_edit_rewrites_the_agent_redrafts_the_card_and_rolls_back(
             {"type": "audio.start",
              "payload": {"purpose": "command", "context": aid, "sample_rate": 16000}}
         )  # fmt: skip
-        ws.send_bytes(b"\0" * 640)
+        ws.send_bytes(b"\x00\x20" * 320)  # loud: silence is dropped
         ws.send_json({"type": "audio.end", "payload": {}})
         frames = frames_until(ws, "agent.edited")
         assert not any(f["type"] == "card.update" for f in frames)  # edited does not wait (#6)
@@ -744,7 +744,7 @@ def test_voice_at_home_gives_a_draft_and_a_tap_creates_the_agent(
             {"type": "audio.start",
              "payload": {"purpose": "command", "context": "home", "sample_rate": 16000}}
         )  # fmt: skip
-        ws.send_bytes(b"\0" * 640)
+        ws.send_bytes(b"\x00\x20" * 320)  # loud: silence is dropped
         ws.send_json({"type": "audio.end", "payload": {}})
         d = frames_until(ws, "agent.draft")[-1]["payload"]
         assert d["spec"]["name"] == "Клиенты" and d["assumed"] == ["scope"]
@@ -967,7 +967,7 @@ def test_a_taken_name_keeps_the_draft_for_a_retry(make_series: Callable[..., Ser
             {"type": "audio.start",
              "payload": {"purpose": "command", "context": "home", "sample_rate": 16000}}
         )  # fmt: skip
-        ws.send_bytes(b"\0" * 640)
+        ws.send_bytes(b"\x00\x20" * 320)  # loud: silence is dropped
         ws.send_json({"type": "audio.end", "payload": {}})
         d = frames_until(ws, "agent.draft")[-1]["payload"]
         for _ in range(2):  # the second tap must still find the draft

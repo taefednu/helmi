@@ -136,6 +136,9 @@ class Settings(BaseSettings):
     stt_model_openai: str = Field("gpt-4o-transcribe", validation_alias="STT_MODEL_OPENAI")
     stt_timeout_seconds: float = Field(30.0, validation_alias="STT_TIMEOUT_SECONDS")
     stt_language_hint: str = Field("ru", validation_alias="STT_LANGUAGE_HINT")
+    # Glasses PCM quieter than this RMS (s16 units, max 32768) is silence: not sent to STT,
+    # which invents words on silence. Room noise is ~50-150, speech is ~1000+.
+    voice_min_rms: float = Field(200.0, validation_alias="NOD_VOICE_MIN_RMS")
 
     # OAuth client of type "Web application" (docs/product/setup-google.md); both in backend/.env.
     google_client_id: str = Field("", validation_alias="GOOGLE_CLIENT_ID")

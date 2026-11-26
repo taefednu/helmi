@@ -38,6 +38,9 @@ class FakeStt:
         return self.text
 
 
+LOUD = b"\x00\x20" * 320  # s16 samples of 8192: well above the silence threshold
+
+
 async def _no() -> bool:
     return False
 
@@ -239,7 +242,7 @@ def test_glasses_voice_command_and_edit(make_env: Callable[..., Env]) -> None:
         ws.send_json(
             {"type": "audio.start", "payload": {"purpose": "command", "sample_rate": 16000}}
         )
-        ws.send_bytes(b"\0" * 640)
+        ws.send_bytes(LOUD)
         ws.send_json({"type": "audio.end", "payload": {}})
         card = frames_until(ws, "card.new")[-1]["payload"]
         assert card["source"] == "command" and card["actions"] == []
@@ -256,11 +259,27 @@ def test_glasses_voice_command_and_edit(make_env: Callable[..., Env]) -> None:
                 "payload": {"purpose": "edit", "card_id": target["id"], "sample_rate": 16000},
             }
         )
+        ws.send_bytes(LOUD)
         ws.send_json({"type": "audio.end", "payload": {}})
         frames_until(ws, "card.update")  # thinking
         new = frames_until(ws, "card.update")[-1]["payload"]
     assert new["status"] == "pending" and new["preview"] == "sure, 5 pm works"
     assert new["actions"][0]["text"] == "sure, 5 pm works"  # what is sent is what was shown
+
+
+def test_silent_audio_skips_stt_and_makes_no_card(make_env: Callable[..., Env]) -> None:
+    stt = FakeStt("そのようにしました。")
+    env = make_env(stt)
+    with env.ws() as ws:
+        ws.receive_json()
+        ws.send_json(
+            {"type": "audio.start", "payload": {"purpose": "command", "sample_rate": 16000}}
+        )
+        ws.send_bytes(b"\0" * 121_644)
+        ws.send_json({"type": "audio.end", "payload": {}})
+        err = frames_until(ws, "error")[-1]["payload"]
+    assert (err["code"], err["message"]) == ("bad_request", "no_speech")
+    assert stt.calls == [] and env.queue() == []
 
 
 def test_voice_failure_reports_error_and_restores_the_edited_card(

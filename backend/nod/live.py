@@ -52,7 +52,7 @@ from nod.schemas import (
     TgSendMessage,
 )
 from nod.settings import Settings
-from nod.stt import Stt, SttError, pcm_to_wav
+from nod.stt import NoSpeech, Stt, SttError, pcm_rms, pcm_to_wav
 from nod.style import style_samples
 
 log = logging.getLogger(__name__)
@@ -846,9 +846,9 @@ class LiveIngest:
     async def _transcribe(self, pcm: bytes) -> str:
         if self.stt is None:
             raise SttError("STT not configured")
+        if pcm_rms(pcm) < self.hub.settings.voice_min_rms:
+            raise NoSpeech("silence")  # no STT call: it would invent a phrase
         text = (await self.stt.transcribe(pcm_to_wav(pcm), "voice.wav")).strip()
-        if not text:
-            raise SttError("empty transcript")
         return text
 
     async def voice(self, purpose: Purpose, card_id: str | None, pcm: bytes) -> None:
