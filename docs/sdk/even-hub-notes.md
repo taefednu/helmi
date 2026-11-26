@@ -90,7 +90,7 @@ iOS: WebView живёт. Android: может быть выгружен — па�
 }
 ```
 
-`package_id`: сегменты с маленькой буквы, только буквы и цифры, без дефисов. `name` ≤ 20 символов. Упаковка: `npm run build && evenhub pack app.json dist -o nod.ehpk --sdk-ver 0.0.14`.
+`package_id`: сегменты с маленькой буквы, только буквы и цифры, без дефисов. `name` ≤ 20 символов. Упаковка: `npm run build && evenhub pack app.json dist -o nod.ehpk --sdk-ver 0.0.14`. ⚠️ ПОПРАВКА (26.11.2026): установлен SDK 0.0.16, поэтому `--sdk-ver 0.0.16`; готовый скрипт — `pnpm -C glasses run pack` (именно `run`: голый `pnpm pack` — встроенная команда pnpm), файл `glasses/helmi.ehpk`. Без сети CLI берёт встроенную таблицу (SDK 0.0.16 → min_app_version 2.2.10).
 
 ## Симулятор
 
