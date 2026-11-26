@@ -196,6 +196,12 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
         f'<button class="ghost" data-back="{escape(h["id"])}">{x["rollback"]}</button></div>'
         for h in d["history"]
     )
+    errands = "".join(
+        f'<div class="card"><b>{escape(i["title"])}</b><br><small class="dim">'
+        f"{x['st_' + str(i['state'])]} · {escape(str(i['updated_at'])[:16].replace('T', ' '))}"
+        "</small></div>"
+        for i in d.get("recent_items", [])
+    )
     seg = "".join(
         f'<button class="seg{" on" if m == mode else ""}" data-mode="{m}" '
         f'aria-pressed="{str(m == mode).lower()}">{x["mode_" + m]}</button>'
@@ -225,6 +231,8 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
         f'<button class="ghost" id="radd">{x["rule_add"]}</button>'
         f"<h2>{x['h_hist']}</h2>"
         + (hist or f'<p class="dim">{x["hist_none"]}</p>')
+        + f"<h2>{x['h_items']}</h2>"
+        + (errands or f'<p class="dim">{x["items_none"]}</p>')
         + f'<h2>{x["h_look"]}</h2><div class="segs">{seg}</div>'
         f'<div class="preview pre">{escape(x["pv_" + mode])}</div>'
         f"<h2>{x['h_access']}</h2>{access}"

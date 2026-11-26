@@ -1,10 +1,13 @@
 """F16: the phone's exclusions list and pause switch (``/m/api``)."""
 
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from typing import cast
 
 from nod.adapters.tg_client import Dialog
 from nod.gateway import Hub
 from nod.phone import require_phone
+from nod.schemas import Item
 from tests.test_live import msg
 from tests.test_series import Series
 from tests.test_series import make_series as make_series  # fixture re-export
@@ -120,3 +123,25 @@ def test_unmarked_id_rule_shows_as_allowed(make_series: Callable[..., Series]) -
     s.tg.all_dialogs = [Dialog("-100500", "Team", "group")]
     assert s.client.get("/m/api/chats").json()[0]["rule"] == "allow"
     assert _read(s, "-100500", ())  # shown on <=> read
+
+
+def test_agent_detail_lists_the_last_ten_errands_newest_first(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    hub: Hub = s.client.app.state.hub  # type: ignore[attr-defined]
+    assert s.client.get("/m/api/agents/inbox").json()["recent_items"] == []
+    for n in range(12):
+        item = Item.model_validate(
+            {
+                "id": f"i{n:02}", "agent_id": "inbox", "title": f"Errand {n}", "line": "l",
+                "state": "done", "was": "w", "now": "n",
+                "updated_at": datetime(2026, 11, 26, 9, n, tzinfo=UTC),
+            }
+        )  # fmt: skip
+        up = cast(Callable[[Item], Awaitable[None]], hub.items.upsert)  # pyright: ignore[reportUnknownMemberType]
+        s.client.portal.call(up, item)  # pyright: ignore[reportOptionalMemberAccess]
+    rows = s.client.get("/m/api/agents/inbox").json()["recent_items"]
+    assert [r["title"] for r in rows] == [f"Errand {n}" for n in range(11, 1, -1)]
+    assert set(rows[0]) == {"title", "state", "updated_at"}  # no chat text
