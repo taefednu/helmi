@@ -119,7 +119,7 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
       ]
     case 'catch_up':
       return [
-        { kind: 'queue', queue: [s.catchUp] },
+        { kind: 'queue', queue: [s.catchUp, ...s.catchUpReview] },
         { kind: 'gesture', gesture: 'tap' }, // открыть карточку
       ]
     case 'home':

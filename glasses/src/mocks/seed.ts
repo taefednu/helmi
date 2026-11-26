@@ -275,16 +275,19 @@ export function seed(now: Date = clockNow()) {
     integrations: { telegram: 'ok', calendar: 'ok', stt: 'ok' },
   }
 
+  /** Что откроется после тапа по «Разобрать?»: сервер читает пропущенное и присылает эти карточки. */
+  const catchUpReview = queue.slice(0, 7)
+
   /** Resume после паузы (решение 26.11): карточка «Пока был на паузе…», без действий. */
   const catchUp: Card = {
     ...base,
     source: 'catch_up',
     id: 'seed-catch-up',
-    created_at: ago(0),
+    created_at: ago(60), // старше пришедших за паузу: в очереди стоит первой
     from: 'Helmi',
     gist: pick(
-      'Пока «Входящие» были на паузе, пришло 7 сообщений.',
-      'While Inbox was paused, 7 messages came in.',
+      `Пока «Входящие» были на паузе, пришло ${catchUpReview.length} сообщений.`,
+      `While Inbox was paused, ${catchUpReview.length} messages came in.`,
     ),
     proposal: pick('Разобрать их?', 'Go through them?'),
     preview: pick(
@@ -299,6 +302,7 @@ export function seed(now: Date = clockNow()) {
     queue,
     commands,
     catchUp,
+    catchUpReview,
     status,
     incomingSteps: pick(
       ['читаю чат', 'смотрю календарь', 'пишу ответ'],

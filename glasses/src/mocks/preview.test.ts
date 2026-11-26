@@ -61,6 +61,15 @@ describe('preview', () => {
     expect(s.status.incoming).toBe(1)
     expect(s.status.incoming_from).toBeTruthy()
   })
+  it('catch_up: the count on S15 equals the cards the tap opens (not an empty home)', () => {
+    let s = run('catch_up')
+    const n = Number(/\d+/.exec(s.queue.find((c) => c.source === 'catch_up')?.gist ?? '')?.[0])
+    expect(n).toBeGreaterThan(0)
+    s = reduce({ ...s, guardMs: 1e6 }, { kind: 'gesture', gesture: 'tap' }).state
+    expect(s.screen).toBe('card')
+    expect(s.queue.filter((c) => c.source !== 'catch_up' && c.status === 'pending')).toHaveLength(n)
+    expect(s.cardId).not.toBeNull()
+  })
   it('catch_up is the CARD screen: no recipient line, no actions', () => {
     const s = run('catch_up')
     expect(s.screen).toBe('card')
