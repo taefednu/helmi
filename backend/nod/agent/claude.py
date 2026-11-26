@@ -35,8 +35,9 @@ FINISH_SPEC: dict[str, Any] = {
     "name": FINISH_TOOL,
     "description": (
         "Finish. Call it once, in the same turn as propose_reply (or alone when there is "
-        "nothing to propose). gist: what the incoming message is about, in English, short. "
-        "proposal: your suggestion as a verb phrase in English, short (e.g. 'Reply: yes')."
+        "nothing to propose). gist: what the incoming message is about, short. proposal: your "
+        "suggestion as a verb phrase, short (e.g. 'Reply: yes'). Both in the interface language "
+        "named in the system prompt."
     ),
     "input_schema": {
         "type": "object",

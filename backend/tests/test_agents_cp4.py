@@ -393,6 +393,21 @@ async def test_the_inbox_has_no_call_user_and_a_custom_run_gets_the_note() -> No
 
 
 # tz: F11-5
+@pytest.mark.parametrize("agent_id", ["inbox", "a1"])
+async def test_the_agent_prompt_names_the_interface_language(agent_id: str) -> None:
+    inp = series("hi")
+    for lang, who in (("ru", "Russian"), ("en", "English")):
+        c = FakeClient(reply(use("finish", "t", gist="", proposal="")))
+        st = Settings(NOD_LANG=lang)  # type: ignore[call-arg]
+        await InboxAgent(ClaudeRuntime(c, "m"), FakeReader(), st, lambda: NOW).run(  # type: ignore[arg-type]
+            inp, agent_id=agent_id
+        )
+        system = c.messages.calls[0]["system"][0]["text"]
+        assert f"Interface language: {who}" in system
+        assert "written in English" not in system  # the old hardcoded language is gone
+
+
+# tz: F11-5
 def test_a_scope_that_does_not_fit_leaves_the_message_to_the_inbox(
     make_series: Callable[..., Series],
 ) -> None:

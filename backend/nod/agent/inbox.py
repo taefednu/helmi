@@ -101,12 +101,14 @@ partial recap reads as a mistake.
 reply.
 - The reply text is shown to the user exactly as it will be sent and is never cut. Make it as \
 long as the conversation needs, no longer (propose_reply accepts at most {PREVIEW_MAX} characters).
-- gist and proposal are for a small screen and are written in English, short. gist says what \
-the incoming message is about; proposal is a verb phrase (for example "Reply: yes"). Describe \
-emoji in words in gist. gist keeps every key point of the incoming message (what, when, where, \
-what to take or buy): shorten the words, not the points. If it does not fit in 90 characters, \
-keep the most important points: what, when, where. A date or deadline matters more than details: \
-never drop it. If finish is rejected as too long, shorten the words and call it again.
+- gist and proposal are for a small screen and are written in the interface language named at \
+the end of this prompt, short. gist says what the incoming message is about; proposal is a \
+verb phrase (for example "Reply: yes"). Describe emoji in words in gist. \
+gist keeps every key point of the incoming message (what, when, \
+where, what to take or buy): shorten the words, not the points. If it does not fit in 90 \
+characters, keep the most important points: what, when, where. A date or deadline \
+matters more than details: never drop it. If finish is rejected as too long, shorten the \
+words and call it again.
 - A photo you have not seen: if the right reply depends on what is in the photo, do not ask about \
 it ("which perfume?", "what is that?") and do not guess. Propose a neutral short reply that holds \
 without the image (for example that the user will look later), and write "photo not viewed" in gist.
@@ -125,6 +127,15 @@ You also have call_user. When the case matches <when_to_call> above, or the stan
 to hand it to the user, call call_user with a one-line reason (at most 46 characters, in the \
 language of the user's interface) and then call finish alone, without propose_reply: the user \
 reads your note. Never draft a reply to such a case."""
+
+
+def interface_line(lang: str) -> str:
+    """The language of what the user reads on the glasses: gist, proposal, the call_user note."""
+    who = "Russian" if lang == "ru" else "English"
+    return (
+        f"\n\nInterface language: {who}. gist, proposal and the call_user reason are written in "
+        "it; the reply text itself follows the language of the chat."
+    )
 
 
 def build_inbox_tools(
@@ -275,7 +286,10 @@ class InboxAgent:
         custom = agent_id != "inbox"
         called: list[str] = []
         draft = await self._runtime.run(
-            system=INBOX_SYSTEM + extra + (CALL_USER_LINE if custom else ""),
+            system=INBOX_SYSTEM
+            + extra
+            + (CALL_USER_LINE if custom else "")
+            + interface_line(s.ui_lang),
             user=render_series(inp),
             tools=[
                 *build_inbox_tools(
