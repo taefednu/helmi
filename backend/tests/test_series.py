@@ -111,7 +111,7 @@ def make_series(
         app = create_app(
             s,
             now,
-            ingest_factory=lambda hub: LiveIngest(hub, stt, rt, triage_fn, clock, run_loop),
+            ingest_factory=lambda hub: LiveIngest(hub, stt, rt, triage_fn, None, clock, run_loop),
             tg_client=None if no_tg else tg,
         )
         c = TestClient(app, base_url="http://localhost:8787", client=("127.0.0.1", 50000))

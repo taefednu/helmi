@@ -19,14 +19,14 @@ from nod.adapters.tg_client import TelethonClient, TgClient
 from nod.agent.claude import ClaudeRuntime, make_client
 from nod.agent.inbox import InboxInput
 from nod.agent.runtime import AgentRuntime
-from nod.agent.triage import TriageResult, triage
+from nod.agent.triage import TriageResult, VoiceRoute, route_voice, triage
 from nod.bot import Bot
 from nod.db import open_db
 from nod.executor import Ports
 from nod.gateway import Clock, Cors204, Hub, install_log_redaction, register
 from nod.google_auth import GoogleTokens, build_google_router
 from nod.ingest import Ingest
-from nod.live import LiveIngest, Triage
+from nod.live import LiveIngest, Route, Triage
 from nod.notify import Notifier
 from nod.queue import Queue
 from nod.replay import ReplayIngest, load_scenario
@@ -88,18 +88,23 @@ def build_ports(
     )
 
 
-def _brain(settings: Settings) -> tuple[AgentRuntime | None, Triage | None]:
+def _brain(settings: Settings) -> tuple[AgentRuntime | None, Triage | None, Route | None]:
     """Claude engine and triage; without an Anthropic key: no engine, no cards from messages."""
     key = settings.anthropic_api_key.get_secret_value()
     if not key:
         log.warning("no ANTHROPIC_API_KEY: the AI is not connected, no cards from messages")
-        return None, None
+        return None, None, None
     client = make_client(key)
 
     async def run_triage(inp: InboxInput) -> TriageResult:
         return await triage(client, settings.triage_model, inp, settings.triage_timeout_seconds)
 
-    return ClaudeRuntime(client, settings.agent_model), run_triage
+    async def run_route(text: str) -> VoiceRoute:
+        return await route_voice(
+            client, settings.triage_model, text, settings.triage_timeout_seconds
+        )
+
+    return ClaudeRuntime(client, settings.agent_model), run_triage, run_route
 
 
 def create_app(

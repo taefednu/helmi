@@ -22,6 +22,7 @@ from ulid import ULID
 
 from nod import display
 from nod.adapters.tg_client import IncomingMessage, PhotoUnavailable, RecentMessage, TgClient
+from nod.agent.errands import ErrandsAgent
 from nod.agent.inbox import (
     READ_CHAT_MAX,
     ChatMessage,
@@ -30,8 +31,9 @@ from nod.agent.inbox import (
     SeriesItem,
 )
 from nod.agent.runtime import AgentError, AgentRuntime, Image
-from nod.agent.triage import TriageResult
+from nod.agent.triage import TriageResult, VoiceRoute
 from nod.chat_policy import allowed
+from nod.errands import Errands
 from nod.gateway import Hub
 from nod.ingest import Purpose
 from nod.schemas import Action, Card, TgSendMessage
@@ -47,6 +49,7 @@ FROM_MAX, GIST_MAX = 24, 90  # Card budgets
 ERROR_MAX = 40  # card.failed error budget
 AGENT_FAILED = "Agent: {code}"  # code is short and never carries chat text
 Triage = Callable[[InboxInput], Awaitable[TriageResult]]
+Route = Callable[[str], Awaitable[VoiceRoute]]  # spoken command: errand or plain command
 VOICE_LOST = "[voice message, not transcribed]"  # the agent learns a voice came in
 PHOTO_CARDS_KEEP = 50  # cards whose photo can still be looked at; the oldest are forgotten
 PHOTO_MEDIA_TYPE = "image/jpeg"  # Telegram always re-encodes photos to JPEG
@@ -131,13 +134,15 @@ class LiveIngest:
         stt: Stt | None,
         runtime: AgentRuntime | None = None,
         triage_fn: Triage | None = None,
+        route_fn: Route | None = None,
         clock: Callable[[], float] = time.monotonic,
         run_loop: bool = True,
     ) -> None:
         """``clock`` is injected so tests never sleep; ``run_loop=False`` lets a test close
         series by hand with ``close_due``."""
         self.hub, self.stt = hub, stt
-        self.runtime, self.triage_fn = runtime, triage_fn
+        self.runtime, self.triage_fn, self.route_fn = runtime, triage_fn, route_fn
+        self._errands: Errands | None = None
         self._clock, self._run_loop = clock, run_loop
         self._attached: TgClient | None = None
         self._agent: InboxAgent | None = None
@@ -162,6 +167,7 @@ class LiveIngest:
         hub.has_voice = self._has_voice
         hub.catch_up = self.catch_up
         hub.resumed = self.resumed
+        hub.agent_voice = self.agent_voice
 
     async def attach(self, client: TgClient) -> None:
         """Start receiving once Telegram is connected (called by the link, no restart needed).
@@ -178,6 +184,15 @@ class LiveIngest:
                 self.hub.settings,
                 self.hub.now,
             )
+            reader = TelegramChatReader(client, self.hub.settings)
+            errands_agent = ErrandsAgent(
+                self.runtime, reader, self.hub.ports.calendar.busy, self.hub.settings,
+                self.hub.now, Errands.hint(self.hub.settings.ui_lang),
+            )  # fmt: skip
+            self._errands = Errands(
+                self.hub, errands_agent, client, self.hub.settings,
+                lambda cid: self._locks.setdefault(cid, asyncio.Lock()),
+            )  # fmt: skip
         self._attached = client
 
     # ── cards ────────────────────────────────────────────────────────────
@@ -386,6 +401,11 @@ class LiveIngest:
         if self._agent is None:  # dev inject without Telegram: nothing can read the chat
             log.info("series chat=%s dropped: no Telegram", s.chat_id)
             return
+        if self._errands is not None and (e := await self._errands.open_for(s.chat_id)):
+            # an answer in a chat with an open errand goes to the errands agent, not to triage
+            # (a bare "ok" is exactly what the errand waits for)
+            await self._errands.on_reply(e, items)
+            return
         t0 = self._clock()
         log.info("series closed chat=%s items=%d in %.1f s", s.chat_id, len(items), t0 - s.first)
         inp = InboxInput(s.chat_id, s.title, s.sender, items)
@@ -592,6 +612,15 @@ class LiveIngest:
         await self.hub.push_status()
 
     async def command(self, text: str) -> None:
+        if self._errands is not None and self.route_fn is not None:
+            try:
+                route = await self.route_fn(text)
+            except AgentError as e:  # cannot tell: an ordinary command
+                log.warning("voice routing failed: %s", e.code)
+            else:
+                if route.kind == "errand" and route.counterpart.strip():
+                    await self._errands.start(route)
+                    return
         await self._card("command", "You", COMMAND_GIST + text, COMMAND_PROPOSAL, text, [])
 
     async def _transcribe(self, pcm: bytes) -> str:
@@ -620,6 +649,12 @@ class LiveIngest:
         )
         if card is not None:
             await self.hub.card_update(card)
+
+    async def agent_voice(self, item_id: str, pcm: bytes) -> None:
+        """Hold inside an errand (``audio.start`` purpose agent): re-propose by the instruction."""
+        text = await self._transcribe(pcm)
+        if self._errands is not None:
+            await self._errands.reword(item_id, text)
 
     async def cancel_voice(self, purpose: Purpose, card_id: str | None) -> None:
         pass  # nothing is held between audio.start and audio.end
