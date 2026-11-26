@@ -198,6 +198,119 @@ interface Receipt {           // чек «что ушло» (F4, S8) — соб�
 
 Хранение (NF-4): `items`, `agents`, `receipts` — в SQLite (служебные таблицы бэкенда `errands`, `nudges` — не на проводе); в `items` и `receipts` нет сырого текста собеседников (INV-5), только фразы агента и собственный исходящий текст.
 
+## v2 CP4 (26.11) — агенты словами
+
+Совместимо с CP2: новые поля необязательные. Ответы бэкенда, которые видит пользователь (тост, строки «Понял так»), приходят на `NOD_LANG`.
+
+```ts
+type DisplayMode = 'cards' | 'compact' | 'prompter';   // F14; по умолчанию 'cards'
+type Section = 'about' | 'style' | 'people' | 'projects' | 'agents';   // разделы базы знаний (F13)
+type ActionKind = 'reply' | 'fact';                      // подмножество propose_*: propose_reply, propose_fact
+
+interface AgentTile {                                    // + к CP2
+  display_mode: DisplayMode;                             // очки рисуют экран агента по нему; всегда присутствует
+}
+
+interface Scope {                                        // где работает агент
+  kind: 'all_private' | 'chats' | 'topic';               // все личные | список | по теме
+  chat_ids: string[];                                    // kind='chats': id чатов (с телефона)
+  chat_names: string[];                                  // kind='chats': названия, как сказал голос (id ещё неизвестны); совпадение без учёта регистра
+  topic: string;                                         // ≤ 60; kind='topic': о чём сообщения («цены и сроки для клиентов»)
+}
+
+interface AgentSpec {                                    // анкета агента (F11-1)
+  name: string;                                          // ≤ 20 UTF-16
+  icon_key: 'clients' | 'pitcher' | 'digest' | 'post' | 'calendar' | 'star' | 'generic';
+  scope: Scope;
+  triggers: Array<'message' | 'command' | 'schedule'>;   // 'schedule' хранится, пока не запускается
+  instruction: string;                                   // ≤ 2000; системный промпт агента
+  rules: string[];                                       // ≤ 10 по ≤ 120
+  allowed_actions: ActionKind[];                         // что агент может предложить; отправляет всё равно только исполнитель по тапу
+  when_to_call: string;                                  // ≤ 120: когда звать пользователя
+  display_mode: DisplayMode;
+  access: Section[];                                     // какие разделы базы знаний агент читает (по умолчанию [])
+}
+
+interface Understood { where: string; does: string; calls: string }   // три строки S11, каждая ≤ 90
+
+interface DraftQuestion {                                // ≤ 2 на анкету (F11-4); «пропустить» — клиентский вариант по умолчанию
+  text: string;                                          // ≤ 60
+  options: Array<{ label: string;                        // ≤ 20, 2–3 варианта
+                   scope?: Scope; display_mode?: DisplayMode; when_to_call?: string }>;   // что меняет вариант в анкете
+}
+
+interface AgentDraft {
+  spec: AgentSpec;
+  understood: Understood;
+  assumed: Array<'scope' | 'triggers' | 'instruction' | 'allowed_actions' | 'when_to_call' | 'icon_key' | 'display_mode'>;   // додуманное: пометка «(предположил)»
+  questions: DraftQuestion[];                            // 0–2; лишние бэкенд отрезает
+}
+
+interface HistoryEntry {                                 // «История изменений» (F12-2)
+  id: string;
+  at: string;                                            // ISO
+  source: 'glasses' | 'phone';
+  summary: string;                                       // ≤ 46: «Писать сухо, без извинений»
+  before: { instruction: string; rules: string[] };
+  after:  { instruction: string; rules: string[] };
+}
+
+interface AgentDetail {                                  // P3
+  id: string; name: string; icon_key: string;
+  kind: 'base' | 'custom';
+  created_via: 'seed' | 'voice' | 'phone' | 'template';
+  created_at: string;
+  enabled: boolean; paused: boolean;
+  spec: AgentSpec;                                       // у базовых scope/triggers/allowed_actions — по умолчанию их роли
+  history: HistoryEntry[];                               // новые первыми
+}
+```
+
+### Голос: контекст экрана
+
+`audio.start` (WS) и `POST /api/command` получают необязательное поле `context`, только при `purpose: 'command'`:
+
+| `context` | что делает речь |
+|---|---|
+| нет | как раньше: поручение или команда |
+| `'home'` | главный экран → **создать агента**: STT → `agent.draft` (S11) |
+| `<agent_id>` | внутри агента → **править агента**: STT → переписать `instruction`/`rules` → `agent.edited` (S12); текущий `pending` черновик этого агента пересобирается (тот же `card_id`, `card.update` thinking → pending) |
+
+Нет ИИ-ключа или пауза (`agent.set paused`) → `error {code:'bad_request', message:'paused' | 'ai_off'}`, без STT и модели. `purpose: 'agent'` (удержание на деле поручения) не меняется. Неизвестный `agent_id` → `error {code:'unknown_agent'}`.
+
+### WS
+
+| Сервер → клиент | payload | когда |
+|---|---|---|
+| `agent.draft` | `{ draft_id: string } & AgentDraft` | после `context:'home'`; черновик живёт в памяти сервера (8 последних). Повторная диктовка на главном — новый `draft_id` |
+| `agent.created` | `{ agent_id }` | после `agent.create`; сразу вслед — `agents` с новой плиткой |
+| `agent.edited` | `{ agent_id, history_id, toast: string, card_id?: string }` | правка применена; `toast` ≤ 46 («Писать сухо, без извинений») — вторая строка S12, первая — клиентская «Запомнил для «{name}»»; `card_id` — пересобранная карточка, если была |
+| `agents` | `{ agents: AgentTile[] }` | после создания, удаления, паузы, правки вида |
+| `error` | `code` += `unknown_agent`, `unknown_draft` | |
+
+| Клиент → сервер | payload |
+|---|---|
+| `agent.create` | `{ draft_id, answers?: Array<{ question: number, option: number \| null }> }` — тап на S11. `option: null` = «пропустить» (остаётся значение по умолчанию). Ответ: `agent.created` + `agents`. Агент создаётся включённым, `kind='custom'`, `created_via='voice'` |
+| `agent.rollback` | `{ agent_id, history_id }` — тап на тосте ≤ 5 с (SHOULD); ответ: `agent.edited` с `toast` = «Вернул прежнее» и `history_id` новой записи |
+
+### REST для телефона (`/m/api`, cookie сессии телефона, Origin = Host как у остальных записей)
+
+| Метод | Путь | Тело → ответ |
+|---|---|---|
+| GET | `/m/api/agents` | `AgentTile[]` (все, включая выключенные и на паузе) |
+| GET | `/m/api/agents/{id}` | `AgentDetail`; нет такого — 404 `no_such_agent` |
+| POST | `/m/api/agents/draft` | `{ text }` → `AgentDraft` (чат P2). Нет ключа ИИ — 503 `ai_off`; сбой модели — 502 `ai_error` |
+| POST | `/m/api/agents` | `{ spec: AgentSpec }` → 201 `AgentDetail` (`created_via='phone'`); имя занято или не проходит схему — 422 |
+| PATCH | `/m/api/agents/{id}` | любое из `{ instruction, rules, display_mode, access, paused, scope, triggers, when_to_call }` → `AgentDetail`. Смена `instruction`/`rules` пишет `HistoryEntry` (`source:'phone'`, `summary` собирает бэкенд из изменённых полей). `access` реально меняет, что агент может прочитать (`read_memory`). Базовым нельзя менять `scope`/`triggers`; `about` базовому `inbox` по-прежнему недоступен всегда (приватность) |
+| POST | `/m/api/agents/{id}/rollback/{history_id}` | → `AgentDetail`: вернулось состояние `before`, добавлена новая запись истории; нет записи — 404 `no_such_history` |
+| DELETE | `/m/api/agents/{id}` | 204; только `custom`, базовому — 409 `base_agent`; открытые карточки агента получают `skipped` |
+
+Каждое изменение (создание, удаление, пауза, вид, правка) бэкенд рассылает очкам событием `agents`.
+
+### Как агент попадает в работу (F11-5)
+
+Новое сообщение в чате: политика чатов и пауза (глобальная и агента) → триаж (Haiku) получает краткие описания включённых агентов, чей `scope` подходит чату, и выбирает одного (по умолчанию `inbox`) → карточка и дела появляются под плиткой этого агента (`Card.agent_id`). Системный промпт кастомного агента — его `instruction` + `rules` поверх тех же инструментов `read_*`/`propose_*`, что у `inbox`; инструментов записи нет.
+
 ## Изменения v1
 
 Закрыты вопросы `docs/kb/open-questions.md` №8–12, 15, 17–19 (решение оркестратора, 25.11).
