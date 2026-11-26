@@ -15,6 +15,7 @@ export const PREVIEW_SCREENS = [
   // S1/S5/S8 (CP2): плитки агентов, «Ещё N», список остальных, чек, тост отмены
   'home',
   'home_more',
+  'agent_card',
   'more',
   'receipt',
   'undone',
