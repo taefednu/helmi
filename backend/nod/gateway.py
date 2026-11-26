@@ -249,10 +249,30 @@ class Hub:
             or (lambda: Integrations(telegram="ok", calendar="ok", stt="ok", ai="ok"))
         )()
         n, who = self.incoming() if self.incoming else (0, None)
+        hidden = await self._hidden_n(today)
         return Status(
             agent=self.agent, mode=self.settings.mode, waiting=waiting, done_today=done,
-            incoming=n, incoming_from=who, integrations=ok, lang=self.settings.ui_lang,
+            incoming=n, incoming_from=who, hidden_today=hidden, integrations=ok,
+            lang=self.settings.ui_lang,
         )  # fmt: skip
+
+    async def _hidden_n(self, today: date) -> int:
+        async with self.db.execute("SELECT value FROM prefs WHERE key='hidden'") as cur:
+            row = await cur.fetchone()
+        day, _, n = (row["value"] if row else "").partition(":")
+        return int(n) if day == today.isoformat() and n.isdigit() else 0
+
+    async def count_hidden(self) -> None:
+        """F2-11: triage said "no action": +1 for today (a number only, INV-5), no card, no bot."""
+        today = self.now().date()
+        n = await self._hidden_n(today) + 1
+        await self.db.execute(
+            "INSERT INTO prefs(key, value) VALUES('hidden', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            (f"{today.isoformat()}:{n}",),
+        )
+        await self.db.commit()
+        await self.push_status()
 
     async def load_lang(self) -> None:
         """Startup: the language chosen on the phone beats ``NOD_LANG`` (F21-1)."""
@@ -407,7 +427,11 @@ class Hub:
             tm.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
+    async def purge_texts(self) -> None:
+        await purge_texts(self.db, self.now() - timedelta(hours=self.settings.text_retention_hours))
+
     async def expire_once(self) -> None:
+        await self.purge_texts()
         for c in await self.queue.expire_due(self.now()):
             log.info("card %s expired", c.id)
             await self.card_update(c)
@@ -427,11 +451,7 @@ class Hub:
         """A catch-up card that ended without a tap (expired, cleared) = skip what was missed."""
         if c.source == "catch_up" and self.catch_up is not None:
             await self.catch_up(False)
-    async def purge_texts(self) -> None:
-        await purge_texts(self.db, self.now() - timedelta(hours=self.settings.text_retention_hours))
 
-
-        await self.purge_texts()
     async def expiry_loop(self) -> None:
         while True:
             await asyncio.sleep(self.settings.expiry_check_seconds)

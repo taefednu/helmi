@@ -6,7 +6,7 @@ import base64
 import logging
 import time
 from collections.abc import Callable, Generator, Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -281,6 +281,32 @@ def test_triage_no_is_silent(make_series: Callable[..., Series]) -> None:
     env.clock.t = 25
     env.close()
     assert env.queue() == [] and env.rt.users == []
+
+
+def test_triage_no_counts_hidden_bot_silent(make_series: Callable[..., Series]) -> None:
+    env = make_series()
+    assert env.status()["hidden_today"] == 0
+    env.verdict.extend([False, False])
+    env.deliver(msg(text="thanks"))
+    env.clock.t = 25
+    env.close()
+    env.deliver(msg(msg_id=43, text="ok"))
+    env.clock.t = 50
+    env.close()
+    assert env.status()["hidden_today"] == 2 and env.queue() == []
+    assert env.tg.sent == []  # nothing goes out: F3-4
+
+
+def test_hidden_count_resets_on_a_new_local_day(make_series: Callable[..., Series]) -> None:
+    day = [datetime(2026, 11, 26, 10, tzinfo=UTC)]
+    env = make_series(now=lambda: day[0])
+    env.verdict.append(False)
+    env.deliver(msg(text="thanks"))
+    env.clock.t = 25
+    env.close()
+    assert env.status()["hidden_today"] == 1
+    day[0] = datetime(2026, 11, 27, 10, tzinfo=UTC)
+    assert env.status()["hidden_today"] == 0
 
 
 def test_triage_failure_still_shows_a_card(make_series: Callable[..., Series]) -> None:

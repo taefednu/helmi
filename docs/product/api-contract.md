@@ -78,6 +78,7 @@ interface Status {
   done_today: number;
   incoming: number; // серий в сборе или в работе (счётчик IDLE)
   incoming_from?: string; // отправитель, если открыта ровно одна серия; иначе нет
+  hidden_today?: number; // F2-11: серий, которые триаж скрыл сегодня (местный день); по умолчанию 0, только число
   integrations: { telegram: 'ok' | 'down'; calendar: 'ok' | 'down'; stt: 'ok' | 'down'; ai: 'ok' | 'down' };
   lang: 'en' | 'ru'; // v2 CP5 (F21-1): язык интерфейса; очки при смене переключают словарь на лету
 }

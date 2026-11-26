@@ -180,6 +180,7 @@ class Status(_Model):
     done_today: int
     incoming: int  # series being collected or worked on (IDLE counter, decisions 25.11)
     incoming_from: str | None = None  # sender when exactly one series is still open, else absent
+    hidden_today: int = 0  # F2-11: series hidden by triage today, a number only (INV-5)
     integrations: Integrations
     lang: Literal["en", "ru"] = "en"  # F21-1: interface language (phone settings), glasses follow
 

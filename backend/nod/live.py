@@ -491,6 +491,7 @@ class LiveIngest:
                 verdict = await self.triage_fn(inp)
                 if not verdict.needs_action:
                     log.info("triage chat=%s: no action", s.chat_id)
+                    await self.hub.count_hidden()
                     return
                 if any(b.id == verdict.agent for b in briefs):  # an unknown id means the inbox
                     target = verdict.agent
