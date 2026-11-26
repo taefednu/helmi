@@ -17,7 +17,15 @@ from nod import display
 from nod.adapters.ports import CalendarPort, PortNotConnected, TelegramPort
 from nod.display import graphemes
 from nod.items import ReceiptStore
-from nod.schemas import Action, Card, Receipt, TgSendLink, TgSendMessage
+from nod.schemas import (
+    PREVIEW_MAX,
+    Action,
+    Card,
+    Receipt,
+    TgSendLink,
+    TgSendMessage,
+    utf16_len,
+)
 from nod.settings import get_settings
 
 log = logging.getLogger(__name__)
@@ -107,6 +115,10 @@ async def _run(action: Action, ports: Ports, key: str) -> tuple[str, _Draft | No
         )
     ref = str(await ports.telegram.send_link(action.chat_id, action.url, action.text))
     body = f"{action.text}\n{action.url}" if action.text else action.url  # as Telegram got it
+    if utf16_len(body) > PREVIEW_MAX:  # sent already: the receipt must not vanish, so cut the text
+        room = max(PREVIEW_MAX - utf16_len(action.url) - 1, 0) * 2
+        head = (action.text or "").encode("utf-16-le")[:room].decode("utf-16-le", "ignore")
+        body = f"{head}\n{action.url}"[:PREVIEW_MAX] if head else action.url[:PREVIEW_MAX]
     return f"Link sent to {action.chat_title}", _Draft("tg.message", action.chat_title, body, ref)
 
 

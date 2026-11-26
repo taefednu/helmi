@@ -170,3 +170,15 @@ def test_receipts_rest_needs_auth(make_env: Callable[..., Env]) -> None:
     assert ok.status_code == 200
     assert (body["ref"], body["card_id"], body["kind"]) == ("1", "01C", "tg.message")
     assert c.get("/api/receipts/nope", headers=hdr).status_code == 404
+
+
+async def test_long_link_text_still_gets_a_receipt() -> None:
+    store = await _store()
+    link = {
+        "kind": "tg.send_link", "chat_id": "1", "chat_title": "Amal",
+        "url": "https://example.com/a", "text": "x" * 4090,
+    }  # fmt: skip
+    r = await execute(make([link]), Ports(FakeTelegram(), FakeCalendar()), store)
+    assert r.ok and r.receipt_id is not None
+    got = await store.get(r.receipt_id)
+    assert got is not None and got.text.endswith("https://example.com/a")
