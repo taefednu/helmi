@@ -80,13 +80,16 @@
             "Sent to Amal",
             "Added Thu 15:00"
           ],
-          "error": ""
+          "error": "",
+          "version": 3
         },
         {
           "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0AB",
           "ok": false,
           "summary": [],
-          "error": "Calendar failed"
+          "error": "Calendar failed",
+          "version": 2,
+          "retry": true
         }
       ],
       "now": "2026-11-26T15:05:00+05:00"
