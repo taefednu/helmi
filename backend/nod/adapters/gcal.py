@@ -14,7 +14,7 @@ from urllib.parse import quote
 
 import httpx
 
-from nod.adapters.ports import PortNotConnected
+from nod.adapters.ports import CalEvent, PortNotConnected
 from nod.google_auth import GoogleTokens
 from nod.phrases import t
 from nod.settings import Settings
@@ -29,7 +29,12 @@ class GoogleCalendar:
         self._s, self._tokens = settings, tokens
 
     async def _call(
-        self, method: str, path: str, body: dict[str, Any], ok_409: bool = False
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any],
+        ok_409: bool = False,
+        params: dict[str, str] | None = None,
     ) -> dict[str, Any]:
         force = False
         for attempt in (1, 2):
@@ -37,7 +42,11 @@ class GoogleCalendar:
             try:
                 async with self._tokens.client() as c:
                     r = await c.request(
-                        method, API + path, json=body, headers={"Authorization": f"Bearer {token}"}
+                        method,
+                        API + path,
+                        json=body or None,
+                        params=params,
+                        headers={"Authorization": f"Bearer {token}"},
                     )
             except httpx.TransportError as e:  # timeouts included
                 log.warning("google calendar %s failed: %s", path, type(e).__name__)
@@ -94,3 +103,25 @@ class GoogleCalendar:
         return [
             (datetime.fromisoformat(b["start"]), datetime.fromisoformat(b["end"])) for b in rows
         ]
+
+    async def upcoming(self, start: datetime, end: datetime) -> list[CalEvent]:
+        cal = quote(self._s.google_calendar_id, safe="")
+        params = {
+            "timeMin": start.isoformat(),
+            "timeMax": end.isoformat(),
+            "singleEvents": "true",
+            "orderBy": "startTime",
+        }
+        got = await self._call("GET", f"/calendars/{cal}/events", {}, params=params)
+        out: list[CalEvent] = []
+        for e in got.get("items", []):
+            at = e.get("start", {}).get("dateTime")  # all-day events have only "date": skipped
+            if e.get("status") == "cancelled" or not at:
+                continue
+            who = [a.get("displayName") or a.get("email", "") for a in e.get("attendees", [])]
+            out.append(
+                CalEvent(
+                    e["id"], e.get("summary", ""), datetime.fromisoformat(at), [w for w in who if w]
+                )
+            )
+        return out

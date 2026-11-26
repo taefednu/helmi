@@ -1,6 +1,7 @@
 """External-world ports: Telethon and Google Calendar (live), fake.py (tests, replay)."""
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
@@ -23,6 +24,14 @@ class TelegramPort(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class CalEvent:
+    id: str
+    title: str
+    start: datetime
+    attendees: list[str]  # display names or emails, as the calendar gives them
+
+
 class CalendarPort(Protocol):
     async def create_event(
         self,
@@ -38,6 +47,10 @@ class CalendarPort(Protocol):
 
     async def busy(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
         """Busy intervals (free/busy) inside [start, end)."""
+        ...
+
+    async def upcoming(self, start: datetime, end: datetime) -> list[CalEvent]:
+        """Events starting inside [start, end) (F10). Read only."""
         ...
 
 

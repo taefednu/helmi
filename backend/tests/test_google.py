@@ -174,6 +174,22 @@ async def test_busy_parses_free_busy(tmp_path: Path) -> None:
     assert str(google.requests[0].url).endswith("/freeBusy")
 
 
+async def test_upcoming_parses_events_and_skips_all_day_and_cancelled(tmp_path: Path) -> None:
+    items = [
+        {
+            "id": "a", "summary": "Sync", "start": {"dateTime": "2026-11-26T10:00:00Z"},
+            "attendees": [{"email": "amal@x.com"}, {"email": "b@x.com", "displayName": "Bek"}],
+        },
+        {"id": "b", "summary": "Holiday", "start": {"date": "2026-11-27"}},
+        {"id": "c", "status": "cancelled", "start": {"dateTime": "2026-11-26T11:00:00Z"}},
+    ]  # fmt: skip
+    google = Google((200, {"items": items}))
+    cal = GoogleCalendar(cfg(tmp_path), tokens_with_file(tmp_path, google))
+    [ev] = await cal.upcoming(START, END)
+    assert (ev.id, ev.title, ev.attendees) == ("a", "Sync", ["amal@x.com", "Bek"])
+    assert google.requests[0].method == "GET" and "singleEvents=true" in str(google.requests[0].url)
+
+
 async def test_without_token_calendar_says_google_not_connected(tmp_path: Path) -> None:
     for lang, phrase in (("ru", "Google не подключён"), ("en", "Google isn't connected")):
         s = cfg(tmp_path, NOD_LANG=lang)
