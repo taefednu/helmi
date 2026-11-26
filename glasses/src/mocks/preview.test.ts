@@ -66,8 +66,19 @@ describe('preview', () => {
     expect(s.screen).toBe('card')
     const page = pageFor(s)
     const text = page.containers.map((c) => c.content).join('\n')
-    expect(text).toContain('While paused')
+    expect(text).toContain('While Inbox was paused, 7 messages')
     expect(text).not.toContain('To:')
+  })
+  it('catch_up is S15: sentence (3), ▶ question (4), two-gesture hint (1)', () => {
+    const by = (n: string) => pageFor(run('catch_up')).containers.find((c) => c.name === n)
+    expect(by('msg')).toMatchObject({
+      content: expect.stringContaining('7 messages'),
+      brightness: 3,
+    })
+    expect(by('reply')).toMatchObject({ content: copy.card.catchUp.act, brightness: 4 })
+    expect(by('hint')).toMatchObject({ content: copy.card.catchUp.hint, brightness: 1 })
+    expect(by('who')?.content ?? '').toBe('')
+    expect(copy.card.catchUp.act.startsWith('▶')).toBe(true)
   })
   it('undoing is SENDING with the undo already sent', () => {
     expect(run('undoing').undoing).toBe(true)
