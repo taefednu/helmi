@@ -16,7 +16,14 @@ from nod.agent.claude import ClaudeRuntime
 from nod.agent.errands import ErrandInput, ErrandsAgent
 from nod.agent.inbox import InboxAgent
 from nod.agent.runtime import AgentError
-from nod.agent.spec import QUESTIONS_MAX, AgentDraft, AgentSpec, Builder, apply_answers
+from nod.agent.spec import (
+    DRAFT_SYSTEM,
+    QUESTIONS_MAX,
+    AgentDraft,
+    AgentSpec,
+    Builder,
+    apply_answers,
+)
 from nod.agent.triage import TriageResult, triage
 from nod.agents import AgentBook, AgentBrief
 from nod.db import open_db
@@ -112,6 +119,31 @@ async def test_an_icon_outside_the_set_falls_back_to_generic_and_unknown_actions
     assert d.spec.icon_key == "generic"
     with pytest.raises(AgentError):  # only propose_* kinds that exist
         await builder(draft_json(spec=spec_json(allowed_actions=["send"])))[0].draft("x")
+
+
+# tz: F11-1
+async def test_understood_lines_are_fitted_to_the_glasses_budget() -> None:
+    long = "Слежу за всеми личными чатами и отвечаю на вопросы клиентов про цены и сроки"
+    body = json.loads(draft_json())
+    body["understood"] = {"where": long, "does": "Отвечаю про цены", "calls": long}
+    d = await builder(json.dumps(body))[0].draft("x")
+    u = d.understood
+    assert len(u.where) <= 46 and u.where.endswith("…") and u.does == "Отвечаю про цены"
+    assert len(u.calls) <= 46
+    assert "each at most 46 characters: where" in DRAFT_SYSTEM  # the model is asked first
+
+
+# tz: F11-1
+async def test_assumed_names_only_spec_fields_and_the_prompt_says_to_list_only_inventions() -> None:
+    body = json.loads(draft_json())
+    body["assumed"] = ["scope", "when_to_call"]
+    d = await builder(json.dumps(body))[0].draft("x")
+    assert set(d.assumed) <= set(AgentSpec.model_fields)
+    body["assumed"] = ["not_a_field"]
+    with pytest.raises(AgentError) as e:
+        await builder(json.dumps(body))[0].draft("x")
+    assert e.value.code == "bad_output"
+    assert "the user stated in the phrase" in DRAFT_SYSTEM and "never listed" in DRAFT_SYSTEM
 
 
 # tz: F11-4

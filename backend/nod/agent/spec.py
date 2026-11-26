@@ -13,9 +13,10 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from nod.agent.claude import ModelClient, call_model
 from nod.agent.runtime import AgentError
+from nod.display import fit
 from nod.schemas import IconKey, utf16_len
 
-NAME_MAX, TOAST_MAX = 20, 46  # UTF-16 units, as the glasses count
+NAME_MAX, TOAST_MAX, UNDERSTOOD_MAX = 20, 46, 46  # UTF-16 units, as the glasses count
 QUESTIONS_MAX = 2  # F11-4
 DisplayMode = Literal["cards", "compact", "prompter"]
 Section = Literal["about", "style", "people", "projects", "agents"]
@@ -67,9 +68,17 @@ class AgentSpec(_M):
 
 
 class Understood(_M):
-    where: str = Field(max_length=90)
-    does: str = Field(max_length=90)
-    calls: str = Field(max_length=90)
+    """The three lines of S11. The model is told to keep them short; a line that still comes
+    over the glasses budget is fitted with an ellipsis instead of failing the whole draft."""
+
+    where: str = Field(max_length=UNDERSTOOD_MAX)
+    does: str = Field(max_length=UNDERSTOOD_MAX)
+    calls: str = Field(max_length=UNDERSTOOD_MAX)
+
+    @field_validator("where", "does", "calls", mode="before")
+    @classmethod
+    def _fit(cls, v: object) -> object:
+        return fit(v, UNDERSTOOD_MAX) if isinstance(v, str) else v
 
 
 class QuestionOption(_M):
@@ -136,9 +145,11 @@ check, what tone. At most 2000 characters. rules: short extra rules (at most 10,
 phrase needs.
 - when_to_call: when the agent must stop and show the user instead of drafting, one sentence.
 - display_mode: cards (default), compact (one line per item), prompter (long texts to read out).
-- understood: three lines for the glasses, each at most 90 characters: where (where it works), \
-does (what it does), calls (when it calls the user).
-- assumed: names of spec fields you guessed because the phrase did not say them.
+- understood: three lines for the glasses, each at most {UNDERSTOOD_MAX} characters: where (where \
+it works), does (what it does), calls (when it calls the user).
+- assumed: names of spec fields that YOU invented because the phrase did not say them. A field \
+the user stated in the phrase (where it works, what it does, when to call them) is never listed. \
+Empty when the phrase covers everything.
 - questions: at most {QUESTIONS_MAX}, only when a wrong guess would matter; each with 2-3 short \
 options (label at most 20 characters) that change scope, display_mode or when_to_call. Otherwise \
 an empty list."""
