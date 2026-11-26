@@ -42,6 +42,7 @@ def play_step_6(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
         k = re.search(r"/m\?k=([\w-]+)", c.get("/m/link", headers=LOCAL).text)
         assert k is not None
         assert c.get(f"/m?k={k.group(1)}", follow_redirects=False).status_code == 303
+        assert f'href="/m/agents/{agent_id}"' in c.get("/m").text  # P1 lists it, not first run
         tiles = c.get("/m/api/agents").json()
         assert NAME[lang] in [t["name"] for t in tiles]
         page = c.get(f"/m/api/agents/{agent_id}").json()

@@ -171,9 +171,10 @@ def build_phone_router() -> APIRouter:
         return HTMLResponse(page_head("Helmi") + f"<p>{TEXT[lang(request)][key]}</p>", status)
 
     def state(request: Request) -> tuple[bool, bool]:
-        """Real statuses: Telegram signed in, Google token present."""
+        """Real statuses: Telegram signed in, Google token present. The scripted demo (replay)
+        has no Telegram login: it shows the agents, not the first-run steps."""
         return (
-            request.app.state.tg_link.connected,
+            request.app.state.tg_link.connected or request.app.state.settings.mode == "replay",
             request.app.state.settings.google_token_path.exists(),
         )
 
