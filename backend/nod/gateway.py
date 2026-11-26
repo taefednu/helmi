@@ -224,6 +224,23 @@ class Hub:
             incoming=n, incoming_from=who, integrations=ok,
         )  # fmt: skip
 
+    async def load_pause(self) -> None:
+        """Startup: the pause survives a restart (``agents.paused`` of the base ``inbox``)."""
+        await self.agents.seed(self.now())
+        async with self.db.execute("SELECT paused FROM agents WHERE id='inbox'") as cur:
+            row = await cur.fetchone()
+        self.agent = "paused" if row is not None and row["paused"] else "live"
+
+    async def set_agent(self, state: Literal["live", "paused"]) -> None:
+        """Pause or resume (glasses ``agent.set`` and the phone). Resume runs the catch-up hook."""
+        was, self.agent = self.agent, state
+        paused = int(state == "paused")
+        await self.db.execute("UPDATE agents SET paused=? WHERE id='inbox'", (paused,))
+        await self.db.commit()
+        await self.push_status()
+        if was == "paused" and state == "live" and self.resumed is not None:
+            await self.resumed()
+
     async def push_status(self) -> None:
         """Broadcast ``status`` if it changed since the last one sent."""
         async with self._lock:
@@ -667,10 +684,7 @@ class Hub:
         elif isinstance(p, ClientStatePayload):
             conn.foreground = p.foreground
         elif isinstance(p, AgentSetPayload):
-            was, self.agent = self.agent, p.state
-            await self.push_status()
-            if was == "paused" and p.state == "live" and self.resumed is not None:
-                await self.resumed()
+            await self.set_agent(p.state)
         elif type_ == "queue.clear":
             for c in await self.queue.clear():
                 await self.card_update(c)

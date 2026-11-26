@@ -13,7 +13,7 @@ from typing import Any, Protocol
 
 from telethon import TelegramClient, errors, events, functions, types, utils
 
-from nod.chat_policy import ChatInfo, IsArchived
+from nod.chat_policy import ChatInfo, ChatKind, IsArchived
 from nod.settings import Settings
 
 TELEGRAM_SERVICE_USER_ID = 777000  # "Telegram" account that sends login codes and notices
@@ -89,6 +89,16 @@ class RecentMessage:
     msg_id: int = 0
 
 
+@dataclass(frozen=True)
+class Dialog:
+    """One row of the phone's chat picker: names and ids only, never a message."""
+
+    chat_id: str  # marked id
+    title: str
+    kind: ChatKind
+    usernames: tuple[str, ...] = ()
+
+
 class QrSession(Protocol):
     @property
     def url(self) -> str: ...
@@ -138,6 +148,10 @@ class TgClient(Protocol):
     async def title(self, chat_id: str) -> str: ...
     async def find_chats(self, name: str) -> list[tuple[str, str]]:
         """Dialogs whose title contains ``name`` (case-insensitive): (marked chat id, title)."""
+        ...
+
+    async def list_dialogs(self, query: str, limit: int) -> list[Dialog]:
+        """At most ``limit`` dialogs (newest first) whose title contains ``query`` (empty: all)."""
         ...
 
     async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int: ...
@@ -328,6 +342,15 @@ class TelethonClient:
         async for d in self._c.iter_dialogs(limit=DIALOGS_SCAN):
             if want in (d.name or "").lower():
                 out.append((str(utils.get_peer_id(d.entity)), d.name))
+        return out
+
+    async def list_dialogs(self, query: str, limit: int) -> list[Dialog]:
+        want = query.strip().lower()
+        out: list[Dialog] = []
+        async for d in self._c.iter_dialogs(limit=limit):  # ponytail: search sees only `limit`
+            if want in (d.name or "").lower():
+                i = chat_info_of(d.entity)
+                out.append(Dialog(str(i.marked_id), d.name, i.kind, i.usernames))
         return out
 
     async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int:

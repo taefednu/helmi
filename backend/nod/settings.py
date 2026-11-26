@@ -27,6 +27,7 @@ class Settings(BaseSettings):
     # groups only from the allowlist.
     group_allowlist: CsvList = Field(default_factory=list, validation_alias="NOD_GROUP_ALLOWLIST")
     chat_blocklist: CsvList = Field(default_factory=list, validation_alias="NOD_CHAT_BLOCKLIST")
+    phone_dialogs_max: int = Field(200, validation_alias="NOD_PHONE_DIALOGS_MAX")  # F16 picker cap
     card_ttl_minutes: int = Field(120, validation_alias="NOD_CARD_TTL_MINUTES")
     recent_result_minutes: int = Field(10, validation_alias="NOD_RECENT_RESULT_MINUTES")
     expiry_check_seconds: float = Field(30, validation_alias="NOD_EXPIRY_CHECK_SECONDS")
