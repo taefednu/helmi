@@ -89,7 +89,7 @@ export const UNDO_RESERVE_MS = 1_000
 export const MENU_BACKGROUND_GRACE_MS = 500
 
 const schema = z.object({
-  VITE_NOD_LANG: z.enum(['en', 'ru']).default('en'),
+  VITE_NOD_LANG: z.enum(['en', 'ru', 'xx']).default('en'),
   VITE_NOD_MODE: z.enum(['mock', 'live', 'replay']).default('mock'),
   VITE_NOD_API_URL: z.string().url().default('http://localhost:8787'),
   VITE_NOD_WS_URL: z.string().url().default('ws://localhost:8787/ws'),

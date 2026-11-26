@@ -81,6 +81,9 @@ describe('contract fixtures', () => {
       'agent.created',
       'agent.edited',
       'agent.create',
+      // v3 B1 (F25/F27): нет в общих фикстурах, пока бэкенд их не пишет
+      'privacy.changed',
+      'chat.stop_reading',
     ]
     for (const opt of [...ServerEvent.options, ...ClientEvent.options]) {
       const t = opt.shape.type.value

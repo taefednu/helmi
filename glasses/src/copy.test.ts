@@ -8,8 +8,8 @@ const long = (n: number) => '😀Я'.repeat(n)
 const banned = /[✓✕ʻ]/
 
 describe('pairing copy', () => {
-  it('ru has no English word on the code line', () => {
-    expect(dictionaries.ru.pairing.code('ABC123')).toBe('Код: ABC123')
+  it('the code is shown with spaces between digits', () => {
+    expect(dictionaries.ru.pairing.code('123456')).toBe('1 2 3 4 5 6')
   })
 })
 
@@ -36,7 +36,6 @@ describe('copy', () => {
       step: copy.thinking.step(long(200)),
       sentTo: copy.done.sentTo(long(200)),
       event: copy.done.event(long(200)),
-      open: copy.pairing.open(long(200)),
       code: copy.pairing.code(long(200)),
       waiting: copy.idle.waiting(99999),
       footer: copy.idle.footer(99999, true, false),
@@ -79,7 +78,7 @@ describe('copy', () => {
         copy.thinking.still,
       ],
       [copy.done.title, copy.done.sentTo(long(99)), copy.done.event(long(99))],
-      [copy.pairing.title, copy.pairing.open(long(200)), copy.pairing.code(long(99))],
+      [copy.pairing.ask, copy.pairing.code(long(99))],
     ]
     for (const s of screens) expect(len(s.join('\n'))).toBeLessThanOrEqual(BUDGET.screen)
   })

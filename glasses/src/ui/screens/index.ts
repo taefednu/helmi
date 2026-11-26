@@ -11,6 +11,7 @@ import { join, mainPage, type PageSpec } from './page'
 import { copy } from '../../copy'
 import { peopleScreen } from './people'
 import { pairingScreen } from './pairing'
+import { restingScreen } from './resting'
 import { receiptScreen } from './receipt'
 import { moreScreen } from './more'
 import { newAgentScreen } from './newagent'
@@ -24,7 +25,7 @@ export type { ContainerSpec, ImageSpec, PageSpec } from './page'
 export function pageFor(s: AppState): PageSpec {
   switch (s.screen) {
     case 'idle':
-      return idleScreen(s)
+      return s.status.agent === 'resting' ? restingScreen() : idleScreen(s)
     case 'card':
       return cardScreen(s)
     case 'sending':
@@ -53,6 +54,8 @@ export function pageFor(s: AppState): PageSpec {
       return receiptScreen(s)
     case 'undone':
       return mainPage(copy.sending.undone)
+    case 'stopped':
+      return mainPage(copy.stopped)
     case 'created':
       return mainPage(join(copy.newAgent.created, copy.newAgent.createdHint))
     case 'newagent':

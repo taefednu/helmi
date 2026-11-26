@@ -1,6 +1,6 @@
 import { APPROVE_GUARD_MS, TIMERS, type PreviewScreen } from '../config'
 import type { Card } from '../api/types'
-import { setLang, type Lang } from '../copy'
+import { setLang } from '../copy'
 import type { AppEvent } from '../state/events'
 import { seed, seedAgentCards, seedAgentDraft, seedAgents, seedEditToast, seedItems } from './seed'
 
@@ -32,7 +32,7 @@ function itemEvents(
 }
 
 /** hello сервера CP2: плитки, дела и карточки агентов (то, что в mock отдаёт createMockApi). */
-const helloEvent = (now: Date, agents: number, queue = false, lang?: Lang): AppEvent => {
+const helloEvent = (now: Date, agents: number, queue = false, lang?: 'en' | 'ru'): AppEvent => {
   if (lang) setLang(lang) // F21-1: mock-сид берёт язык из copy, плитки приходят уже на новом языке
   const s = seed(now)
   return {

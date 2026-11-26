@@ -41,6 +41,7 @@ describe('menu', () => {
       copy.menu.look,
       'By importance ●',
       'By people',
+      'Stop reading chat',
       'Command',
       'Pause agent',
       'Clear queue',
@@ -121,6 +122,7 @@ describe('Inbox modes (F2-9)', () => {
     expect(menuItems(s).map((i) => i.itemName)).toEqual([
       'By importance ●',
       'By people',
+      'Stop reading chat',
       'Command',
       'Pause agent',
       'Clear queue',

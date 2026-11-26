@@ -60,6 +60,9 @@ export function createApp(deps: AppDeps) {
       case 'split':
         api.split(fx.cardId, fx.version).catch((e: unknown) => logFail('split failed', e))
         break
+      case 'stop_reading':
+        api.stopReading(fx.cardId).catch((e: unknown) => logFail('stop reading failed', e))
+        break
       case 'agent':
         api.setAgent(fx.state).catch((e: unknown) => logFail('agent failed', e))
         break

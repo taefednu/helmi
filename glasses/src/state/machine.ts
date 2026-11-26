@@ -58,6 +58,7 @@ export type Screen =
   | 'newagent' // S11: «Понял так» — черновик нового агента
   | 'created' // тост «Агент создан» после тапа на S11
   | 'people' // S4: Входящие по людям
+  | 'stopped' // тост «Больше не читаю этот чат» после пункта меню карточки
   | 'remembered' // S12: тост ««Агент» запомнил» после правки агента голосом
 
 export interface Listening {
@@ -448,6 +449,7 @@ function go(s: AppState, screen: Screen): AppState {
     s.screen === 'more' ||
     s.screen === 'receipt' ||
     s.screen === 'undone' ||
+    s.screen === 'stopped' ||
     s.screen === 'newagent' ||
     s.screen === 'created' ||
     s.screen === 'remembered' ||
@@ -676,6 +678,11 @@ function gesture(
 ): AppState {
   switch (s.screen) {
     case 'idle': {
+      // S21: Helmi отдыхает — открывать нечего и говорить нечего, только выход.
+      if (s.status.agent === 'resting') {
+        if (g === 'double_tap' && s.exitGuardMs >= EXIT_GUARD_MS) fx.push({ kind: 'shutdown' })
+        return s
+      }
       const rows = tileRows(s)
       if (g === 'swipe_up' || g === 'swipe_down')
         return {
@@ -869,6 +876,7 @@ function gesture(
     }
     case 'done':
     case 'undone':
+    case 'stopped':
       return g === 'double_tap' ? leaveTransient(s) : s
     case 'pairing':
     case 'offline':
@@ -907,6 +915,18 @@ function menu(s: AppState, action: MenuAction, fx: Effect[]): AppState {
       return { ...go(s, 'people'), agentId: 'inbox', cardId: null, index: 0, personIndex: 0 }
     case 'importance':
       return s.screen === 'people' ? openAgent(go(s, 'card'), 'inbox') : s
+    case 'stop_reading': {
+      // Только Входящие: карточка дела и чужие агенты чат не читают.
+      const c = currentCard(s)
+      if (s.screen !== 'card' || !c || s.errandItem !== null || (s.agentId ?? 'inbox') !== 'inbox')
+        return s
+      fx.push({ kind: 'stop_reading', cardId: c.id })
+      // Остальные карточки чата закроет сервер (card.update skipped); эту уводим сразу.
+      return {
+        ...go({ ...s, queue: setStatus(s.queue, c.id, 'skipped') }, 'stopped'),
+        resume: 'card',
+      }
+    }
     case 'split': {
       const c = currentCard(s)
       if (!c || !canSplit(s)) return s
@@ -1181,6 +1201,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
         return { ...go(s, 'item'), itemId: s.actingItem, actingItem: null, acted: true }
       return s.screen === 'thinking' ? failWait(s, errorText(ev.payload)) : s
     case 'pong':
+    case 'privacy.changed': // режим приватности — настройка телефона, очкам нечего показывать
       return s
   }
 }
@@ -1210,6 +1231,7 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
       // С «Повторить» экран ждёт тапа: за 2 с человек не успеет решить.
       return s.retryId === null && ms >= TIMERS.failedMs ? leaveTransient(t) : t
     case 'undone':
+    case 'stopped':
       return ms >= TIMERS.toastMs ? leaveTransient(t) : t
     case 'remembered':
       return ms >= TIMERS.rememberedMs ? leaveTransient(t) : t

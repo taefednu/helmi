@@ -1,4 +1,4 @@
-import { copy, dictionaries, getLang, type Lang } from '../../copy'
+import { copy, dictOf, getLang, type Lang } from '../../copy'
 import type { Card } from '../../api/types'
 import { BUDGET, fit, lines } from '../../lib/budget'
 import type { AppState } from '../../state/machine'
@@ -16,7 +16,7 @@ export function doneLines(
   summary: string[],
   lang: Lang = getLang(),
 ): string[] {
-  const t = dictionaries[lang]
+  const t = dictOf(lang)
   if (!card || card.actions.length === 0) return summary
   return card.actions.slice(0, SUMMARY_LINES).map((a, i) => {
     switch (a.kind) {

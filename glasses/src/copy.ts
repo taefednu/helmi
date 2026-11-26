@@ -1,4 +1,4 @@
-import { BUDGET, fit } from './lib/budget'
+import { BUDGET, fit, graphemes } from './lib/budget'
 import { config } from './config'
 
 /** Русская форма по числу: 1 минута, 2 минуты, 5 минут. */
@@ -188,11 +188,19 @@ const en = {
     title: '○ No connection to Helmi',
     retrying: 'Reconnecting…',
   },
+  /** S20 (glasses-ux-v3): до сопряжения — только просьба и код цифрами с пробелами (INV-10d: больше ничего). */
   pairing: {
-    title: 'Pair Helmi',
-    open: (url: string): string => `Open ${fit(url, BUDGET.url)} on your laptop`,
-    code: (code: string): string => `Code: ${fit(code, BUDGET.code)}`,
+    ask: 'Open Helmi on your phone and enter the code',
+    code: (code: string): string => graphemes(fit(code, BUDGET.code)).join(' '),
     waiting: 'Waiting for the code…',
+  },
+  /** Тост после пункта меню «Не читать чат»: чат больше не читается, карточка ушла. */
+  stopped: 'No longer reading this chat',
+  /** S21 (glasses-ux-v3): дневной лимит, `status.agent = 'resting'`. */
+  resting: {
+    now: 'Helmi is resting until tomorrow',
+    limit: 'Daily limit reached',
+    bot: 'Important things will come to the bot',
   },
   /** Универсальный экран агента (S6 список дел, S7 дело): glasses-ux-v2 §3. «Helmi» внутри агента не пишется. */
   agent: {
@@ -283,6 +291,8 @@ const en = {
     /** Только на CARD Входящих и на S4: режим списка; текущий помечен ●. */
     importance: (on: boolean): string => `By importance${on ? ' ●' : ''}`,
     people: (on: boolean): string => `By people${on ? ' ●' : ''}`,
+    /** Только на CARD Входящих (F27). SDK: имя пункта ≤ 32 байт UTF-8, поэтому короче, чем в ux («Больше не читать этот чат»). */
+    stopReading: 'Stop reading chat',
   },
   /** S4: Входящие по людям (glasses-ux-v2 §3). */
   people: {
@@ -292,7 +302,7 @@ const en = {
       const head = `${selected ? '▶ ' : '   '}${fit(name, 20)} — `
       return head + fit(gist, BUDGET.line - head.length)
     },
-    hint: 'Tap — open · Double tap — back',
+    hint: 'Tap — open · Tap and hold — mode',
   },
 }
 
@@ -419,10 +429,15 @@ const ru: Copy = {
     retrying: 'Переподключаюсь…',
   },
   pairing: {
-    title: 'Подключение Helmi',
-    open: (url) => `Открой ${fit(url, BUDGET.url)} на ноутбуке`,
-    code: (code) => `Код: ${fit(code, BUDGET.code)}`,
+    ask: 'Открой Helmi на телефоне и введи код',
+    code: en.pairing.code,
     waiting: 'Жду код…',
+  },
+  stopped: 'Больше не читаю этот чат',
+  resting: {
+    now: 'Helmi отдыхает до завтра',
+    limit: 'Дневной лимит исчерпан',
+    bot: 'Важное придёт в бот',
   },
   agent: {
     names: {
@@ -491,26 +506,60 @@ const ru: Copy = {
     split: 'Разделить',
     importance: (on) => `По важности${on ? ' ●' : ''}`,
     people: (on) => `По людям${on ? ' ●' : ''}`,
+    stopReading: 'Не читать чат',
   },
   people: {
     title: 'Входящие · по людям',
     row: en.people.row,
-    hint: 'Тап — открыть · Двойной тап — назад',
+    hint: 'Тап — открыть · Тап с удержанием — режим',
   },
 }
 
-export const dictionaries: Record<'en' | 'ru', Copy> = { en, ru }
+/**
+ * Псевдолокаль `xx` (docs/product/i18n.md §4): все фразы en, +40 % длины и `[!!…!!]`. Для превью и тестов:
+ * экран, который в xx не влезает, не влезет и в язык с длинными словами. Часы и символьные ряды не трогаем.
+ */
+export const pseudo = (s: string): string =>
+  s === '' ? s : `[!!${s}${'~'.repeat(Math.ceil(graphemes(s).length * 0.4))}!!]`
 
-export type Lang = keyof typeof dictionaries
+const PSEUDO_SKIP = new Set(['clock', 'level'])
+function pseudoCopy(v: unknown, key = ''): unknown {
+  if (PSEUDO_SKIP.has(key)) return v
+  if (typeof v === 'string') return pseudo(v)
+  if (typeof v === 'function') {
+    const f = v as (...a: unknown[]) => unknown
+    // Функции со строкой в аргументах собирают данные (имена, тексты): их не растягиваем, иначе тест
+    // проверял бы чужие данные, а не наши фразы. Растягиваем те, что строят фразу из чисел и флагов.
+    return (...a: unknown[]) =>
+      a.some((x) => typeof x === 'string') ? f(...a) : pseudoCopy(f(...a))
+  }
+  if (v && typeof v === 'object' && !Array.isArray(v))
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pseudoCopy(x, k)]))
+  return v
+}
+
+/** Настоящие языки: по ним идут паритет и линтеры. `xx` — только `byLang`. */
+export const dictionaries: Record<'en' | 'ru', Copy> = { en, ru }
+// xx строим при первом обращении: на старте модуля budget.ts ещё не готов (циклический импорт).
+let xx: Copy | undefined
+const byLang = (lang: Lang): Copy =>
+  lang === 'xx' ? (xx ??= pseudoCopy(en) as Copy) : dictionaries[lang]
+
+export type Lang = 'en' | 'ru' | 'xx'
+
+/** Словарь по языку, включая `xx`. */
+export const dictOf = byLang
 
 let current: Lang = config.lang
 /** Язык интерфейса (F21-1): начальный — сборка, дальше — `Status.lang` с сервера (настройка на телефоне). */
 export const getLang = (): Lang => current
 export const setLang = (lang: Lang): void => {
+  // Сборка в xx (превью): язык с сервера её не сбрасывает.
+  if (config.lang === 'xx') return
   current = lang
 }
 
 /** Словарь текущего языка: каждое обращение `copy.x` читает его заново, поэтому смена языка видна сразу. */
 export const copy: Copy = new Proxy({} as Copy, {
-  get: (_, key: string | symbol) => dictionaries[current][key as keyof Copy],
+  get: (_, key: string | symbol) => byLang(current)[key as keyof Copy],
 })

@@ -14,6 +14,7 @@ function fakes() {
     decide: vi.fn(() => Promise.resolve()),
     look: vi.fn(() => Promise.resolve()),
     split: vi.fn(() => Promise.resolve()),
+    stopReading: vi.fn(() => Promise.resolve()),
     receipt: vi.fn(() => Promise.reject(new Error('offline'))),
     itemAct: vi.fn(() => Promise.resolve()),
     itemDismiss: vi.fn(() => Promise.resolve()),

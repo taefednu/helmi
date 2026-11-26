@@ -168,7 +168,8 @@ export const AgentStep = z.object({ card_id: z.string(), text: z.string().max(32
 
 const Health = z.enum(['ok', 'down'])
 export const Status = z.object({
-  agent: z.enum(['live', 'paused']),
+  // 'resting' (F25): дневной лимит расхода исчерпан, S21.
+  agent: z.enum(['live', 'paused', 'resting']),
   mode: z.enum(['mock', 'live', 'replay']),
   waiting: z.number().int(),
   done_today: z.number().int(),
@@ -260,6 +261,10 @@ export const ServerEvent = z.discriminatedUnion('type', [
       retry: z.literal(true).optional(),
     }),
   ),
+  envelope(
+    'privacy.changed',
+    z.object({ mode: z.enum(['all', 'all_except', 'only_selected', 'helmi_folder']) }),
+  ),
   envelope('error', z.object({ code: ErrorCode, message: z.string() })),
   envelope('pong', empty),
 ])
@@ -286,6 +291,7 @@ export const ClientEvent = z.discriminatedUnion('type', [
       sample_rate: z.literal(16000),
     }),
   ),
+  envelope('chat.stop_reading', z.object({ card_id: z.string() })), // F27: «Больше не читать этот чат»
   envelope('item.act', z.object({ item_id: z.string() })),
   envelope('item.dismiss', z.object({ item_id: z.string() })),
   envelope('agent.create', z.object({ draft_id: z.string() })), // тап на S11
