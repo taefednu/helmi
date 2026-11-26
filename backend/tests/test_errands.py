@@ -298,15 +298,18 @@ async def test_f7_5_silence_over_24h_makes_one_remind_card(make: Any) -> None:
     env: Env = await make(*nudge_script(2))
     (e,) = await env.waiting(1, T0)
     env.clock.t = T0 + timedelta(hours=23)
-    await env.hub.expire_once()  # the tick is wired into the periodic check
+    await env.hub.expire_once()
+    await asyncio.gather(*list(env.hub._tasks))  # pyright: ignore[reportPrivateUsage]
     assert (await env.hub.queue.active()) == []
     env.clock.t = T0 + timedelta(hours=25)
     await env.hub.expire_once()
+    await asyncio.gather(*list(env.hub._tasks))  # pyright: ignore[reportPrivateUsage]
     (card,) = await env.hub.queue.active()
     assert card.source == "proactive" and card.agent_id == "errands"
     it = await env.item(e.item_id)
     assert it.state == "needs_you" and it.ask == "Remind them now?" and it.card_id == card.id
-    await env.hub.expire_once()  # nothing new: one nudge per silence
+    await env.hub.expire_once()
+    await asyncio.gather(*list(env.hub._tasks))  # pyright: ignore[reportPrivateUsage]
     assert len(await env.hub.queue.active()) == 1
 
 

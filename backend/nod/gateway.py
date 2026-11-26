@@ -317,7 +317,13 @@ class Hub:
             await self._forget_missed(c)
         await self.run_due()  # safety net if a window timer was lost
         if self.tick is not None:
-            await self.tick()
+            self.spawn(self._tick(self.tick))  # a slow agent run must not stall the expiry loop
+
+    async def _tick(self, tick: Callable[[], Awaitable[None]]) -> None:
+        try:
+            await tick()
+        except Exception as e:
+            log.error("tick failed: %s", type(e).__name__)
 
     async def _forget_missed(self, c: Card) -> None:
         """A catch-up card that ended without a tap (expired, cleared) = skip what was missed."""

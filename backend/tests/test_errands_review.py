@@ -136,3 +136,18 @@ async def test_item_of_a_card_lost_while_executing_is_failed_on_startup(make: An
     await env.hub.settle_lost(lost)
     it = await env.item()
     assert it.state == "failed" and it.card_id is None and it.ask == "Remind them now?"
+
+
+async def test_expire_once_does_not_wait_for_the_tick(make: Any) -> None:
+    env: Env = await make()
+    gate, started = asyncio.Event(), asyncio.Event()
+
+    async def slow() -> None:
+        started.set()
+        await gate.wait()
+
+    env.hub.tick = slow
+    await asyncio.wait_for(env.hub.expire_once(), 1)  # returns while the tick is still running
+    await asyncio.wait_for(started.wait(), 1)
+    assert not gate.is_set()
+    gate.set()
