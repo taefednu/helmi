@@ -176,6 +176,7 @@ class Hub:
         self.ended: Callable[[Card], Awaitable[None]] | None = None
         # live + bot token: runs for a new pending card (F3); never blocks the broadcast
         self.notify: Callable[[Card], Coroutine[Any, Any, None]] | None = None
+        self.notify_item: Callable[[Item], Coroutine[Any, Any, None]] | None = None
         self._clients: set[Conn] = set()
         self._lock = asyncio.Lock()
         self._last_status: dict[str, Any] = {}
@@ -230,7 +231,14 @@ class Hub:
     async def item_put(self, item: Item) -> None:
         """Store an item, then ``item.upsert`` and the recomputed ``agents`` tiles (every item
         change goes through here)."""
+        prev = await self.items.get(item.id)
         await self.items.upsert(item)
+        if (
+            self.notify_item is not None
+            and item.state == "needs_you"
+            and (prev is None or prev.state != "needs_you")
+        ):
+            self.spawn(self.notify_item(item))
         await self._publish("item.upsert", dump(item))
         tiles = await self.agent_tiles()
         await self._publish("agents", {"agents": [dump(t) for t in tiles]})

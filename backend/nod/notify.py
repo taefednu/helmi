@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from typing import Literal, Protocol
 
-from nod.schemas import Card
+from nod.schemas import Card, Item
 from nod.settings import Settings
 
 TEXT_MAX = 80
@@ -21,6 +21,7 @@ _COPY = {
     "en": ("{who}: {gist} — reply ready", ". {n} more waiting"),
     "ru": ("{who}: {gist} — ответ готов", ". Ещё {n} ждут"),
 }
+_ITEM_HEAD = {"en": "{who}: {gist} — needs your ok", "ru": "{who}: {gist} — нужно твоё ок"}
 
 
 class Outbox(Protocol):
@@ -28,9 +29,13 @@ class Outbox(Protocol):
     async def edit(self, message_id: int, text: str) -> bool: ...
 
 
-def notice(lang: Literal["en", "ru"], who: str, gist: str, more: int = 0) -> str:
+def notice(
+    lang: Literal["en", "ru"], who: str, gist: str, more: int = 0, item: bool = False
+) -> str:
     """Who + gist + "reply ready" (+ "N more waiting"), cut to TEXT_MAX by shortening the gist."""
     head, tail = _COPY[lang]
+    if item:
+        head = _ITEM_HEAD[lang]
     suffix = tail.format(n=more) if more else ""
     room = TEXT_MAX - len(head.format(who=who, gist="")) - len(suffix)
     if len(gist) > room:
@@ -52,21 +57,34 @@ class Notifier:
         self._msg: int | None = None
         self._first: tuple[str, str] = ("", "")
         self._more = 0
+        self._item = False
 
-    # ponytail: only cards for now; item needs_you (CP2 items) calls the same path when it lands
     async def card_new(self, card: Card) -> None:
-        if card.status != "pending" or card.source not in NOTIFY_SOURCES or self.glasses_open():
+        # errand cards go through item_needs_you: one message per errand, not two
+        if (
+            card.status != "pending"
+            or card.source not in NOTIFY_SOURCES
+            or card.agent_id == "errands"
+        ):
+            return
+        await self._push(card.from_, card.gist, False)
+
+    async def item_needs_you(self, item: Item) -> None:
+        await self._push(item.with_ or item.title, item.line, True)
+
+    async def _push(self, who: str, gist: str, item: bool) -> None:
+        if self.glasses_open():
             return
         lang = self.settings.ui_lang
         async with self._lock:
             now = self.now()
             if self._msg is not None and self._until is not None and now < self._until:
                 self._more += 1
-                await self.bot.edit(self._msg, notice(lang, *self._first, self._more))
+                await self.bot.edit(self._msg, notice(lang, *self._first, self._more, self._item))
                 return
-            msg = await self.bot.send(notice(lang, card.from_, card.gist))
+            msg = await self.bot.send(notice(lang, who, gist, item=item))
             if msg is None:
                 return
             window = timedelta(seconds=self.settings.notify_batch_seconds)
             self._until, self._msg, self._more = now + window, msg, 0
-            self._first = (card.from_, card.gist)
+            self._first, self._item = (who, gist), item

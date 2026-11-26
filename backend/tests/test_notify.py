@@ -1,11 +1,12 @@
 """Tz-v2 F3: Helmi bot notifications. Fake outbox and clock: no network, no sleeping."""
 
+import asyncio
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from nod.notify import TEXT_MAX, Notifier, notice
-from nod.schemas import Card
+from nod.schemas import Card, Item
 from nod.settings import Settings
 from tests.test_gateway import Env, make_env  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
@@ -119,3 +120,53 @@ async def test_f3_5_no_message_text_in_logs(caplog: Any) -> None:
     n, _, _, _ = make()
     await n.card_new(card(gist="secret-gist"))
     assert "secret-gist" not in caplog.text
+
+
+def errand(state: str = "needs_you", with_: str | None = "Amal") -> Item:
+    return Item.model_validate(
+        {
+            "id": f"01K{1:023d}", "agent_id": "errands", "title": "Meet Amal", "with": with_,
+            "line": "Friday 18:00 ok?", "state": state, "was": "", "now": "", "updated_at": T0,
+        }
+    )  # fmt: skip
+
+
+async def test_f3_errands_item_needs_you_notifies_in_both_languages() -> None:
+    for lang, tail in (("en", "needs your ok"), ("ru", "нужно твоё ок")):
+        n, box, _, _ = make(lang)
+        await n.item_needs_you(errand())
+        assert box.sent == [f"Amal: Friday 18:00 ok? — {tail}"] and len(box.sent[0]) <= TEXT_MAX
+
+
+async def test_f3_errands_card_does_not_notify_twice() -> None:
+    n, box, _, _ = make()
+    c = card().model_copy(update={"agent_id": "errands"})
+    await n.card_new(c)  # the item path speaks for errand cards
+    assert box.sent == []
+
+
+async def test_f3_errands_batch_with_inbox_and_quiet_when_open() -> None:
+    n, box, _, _ = make("ru")
+    await n.card_new(card())
+    await n.item_needs_you(errand())
+    assert len(box.sent) == 1 and box.edits == [(7, box.sent[0] + ". Ещё 1 ждут")]
+    n, box, _, _ = make(opened=True)
+    await n.item_needs_you(errand())
+    assert box.sent == []
+
+
+async def test_f3_errands_hub_notifies_only_on_entering_needs_you(
+    make_env: Callable[..., Env],  # noqa: F811
+) -> None:
+    app = make_env("live")
+    seen: list[str] = []
+
+    async def spy(item: Item) -> None:
+        seen.append(item.state)
+
+    app.hub.notify_item = spy
+    await app.hub.item_put(errand("working"))
+    await app.hub.item_put(errand())
+    await app.hub.item_put(errand().model_copy(update={"ask": "again"}))
+    await asyncio.sleep(0)
+    assert seen == ["needs_you"]

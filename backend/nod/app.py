@@ -173,7 +173,8 @@ def create_app(
         if live:  # Helmi bot: live mode only, and only with a token
             bot = Bot(db, settings, _owner_id)
             if bot.enabled:
-                hub.notify = Notifier(bot, settings, hub.now, hub.glasses_open).card_new
+                notifier = Notifier(bot, settings, hub.now, hub.glasses_open)
+                hub.notify, hub.notify_item = notifier.card_new, notifier.item_needs_you
                 poll = asyncio.create_task(bot.run())
         yield
         loop.cancel()
