@@ -75,7 +75,7 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
         new ImageRawDataUpdate({
           containerID: i.id,
           containerName: i.name,
-          imageData: iconData(i.icon, i.tone),
+          imageData: iconData(i.icon, i.tone, i.w === 64 ? 64 : 20),
         }),
       )
       // Иконка — украшение: сбой логируем один раз и страницу не пересобираем (иначе мигание на каждом тике).

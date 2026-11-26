@@ -1,101 +1,97 @@
-import { waitingCount, type AppState } from '../../state/machine'
-import { TIMERS } from '../../config'
+import { needYouTotal, tileRows, type AppState } from '../../state/machine'
 import { copy } from '../../copy'
-import { join, type PageSpec } from './page'
+import { join, type ContainerSpec, type ImageSpec, type PageSpec } from './page'
 
 /**
- * Главный экран: тусклый (яркость 1–2), живёт весь день. Подсказки и статусы — только в окне
- * «peek» после тапа. Раскладка одна для обоих режимов: меняется текст, а не контейнеры, поэтому
- * переход идёт через textContainerUpgrade, без пересборки страницы и мерцания.
- * Размера шрифта нет (SDK): «крупное» время — это самая яркая строка экрана.
+ * Главный экран Helmi (S1, glasses-ux-v2 §3): шапка, иконки агентов в ряд, под ними по строке на агента,
+ * подсказка. Раскладка зависит только от набора плиток и их `needs_you > 0` (яркая иконка и рамка);
+ * свайп (курсор ▶) и новая фраза статуса меняют только текст → textContainerUpgrade без пересборки
+ * и без пересылки картинок (F5-5).
  */
 export function idleScreen(s: AppState): PageSpec {
-  const waiting = waitingCount(s)
-  const { integrations, done_today, agent, incoming, incoming_from } = s.status
-  const peek = s.peekMs < TIMERS.idlePeekMs
+  const rows = tileRows(s)
+  const { integrations, agent, incoming, incoming_from } = s.status
+  const need = needYouTotal(s)
+  const cursor = Math.min(s.tileIndex, rows.length - 1)
+
+  const images: ImageSpec[] = []
+  const tiles: ContainerSpec[] = rows.map((row, k) => {
+    const hot = row.kind === 'agent' && row.tile.needs_you > 0
+    if (row.kind === 'agent')
+      images.push({
+        id: 1 + k,
+        name: 'ic' + (k + 1),
+        x: 144 * k + 40,
+        y: 56,
+        w: 64,
+        h: 64,
+        icon: row.tile.icon_key,
+        tone: hot ? 'bright' : 'dim',
+      })
+    return {
+      id: 7 + k,
+      name: 't' + (k + 1),
+      x: 0,
+      y: 128 + 30 * k,
+      w: 576,
+      h: 30,
+      content:
+        row.kind === 'more'
+          ? copy.idle.more(k === cursor, row.n)
+          : copy.idle.tile(k === cursor, row.tile.name, row.tile.line),
+      capture: false,
+      brightness: hot ? 4 : 2,
+      padding: 2,
+      ...(hot && { borderWidth: 1, borderRadius: 6 }),
+    }
+  })
+
   return {
     menu: true,
+    images,
     containers: [
       {
-        id: 1,
+        id: 5,
         name: 'hdr',
         x: 0,
         y: 0,
-        w: 576,
-        h: 40,
-        content: peek ? copy.idle.header(agent === 'paused', waiting) : '',
+        w: 440,
+        h: 36,
+        content: copy.idle.header(agent === 'paused', need),
         capture: false,
-        brightness: 3,
+        brightness: need > 0 ? 4 : 3,
         padding: 4,
       },
-      {
-        id: 4,
-        name: 'clock',
-        x: 0,
-        y: 48,
-        w: 576,
-        h: 56,
-        content: copy.idle.clock(new Date(s.nowMs)),
-        capture: false,
-        brightness: 2,
-        padding: 4,
-      },
-      // y=104..144: тихая строка серии (решение 25.11). Под «следующую встречу» данных пока нет.
       {
         id: 6,
-        name: 'incoming',
-        x: 0,
-        y: 104,
-        w: 576,
-        h: 40,
-        content:
-          integrations.ai === 'down'
-            ? copy.idle.aiDown
-            : copy.idle.incoming(incoming, incoming_from),
+        name: 'time',
+        x: 448,
+        y: 0,
+        w: 128,
+        h: 36,
+        content: copy.idle.clock(new Date(s.nowMs)),
         capture: false,
         brightness: 1,
         padding: 4,
       },
+      ...tiles,
       {
-        id: 2,
-        name: 'main',
-        x: 0,
-        y: 148,
-        w: 576,
-        h: 56,
-        content: join(copy.idle.waiting(waiting), waiting > 0 && copy.idle.tapToReview),
-        capture: true,
-        brightness: 1,
-        padding: 4,
-      },
-      {
-        id: 5,
-        name: 'hint',
-        x: 0,
-        y: 208,
-        w: 576,
-        h: 40,
-        content: peek ? copy.idle.holdToCommand : '',
-        capture: false,
-        brightness: 3,
-        padding: 4,
-      },
-      {
-        id: 3,
+        id: 11,
         name: 'ftr',
         x: 0,
-        y: 248,
+        y: 252,
         w: 576,
-        h: 40,
-        content: peek
-          ? copy.idle.footer(
-              done_today,
-              integrations.telegram === 'ok',
-              integrations.calendar === 'ok',
-            )
-          : '',
-        capture: false,
-        brightness: 2,
+        h: 36,
+        // Тихие состояния занимают место подсказки: ИИ не подключён, серия сообщений ещё собирается.
+        content: join(
+          integrations.ai === 'down'
+            ? copy.idle.aiDown
+            : incoming > 0
+              ? copy.idle.incoming(incoming, incoming_from)
+              : copy.idle.hint,
+        ),
+        capture: true,
+        brightness: 1,
         padding: 4,
       },
     ],

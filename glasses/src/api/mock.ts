@@ -1,7 +1,7 @@
 import { TIMERS, config } from '../config'
 import { copy } from '../copy'
 import { BUDGET, fit } from '../lib/budget'
-import { seed } from '../mocks/seed'
+import { seed, seedAgentCards, seedAgents, seedItems, seedReceipts } from '../mocks/seed'
 import type { NodApi } from './client'
 import {
   PHOTO_UNAVAILABLE,
@@ -44,7 +44,10 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
   const introMs = opts.introMs ?? 3000
   const stepMs = opts.stepMs ?? 600
   const data = seed()
-  const cards = new Map<string, Card>((opts.queue ?? data.queue).map((c) => [c.id, c]))
+  const cards = new Map<string, Card>(
+    [...(opts.queue ?? data.queue), ...(opts.queue ? [] : seedAgentCards())].map((c) => [c.id, c]),
+  )
+  const receipts = new Map(seedReceipts().map((r) => [r.id, r]))
   let doneToday = 0
   let agent: Status['agent'] = 'live'
   let online = true
@@ -63,7 +66,9 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
   const status = (): Status => ({
     ...data.status,
     agent,
-    waiting: [...cards.values()].filter((c) => c.status === 'pending').length,
+    waiting: [...cards.values()].filter(
+      (c) => c.status === 'pending' && (c.agent_id ?? 'inbox') === 'inbox',
+    ).length,
     done_today: doneToday,
   })
 
@@ -134,7 +139,14 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
 
   const hello = (): ServerEvent => ({
     type: 'hello',
-    payload: { status: status(), queue: queue(), recent: [], now: config.demoNow.toISOString() },
+    payload: {
+      status: status(),
+      queue: queue(),
+      recent: [],
+      now: config.demoNow.toISOString(),
+      agents: seedAgents(),
+      items: seedItems(),
+    },
   })
 
   return {
@@ -176,7 +188,7 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
         emitStatus()
         return Promise.resolve()
       }
-      if (c?.status !== 'pending') return Promise.resolve() // идемпотентно
+      if (decision === 'retry' || c?.status !== 'pending') return Promise.resolve() // идемпотентно; сбоев в mock нет
       if (decision === 'skip') {
         cards.delete(cardId)
         emitStatus()
@@ -264,6 +276,29 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       )
       return Promise.resolve()
     },
+
+    itemAct(itemId) {
+      // Как бэкенд: агент готовит карточку (card.new), дело становится needs_you с card_id (item.upsert).
+      const it = seedItems().find((i) => i.id === itemId)
+      const tpl = seedAgentCards()[0]
+      if (!it || !tpl) return Promise.resolve()
+      const card: Card = { ...tpl, id: `${itemId}-card`, from: it.with ?? tpl.from }
+      play(
+        [
+          { type: 'card.new', payload: card },
+          { type: 'item.upsert', payload: { ...it, state: 'needs_you', card_id: card.id } },
+        ],
+        stepMs,
+      )
+      return Promise.resolve()
+    },
+
+    receipt(id) {
+      const r = receipts.get(id)
+      return r ? Promise.resolve(r) : Promise.reject(new Error('unknown_receipt'))
+    },
+
+    clientState: () => undefined,
 
     setAgent(state) {
       agent = state

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { edgeCases, seed } from '../mocks/seed'
+import { edgeCases, seed, seedAgentCards } from '../mocks/seed'
 import { TIMERS } from '../config'
 import { createMockApi } from './mock'
 import { Card, ServerEvent } from './types'
@@ -148,7 +148,7 @@ describe('mock api', () => {
 
   it('fetchQueue returns positioned cards; empty queue works', async () => {
     const q = await setup().api.fetchQueue()
-    expect(q).toHaveLength(seed().queue.length)
+    expect(q).toHaveLength(seed().queue.length + seedAgentCards().length) // + черновики Поручений и Клиентов
     expect(q[1]).toMatchObject({ queue_pos: 2, queue_total: q.length })
     for (const c of q) expect(() => Card.parse(c)).not.toThrow()
     expect(await setup({ queue: edgeCases.emptyQueue }).api.fetchQueue()).toEqual([])
@@ -245,7 +245,9 @@ describe('mock api', () => {
     api.setOnline(true)
     expect(conn).toEqual([true, false, true])
     const h = events.at(-1)
-    expect(h?.type === 'hello' && h.payload.queue.length).toBe(seed().queue.length + 1)
+    expect(h?.type === 'hello' && h.payload.queue.length).toBe(
+      seed().queue.length + seedAgentCards().length + 1,
+    )
   })
 
   it('uses an injected scheduler', () => {

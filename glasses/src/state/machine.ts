@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import { Card, PHOTO_UNAVAILABLE, SPLIT_UNAVAILABLE, Status } from '../api/types'
-import type { Card as CardT, Item as ItemT, Status as StatusT } from '../api/types'
+import type {
+  AgentTile,
+  Card as CardT,
+  Item as ItemT,
+  Receipt,
+  Status as StatusT,
+} from '../api/types'
 import {
   APPROVE_GUARD_MS,
   EXIT_GUARD_MS,
@@ -10,7 +16,7 @@ import {
   config,
 } from '../config'
 import { copy } from '../copy'
-import { SEND_LINES, readPages, replyPages } from '../ui/reply'
+import { SEND_LINES, paginate, readPages, replyPages } from '../ui/reply'
 import type { AppEvent, Effect, MenuAction } from './events'
 
 /**
@@ -43,6 +49,9 @@ export type Screen =
   | 'offline'
   | 'agent' // S6: список дел агента
   | 'item' // S7: дело
+  | 'more' // S1 → «Ещё N»: остальные агенты списком
+  | 'receipt' // S8: чек «что ушло»
+  | 'undone' // тост «Отменил, ничего не ушло» после отмены в окне
 
 export interface Listening {
   via: 'hold' | 'menu'
@@ -56,8 +65,6 @@ export interface AppState {
   screenMs: number
   /** Часы плагина (lib/clock) на момент последнего события; ставит app.dispatch, редьюсер сам времени не читает. */
   nowMs: number
-  /** Мс с тапа на главном экране; меньше TIMERS.idlePeekMs → показаны подсказки и статусы. */
-  peekMs: number
   queue: CardT[]
   /** id карточек из снимка: только показ, пока сервер (hello/queue) не подтвердил очередь. */
   unsynced: string[]
@@ -100,8 +107,25 @@ export interface AppState {
   agentId: string | null
   /** Курсор в agentItems(state): S6 — выбранное дело, S7 — открытое. */
   itemIndex: number
-  /** S7: тап по действию уже был. В моках ничего не отправляется — экран только говорит об этом. */
+  /** S7: тап по действию был, но сделать нечего (нет карточки или действия на сервере) — экран говорит об этом. */
   acted: boolean
+  /** Плитки главного S1 (hello.agents, `agents`). Пусто — одна плитка Входящих из очереди. */
+  agents: AgentTile[]
+  /** Курсор S1 по строкам tileRows(state). */
+  tileIndex: number
+  /** Курсор списка «Ещё N» среди agents.slice(MAX_TILES - 1). */
+  moreIndex: number
+  /** Открытое на S7 дело (по id: upsert не должен подменить дело под тапом). */
+  itemId: string | null
+  /** Откуда пришли на SENDING: 'item' = с S7, возврат на S6/S7, а не к карточкам. */
+  origin: 'card' | 'item'
+  /** FAILED: карточка, которую можно повторить (`card.failed.retry`); тап шлёт decision 'retry'. */
+  retryId: string | null
+  /** S8: чек и его состояние; страница длинного текста. */
+  receipt: { id: string; status: 'loading' | 'ready' | 'missing'; data: Receipt | null } | null
+  receiptPage: number
+  /** THINKING после item.act: ждём item.upsert этого дела (с карточкой). */
+  actingItem: string | null
 }
 
 export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
@@ -109,7 +133,6 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     screen,
     screenMs: 0,
     nowMs: config.demoNow.getTime(),
-    peekMs: TIMERS.idlePeekMs,
     queue: [],
     unsynced: [],
     status: {
@@ -145,8 +168,57 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     agentId: null,
     itemIndex: 0,
     acted: false,
+    agents: [],
+    tileIndex: 0,
+    moreIndex: 0,
+    itemId: null,
+    origin: 'card',
+    retryId: null,
+    receipt: null,
+    receiptPage: 0,
+    actingItem: null,
   }
 }
+
+// --- плитки главного (S1) ---
+
+/** Плиток на S1 максимум: больше агентов → MAX_TILES - 1 плитка и строка «Ещё N» (F5-3). */
+export const MAX_TILES = 4
+
+export type TileRow = { kind: 'agent'; tile: AgentTile } | { kind: 'more'; n: number }
+
+const isInbox = (c: CardT): boolean => (c.agent_id ?? 'inbox') === 'inbox'
+
+/** Плитки: с сервера; пока их нет (старый бэкенд, до hello) — одна плитка Входящих из очереди. */
+export function tilesOf(s: AppState): AgentTile[] {
+  if (s.agents.length > 0) return s.agents
+  const n = waitingCount(s)
+  return [
+    {
+      id: 'inbox',
+      name: copy.agent.names.inbox,
+      icon_key: 'inbox',
+      line: copy.idle.waiting(n),
+      needs_you: n,
+    },
+  ]
+}
+
+/** Строки S1: до MAX_TILES плиток; агентов больше — первые три и «Ещё N». */
+export function tileRows(s: AppState): TileRow[] {
+  const all = tilesOf(s)
+  if (all.length <= MAX_TILES) return all.map((tile) => ({ kind: 'agent', tile }))
+  return [
+    ...all.slice(0, MAX_TILES - 1).map((tile): TileRow => ({ kind: 'agent', tile })),
+    { kind: 'more', n: all.length - (MAX_TILES - 1) },
+  ]
+}
+
+/** Агенты за строкой «Ещё N». */
+export const moreTiles = (s: AppState): AgentTile[] => tilesOf(s).slice(MAX_TILES - 1)
+
+/** Сколько всего ждут тебя: шапка S1. */
+export const needYouTotal = (s: AppState): number => tilesOf(s).reduce((n, t) => n + t.needs_you, 0)
 
 // --- дела агента (S6/S7) ---
 
@@ -166,7 +238,26 @@ export function agentItems(s: AppState): ItemT[] {
     .sort((a, b) => ITEM_RANK[a.state] - ITEM_RANK[b.state])
 }
 
-export const currentItem = (s: AppState): ItemT | undefined => agentItems(s)[s.itemIndex]
+/** S7 держит дело по id (upsert не подменяет его под тапом); S6 и без id — позиция курсора. */
+export const currentItem = (s: AppState): ItemT | undefined =>
+  s.screen !== 'agent' && s.itemId !== null
+    ? s.items.find((i) => i.id === s.itemId)
+    : agentItems(s)[s.itemIndex]
+
+/** Новый список дел: курсор не выходит за список открытого агента. */
+const withItems = (s: AppState, items: ItemT[]): AppState => ({
+  ...s,
+  items,
+  itemIndex: Math.min(
+    s.itemIndex,
+    Math.max(0, items.filter((i) => i.agent_id === s.agentId).length - 1),
+  ),
+})
+
+/** Страницы чека на S8 и строк на странице (контейнер `text` 180 px ≈ 27 px на строку). */
+export const RECEIPT_LINES = 6
+export const receiptPages = (s: AppState): string[] =>
+  paginate(s.receipt?.data?.text ?? '', RECEIPT_LINES)
 
 // --- производные данные для экранов ---
 
@@ -175,7 +266,9 @@ const isHeld = (c: CardT): boolean =>
 
 /** Карточки для просмотра: pending + текущая, если она в approved/executing/expired. */
 export function visibleCards(s: AppState): CardT[] {
-  return s.queue.filter((c) => c.status === 'pending' || (c.id === s.cardId && isHeld(c)))
+  return s.queue.filter(
+    (c) => (c.status === 'pending' && isInbox(c)) || (c.id === s.cardId && isHeld(c)),
+  )
 }
 
 export const replyKeyOf = (c: CardT): string =>
@@ -227,7 +320,7 @@ export function currentCard(s: AppState): CardT | undefined {
 
 /** Счётчик «N waiting» считается по очереди, а не по status.waiting: так не бывает рассинхрона. */
 export function waitingCount(s: AppState): number {
-  return s.queue.filter((c) => c.status === 'pending').length
+  return s.queue.filter((c) => c.status === 'pending' && isInbox(c)).length
 }
 
 const Snapshot = z.object({
@@ -281,9 +374,13 @@ function go(s: AppState, screen: Screen): AppState {
     s.screen === 'done' ||
     s.screen === 'failed' ||
     s.screen === 'agent' ||
-    s.screen === 'item'
+    s.screen === 'item' ||
+    s.screen === 'more' ||
+    s.screen === 'receipt' ||
+    s.screen === 'undone'
   return {
     ...s,
+    retryId: null,
     screen,
     exitGuardMs: screen === 'idle' && fromWork ? 0 : s.exitGuardMs,
     screenMs: 0,
@@ -306,8 +403,15 @@ function settle(s: AppState): AppState {
   // SENDING живёт, пока сервер держит карточку (approved/executing); иначе (undo, рестарт → pending) назад.
   if (s.screen === 'sending') {
     const c = s.queue.find((x) => x.id === s.cardId)
-    if (c?.status !== 'approved' && c?.status !== 'executing') return settle(go(s, 'card'))
+    if (c?.status === 'pending')
+      // Отмена прошла (или рестарт сервера вернул в pending): тост «Отменил, ничего не ушло», дальше к делу/карточкам.
+      return { ...go(s, 'undone'), resume: s.origin === 'item' ? 'item' : 'card' }
+    if (c?.status !== 'approved' && c?.status !== 'executing')
+      return settle(go(s, s.origin === 'item' ? 'agent' : 'card'))
   }
+  // S7 открыто на деле, которого уже нет (закрыто на сервере): назад к списку.
+  if (s.screen === 'item' && s.itemId !== null && !s.items.some((i) => i.id === s.itemId))
+    return go(s, 'agent')
   const v = visibleCards(s)
   const at = v.findIndex((c) => c.id === s.cardId)
   if (at >= 0) return s.index === at ? s : { ...s, index: at }
@@ -328,6 +432,10 @@ function settle(s: AppState): AppState {
 
 /** Конец DONE/FAILED: к карточкам, если пришли оттуда; иначе THINKING (если ждём) или IDLE. */
 function leaveTransient(s: AppState): AppState {
+  // Дело из S7: после отправки к списку дел, после отмены к самому делу.
+  if (s.resume === 'agent') return { ...go(s, 'agent'), resume: null }
+  if (s.resume === 'item')
+    return { ...go(s, currentItem({ ...s, screen: 'item' }) ? 'item' : 'agent'), resume: null }
   const v = visibleCards(s)
   if (s.resume === 'card' && v.length > 0) {
     const keep = v.find((c) => c.id === s.cardId)
@@ -338,6 +446,66 @@ function leaveTransient(s: AppState): AppState {
   if (s.resume === 'thinking' || s.thinkingFor !== null)
     return { ...go(s, 'thinking'), steps: [], resume: null }
   return { ...go(s, 'idle'), resume: null }
+}
+
+/** Тап по плитке: Входящие с ожидающей карточкой — карточки (S2), остальные — список дел агента (S6). */
+function openAgent(s: AppState, agentId: string): AppState {
+  const first =
+    agentId === 'inbox' ? s.queue.find((c) => c.status === 'pending' && isInbox(c)) : undefined
+  return first
+    ? { ...go(s, 'card'), cardId: first.id }
+    : { ...go(s, 'agent'), agentId, itemIndex: 0 }
+}
+
+/** Тап «отправить»: решение уходит на сервер, экран S5 с окном отмены. `origin` — куда вернуться. */
+function approve(s: AppState, card: CardT, fx: Effect[], origin: 'card' | 'item'): AppState {
+  fx.push({ kind: 'decide', cardId: card.id, decision: 'approve', version: card.version })
+  return {
+    ...turn(go(s, 'sending'), card, 0),
+    cardId: card.id,
+    origin,
+    queue: setStatus(s.queue, card.id, 'approved'),
+    undoLeftMs: null,
+  }
+}
+
+/** Повтор неудавшейся отправки: как approve, но решение 'retry'; в очереди карточка снова approved. */
+function retry(s: AppState, card: CardT, fx: Effect[], origin: 'card' | 'item'): AppState {
+  fx.push({ kind: 'decide', cardId: card.id, decision: 'retry', version: card.version })
+  return {
+    ...turn(go(s, 'sending'), card, 0),
+    cardId: card.id,
+    origin,
+    resume: null,
+    queue: setStatus(s.queue, card.id, 'approved'),
+    undoLeftMs: null,
+  }
+}
+
+/** Тап по действию на S7: чек, подтверждение карточки дела или повтор; иначе делать нечего. */
+function itemAct(s: AppState, fx: Effect[]): AppState {
+  const it = currentItem(s)
+  if (!it) return s
+  if (it.state === 'done') {
+    if (it.receipt_id === undefined) return s
+    fx.push({ kind: 'fetch_receipt', id: it.receipt_id })
+    return {
+      ...go(s, 'receipt'),
+      receipt: { id: it.receipt_id, status: 'loading', data: null },
+      receiptPage: 0,
+    }
+  }
+  const c = it.card_id === undefined ? undefined : s.queue.find((x) => x.id === it.card_id)
+  // Защита от случайного тапа при входе на экран: отправка только после APPROVE_GUARD_MS.
+  if (s.screenMs < APPROVE_GUARD_MS) return s
+  if (c?.status === 'pending') return approve(s, c, fx, 'item')
+  if (c?.status === 'failed') return retry(s, c, fx, 'item')
+  // Дела без карточки, но с вопросом агента («Напомнить им сейчас?»): бэкенд готовит карточку, ждём item.upsert.
+  if (it.card_id === undefined && it.ask !== undefined && it.state !== 'failed') {
+    fx.push({ kind: 'item_act', itemId: it.id })
+    return { ...go(s, 'thinking'), steps: [], actingItem: it.id }
+  }
+  return { ...s, acted: true }
 }
 
 function startListening(
@@ -376,10 +544,19 @@ function gesture(
 ): AppState {
   switch (s.screen) {
     case 'idle': {
+      const rows = tileRows(s)
+      if (g === 'swipe_up' || g === 'swipe_down')
+        return {
+          ...s,
+          tileIndex: Math.max(
+            0,
+            Math.min(rows.length - 1, s.tileIndex + (g === 'swipe_up' ? -1 : 1)),
+          ),
+        }
       if (g === 'tap') {
-        const first = s.queue.find((c) => c.status === 'pending')
-        // Очередь пуста: тап на главном экране показывает подсказки и статусы на время.
-        return first ? { ...go(s, 'card'), cardId: first.id } : { ...s, peekMs: 0 }
+        const row = rows[Math.min(s.tileIndex, rows.length - 1)]
+        if (!row) return s
+        return row.kind === 'more' ? { ...go(s, 'more'), moreIndex: 0 } : openAgent(s, row.tile.id)
       }
       if (g === 'double_tap') {
         // Двойной тап «пропустить» только что привёл сюда: второй не должен закрыть плагин.
@@ -401,15 +578,12 @@ function gesture(
         if (card?.status !== 'pending' || s.guardMs < APPROVE_GUARD_MS) return s
         // Ответ не показан до конца: тап листает, а не отправляет (spec-v2 §0.3).
         if (!replyDone(s)) return turn(s, card, replyPageOf(s) + 1)
-        fx.push({ kind: 'decide', cardId: card.id, decision: 'approve', version: card.version })
         // «Пока был на паузе»: ничего не отправляется, окна отмены нет — карточка просто уходит.
-        if (card.source === 'catch_up')
+        if (card.source === 'catch_up') {
+          fx.push({ kind: 'decide', cardId: card.id, decision: 'approve', version: card.version })
           return dropCurrent({ ...s, queue: setStatus(s.queue, card.id, 'skipped') })
-        return {
-          ...turn(go(s, 'sending'), card, 0),
-          queue: setStatus(s.queue, card.id, 'approved'),
-          undoLeftMs: null,
         }
+        return approve(s, card, fx, 'card')
       }
       if (g === 'double_tap') {
         if (card?.status === 'pending') {
@@ -458,10 +632,13 @@ function gesture(
       return s
     }
     case 'thinking':
-      return g === 'double_tap' ? { ...go(s, 'idle'), thinkingFor: null } : s
+      return g === 'double_tap' ? { ...go(s, 'idle'), thinkingFor: null, actingItem: null } : s
     case 'agent': {
       if (g === 'double_tap') return { ...go(s, 'idle'), agentId: null, itemIndex: 0 }
-      if (g === 'tap') return currentItem(s) ? { ...go(s, 'item'), acted: false } : s
+      if (g === 'tap') {
+        const it = agentItems(s)[s.itemIndex]
+        return it ? { ...go(s, 'item'), acted: false, itemId: it.id } : s
+      }
       if (g === 'swipe_up' || g === 'swipe_down') {
         const last = Math.max(0, agentItems(s).length - 1)
         return {
@@ -472,13 +649,44 @@ function gesture(
       return s
     }
     case 'item': {
-      if (g === 'double_tap') return go(s, 'agent')
-      // Моки: исполнителя нет, эффектов нет. Тап только запоминается, экран сообщает, что ничего не ушло.
-      if (g === 'tap') return currentItem(s) ? { ...s, acted: true } : s
+      if (g === 'double_tap') return { ...go(s, 'agent'), itemId: null }
+      if (g === 'tap') return itemAct(s, fx)
       return s
     }
+    case 'more': {
+      const list = moreTiles(s)
+      if (g === 'double_tap') return go(s, 'idle')
+      if (g === 'swipe_up' || g === 'swipe_down')
+        return {
+          ...s,
+          moreIndex: Math.max(
+            0,
+            Math.min(list.length - 1, s.moreIndex + (g === 'swipe_up' ? -1 : 1)),
+          ),
+        }
+      const tile = list[s.moreIndex]
+      return g === 'tap' && tile ? openAgent(s, tile.id) : s
+    }
+    case 'receipt': {
+      if (g === 'double_tap') return { ...go(s, 'item'), receipt: null }
+      if (g === 'swipe_up' || g === 'swipe_down') {
+        const last = receiptPages(s).length - 1
+        return {
+          ...s,
+          receiptPage: Math.max(0, Math.min(last, s.receiptPage + (g === 'swipe_up' ? -1 : 1))),
+        }
+      }
+      return s
+    }
+    case 'failed': {
+      // Ошибку можно повторить: тап шлёт decision 'retry' с версией карточки (сервер ведёт её через окно отмены).
+      const c = s.retryId === null ? undefined : s.queue.find((x) => x.id === s.retryId)
+      if (g === 'tap' && c?.status === 'failed')
+        return retry(s, c, fx, s.resume === 'agent' ? 'item' : 'card')
+      return g === 'double_tap' ? leaveTransient(s) : s
+    }
     case 'done':
-    case 'failed':
+    case 'undone':
       return g === 'double_tap' ? leaveTransient(s) : s
     case 'pairing':
     case 'offline':
@@ -584,7 +792,9 @@ function interrupt(
     s.screen === 'done' || s.screen === 'failed'
       ? s.resume
       : s.screen === 'sending'
-        ? 'card'
+        ? s.origin === 'item'
+          ? 'agent'
+          : 'card'
         : s.screen
   return { ...go(apply(s), status), resume }
 }
@@ -621,6 +831,7 @@ function failWait(s: AppState, text: string): AppState {
     ...go(s, 'failed'),
     thinkingFor: null,
     thinkingEdit: false,
+    actingItem: null,
     failureText: text,
     resume: null,
   }
@@ -646,10 +857,9 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
       const sent = new Set(
         s.queue.filter((c) => c.status === 'approved' || c.status === 'executing').map((c) => c.id),
       )
-      let next = withQueue(
-        { ...s, status: ev.payload.status, unsynced: [] },
-        normalize(ev.payload.queue),
-      )
+      const { agents, items } = ev.payload
+      const base = { ...s, status: ev.payload.status, unsynced: [], agents: agents ?? s.agents }
+      let next = withQueue(items ? withItems(base, items) : base, normalize(ev.payload.queue))
       for (const r of ev.payload.recent) {
         if (!sent.has(r.card_id)) continue
         next = r.ok
@@ -660,6 +870,21 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     }
     case 'status':
       return { ...s, status: ev.payload }
+    case 'agents':
+      return { ...s, agents: ev.payload.agents }
+    case 'item.upsert': {
+      const it = ev.payload
+      const next = withItems(
+        s,
+        s.items.some((i) => i.id === it.id)
+          ? s.items.map((i) => (i.id === it.id ? it : i))
+          : [...s.items, it],
+      )
+      // Ответ на item.act: дело готово (карточка есть) — обратно на S7, тап откроет её.
+      return s.actingItem === it.id && s.screen === 'thinking'
+        ? { ...go(next, 'item'), itemId: it.id, actingItem: null }
+        : next
+    }
     case 'card.new':
       return withQueue(s, normalize([...s.queue, ev.payload]))
     case 'card.update': {
@@ -674,11 +899,15 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
         ...x,
         doneSummary: ev.payload.summary,
       }))
-    case 'card.failed':
-      return transient(s, ev.payload.card_id, 'failed', (x) => ({
+    case 'card.failed': {
+      const out = transient(s, ev.payload.card_id, 'failed', (x) => ({
         ...x,
         failureText: ev.payload.error,
       }))
+      return ev.payload.retry === true && out.screen === 'failed'
+        ? { ...out, retryId: ev.payload.card_id }
+        : out
+    }
     case 'card.thinking': {
       const next = { ...s, thinkingFor: ev.payload.card_id, steps: [] }
       return s.screen === 'idle' ? go(next, 'thinking') : next
@@ -700,7 +929,6 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
     guardMs: Math.min(APPROVE_GUARD_MS, s.guardMs + Math.max(0, dt)),
     exitGuardMs: Math.min(EXIT_GUARD_MS, s.exitGuardMs + Math.max(0, dt)),
     menuMs: Math.min(MENU_BACKGROUND_GRACE_MS, s.menuMs + Math.max(0, dt)),
-    peekMs: Math.min(TIMERS.idlePeekMs, s.peekMs + Math.max(0, dt)),
   }
   switch (s.screen) {
     case 'listening':
@@ -715,7 +943,10 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
     case 'done':
       return ms >= TIMERS.doneMs ? leaveTransient(t) : t
     case 'failed':
-      return ms >= TIMERS.failedMs ? leaveTransient(t) : t
+      // С «Повторить» экран ждёт тапа: за 2 с человек не успеет решить.
+      return s.retryId === null && ms >= TIMERS.failedMs ? leaveTransient(t) : t
+    case 'undone':
+      return ms >= TIMERS.toastMs ? leaveTransient(t) : t
     default:
       return t
   }
@@ -732,14 +963,14 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     case 'queue':
       return syncUndo(withQueue({ ...s, unsynced: [] }, normalize(e.queue)))
     case 'items':
-      return {
-        ...s,
-        items: e.items,
-        itemIndex: Math.min(
-          s.itemIndex,
-          Math.max(0, e.items.filter((i) => i.agent_id === s.agentId).length - 1),
-        ),
-      }
+      return withItems(s, e.items)
+    case 'receipt':
+      // Ответ мог прийти после ухода с S8 или относиться к другому чеку.
+      return s.receipt?.id === e.receipt.id
+        ? { ...s, receipt: { id: e.receipt.id, status: 'ready', data: e.receipt }, receiptPage: 0 }
+        : s
+    case 'receipt_failed':
+      return s.receipt?.id === e.id ? { ...s, receipt: { ...s.receipt, status: 'missing' } } : s
     case 'open_agent':
       // Вход на S6: с S1 (в CP2 — плитка агента); пока из `?preview=` и тестов.
       return s.screen === 'idle' ? { ...go(s, 'agent'), agentId: e.agentId, itemIndex: 0 } : s
@@ -768,6 +999,14 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     }
     case 'decide_failed': {
       const c = s.queue.find((x) => x.id === e.cardId)
+      if (e.decision === 'retry') {
+        // Повтор не дошёл: ничего не ушло, карточка снова failed, экран говорит об этом.
+        const back = c?.status === 'approved' ? setStatus(s.queue, e.cardId, 'failed') : s.queue
+        return interrupt({ ...s, queue: back }, 'failed', (x) => ({
+          ...x,
+          failureText: copy.failed.notSent,
+        }))
+      }
       if (e.decision === 'undo') {
         // Отмена не дошла: сообщение уйдёт. Возвращаем approved и говорим об этом.
         const kept =
@@ -789,6 +1028,10 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
           : s
       return interrupt(back, 'failed', (x) => ({ ...x, failureText: copy.failed.notSent }))
     }
+    case 'item_act_failed':
+      return s.actingItem === e.itemId && s.screen === 'thinking'
+        ? { ...go(s, 'item'), actingItem: null, acted: true }
+        : s
     case 'mic_failed': {
       // Ответ мог прийти после отпускания/отмены: тогда показывать уже нечего.
       if (s.screen !== 'listening') return s

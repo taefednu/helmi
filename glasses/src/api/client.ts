@@ -1,4 +1,4 @@
-import type { Card, ServerEvent } from './types'
+import type { Card, Receipt, ServerEvent } from './types'
 
 /** Спаривание (только live): код и адрес для экрана PAIRING; code=null — код ещё запрашивается. */
 export interface PairingInfo {
@@ -21,13 +21,23 @@ export interface NodApi {
   probe?(): void
   /** Перечитать очередь (все активные: thinking, pending, approved, executing): `Refresh` в меню и возврат из фона. */
   fetchQueue(): Promise<Card[]>
-  decide(cardId: string, decision: 'approve' | 'skip' | 'undo', version: number): Promise<void>
+  decide(
+    cardId: string,
+    decision: 'approve' | 'skip' | 'undo' | 'retry',
+    version: number,
+  ): Promise<void>
   /** «Show photo to AI»: бэкенд качает фото серии, перерисовывает черновик, шлёт card.update (thinking → pending). */
   look(cardId: string, version: number): Promise<void>
   /** «Split»: серия из ≥ 2 сообщений → исходная карточка skipped, по сообщению приходят новые card.new. */
   split(cardId: string, version: number): Promise<void>
   setAgent(state: 'live' | 'paused'): Promise<void>
   clearQueue(): Promise<void>
+  /** S7 ▶ у дела без карточки («Напомнить им сейчас?»): бэкенд готовит карточку, ответ — item.upsert. */
+  itemAct(itemId: string): Promise<void>
+  /** Чек «что ушло» (S8): GET /api/receipts/{id}; нет такого (404) → отказ. */
+  receipt(id: string): Promise<Receipt>
+  /** Helmi на переднем плане / нет: пока true, бот не шлёт уведомления. Уходит и после каждого hello. */
+  clientState(foreground: boolean): void
   /** Голос: start → кадры PCM s16le 16 кГц → end. */
   audioStart(purpose: 'command' | 'edit', cardId?: string): void
   audioFrame(pcm: Uint8Array): void

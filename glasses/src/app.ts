@@ -36,6 +36,21 @@ export function createApp(deps: AppDeps) {
           void dispatch({ kind: 'decide_failed', cardId: fx.cardId, decision: fx.decision })
         })
         break
+      case 'item_act':
+        api.itemAct(fx.itemId).catch((e: unknown) => {
+          logFail('item act failed', e)
+          void dispatch({ kind: 'item_act_failed', itemId: fx.itemId })
+        })
+        break
+      case 'fetch_receipt':
+        api
+          .receipt(fx.id)
+          .then((receipt) => dispatch({ kind: 'receipt', receipt }))
+          .catch((e: unknown) => {
+            logFail('receipt failed', e)
+            void dispatch({ kind: 'receipt_failed', id: fx.id })
+          })
+        break
       case 'look':
         api.look(fx.cardId, fx.version).catch((e: unknown) => logFail('look failed', e))
         break

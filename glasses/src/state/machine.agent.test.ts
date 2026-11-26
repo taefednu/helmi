@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Card, Item } from '../api/types'
 import { seed, seedItems } from '../mocks/seed'
 import type { AppEvent } from './events'
+import { APPROVE_GUARD_MS } from '../config'
 import { agentItems, currentItem, initialState, reduce, type AppState } from './machine'
 
 const NOW = new Date('2026-11-26T15:05:00+05:00')
@@ -21,6 +22,7 @@ const tap = { kind: 'gesture', gesture: 'tap' } as const
 const dbl = { kind: 'gesture', gesture: 'double_tap' } as const
 const down = { kind: 'gesture', gesture: 'swipe_down' } as const
 const up = { kind: 'gesture', gesture: 'swipe_up' } as const
+const guard: AppEvent = { kind: 'tick', elapsedMs: APPROVE_GUARD_MS }
 const open = (agentId: string): AppEvent[] => [
   { kind: 'items', items },
   { kind: 'open_agent', agentId },
@@ -78,8 +80,8 @@ describe('agent screens: transitions', () => {
     expect(s.screen).toBe('agent')
   })
 
-  it.each(['needs_you', 'waiting', 'done', 'failed', 'working'] as const)(
-    'mock-safe: tap on S7 (%s) emits no effects and never leaves S7',
+  it.each(['needs_you', 'failed', 'working'] as const)(
+    'no card on the server: tap on S7 (%s) emits no effects and never leaves S7',
     (state) => {
       const item = items.find((i) => i.state === state && i.agent_id !== 'none') as Item
       const base = run([
@@ -88,14 +90,14 @@ describe('agent screens: transitions', () => {
         tap,
       ])
       expect(base.s.screen).toBe('item')
-      const after = run([tap, tap], base.s)
+      const after = run([guard, tap, tap], base.s)
       expect(after.fx).toEqual([])
       expect(after.s.screen).toBe('item')
     },
   )
 
   it('tap on S7 with an action marks it as taken (demo notice), other items reset it', () => {
-    const a = run([...open('errands'), tap, tap])
+    const a = run([...open('errands'), tap, guard, tap])
     expect(a.s.acted).toBe(true)
     expect(run([dbl, down, tap], a.s).s.acted).toBe(false)
   })

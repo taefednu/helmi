@@ -4,7 +4,7 @@ import type { NodApi } from './api/client'
 import { createLiveApi } from './api/live'
 import { createMockApi } from './api/mock'
 import { createMic } from './audio/mic'
-import { TICK_MS, config } from './config'
+import { MENU_BACKGROUND_GRACE_MS, TICK_MS, config } from './config'
 import { now } from './lib/clock'
 import { lenientMic, previewEvents, previewMic, previewStart } from './mocks/preview'
 import { toAppEvent } from './input/normalize'
@@ -21,6 +21,9 @@ const quietApi: NodApi = {
   decide: () => Promise.resolve(),
   look: () => Promise.resolve(),
   split: () => Promise.resolve(),
+  receipt: () => Promise.reject(new Error('offline')),
+  itemAct: () => Promise.resolve(),
+  clientState: () => undefined,
   setAgent: () => Promise.resolve(),
   clearQueue: () => Promise.resolve(),
   audioStart: () => undefined,
@@ -85,6 +88,8 @@ bridge.onEvenHubEvent((event) => {
   if (e) void app.dispatch(e)
 })
 onLifecycle(bridge, (fg) => {
+  // Симулятор шлёт FOREGROUND_EXIT сразу после клика по меню: это не уход в фон, флаг не сбрасываем.
+  if (fg || app.state().menuMs >= MENU_BACKGROUND_GRACE_MS) api.clientState(fg)
   if (fg) {
     app.refresh()
     api.probe?.()

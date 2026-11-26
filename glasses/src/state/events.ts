@@ -1,4 +1,4 @@
-import type { Card, Item, ServerEvent } from '../api/types'
+import type { Card, Item, Receipt, ServerEvent } from '../api/types'
 
 /** Пункты контекстного меню (glasses-ux.md §Контекстное меню). ID для SDK — в описании меню в ui/. */
 export type MenuAction = 'command' | 'pause' | 'resume' | 'clear' | 'refresh' | 'look' | 'split'
@@ -17,15 +17,25 @@ export type AppEvent =
   | { kind: 'audio_level'; level: number } // 0..1, для индикатора в LISTENING
   | { kind: 'tick'; elapsedMs: number } // таймеры экранов: DONE ~1 с, THINKING 15 с, запись 20 с
   | { kind: 'background' } // плагин ушёл с переднего плана: запись микрофона надо оборвать
-  | { kind: 'decide_failed'; cardId: string; decision: 'approve' | 'skip' | 'undo' } // api.decide отклонён
+  | { kind: 'item_act_failed'; itemId: string } // item.act не ушёл (нет связи)
+  | { kind: 'decide_failed'; cardId: string; decision: 'approve' | 'skip' | 'undo' | 'retry' } // api.decide отклонён
   | { kind: 'mic_failed' } // микрофон не стартовал
   | { kind: 'restored'; snapshot: unknown } // снимок из localStorage при старте
-  | { kind: 'items'; items: Item[] } // дела агентов (S6/S7), пока только моки
+  | { kind: 'items'; items: Item[] } // дела агентов (S6/S7): моки и preview; на проводе — hello.items и item.upsert
+  | { kind: 'receipt'; receipt: Receipt } // S8: чек получен
+  | { kind: 'receipt_failed'; id: string } // S8: чека нет (404) или сеть
   | { kind: 'open_agent'; agentId: string } // S1 → S6; пока вход из `?preview=` и тестов
 
 /** Побочные эффекты: машина состояний их только возвращает, исполняет main.ts. */
 export type Effect =
-  | { kind: 'decide'; cardId: string; decision: 'approve' | 'skip' | 'undo'; version: number }
+  | {
+      kind: 'decide'
+      cardId: string
+      decision: 'approve' | 'skip' | 'undo' | 'retry'
+      version: number
+    }
+  | { kind: 'item_act'; itemId: string } // S7 ▶ без карточки: item.act
+  | { kind: 'fetch_receipt'; id: string } // S8: GET /api/receipts/{id}
   | { kind: 'look'; cardId: string; version: number } // «Show photo to AI»: card.look
   | { kind: 'split'; cardId: string; version: number } // «Split»: card.decide split
   | { kind: 'agent'; state: 'live' | 'paused' }

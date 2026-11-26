@@ -203,9 +203,9 @@ describe('S7: the item (F6-3)', () => {
     expect(c['act']?.content).toBe(copy.agent.receipt)
   })
 
-  it('after a tap in mock the hint says that nothing was sent', () => {
+  it('after a tap in mock the hint says that it is not available yet', () => {
     const p = pageFor(open('seed-item-errands-alina', true))
-    expect(p.containers.find((c) => c.name === 'hint')?.content).toBe(copy.agent.hint.demo)
+    expect(p.containers.find((c) => c.name === 'hint')?.content).toBe(copy.agent.hint.unavailable)
   })
 
   it('no text anywhere says «Helmi» (F6-4)', () => {

@@ -1,5 +1,5 @@
 import { now as clockNow } from '../lib/clock'
-import type { Card, Item, Status } from '../api/types'
+import type { AgentTile, Card, Item, Receipt, Status } from '../api/types'
 
 const MIN = 60_000
 
@@ -403,6 +403,118 @@ export function seedItems(now: Date = clockNow()): Item[] {
       now: 'Я написал ей вчера в 18:20. Ответа пока нет.',
       ask: 'Напомнить ей сейчас?',
       updated_at: ago(1200),
+    },
+  ]
+}
+
+/**
+ * Черновики агентов (не Входящих) для S7: `card_id` дел needs_you из seedItems. Тап по ★ в S7 ведёт
+ * в подтверждение этой карточки. Не входят в `seed().queue` (экран Входящих их не листает).
+ */
+export function seedAgentCards(now: Date = clockNow()): Card[] {
+  const ago = (min: number) => new Date(now.getTime() - min * MIN).toISOString()
+  const base = { version: 1, status: 'pending', source: 'incoming' } as const
+  return [
+    {
+      ...base,
+      id: 'seed-card-alina',
+      agent_id: 'errands',
+      created_at: ago(3),
+      from: 'Alina',
+      gist: 'Alina proposes Saturday 14:00, you have the gym then',
+      proposal: 'Offer 16:30',
+      preview: 'Saturday after 16:00 works better for me. How about 16:30?',
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '300100',
+          chat_title: 'Alina',
+          text: 'Saturday after 16:00 works better for me. How about 16:30?',
+        },
+      ],
+    },
+    {
+      ...base,
+      id: 'seed-card-rustam',
+      agent_id: 'clients',
+      created_at: ago(12),
+      from: 'Rustam',
+      gist: 'Rustam asks to drop the penalty in clause 4',
+      proposal: 'Agree to drop it',
+      preview: 'Okay, we drop the penalty in clause 4. I will send the new version today.',
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '200100',
+          chat_title: 'Rustam',
+          text: 'Okay, we drop the penalty in clause 4. I will send the new version today.',
+        },
+      ],
+    },
+  ]
+}
+
+/**
+ * Плитки S1 в режиме mock (5 агентов: три плитки и «Ещё 2»). Тексты — данные, как их отдал бы бэкенд.
+ * `needs_you` у Входящих — число карточек seed().queue, у остальных — дела needs_you из seedItems.
+ */
+export function seedAgents(now: Date = clockNow()): AgentTile[] {
+  const items = seedItems(now)
+  const need = (id: string): number =>
+    items.filter((i) => i.agent_id === id && (i.state === 'needs_you' || i.state === 'failed'))
+      .length
+  return [
+    {
+      id: 'inbox',
+      name: 'Входящие',
+      icon_key: 'inbox',
+      line: 'Amal ждёт ответа',
+      needs_you: seed(now).queue.length,
+    },
+    {
+      id: 'errands',
+      name: 'Поручения',
+      icon_key: 'errands',
+      line: 'Alina ответила — нужно твоё ок',
+      needs_you: need('errands'),
+    },
+    {
+      id: 'clients',
+      name: 'Клиенты',
+      icon_key: 'clients',
+      line: 'Rustam просит правки в договоре',
+      needs_you: need('clients'),
+    },
+    {
+      id: 'pitcher',
+      name: 'Питчер',
+      icon_key: 'pitcher',
+      line: 'Готовлю список фондов',
+      needs_you: need('pitcher'),
+    },
+    {
+      id: 'digest',
+      name: 'Дайджест',
+      icon_key: 'digest',
+      line: 'Всё спокойно',
+      needs_you: 0,
+      paused: true,
+    },
+  ]
+}
+
+/** Чеки mock (S8): по `receipt_id` дел. Текст — собственный исходящий текст юзера. */
+export function seedReceipts(now: Date = clockNow()): Receipt[] {
+  return [
+    {
+      id: 'seed-receipt-amal',
+      card_id: 'seed-card-amal-invoice',
+      kind: 'tg.message',
+      target: 'Amal',
+      at: new Date(now.getTime() - 300 * MIN).toISOString(),
+      text: 'Amal, счёт за ноябрь отправил на почту. Если что-то не сходится, напиши, поправлю сегодня.',
+      ref: '48213',
+      read: true,
     },
   ]
 }

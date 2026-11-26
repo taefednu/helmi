@@ -7,14 +7,20 @@ import { join, type ContainerSpec, type PageSpec } from './page'
 /** Дел на экране: 2 строки каждое, 3 дела = 192 px (glasses-ux-v2 §3 S6). */
 export const ITEMS_ON_SCREEN = 3
 
-/** Иконка агента: по id, чужие (кастомные) агенты — generic. */
-export const iconOf = (agentId: string | null): IconName =>
-  ICON_NAMES.find((n) => n === agentId) ?? 'generic'
+/** Иконка агента: плитка с сервера, иначе по id; чужие (кастомные) агенты — generic. */
+export const iconOf = (s: AppState): IconName =>
+  s.agents.find((a) => a.id === s.agentId)?.icon_key ??
+  ICON_NAMES.find((n) => n === s.agentId) ??
+  'generic'
 
-/** Имя агента для шапки. */
-export function nameOf(agentId: string | null): string {
+/** Имя агента для шапки: плитка с сервера (на языке пользователя), иначе словарь. */
+export function nameOf(s: AppState): string {
   const names: Record<string, string> = copy.agent.names
-  return (agentId !== null ? names[agentId] : undefined) ?? copy.agent.names.generic
+  return (
+    s.agents.find((a) => a.id === s.agentId)?.name ??
+    (s.agentId !== null ? names[s.agentId] : undefined) ??
+    copy.agent.names.generic
+  )
 }
 
 /** Яркость строки дела: 4 — нужен ты, 3 — в работе/ждём, 2 — сделано (glasses-ux-v2 §2.6). */
@@ -52,9 +58,7 @@ export function agentScreen(s: AppState): PageSpec {
   })
   return {
     menu: false,
-    images: [
-      { id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s.agentId), tone: 'dim' },
-    ],
+    images: [{ id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s), tone: 'dim' }],
     containers: [
       {
         ...box,
@@ -64,7 +68,7 @@ export function agentScreen(s: AppState): PageSpec {
         y: 0,
         w: 440,
         h: 36,
-        content: nameOf(s.agentId),
+        content: nameOf(s),
         brightness: 2,
       },
       {

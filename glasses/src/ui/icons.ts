@@ -5,8 +5,8 @@ const files = import.meta.glob<string>('../assets/icons/*.png', {
   import: 'default',
 })
 
-// Иконки 20×20 как data-URL (base64): отдаём хосту через updateImageRawData без сетевого запроса.
-const inline = import.meta.glob<string>('../assets/icons/*-20-*.png', {
+// Иконки как data-URL (base64): отдаём хосту через updateImageRawData без сетевого запроса.
+const inline = import.meta.glob<string>('../assets/icons/*.png', {
   eager: true,
   query: '?inline',
   import: 'default',
@@ -36,9 +36,9 @@ export function iconUrl(name: IconName, size: IconSize, brightness: IconBrightne
   return url
 }
 
-/** base64 PNG иконки 20×20 для `ImageRawDataUpdate.imageData`. */
-export function iconData(name: IconName, brightness: IconBrightness): string {
-  const url = inline[`../assets/icons/${name}-20-${brightness}.png`]
-  if (url === undefined) throw new Error(`icon missing: ${name}-20-${brightness}`)
+/** base64 PNG иконки для `ImageRawDataUpdate.imageData`; размер — ширина контейнера (20 или 64). */
+export function iconData(name: IconName, brightness: IconBrightness, size: IconSize = 20): string {
+  const url = inline[`../assets/icons/${name}-${size}-${brightness}.png`]
+  if (url === undefined) throw new Error(`icon missing: ${name}-${size}-${brightness}`)
   return url.replace(/^data:[^,]*,/, '')
 }

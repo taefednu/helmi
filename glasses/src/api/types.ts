@@ -38,6 +38,7 @@ export const Action = z.discriminatedUnion('kind', [
 
 export const Card = z.object({
   id: z.string(),
+  agent_id: z.string().optional(), // чей черновик: нет поля = 'inbox'; очки ведут карточку в экран этого агента
   version: z.number().int().min(1),
   status: CardStatus,
   created_at: z.string(),
@@ -59,7 +60,7 @@ export const Card = z.object({
 
 export const ItemState = z.enum(['needs_you', 'working', 'waiting', 'done', 'failed'])
 
-/** Дело агента: единица экранов S6 (список) и S7 (дело). Пока только моки очков, на проводе с CP2. */
+/** Дело агента: единица экранов S6 (список) и S7 (дело). Приходит в hello.items и item.upsert. */
 export const Item = z.object({
   id: z.string(),
   agent_id: z.string(), // 'inbox' | 'errands' | id кастомного агента
@@ -73,6 +74,40 @@ export const Item = z.object({
   card_id: z.string().optional(),
   receipt_id: z.string().optional(),
   updated_at: z.string(),
+})
+
+export const IconKey = z.enum([
+  'inbox',
+  'errands',
+  'clients',
+  'pitcher',
+  'digest',
+  'post',
+  'calendar',
+  'star',
+  'generic',
+])
+
+/** Плитка главного экрана S1 (F5). Иконки по сети не ходят: только `icon_key`. */
+export const AgentTile = z.object({
+  id: z.string(),
+  name: z.string().max(20),
+  icon_key: IconKey,
+  line: z.string().max(46),
+  needs_you: z.number().int().min(0),
+  paused: z.literal(true).optional(),
+})
+
+/** Чек «что ушло» (S8): собственный исходящий текст юзера. */
+export const Receipt = z.object({
+  id: z.string(),
+  card_id: z.string(),
+  kind: z.enum(['tg.message', 'cal.event']),
+  target: z.string().max(24),
+  at: z.string(),
+  text: z.string().max(4096),
+  ref: z.string(),
+  read: z.boolean().optional(),
 })
 
 export const AgentStep = z.object({ card_id: z.string(), text: z.string().max(32) })
@@ -123,6 +158,8 @@ export const ServerEvent = z.discriminatedUnion('type', [
       queue: z.array(Card),
       recent: z.array(RecentResult),
       now: z.string(),
+      agents: z.array(AgentTile).optional(),
+      items: z.array(Item).optional(),
     }),
   ),
   envelope('status', Status),
@@ -130,8 +167,24 @@ export const ServerEvent = z.discriminatedUnion('type', [
   envelope('agent.step', AgentStep),
   envelope('card.new', Card),
   envelope('card.update', Card),
-  envelope('card.done', z.object({ card_id: z.string(), summary: z.array(z.string()) })),
-  envelope('card.failed', z.object({ card_id: z.string(), error: z.string().max(40) })),
+  envelope('agents', z.object({ agents: z.array(AgentTile) })),
+  envelope('item.upsert', Item),
+  envelope(
+    'card.done',
+    z.object({
+      card_id: z.string(),
+      summary: z.array(z.string()),
+      receipt_id: z.string().optional(),
+    }),
+  ),
+  envelope(
+    'card.failed',
+    z.object({
+      card_id: z.string(),
+      error: z.string().max(40),
+      retry: z.literal(true).optional(),
+    }),
+  ),
   envelope('error', z.object({ code: ErrorCode, message: z.string() })),
   envelope('pong', empty),
 ])
@@ -142,7 +195,7 @@ export const ClientEvent = z.discriminatedUnion('type', [
     'card.decide',
     z.object({
       card_id: z.string(),
-      decision: z.enum(['approve', 'skip', 'undo', 'split']),
+      decision: z.enum(['approve', 'skip', 'undo', 'split', 'retry']),
       version: z.number().int().min(1),
     }),
   ),
@@ -155,6 +208,8 @@ export const ClientEvent = z.discriminatedUnion('type', [
       sample_rate: z.literal(16000),
     }),
   ),
+  envelope('item.act', z.object({ item_id: z.string() })),
+  envelope('client.state', z.object({ foreground: z.boolean() })),
   envelope('audio.end', empty),
   envelope('audio.cancel', empty),
   envelope('agent.set', z.object({ state: z.enum(['live', 'paused']) })),
@@ -181,6 +236,8 @@ export type Action = z.infer<typeof Action>
 export type Card = z.infer<typeof Card>
 export type ItemState = z.infer<typeof ItemState>
 export type Item = z.infer<typeof Item>
+export type AgentTile = z.infer<typeof AgentTile>
+export type Receipt = z.infer<typeof Receipt>
 export type AgentStep = z.infer<typeof AgentStep>
 export type Status = z.infer<typeof Status>
 export type ServerEvent = z.infer<typeof ServerEvent>

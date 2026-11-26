@@ -55,6 +55,17 @@ const en = {
       `Done: ${doneToday} · Telegram ${tgOk ? '●' : '○'} · Calendar ${calOk ? '●' : '○'}`,
     /** Вместо тихой строки серии, пока движок агента не подключён (integrations.ai = down). */
     aiDown: 'AI not connected',
+    /** Строка плитки S1: курсор ▶ у выбранной, имя и фраза статуса; всё в BUDGET.line. */
+    tile: (selected: boolean, name: string, line: string): string => {
+      const head = `${selected ? '▶ ' : '   '}${fit(name, 20)} · `
+      return head + fit(line, BUDGET.line - head.length)
+    },
+    /** Строка «Ещё N» на S1: открывает список остальных агентов. */
+    more: (selected: boolean, n: number): string => `${selected ? '▶ ' : '   '}${n} more`,
+    moreTitle: 'More agents',
+    /** Подсказки S1: главное действие слева, второе справа (не больше двух). */
+    hint: 'Tap — open · Hold — tell the agent',
+    moreHint: 'Tap — open · Double tap — back',
   },
   card: {
     meta: (pos: number, total: number, from: string, age: string): string =>
@@ -126,13 +137,18 @@ const en = {
   },
   /** Окно отмены после тапа: сервер держит карточку NOD_UNDO_SECONDS до исполнителя. */
   sending: {
-    to: (chat: string): string => `To: ${fit(chat, BUDGET.from)}`,
+    to: (chat: string): string => `■ Sent: ${fit(chat, BUDGET.from)}`,
     /** Ответ длинный и листается: страница рядом с адресатом, отсчёт остаётся в `hint`. */
     toPage: (chat: string, page: number, total: number): string =>
-      `To: ${fit(chat, BUDGET.from)} · ${page}/${total}`,
-    countdown: (n: number): string => `Sending in ${n}… Tap — undo`,
+      `■ Sent: ${fit(chat, BUDGET.from)} · ${page}/${total}`,
+    /** Цифра — секунды до отправки, обновляется textContainerUpgrade (F4-1). */
+    countdown: (n: number): string => `Tap — undo · ${n}`,
+    /** Последняя секунда окна: отменять уже нельзя (запас на сеть), счёт доходит до 1. */
+    late: (n: number): string => `Sending… ${n}`,
     /** Окно кончилось (или счёт ещё не пришёл): отменять уже нельзя. */
     now: 'Sending…',
+    /** Тост после отмены (1,5 с, F4-2). */
+    undone: 'Undone, nothing was sent',
     /** undo отправлен, ждём ответ сервера. */
     undoing: 'Undoing…',
   },
@@ -146,6 +162,9 @@ const en = {
     stale: 'The card changed',
     timeout: 'Took too long',
     notSent: 'Not sent',
+    /** Ошибку можно повторить (`card.failed.retry`): действие и подсказка под причиной. */
+    retry: '▶ Retry?',
+    retryHint: 'Tap — retry · Double tap — close',
     micUnavailable: 'Microphone unavailable',
     /** Причина от бэкенда ≤ 40 (контракт card.failed.error). */
     reason: (text: string): string => fit(text, BUDGET.proposal),
@@ -191,9 +210,23 @@ const en = {
       list: 'Tap — open · Swipe — next',
       act: 'Tap — yes · Double tap — back',
       back: 'Double tap — back',
-      /** Тап по действию в моках: ничего не отправляется. */
-      demo: 'Demo: nothing was sent',
+      /** Тап по действию, для которого на сервере нет карточки или действия. */
+      unavailable: 'Not available yet',
     },
+  },
+  /** S8: чек «что ушло» (glasses-ux-v2 §3 S8). */
+  receipt: {
+    header: (agent: string): string => fit(`${agent} · receipt`, BUDGET.header),
+    /** Кому, во сколько, прочитано ли (нет данных — без последнего). */
+    who: (target: string, time: string, read?: boolean): string =>
+      [`To: ${fit(target, WHO_NAME)}`, time, read === undefined ? '' : read ? 'read' : 'not read']
+        .filter(Boolean)
+        .join(' · '),
+    loading: 'Loading…',
+    missing: 'Receipt not available',
+    /** Длинный чек листается свайпом: подсказка про свайп только когда страниц больше одной. */
+    hint: (paged: boolean): string =>
+      paged ? 'Swipe — read on · Double tap — back' : 'Double tap — back',
   },
   menu: {
     command: 'Command',
@@ -230,6 +263,11 @@ const ru: Copy = {
     footer: (doneToday, tgOk, calOk) =>
       `Сделано: ${doneToday} · Telegram ${tgOk ? '●' : '○'} · Календарь ${calOk ? '●' : '○'}`,
     aiDown: 'ИИ не подключён',
+    tile: en.idle.tile,
+    more: (selected, n) => `${selected ? '▶ ' : '   '}Ещё ${n}`,
+    moreTitle: 'Ещё агенты',
+    hint: 'Тап — открыть · Удерживай — сказать',
+    moreHint: 'Тап — открыть · Двойной тап — назад',
   },
   card: {
     meta: (pos, total, from, age) => metaLine(pos, total, '', from, age),
@@ -291,10 +329,12 @@ const ru: Copy = {
     event: (when) => `Встреча: ${fit(when, BUDGET.from)}`,
   },
   sending: {
-    to: (chat) => `Кому: ${fit(chat, BUDGET.from)}`,
-    toPage: (chat, page, total) => `Кому: ${fit(chat, BUDGET.from)} · ${page}/${total}`,
-    countdown: (n) => `Отправлю через ${n}… Тап — отменить`,
+    to: (chat) => `■ Отправлено: ${fit(chat, BUDGET.from)}`,
+    toPage: (chat, page, total) => `■ Отправлено: ${fit(chat, BUDGET.from)} · ${page}/${total}`,
+    countdown: (n) => `Тап — отменить · ${n}`,
+    late: (n) => `Отправляю… ${n}`,
     now: 'Отправляю…',
+    undone: 'Отменил, ничего не ушло',
     undoing: 'Отменяю…',
   },
   failed: {
@@ -306,6 +346,8 @@ const ru: Copy = {
     stale: 'Карточка изменилась',
     timeout: 'Слишком долго',
     notSent: 'Не отправлено',
+    retry: '▶ Повторить?',
+    retryHint: 'Тап — повторить · Двойной тап — закрыть',
     micUnavailable: 'Микрофон недоступен',
     reason: en.failed.reason,
   },
@@ -339,8 +381,22 @@ const ru: Copy = {
       list: 'Тап — открыть · Свайп — дальше',
       act: 'Тап — да · Двойной тап — назад',
       back: 'Двойной тап — назад',
-      demo: 'Демо: ничего не отправлено',
+      unavailable: 'Пока недоступно',
     },
+  },
+  receipt: {
+    header: (agent) => fit(`${agent} · чек`, BUDGET.header),
+    who: (target, time, read) =>
+      [
+        `Кому: ${fit(target, WHO_NAME)}`,
+        time,
+        read === undefined ? '' : read ? 'прочитано' : 'не прочитано',
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    loading: 'Загружаю…',
+    missing: 'Чек недоступен',
+    hint: (paged) => (paged ? 'Свайп — дочитать · Двойной тап — назад' : 'Двойной тап — назад'),
   },
   menu: {
     command: 'Команда',

@@ -24,6 +24,9 @@ const SCREENS: Screen[] = [
   'done',
   'failed',
   'offline',
+  'more',
+  'undone',
+  'receipt',
 ]
 
 const NOW = new Date('2026-11-26T15:05:00+05:00')
@@ -98,6 +101,13 @@ function stateOf(screen: Screen, queue: Card[], paused: boolean): AppState {
 /** Бюджеты по имени контейнера (графемы): строка + запас на служебные знаки шаблонов. */
 const LIMITS: Record<string, number> = {
   hdr: BUDGET.header,
+  time: 5,
+  t1: BUDGET.line,
+  t2: BUDGET.line,
+  t3: BUDGET.line,
+  t4: BUDGET.line,
+  list: 6 * BUDGET.line,
+  text: 6 * BUDGET.line,
   pos: 12,
   who: BUDGET.line,
   msg: 3 * BUDGET.line,
@@ -161,71 +171,6 @@ describe('screens', () => {
             `offline over ${screen}`,
           )
         })
-
-  it('dim home: time, waiting count, nothing else; brightness 1-2', () => {
-    const s = { ...stateOf('idle', [mk(1)], false), nowMs: new Date(2026, 10, 26, 9, 5).getTime() }
-    const p = pageFor(s)
-    const get = (n: string) => p.containers.find((c) => c.name === n)
-    expect(get('clock')?.content).toBe('09:05')
-    expect(get('main')?.content).toBe('1 waiting\n▶ Tap — review')
-    for (const n of ['hdr', 'hint', 'ftr']) expect(get(n)?.content, n).toBe('')
-    for (const n of ['clock', 'main']) expect(get(n)?.brightness, n).toBeLessThanOrEqual(2)
-    expect(get('main')?.content).not.toContain('Hold')
-  })
-
-  it('dim home: quiet series line, one writer by name, several by count', () => {
-    const line = (incoming: number, incoming_from?: string) => {
-      const s = stateOf('idle', [], false)
-      const p = pageFor({ ...s, status: { ...s.status, incoming, incoming_from } })
-      return p.containers.find((c) => c.name === 'incoming')
-    }
-    expect(line(0)?.content).toBe('')
-    expect(line(1, 'Amal')?.content).toBe('Amal is writing…')
-    expect(line(1)?.content).toBe('1 incoming')
-    expect(line(3, 'Amal')?.content).toBe('3 incoming')
-    expect(line(1, 'Amal')?.brightness).toBeLessThanOrEqual(2)
-    check(pageFor({ ...stateOf('idle', [], false) }), 'idle with series line')
-  })
-
-  it('empty dim home: just 0 waiting', () => {
-    const c = pageFor(stateOf('idle', [], false)).containers.find((x) => x.name === 'main')
-    expect(c?.content).toBe('0 waiting')
-  })
-
-  it('peek shows header, hint and statuses; layout does not change', () => {
-    const dim = stateOf('idle', [], false)
-    const peek = { ...dim, peekMs: 0 }
-    const get = (s: AppState, n: string) => pageFor(s).containers.find((c) => c.name === n)
-    expect(get(peek, 'hdr')?.content).toBe('Helmi · all calm')
-    expect(get(peek, 'hint')?.content).toBe('Hold — tell the agent')
-    expect(get(peek, 'ftr')?.content).toBe('Done: 99999 · Telegram ○ · Calendar ○')
-    const geom = (s: AppState) => pageFor(s).containers.map((c) => ({ ...c, content: '' }))
-    expect(geom(peek)).toEqual(geom(dim))
-    check(pageFor(peek), 'idle peek')
-  })
-
-  it('integration down draws ○, ok draws ●', () => {
-    const s = { ...stateOf('idle', [], false), peekMs: 0 }
-    const ftr = (tg: 'ok' | 'down', cal: 'ok' | 'down') =>
-      pageFor({
-        ...s,
-        status: { ...s.status, integrations: { telegram: tg, calendar: cal, stt: 'ok' } },
-      }).containers.find((c) => c.name === 'ftr')?.content
-    expect(ftr('down', 'down')).toContain('Telegram ○ · Calendar ○')
-    expect(ftr('ok', 'down')).toContain('Telegram ● · Calendar ○')
-    expect(ftr('ok', 'ok')).toContain('Telegram ● · Calendar ●')
-  })
-
-  it('AI down shows the status phrase on the idle status line, ok does not', () => {
-    const s = { ...stateOf('idle', [], false), peekMs: 0 }
-    const ftr = (ai: 'ok' | 'down') =>
-      pageFor({
-        ...s,
-        status: { ...s.status, integrations: { ...s.status.integrations, ai } },
-      }).containers.find((c) => c.name === 'incoming')?.content
-    expect(ftr('down')).toBe('AI not connected')
-    expect(ftr('ok')).not.toContain('AI')
-  })
 
   it('group card: the chat is named once, no «To: <same chat>»', () => {
     const c = mk(1, {
@@ -312,9 +257,10 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview: 'See you at 15:00', undo_ms: 5000 })
     const s = { ...stateOf('sending', [c], false), undoLeftMs: 3200 }
     const by = (st: AppState) => Object.fromEntries(pageFor(st).containers.map((x) => [x.name, x]))
-    expect(by(s).done?.content).toBe('To: Amal')
+    expect(by(s).done?.content).toBe('■ Sent: Amal')
     expect(by(s).text?.content).toBe('See you at 15:00')
-    expect(by(s).hint?.content).toBe('Sending in 4… Tap — undo')
+    expect(by(s).hint?.content).toBe('Tap — undo · 4')
+    expect(by({ ...s, undoLeftMs: 1000 }).hint?.content).toBe('Sending… 1') // F4-1: счёт до 1, отмены уже нет
     expect(by({ ...s, undoLeftMs: 0 }).hint?.content).toBe('Sending…')
     expect(by({ ...s, undoLeftMs: null }).hint?.content).toBe('Sending…')
   })
@@ -326,8 +272,8 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview, undo_ms: 5000 })
     const p = pageFor({ ...stateOf('sending', [c], false), undoLeftMs: 3200 })
     const by = Object.fromEntries(p.containers.map((x) => [x.name, x]))
-    expect(by.done?.content).toBe('To: Amal · 1/3')
-    expect(by.hint?.content).toBe('Sending in 4… Tap — undo')
+    expect(by.done?.content).toBe('■ Sent: Amal · 1/3')
+    expect(by.hint?.content).toBe('Tap — undo · 4')
     const t = by.text
     expect(t && t.y + t.h).toBeLessThanOrEqual(by.hint?.y ?? 0)
     expect(t?.content.split('\n').length).toBeLessThanOrEqual(7)
@@ -350,9 +296,9 @@ describe('screens', () => {
           x,
         ]),
       )
-      expect(by.hint?.content).toBe('Sending in 4… Tap — undo')
+      expect(by.hint?.content).toBe('Tap — undo · 4')
       expect(by.hint?.capture).toBe(true)
-      expect(by.done?.content).toBe(`To: Amal · ${i + 1}/${total}`)
+      expect(by.done?.content).toBe(`■ Sent: Amal · ${i + 1}/${total}`)
       parts.push(by.text?.content ?? '')
     }
     expect(parts.join('\n')).toBe(replyPages(c, SEND_LINES).map(showPage).join('\n'))

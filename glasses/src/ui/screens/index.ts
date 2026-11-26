@@ -7,8 +7,11 @@ import { idleScreen } from './idle'
 import { itemScreen } from './item'
 import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
-import type { PageSpec } from './page'
+import { mainPage, type PageSpec } from './page'
+import { copy } from '../../copy'
 import { pairingScreen } from './pairing'
+import { receiptScreen } from './receipt'
+import { moreScreen } from './more'
 import { sendingScreen } from './sending'
 import { thinkingScreen } from './thinking'
 
@@ -39,5 +42,11 @@ export function pageFor(s: AppState): PageSpec {
       return agentScreen(s)
     case 'item':
       return itemScreen(s)
+    case 'more':
+      return moreScreen(s)
+    case 'receipt':
+      return receiptScreen(s)
+    case 'undone':
+      return mainPage(copy.sending.undone)
   }
 }

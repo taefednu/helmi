@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { AUDIO_SAMPLE_RATE, NET } from '../config'
 import type { NodApi, PairingInfo } from './client'
-import { Card, PairStart, PairStatus, ServerEvent, type ClientEvent } from './types'
+import { Card, PairStart, PairStatus, Receipt, ServerEvent, type ClientEvent } from './types'
 
 /** Срез WebSocket, нужный клиенту; тесты подсовывают фейк. */
 export interface WsLike {
@@ -52,6 +52,8 @@ export function createLiveApi(o: LiveOptions): NodApi {
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let pingTimer: ReturnType<typeof setInterval> | null = null
   let recording = false
+  // Плагин стартует на переднем плане: FOREGROUND_ENTER на запуске не гарантирован.
+  let foreground = true
   let lastRx = 0
   let drop: (() => void) | null = null
   let pairing = false
@@ -161,6 +163,7 @@ export function createLiveApi(o: LiveOptions): NodApi {
         o.onServerNow?.(e.payload.now)
         report(true)
         sink?.(e)
+        send({ type: 'client.state', payload: { foreground } })
         for (const d of outbox.splice(0)) send(d)
         return
       }
@@ -278,6 +281,27 @@ export function createLiveApi(o: LiveOptions): NodApi {
       }
       if (!res.ok) throw new Error('queue')
       return z.array(Card).parse(await res.json())
+    },
+
+    itemAct: (itemId) =>
+      send({ type: 'item.act', payload: { item_id: itemId } }) ? Promise.resolve() : offline(),
+
+    clientState(fg) {
+      foreground = fg
+      send({ type: 'client.state', payload: { foreground: fg } })
+    },
+
+    async receipt(id) {
+      if (live && !token) throw new Error('unpaired')
+      const res = await doFetch(`${o.apiUrl}/api/receipts/${encodeURIComponent(id)}`, {
+        headers: auth(),
+      })
+      if (res.status === 401) {
+        void unpair()
+        throw new Error('unauthorized')
+      }
+      if (!res.ok) throw new Error(res.status === 404 ? 'unknown_receipt' : 'receipt')
+      return Receipt.parse(await res.json())
     },
 
     decide(cardId, decision, version) {

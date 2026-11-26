@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import {
+  AgentTile,
   Card,
   ClientEvent,
   DecideRequest,
@@ -8,6 +9,7 @@ import {
   PairConfirmRequest,
   PairStart,
   PairStatus,
+  Receipt,
   ServerEvent,
   Status,
   WsEvent,
@@ -67,9 +69,52 @@ describe('contract fixtures', () => {
       expect(parsed).toEqual(e) // zod молча срезает лишние поля: round-trip ловит поле, которого нет в схеме
       types.add(e.type)
     }
+    // CP2: события без записи в ws-events.json проверяет тест ниже (по фикстурам плиток и дел)
+    const cp2 = ['agents', 'item.upsert', 'client.state', 'item.act']
     for (const opt of [...ServerEvent.options, ...ClientEvent.options]) {
-      expect(types.has(opt.shape.type.value)).toBe(true)
+      const t = opt.shape.type.value
+      expect(types.has(t) || cp2.includes(t)).toBe(true)
     }
+  })
+  it('agent-tiles.json is a list of AgentTile, round trip; receipt.json is a Receipt', () => {
+    const tiles = fixture('agent-tiles.json') as unknown[]
+    expect(tiles.length).toBeGreaterThanOrEqual(3)
+    for (const t of tiles) expect(AgentTile.parse(t)).toEqual(t)
+    expect(Receipt.parse(fixture('receipt.json'))).toEqual(fixture('receipt.json'))
+  })
+  it('CP2 events validate: agents, item.upsert, client.state, hello with agents and items', () => {
+    const tiles = fixture('agent-tiles.json') as unknown[]
+    const items = fixture('item.json') as unknown[]
+    const events = [
+      { type: 'agents', payload: { agents: tiles } },
+      { type: 'item.upsert', payload: items[0] },
+      { type: 'client.state', payload: { foreground: false } },
+      { type: 'item.act', payload: { item_id: 'i1' } },
+      { type: 'card.done', payload: { card_id: 'c', summary: ['x'], receipt_id: 'r' } },
+      { type: 'card.failed', payload: { card_id: 'c', error: 'Telegram is offline', retry: true } },
+      { type: 'card.decide', payload: { card_id: 'c', decision: 'retry', version: 3 } },
+    ]
+    for (const e of events) expect(WsEvent.parse(e)).toEqual(e)
+    const hello = {
+      type: 'hello',
+      payload: {
+        status: Status.parse(fixture('status.json')),
+        queue: [],
+        recent: [],
+        now: '2026-11-28T10:00:00+05:00',
+        agents: tiles,
+        items,
+      },
+    }
+    expect(ServerEvent.parse(hello)).toEqual(hello)
+  })
+  it('AgentTile rejects an unknown icon_key and a name over 20; Card keeps agent_id', () => {
+    const ok = (fixture('agent-tiles.json') as Record<string, unknown>[])[0]
+    expect(() => AgentTile.parse({ ...ok, icon_key: 'rocket' })).toThrow()
+    expect(() => AgentTile.parse({ ...ok, name: 'x'.repeat(21) })).toThrow()
+    expect(Card.parse({ ...(fixture('card.json') as object), agent_id: 'errands' }).agent_id).toBe(
+      'errands',
+    )
   })
   it('rejects decide without version and unknown error code', () => {
     expect(

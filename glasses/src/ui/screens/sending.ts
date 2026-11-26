@@ -48,9 +48,11 @@ export function sendingScreen(s: AppState): PageSpec {
         h: 36,
         content: s.undoing
           ? copy.sending.undoing
-          : left !== null && left > UNDO_RESERVE_MS
-            ? copy.sending.countdown(Math.ceil(left / 1000))
-            : copy.sending.now,
+          : left === null || left <= 0
+            ? copy.sending.now
+            : left > UNDO_RESERVE_MS
+              ? copy.sending.countdown(Math.ceil(left / 1000))
+              : copy.sending.late(Math.ceil(left / 1000)), // 5…2 с отменой, последняя секунда без (запас на сеть)
         capture: true,
         brightness: 4,
       },

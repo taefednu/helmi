@@ -1,0 +1,60 @@
+import { copy } from '../../copy'
+import { RECEIPT_LINES, receiptPages, type AppState } from '../../state/machine'
+import { iconOf, nameOf } from './agent'
+import { showPage } from '../reply'
+import type { PageSpec } from './page'
+
+/** S8: чек «что ушло» — кому, когда, прочитано ли и полный текст (листается свайпом). */
+export function receiptScreen(s: AppState): PageSpec {
+  const r = s.receipt
+  const data = r?.data ?? null
+  const pages = receiptPages(s)
+  const at = Math.min(s.receiptPage, pages.length - 1)
+  const box = { x: 0, w: 576, capture: false, padding: 4 } as const
+  const body =
+    data !== null
+      ? showPage(pages[at] ?? '')
+      : r?.status === 'missing'
+        ? copy.receipt.missing
+        : copy.receipt.loading
+  return {
+    menu: false,
+    images: [{ id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s), tone: 'dim' }],
+    containers: [
+      {
+        ...box,
+        id: 2,
+        name: 'hdr',
+        x: 28,
+        w: 548,
+        y: 0,
+        h: 36,
+        content: copy.receipt.header(nameOf(s)),
+        brightness: 2,
+      },
+      {
+        ...box,
+        id: 3,
+        name: 'who',
+        y: 40,
+        h: 32,
+        content: data
+          ? copy.receipt.who(data.target, copy.idle.clock(new Date(data.at)), data.read)
+          : '',
+        brightness: 4,
+      },
+      // RECEIPT_LINES строк по ~27 px: 6 × 27 = 162 + поля влезают в 176
+      { ...box, id: 4, name: 'text', y: 74, h: RECEIPT_LINES * 29, content: body, brightness: 3 },
+      {
+        ...box,
+        id: 5,
+        name: 'hint',
+        y: 252,
+        h: 36,
+        content: copy.receipt.hint(pages.length > 1),
+        capture: true,
+        brightness: 1,
+      },
+    ],
+  }
+}

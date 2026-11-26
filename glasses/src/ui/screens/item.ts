@@ -26,15 +26,13 @@ export function itemScreen(s: AppState): PageSpec {
         ? copy.agent.act(item.ask)
         : ''
   const hint = s.acted
-    ? copy.agent.hint.demo
+    ? copy.agent.hint.unavailable
     : act !== '' && !done
       ? copy.agent.hint.act
       : copy.agent.hint.back
   return {
     menu: false,
-    images: [
-      { id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s.agentId), tone: 'dim' },
-    ],
+    images: [{ id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s), tone: 'dim' }],
     containers: [
       {
         ...box,
@@ -44,7 +42,7 @@ export function itemScreen(s: AppState): PageSpec {
         w: 548,
         y: 0,
         h: 36,
-        content: item ? copy.agent.itemHeader(nameOf(s.agentId), item.with) : '',
+        content: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
         brightness: 2,
       },
       { ...box, id: 3, name: 'was', y: 40, h: 56, content: wrap(item?.was ?? ''), brightness: 2 },

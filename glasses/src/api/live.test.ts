@@ -24,9 +24,13 @@ class FakeWs implements WsLike {
   push(e: unknown): void {
     this.onmessage?.({ data: JSON.stringify(e) })
   }
-  /** Отправленные JSON-сообщения (без бинарных кадров). */
-  json(): { type: string; payload: Record<string, unknown> }[] {
+  /** Все отправленные JSON-сообщения (без бинарных кадров). */
+  all(): { type: string; payload: Record<string, unknown> }[] {
     return this.sent.filter((x): x is string => typeof x === 'string').map((x) => JSON.parse(x))
+  }
+  /** То же без client.state (его после каждого hello шлёт клиент; проверяет отдельный тест). */
+  json(): { type: string; payload: Record<string, unknown> }[] {
+    return this.all().filter((e) => e.type !== 'client.state')
   }
 }
 
@@ -248,6 +252,95 @@ describe('decisions', () => {
   })
 })
 
+describe('CP2: client.state, retry, receipts', () => {
+  it('F6 client.state: foreground=true after every hello, changes are sent, offline change goes with the next hello', async () => {
+    const t = setup()
+    await flush()
+    last().push(hello)
+    expect(last().all()).toEqual([{ type: 'client.state', payload: { foreground: true } }])
+    t.api.clientState(false)
+    t.api.clientState(true)
+    expect(last().all().slice(1)).toEqual([
+      { type: 'client.state', payload: { foreground: false } },
+      { type: 'client.state', payload: { foreground: true } },
+    ])
+    t.api.clientState(false)
+    last().onclose?.()
+    t.api.clientState(true) // связи нет: уйдёт после hello
+    await vi.advanceTimersByTimeAsync(NET.reconnectBaseMs)
+    expect(last().all()).toEqual([])
+    last().push(hello)
+    expect(last().all()).toEqual([{ type: 'client.state', payload: { foreground: true } }])
+    t.stop()
+  })
+
+  it('itemAct sends item.act; offline rejects', async () => {
+    const t = setup()
+    await flush()
+    await expect(t.api.itemAct('i1')).rejects.toThrow()
+    last().push(hello)
+    await t.api.itemAct('i1')
+    expect(last().json().at(-1)).toEqual({ type: 'item.act', payload: { item_id: 'i1' } })
+    t.stop()
+  })
+
+  it('retry is a card.decide with the version', async () => {
+    const t = setup()
+    await flush()
+    last().push(hello)
+    await t.api.decide('c1', 'retry', 5)
+    expect(last().json().at(-1)).toEqual({
+      type: 'card.decide',
+      payload: { card_id: 'c1', decision: 'retry', version: 5 },
+    })
+    t.stop()
+  })
+
+  it('agents and item.upsert reach the machine, hello keeps agents and items', async () => {
+    const t = setup()
+    await flush()
+    const tile = {
+      id: 'inbox',
+      name: 'Входящие',
+      icon_key: 'inbox',
+      line: 'Всё спокойно',
+      needs_you: 0,
+    }
+    last().push({ ...hello, payload: { ...hello.payload, agents: [tile], items: [] } })
+    last().push({ type: 'agents', payload: { agents: [tile] } })
+    expect(t.events.map((e) => e.type)).toEqual(['hello', 'agents'])
+    expect(t.events[0]).toMatchObject({ payload: { agents: [tile], items: [] } })
+    t.stop()
+  })
+
+  it('receipt: GET /api/receipts/{id} with Bearer; 404 rejects', async () => {
+    const r = {
+      id: 'r1',
+      card_id: 'c1',
+      kind: 'tg.message',
+      target: 'Amal',
+      at: '2026-11-28T10:01:00+05:00',
+      text: 'Привет',
+      ref: '1',
+    }
+    const t = setup({
+      fetch: (u) =>
+        Promise.resolve(
+          String(u).endsWith('/r1')
+            ? Response.json(r)
+            : Response.json({ code: 'unknown_receipt' }, { status: 404 }),
+        ),
+    })
+    await flush()
+    expect(await t.api.receipt('r1')).toEqual(r)
+    expect(t.fetchFn).toHaveBeenCalledWith('http://api.test/api/receipts/r1', {
+      headers: { Authorization: 'Bearer tok' },
+    })
+    await expect(t.api.receipt('nope')).rejects.toThrow()
+    t.stop()
+  })
+})
+
 describe('audio', () => {
   it('start, frames, end / cancel', async () => {
     const t = setup()
@@ -262,7 +355,7 @@ describe('audio', () => {
     const w = last()
     expect(
       w.sent.map((x) => (typeof x === 'string' ? (JSON.parse(x) as { type: string }).type : 'pcm')),
-    ).toEqual(['audio.start', 'pcm', 'audio.end', 'audio.start', 'audio.cancel'])
+    ).toEqual(['client.state', 'audio.start', 'pcm', 'audio.end', 'audio.start', 'audio.cancel'])
     expect(w.json()[0]?.payload).toEqual({ purpose: 'edit', card_id: 'c1', sample_rate: 16000 })
     t.stop()
   })

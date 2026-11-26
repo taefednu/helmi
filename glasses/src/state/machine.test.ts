@@ -78,16 +78,10 @@ const withQueue = (n: number, base = initialState()): AppState =>
 const open = (n: number): AppState => run(withQueue(n), g('tap')).s
 const ids = (s: AppState): string[] => visibleCards(s).map((c) => c.id)
 
-describe('idle home peek', () => {
-  const peeking = (s: AppState): boolean => s.peekMs < TIMERS.idlePeekMs
-
-  it('starts dim; tap with empty queue peeks, timer returns to dim', () => {
-    expect(peeking(initialState())).toBe(false)
+describe('idle home', () => {
+  it('tap with an empty queue opens the Inbox list S6 (no peek any more)', () => {
     const a = run(initialState(), g('tap'))
-    expect(a.s.screen).toBe('idle')
-    expect(peeking(a.s)).toBe(true)
-    expect(peeking(run(a.s, tick(TIMERS.idlePeekMs - 1)).s)).toBe(true)
-    expect(peeking(run(a.s, tick(TIMERS.idlePeekMs)).s)).toBe(false)
+    expect(a.s).toMatchObject({ screen: 'agent', agentId: 'inbox' })
   })
 
   it('tap with pending cards still opens the review', () => {
@@ -95,8 +89,8 @@ describe('idle home peek', () => {
     expect(run(s, g('tap')).s.screen).toBe('card')
   })
 
-  it('double tap closes and long press records, also while peeking', () => {
-    const a = run(initialState(), g('tap')).s
+  it('double tap closes and long press records', () => {
+    const a = initialState()
     expect(run(a, g('double_tap')).fx).toEqual([{ kind: 'shutdown' }])
     expect(run(a, g('long_press')).s.screen).toBe('listening')
   })
@@ -108,9 +102,9 @@ describe('initial and idle', () => {
     expect(initialState('pairing').screen).toBe('pairing')
     expect(waitingCount(initialState())).toBe(0)
   })
-  it('tap on empty queue does nothing', () => {
+  it('tap on empty queue opens the empty Inbox list, no effects', () => {
     const r = run(initialState(), g('tap'))
-    expect(r.s.screen).toBe('idle')
+    expect(r.s.screen).toBe('agent')
     expect(r.fx).toEqual([])
   })
   it('tap opens first pending card; non-pending are skipped', () => {
@@ -508,7 +502,8 @@ describe('undo window (SENDING)', () => {
     const s = run(sending(), tick(5000 - UNDO_RESERVE_MS)).s
     expect(s.undoLeftMs).toBe(UNDO_RESERVE_MS)
     expect(decides(run(s, g('tap')).fx)).toEqual([])
-    expect(pageFor(s).containers.find((c) => c.name === 'hint')?.content).toBe('Sending…')
+    // F4-1: счёт доходит до 1, но без «Тап — отменить» (запас на сеть)
+    expect(pageFor(s).containers.find((c) => c.name === 'hint')?.content).toBe(copy.sending.late(1))
     const before = run(sending(), tick(5000 - UNDO_RESERVE_MS - 1)).s
     expect(decides(run(before, g('tap')).fx)).toHaveLength(1)
   })
@@ -516,7 +511,9 @@ describe('undo window (SENDING)', () => {
   it('undo -> Undoing… -> pending v+1 -> CARD, tap guarded then approves v2', () => {
     const u = run(sending(), g('tap')).s
     expect(pageFor(u).containers.find((c) => c.name === 'hint')?.content).toBe('Undoing…')
-    const back = run(u, srv({ type: 'card.update', payload: card('1', { version: 2 }) })).s
+    const toast = run(u, srv({ type: 'card.update', payload: card('1', { version: 2 }) })).s
+    expect(toast.screen).toBe('undone') // F4-2: тост, потом карточка
+    const back = run(toast, tick(TIMERS.toastMs)).s
     expect([back.screen, back.undoing, back.cardId]).toEqual(['card', false, '1'])
     expect(decides(run(back, g('tap')).fx)).toEqual([])
     expect(decides(run(back, tick(APPROVE_GUARD_MS), g('tap')).fx)).toEqual([
@@ -558,7 +555,8 @@ describe('undo window (SENDING)', () => {
 
   it('server returns the card to pending (restart in the window): leave SENDING', () => {
     const r = run(sending(), srv({ type: 'card.update', payload: card('1', { version: 2 }) }))
-    expect(r.s.screen).toBe('card')
+    expect(r.s.screen).toBe('undone')
+    expect(run(r.s, tick(TIMERS.toastMs)).s.screen).toBe('card')
     expect(decides(r.fx)).toEqual([])
   })
 
@@ -1101,7 +1099,7 @@ describe('server events and queue', () => {
       srv({ type: 'card.new', payload: card('1', { status: 'thinking' }) }),
     ).s
     expect(waitingCount(s)).toBe(0)
-    expect(run(s, g('tap')).s.screen).toBe('idle')
+    expect(run(s, g('tap')).s.screen).not.toBe('card')
   })
 })
 
