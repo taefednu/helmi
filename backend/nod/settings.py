@@ -104,9 +104,14 @@ class Settings(BaseSettings):
     stt_timeout_seconds: float = Field(30.0, validation_alias="STT_TIMEOUT_SECONDS")
     stt_language_hint: str = Field("ru", validation_alias="STT_LANGUAGE_HINT")
 
-    google_client_secrets_path: Path = Field(
-        Path("./secrets/google_client.json"), validation_alias="GOOGLE_CLIENT_SECRETS_PATH"
+    # OAuth client of type "Web application" (docs/product/setup-google.md); both in backend/.env.
+    google_client_id: str = Field("", validation_alias="GOOGLE_CLIENT_ID")
+    google_client_secret: SecretStr = Field(SecretStr(""), validation_alias="GOOGLE_CLIENT_SECRET")
+    google_redirect_uri: str = Field(
+        "http://localhost:8787/google/callback", validation_alias="GOOGLE_REDIRECT_URI"
     )
+    google_timeout_seconds: float = Field(10.0, validation_alias="GOOGLE_TIMEOUT_SECONDS")
+    google_state_ttl_seconds: float = Field(600.0, validation_alias="GOOGLE_STATE_TTL_SECONDS")
     google_token_path: Path = Field(
         Path("./secrets/google_token.json"), validation_alias="GOOGLE_TOKEN_PATH"
     )

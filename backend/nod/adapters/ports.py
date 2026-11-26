@@ -4,6 +4,10 @@ from datetime import datetime
 from typing import Protocol
 
 
+class PortNotConnected(Exception):
+    """Integration not linked yet; the message is shown to the user on the failed card."""
+
+
 class TelegramPort(Protocol):
     async def send_message(self, chat_id: str, text: str, reply_to: int | None = None) -> int:
         """Send text; returns the sent message id."""
@@ -23,4 +27,8 @@ class CalendarPort(Protocol):
         self, title: str, start: datetime, end: datetime, attendees: list[str] | None
     ) -> str:
         """Returns the event id."""
+        ...
+
+    async def busy(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+        """Busy intervals (free/busy) inside [start, end)."""
         ...

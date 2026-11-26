@@ -54,3 +54,7 @@ class FakeCalendar(_Fake):
     ) -> str:
         self._rec("create_event", title, start, end, attendees)
         return f"evt-{len(self.calls)}"
+
+    async def busy(self, start: datetime, end: datetime) -> list[tuple[datetime, datetime]]:
+        self._rec("busy", start, end)
+        return []
