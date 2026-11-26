@@ -2,10 +2,10 @@ import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import type { PageSpec } from './page'
 
-/** S12: тост по центру в рамке — ««имя» запомнил» (2) и фраза агента (4). */
+/** S12: тост по центру в рамке — ««имя» запомнил» (2) и фраза агента (4). Строка ≈ 27 px: при padding 8 в 40-px контейнере симулятор рисует полосу прокрутки. */
 export function rememberedScreen(s: AppState): PageSpec {
   const r = s.remembered
-  const box = { w: 448, capture: false, padding: 8 } as const
+  const box = { w: 448, capture: false, padding: 1 } as const
   return {
     menu: false,
     containers: [
