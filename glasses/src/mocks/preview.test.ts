@@ -31,6 +31,9 @@ describe('preview', () => {
       item_listening: 'listening',
       agent_thinking: 'thinking',
       agent_slow: 'thinking',
+      digest_compact: 'agent',
+      pitch_prompter: 'item',
+      pitch_prompter_next: 'item',
     }
     expect(run(screen).screen).toBe(own[screen] ?? screen)
   })

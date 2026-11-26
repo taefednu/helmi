@@ -3,6 +3,7 @@ import { Card, PHOTO_UNAVAILABLE, SPLIT_UNAVAILABLE, Status } from '../api/types
 import type {
   AgentTile,
   Card as CardT,
+  DisplayMode,
   Item as ItemT,
   Receipt,
   Status as StatusT,
@@ -16,6 +17,7 @@ import {
   config,
 } from '../config'
 import { copy } from '../copy'
+import { chunkText } from '../lib/budget'
 import { SEND_LINES, paginate, readPages, replyPages } from '../ui/reply'
 import type { AppEvent, Effect, MenuAction } from './events'
 
@@ -132,6 +134,8 @@ export interface AppState {
   /** S8: чек и его состояние; страница длинного текста. */
   receipt: { id: string; status: 'loading' | 'ready' | 'missing'; data: Receipt | null } | null
   receiptPage: number
+  /** S14: номер куска суфлёра у открытого дела. */
+  chunk: number
   /** THINKING после item.act: ждём item.upsert этого дела (с карточкой). */
   actingItem: string | null
 }
@@ -187,6 +191,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     retryId: null,
     receipt: null,
     receiptPage: 0,
+    chunk: 0,
     actingItem: null,
   }
 }
@@ -269,6 +274,13 @@ const withItems = (s: AppState, items: ItemT[]): AppState => ({
 export const RECEIPT_LINES = 6
 export const receiptPages = (s: AppState): string[] =>
   paginate(s.receipt?.data?.text ?? '', RECEIPT_LINES)
+
+/** Вид дел открытого агента (F14): с плитки, по умолчанию карточки. */
+export const displayModeOf = (s: AppState): DisplayMode =>
+  s.agents.find((a) => a.id === s.agentId)?.display_mode ?? 'cards'
+
+/** S14: куски длинного текста дела («сейчас»), которые листает свайп. */
+export const promptChunks = (s: AppState): string[] => chunkText(currentItem(s)?.now ?? '')
 
 // --- производные данные для экранов ---
 
@@ -676,7 +688,7 @@ function gesture(
       if (g === 'long_press') return startListening(s, 'agent', 'hold', fx)
       if (g === 'tap') {
         const it = agentItems(s)[s.itemIndex]
-        return it ? { ...go(s, 'item'), acted: false, itemId: it.id } : s
+        return it ? { ...go(s, 'item'), acted: false, itemId: it.id, chunk: 0 } : s
       }
       if (g === 'swipe_up' || g === 'swipe_down') {
         const last = Math.max(0, agentItems(s).length - 1)
@@ -689,6 +701,10 @@ function gesture(
     }
     case 'item': {
       if (g === 'double_tap') return { ...go(s, 'agent'), itemId: null }
+      if (displayModeOf(s) === 'prompter' && (g === 'swipe_up' || g === 'swipe_down')) {
+        const last = promptChunks(s).length - 1
+        return { ...s, chunk: Math.max(0, Math.min(last, s.chunk + (g === 'swipe_up' ? -1 : 1))) }
+      }
       if (g === 'tap') return itemAct(s, fx)
       if (g === 'long_press') return startListening(s, 'agent', 'hold', fx)
       return s

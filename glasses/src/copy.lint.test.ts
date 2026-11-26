@@ -49,6 +49,8 @@ const SAMPLES: Record<string, unknown[]> = {
   'agent.itemHeader': ['Errands', 'Meeting with Alina on Saturday'],
   'agent.act': ['Offer her 16:30 and add it to the calendar?'],
   'agent.nowDone': ['Sent at 10:01, Amal read it'],
+  'agent.prompter.pos': [2, 5],
+  'agent.prompter.hint': [false],
 }
 
 function leaves(v: unknown, path: string, out: [string, string][]): [string, string][] {

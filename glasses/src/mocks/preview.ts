@@ -165,6 +165,17 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
         { kind: 'items', items: seedItems(now) },
         { kind: 'open_agent', agentId: screen },
       ]
+    case 'digest_compact':
+      return [helloEvent(now, 5), { kind: 'open_agent', agentId: 'digest' }]
+    case 'pitch_prompter':
+    case 'pitch_prompter_next':
+      return [
+        helloEvent(now, 5),
+        { kind: 'open_agent', agentId: 'pitcher' },
+        ...swipe(2), // дело «Питч» — последнее: ранг done
+        tap,
+        ...(screen === 'pitch_prompter_next' ? swipe(1) : []),
+      ]
     case 'agent_empty':
       return [
         { kind: 'items', items: [] },

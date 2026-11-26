@@ -31,6 +31,10 @@ export const PREVIEW_SCREENS = [
   'item_listening',
   'agent_thinking',
   'agent_slow',
+  // F14 (CP4): виды агента — компактный список, суфлёр, следующий кусок суфлёра
+  'digest_compact',
+  'pitch_prompter',
+  'pitch_prompter_next',
 ] as const
 export type PreviewScreen = (typeof PREVIEW_SCREENS)[number]
 

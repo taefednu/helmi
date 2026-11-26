@@ -221,6 +221,12 @@ const en = {
       /** Тап по действию, для которого на сервере нет карточки или действия. */
       unavailable: 'Not available yet',
     },
+    /** S14: суфлёр. Счётчик кусков и подсказка (на последнем куске «дальше» нет). */
+    prompter: {
+      pos: (n: number, total: number): string => `${n} of ${total}`,
+      hint: (last: boolean): string =>
+        last ? 'Double tap — back · Hold — rehearse aloud' : 'Swipe — next · Hold — rehearse aloud',
+    },
   },
   /** S8: чек «что ушло» (glasses-ux-v2 §3 S8). */
   receipt: {
@@ -394,6 +400,13 @@ const ru: Copy = {
       act: 'Тап — да · Удерживай — сказать иначе',
       back: 'Двойной тап — назад',
       unavailable: 'Пока недоступно',
+    },
+    prompter: {
+      pos: (n, total) => `${n} из ${total}`,
+      hint: (last) =>
+        last
+          ? 'Двойной тап — назад · Удерживай — вслух'
+          : 'Свайп — дальше · Удерживай — репетиция вслух',
     },
   },
   receipt: {

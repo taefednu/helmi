@@ -36,7 +36,7 @@ hdr b2: "Pitcher"
 time b1: "15:05"
 item1 b3: "▶ ◐ Letters to investors\\n   Preparing a list of five funds"
 item2 b3: "   ◐ Intro to Dilnoza\\n   Wrote yesterday, no reply yet"
-item3 b3: ""
+item3 b2: "   ■ Pitch for the fund\\n   Three-minute text, ready"
 hint b1 ★input: "Tap — open · Hold — tell the agent""
 `;
 

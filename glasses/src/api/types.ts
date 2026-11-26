@@ -88,6 +88,8 @@ export const IconKey = z.enum([
   'generic',
 ])
 
+export const DisplayMode = z.enum(['cards', 'compact', 'prompter'])
+
 /** Плитка главного экрана S1 (F5). Иконки по сети не ходят: только `icon_key`. */
 export const AgentTile = z.object({
   id: z.string(),
@@ -96,6 +98,8 @@ export const AgentTile = z.object({
   line: z.string().max(46),
   needs_you: z.number().int().min(0),
   paused: z.literal(true).optional(),
+  /** Вид дел агента (F14); нет поля = cards. */
+  display_mode: DisplayMode.optional(),
 })
 
 /** Чек «что ушло» (S8): собственный исходящий текст юзера. */
@@ -241,6 +245,7 @@ export type Action = z.infer<typeof Action>
 export type Card = z.infer<typeof Card>
 export type ItemState = z.infer<typeof ItemState>
 export type Item = z.infer<typeof Item>
+export type DisplayMode = z.infer<typeof DisplayMode>
 export type AgentTile = z.infer<typeof AgentTile>
 export type Receipt = z.infer<typeof Receipt>
 export type AgentStep = z.infer<typeof AgentStep>
