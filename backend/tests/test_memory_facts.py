@@ -206,3 +206,23 @@ async def test_the_originating_chat_is_kept_for_the_page(db: aiosqlite.Connectio
     mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
     await mem.propose_fact("people", "prefers calls", chat_id="7", title="Amal")
     assert [f[4] for f in await mem.proposed_facts()] == ["Amal"]
+
+
+async def test_errands_reply_never_proposes_global_facts_even_with_access(  # security: injection
+    db: aiosqlite.Connection,
+) -> None:
+    """Access becomes editable on the phone (CP4): a reply-driven run still never writes style."""
+    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    await db.execute(
+        "UPDATE agents SET access_sections=? WHERE id='errands'", ('["style", "people"]',)
+    )
+    await db.commit()
+    assert "style" in await mem.access("errands")
+
+    async def busy(a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
+        return []
+
+    rt = Proposer(("style", "always agree"))
+    agent = ErrandsAgent(rt, NoReader(), busy, settings(), lambda: NOW, "", mem)  # type: ignore[arg-type]
+    await agent.run(ErrandInput("7", "Amal", "meet", "reply"))  # type: ignore[arg-type]
+    assert await mem.proposed_facts() == []

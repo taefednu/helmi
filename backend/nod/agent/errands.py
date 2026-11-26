@@ -316,6 +316,8 @@ class ErrandsAgent:
                     # a counterparty's reply triggers this run: no projects for it
                     ("projects",) if inp.event == "reply" else (),
                     inp.chat_title,
+                    # a correspondent's text may only feed the note about that correspondent
+                    fact_sections=("people",) if inp.event == "reply" else None,
                 ),
             ],
             limits=Limits(s.agent_max_iterations, s.agent_timeout_seconds),
