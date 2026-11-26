@@ -206,8 +206,13 @@ def build_phone_api_router() -> APIRouter:
         hub = hub_of(request)
         if (await detail(hub, agent_id)).kind == "base":
             raise HTTPException(409, "base_agent")
-        for c in await hub.queue.active():  # its open cards end unsent
-            if c.status == "pending" and c.agent_id == agent_id:
+        for c in await hub.queue.active():  # its open cards end unsent, a redraft in flight too
+            if c.agent_id != agent_id:
+                continue
+            if c.status == "thinking" and (back := await hub.queue.cancel_edit(c.id, hub.now())):
+                await hub.card_update(back)
+                c = back
+            if c.status == "pending":
                 await hub.decide(c.id, "skip", c.version)
         await hub.book.delete(agent_id)
         await hub.push_agents()

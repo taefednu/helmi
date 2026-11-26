@@ -985,6 +985,24 @@ def test_a_pause_that_comes_while_redraft_waits_for_the_chat_lock_stops_it(
     assert [q["status"] for q in s.queue()] == ["pending"]  # and the card never went thinking
 
 
+# tz: F12-3 (review CP4 #10)
+def test_deleting_an_agent_also_ends_its_card_that_is_being_redrafted(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    _use(s, builder()[0], lambda: aid)
+    aid = _create(s)
+    _ask(s)
+    hub = _hub(s)
+    (card,) = s.queue()
+    assert s.client.portal.call(hub.queue.begin_edit, card["id"]) is not None  # type: ignore[union-attr]
+    assert s.client.delete(f"/m/api/agents/{aid}").status_code == 204
+    after = s.client.portal.call(hub.queue.get, card["id"])  # type: ignore[union-attr]
+    assert after is not None and after.status == "skipped" and s.tg.sent == []
+
+
 # tz: F16-1 (review CP4 #1)
 def test_the_inbox_switch_is_the_global_pause_and_a_custom_pause_stays_its_own(
     make_series: Callable[..., Series],

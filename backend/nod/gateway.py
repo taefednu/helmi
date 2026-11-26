@@ -790,7 +790,10 @@ class Hub:
         it = await self.items.get(p.item_id)
         if it is None:
             await conn.error("unknown_item", "unknown item")
-        elif it.state != "needs_you" or it.card_id is not None or it.ask is not None:
+        elif (
+            it.state != "needs_you" or it.card_id is not None or it.ask is not None
+            or it.agent_id == "errands"  # an errand lives on: the other side may still answer
+        ):
             await conn.error("bad_request", "nothing to dismiss")
         else:
             await self.item_put(it.model_copy(update={"state": "done", "updated_at": self.now()}))

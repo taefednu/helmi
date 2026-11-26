@@ -19,7 +19,7 @@ async def dismiss(env: Env, ws: FakeWs, item_id: str) -> None:
 
 
 def needs(frame: dict[str, Any]) -> int:
-    return next(t["needs_you"] for t in frame["payload"]["agents"] if t["id"] == "errands")
+    return next(t["needs_you"] for t in frame["payload"]["agents"] if t["id"] == "inbox")
 
 
 async def test_dismissing_a_note_closes_it_and_drops_the_tile_counter(
@@ -34,7 +34,7 @@ async def test_dismissing_a_note_closes_it_and_drops_the_tile_counter(
         seen.append(item.state)
 
     hub.notify_item = spy
-    note = errand()
+    note = errand().model_copy(update={"agent_id": "inbox"})  # a note of an agent, not an errand
     await hub.item_put(note)
     await dismiss(env, ws, note.id)
     done = await hub.items.get(note.id)
@@ -52,7 +52,7 @@ async def test_dismiss_refuses_unknown_items_and_ones_with_a_question_or_card(
     ws = FakeWs()
     await dismiss(env, ws, "nope")
     assert ws.frames[-1]["payload"]["code"] == "unknown_item"
-    for extra in ({"ask": "Remind?"}, {"card_id": "c1"}):
+    for extra in ({"ask": "Remind?"}, {"card_id": "c1"}, {}):  # {}: an errand, it lives on
         it = errand().model_copy(update=extra)
         await env.hub.item_put(it)
         await dismiss(env, ws, it.id)
