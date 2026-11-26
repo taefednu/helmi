@@ -107,6 +107,7 @@ async def make() -> AsyncIterator[Callable[..., Any]]:
         await e.db.close()
 
 
+# tz: F9-3, F9-5
 async def test_f9_3_due_mine_with_a_file_is_a_card_with_the_link(make: Callable[..., Any]) -> None:
     e: Env = await make(NOD_LANG="ru")
     await e.drive.create_doc("Helmi pitch v3.pdf", "x", "")
@@ -130,6 +131,7 @@ async def test_f9_3_due_mine_with_a_file_is_a_card_with_the_link(make: Callable[
     assert (await e.item(p)).state == "done"
 
 
+# tz: F9-4
 async def test_f9_4_no_file_is_an_honest_phrase_and_a_snooze(make: Callable[..., Any]) -> None:
     e: Env = await make(NOD_LANG="ru")
     p = await e.add()
@@ -177,6 +179,7 @@ async def test_notes_of_helmi_are_never_offered(make: Callable[..., Any]) -> Non
     assert (await e.item(p)).card_id is None
 
 
+# tz: F9-5
 async def test_due_theirs_is_a_polite_reminder_card(make: Callable[..., Any]) -> None:
     e: Env = await make()
     p = await e.add("send the acts", direction="theirs", counterpart="Client X")
@@ -226,6 +229,7 @@ async def test_f17_1_nudges_already_sent_use_up_the_cap(make: Callable[..., Any]
     assert await e.state(p) == "open"
 
 
+# tz: INV-7
 async def test_inv7_paused_surfaces_nothing(make: Callable[..., Any]) -> None:
     e: Env = await make()
     p = await e.add()

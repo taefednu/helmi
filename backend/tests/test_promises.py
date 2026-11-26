@@ -25,7 +25,7 @@ from nod.settings import Settings
 from tests.fake_tg import FakeTg
 from tests.test_agent_support import FakeClient, reply, text
 
-CANARY = "CANARY-5b7e"
+CANARY = "CANARY-7f3a"  # the same marker as test_privacy.py
 T0 = datetime(2026, 11, 26, 6, 30, tzinfo=UTC)  # Thu 11:30 Tashkent
 
 
@@ -215,6 +215,7 @@ async def make() -> AsyncIterator[Callable[..., Any]]:
         await e.db.close()
 
 
+# tz: F9-1
 async def test_f9_1_outgoing_promise_is_mine_due_tomorrow_ten(make: Callable[..., Any]) -> None:
     e: Env = await make()
     e.verdicts = [found()]
@@ -226,6 +227,7 @@ async def test_f9_1_outgoing_promise_is_mine_due_tomorrow_ten(make: Callable[...
     assert e.calls == [("mine", "скину презу завтра")]
 
 
+# tz: F9-2
 async def test_f9_2_incoming_promise_is_theirs_due_friday_eighteen(
     make: Callable[..., Any],
 ) -> None:
@@ -260,6 +262,7 @@ async def test_same_message_makes_one_promise(make: Callable[..., Any]) -> None:
     assert len(await e.out()) == 1
 
 
+# tz: INV-5
 async def test_inv5_no_message_text_in_the_table_or_the_logs(
     make: Callable[..., Any], caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -268,9 +271,13 @@ async def test_inv5_no_message_text_in_the_table_or_the_logs(
     e.verdicts = [found(), found(day="weekday", weekday=4)]
     await e.out()
     await e.incoming(CANARY, msg_id=43)
-    async with e.db.execute("SELECT * FROM promises") as cur:
-        dump = json.dumps([dict(r) for r in await cur.fetchall()])
-    assert "theirs" in dump and "mine" in dump
+    async with e.db.execute("SELECT name FROM sqlite_master WHERE type='table'") as cur:
+        tables = [r["name"] for r in await cur.fetchall()]
+    dump = ""
+    for t in tables:  # every table, not only promises: the text must be nowhere in the DB
+        async with e.db.execute(f"SELECT * FROM {t}") as cur:
+            dump += json.dumps([dict(r) for r in await cur.fetchall()], default=str)
+    assert "promises" in tables and "theirs" in dump and "mine" in dump
     assert CANARY not in dump and CANARY not in caplog.text
 
 
@@ -284,6 +291,7 @@ async def test_inv5_no_message_text_in_the_table_or_the_logs(
         {"service": True},
     ],
 )
+# tz: INV-6
 async def test_inv6_outgoing_outside_the_policy_is_not_read(
     make: Callable[..., Any], kw: dict[str, Any]
 ) -> None:
@@ -292,6 +300,7 @@ async def test_inv6_outgoing_outside_the_policy_is_not_read(
     assert await e.out(**kw) == [] and e.calls == []
 
 
+# tz: INV-6
 async def test_inv6_archived_chat_is_not_read(make: Callable[..., Any]) -> None:
     async def yes() -> bool:
         return True
@@ -301,6 +310,7 @@ async def test_inv6_archived_chat_is_not_read(make: Callable[..., Any]) -> None:
     assert await e.out(is_archived=yes) == [] and e.calls == []
 
 
+# tz: INV-7
 async def test_inv7_paused_makes_no_detector_call(make: Callable[..., Any]) -> None:
     e: Env = await make()
     e.hub.agent = "paused"
@@ -309,6 +319,7 @@ async def test_inv7_paused_makes_no_detector_call(make: Callable[..., Any]) -> N
     assert e.calls == []
 
 
+# tz: INV-7
 async def test_inv7_paused_right_before_the_call(make: Callable[..., Any]) -> None:
     e: Env = await make()
     e.verdicts = [found()]
@@ -316,3 +327,41 @@ async def test_inv7_paused_right_before_the_call(make: Callable[..., Any]) -> No
     e.hub.agent = "paused"  # after the handler's own check, before observe runs
     await e.ingest._promises.observe("mine", "7", "Amal", 1, "x")  # pyright: ignore[reportPrivateUsage]
     assert e.calls == []
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"chat": ChatInfo("group", 9, -9)},  # a group outside the allowlist
+        {"chat": ChatInfo("bot", 9, 9)},
+        {"chat": ChatInfo("channel", 9, -1009)},
+        {"chat": ChatInfo("private", 1, 1, is_self=True)},
+        {"chat": ChatInfo("private", 5, 5, ("boss",))},  # blocklisted
+        {"service": True},
+    ],
+    ids=["group", "bot", "channel", "saved", "blocklist", "service"],
+)
+# tz: INV-6
+async def test_inv6_incoming_outside_the_policy_never_reaches_the_detector(
+    make: Callable[..., Any], kw: dict[str, Any]
+) -> None:
+    e: Env = await make(chat_blocklist="boss")
+    e.verdicts = [found(), found()]
+    assert await e.incoming("акты будут в пятницу", **kw) == [] and e.calls == []
+    # control: the spy is live, an allowed chat does reach it
+    assert len(await e.incoming("акты будут в пятницу", msg_id=77)) == 1
+    assert [d for d, _ in e.calls] == ["theirs"]
+
+
+# tz: INV-7
+async def test_inv7_paused_while_the_series_is_open_makes_no_detector_call(
+    make: Callable[..., Any],
+) -> None:
+    e: Env = await make()
+    e.verdicts = [found()]
+    for h in e.tg.handlers:
+        await h(msg(text="акты будут в пятницу"))
+    e.hub.agent = "paused"  # the user pauses before the series closes
+    e.clock.t += 1000
+    await e.ingest.close_due()
+    assert await e.settle() == [] and e.calls == []

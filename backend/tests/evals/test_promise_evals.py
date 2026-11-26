@@ -53,6 +53,7 @@ async def _is_promise(direction: Direction, text: str) -> bool:
     return f.is_promise and f.confidence >= s.promise_min_confidence and f.day != "none"
 
 
+# tz: F9-1
 async def test_f9_1_accuracy_and_false_positives() -> None:
     found = [m for d, m in PROMISES if await _is_promise(d, m)]
     false = [m for d, m in NOT_PROMISES if await _is_promise(d, m)]
