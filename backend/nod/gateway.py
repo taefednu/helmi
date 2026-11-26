@@ -665,7 +665,9 @@ class Hub:
     async def _ws_item_act(self, conn: Conn, p: ItemActPayload) -> None:
         if await self.items.get(p.item_id) is None:
             await conn.error("unknown_item", "unknown item")
-        elif self.agent == "paused" or self.item_act is None:  # the AI does nothing while paused
+        elif self.agent == "paused":  # the AI does nothing while paused
+            await conn.error("bad_request", "paused")
+        elif self.item_act is None:
             await conn.error("bad_request", "item action unavailable")
         else:
             self.spawn(self._item_act(conn, p.item_id, self.item_act))
@@ -702,6 +704,9 @@ class Hub:
             return
         await self._audio_abort(conn)
         if p.purpose == "agent":  # hold inside an errand: "say it differently" (F7-4)
+            if self.agent == "paused":  # no STT, no model while paused: say so at once
+                await conn.error("bad_request", "paused")
+                return
             if p.item_id is None or self.agent_voice is None:
                 await conn.error("bad_request", "item_id required")
                 return

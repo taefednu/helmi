@@ -105,3 +105,18 @@ def test_f7_2_reply_in_the_errand_chat_goes_to_errands_not_triage(live: Callable
     c.portal.call(ingest.close_due)  # pyright: ignore[reportOptionalMemberAccess]
     assert triaged == [] and len(rt.users) == 2 and 'kind="reply"' in rt.users[1]
     assert c.portal.call(hub.items.by_agent, "errands")  # pyright: ignore[reportOptionalMemberAccess]
+
+
+# tz: INV-7
+def test_paused_command_makes_no_route_call(live: Callable[..., Any]) -> None:
+    c, ingest, _, rt, triaged = live("errand")
+    routed: list[str] = []
+
+    async def spy(text: str) -> VoiceRoute:
+        routed.append(text)
+        return VoiceRoute(kind="errand", counterpart="Amal", goal="agree")
+
+    ingest.route_fn = spy
+    ingest.hub.agent = "paused"
+    c.portal.call(ingest.command, "agree with Amal on Saturday")  # type: ignore[union-attr]
+    assert routed == [] and rt.users == [] and triaged == []

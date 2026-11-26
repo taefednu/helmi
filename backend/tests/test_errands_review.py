@@ -8,9 +8,10 @@ from typing import Any
 import pytest
 from pydantic import ValidationError
 
-from nod.schemas import Item, utf16_len
+from nod.gateway import Conn
+from nod.schemas import Item, client_event_adapter, utf16_len
 from tests.test_agent_support import reply, use
-from tests.test_errands import ROUTE, T0, first_message, make, nudge_script  # noqa: F401  # pyright: ignore[reportUnusedImport]
+from tests.test_errands import ROUTE, T0, Env, first_message, make, nudge_script  # noqa: F401  # pyright: ignore[reportUnusedImport]
 
 
 async def test_reword_without_draft_returns_card_to_pending(make: Any) -> None:
@@ -104,8 +105,19 @@ async def test_retryable_send_failure_keeps_the_card_id(make: Any) -> None:
 
 
 async def test_two_concurrent_reminds_make_one_run(make: Any) -> None:
-    env = await make(*nudge_script(2))
+    env: Env = await make(*nudge_script(2))
     (e,) = await env.waiting(1, T0)
     a, b = await asyncio.gather(env.errands.remind(e.item_id), env.errands.remind(e.item_id))
     assert sorted([bool(a), bool(b)]) == [False, True]
     assert len(await env.hub.queue.active()) == 1 and len(env.client.messages.calls) == 1
+
+
+async def test_paused_agent_audio_is_refused_at_start(make: Any) -> None:
+    env: Env = await make()
+    env.hub.agent = "paused"
+    env.hub.ingest = object()  # type: ignore[assignment]  # only presence is checked here
+    ev = client_event_adapter.validate_json(
+        '{"type":"audio.start","payload":{"purpose":"agent","item_id":"i0","sample_rate":16000}}'
+    )
+    await env.hub._handle(Conn(env.ws), ev.type, ev.payload)  # type: ignore[arg-type]  # pyright: ignore
+    assert env.ws.frames[-1]["payload"] == {"code": "bad_request", "message": "paused"}

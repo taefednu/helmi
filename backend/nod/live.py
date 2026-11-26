@@ -612,8 +612,8 @@ class LiveIngest:
         await self.hub.push_status()
 
     async def command(self, text: str) -> None:
-        if self._errands is not None and self.route_fn is not None:
-            try:
+        if self._errands is not None and self.route_fn is not None and self.hub.agent != "paused":
+            try:  # paused: the AI reads nothing (INV-7), the words stay a plain command card
                 route = await self.route_fn(text)
             except AgentError as e:  # cannot tell: an ordinary command
                 log.warning("voice routing failed: %s", e.code)

@@ -422,6 +422,7 @@ async def test_item_act_unknown_paused_and_item_with_card_are_refused(make: Any)
     env.hub.agent = "paused"
     await act(env, "i0")
     assert env.ws.frames[-1]["payload"]["code"] == "bad_request"
+    assert env.ws.frames[-1]["payload"]["message"] == "paused"
     assert env.client.messages.calls == []
     env.hub.agent = "live"
     await act(env, "i0")
