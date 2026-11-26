@@ -98,6 +98,8 @@ export interface AppState {
   listening: Listening | null
   level: number
   doneSummary: string[]
+  /** Карточка, чей итог в doneSummary: строки DONE строятся из её действий. */
+  doneCardId: string | null
   failureText: string
   /** Куда вернуться после DONE/FAILED: 'card' = к карточкам. */
   resume: Screen | null
@@ -166,6 +168,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     listening: null,
     level: 0,
     doneSummary: [],
+    doneCardId: null,
     failureText: '',
     resume: null,
     offlinePrev: null,
@@ -901,7 +904,11 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
       for (const r of ev.payload.recent) {
         if (!sent.has(r.card_id)) continue
         if (r.ok) {
-          next = transient(next, r.card_id, 'done', (x) => ({ ...x, doneSummary: r.summary }))
+          next = transient(next, r.card_id, 'done', (x) => ({
+            ...x,
+            doneSummary: r.summary,
+            doneCardId: r.card_id,
+          }))
           continue
         }
         // Повторяемая ошибка остаётся повторяемой: hello.queue неактивных карточек не несёт, берём свою
@@ -954,6 +961,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
       return transient(s, ev.payload.card_id, 'done', (x) => ({
         ...x,
         doneSummary: ev.payload.summary,
+        doneCardId: ev.payload.card_id,
       }))
     case 'card.failed': {
       const out = transient(s, ev.payload.card_id, 'failed', (x) => ({

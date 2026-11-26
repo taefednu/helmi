@@ -140,6 +140,8 @@ const en = {
     title: 'Done',
     sentTo: (name: string): string => `Sent to ${fit(name, BUDGET.from)}`,
     event: (when: string): string => `Event: ${fit(when, BUDGET.from)}`,
+    /** День недели и время встречи для `event`. */
+    when: (day: string, time: string): string => `${day} ${time}`,
   },
   /** Окно отмены после тапа: сервер держит карточку NOD_UNDO_SECONDS до исполнителя. */
   sending: {
@@ -336,6 +338,7 @@ const ru: Copy = {
     title: 'Готово',
     sentTo: (name) => `Отправлено: ${fit(name, BUDGET.from)}`,
     event: (when) => `Встреча: ${fit(when, BUDGET.from)}`,
+    when: (day, time) => `${day}, ${time}`,
   },
   sending: {
     to: (chat) => `■ Отправлено: ${fit(chat, BUDGET.from)}`,

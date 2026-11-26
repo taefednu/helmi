@@ -31,6 +31,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'thinking.working': ['Meet Alina on Saturday'],
   'done.sentTo': ['Alina'],
   'done.event': ['Sat 16:30'],
+  'done.when': ['Sat', '16:30'],
   'sending.to': ['Alina'],
   'sending.toPage': ['Alina', 2, 3],
   'sending.countdown': [5],
