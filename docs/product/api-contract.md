@@ -412,7 +412,7 @@ interface AgentDetail {                                  // P3
 - `users.privacy_mode` ∈ `all` / `all_except` / `only_selected` / `helmi_folder`. Таблица `privacy_rules(id, user_id, kind 'folder'|'chat', tg_id INTEGER, effect 'allow'|'deny', title)` (заменяет `chat_rules`; миграция: blocklist → `deny`, allowlist групп → `allow`).
 - Отсечка — первая строка обработчика нового сообщения Telethon, до ИИ, БД (кроме счётчика) и логов. Каналы, боты, архив — всегда нет.
 - `read_counters(user_id, chat_id, day, count, last_at)` — только числа; неразрешённый чат не пишется вовсе («не читается · 0» строит страница по правилам).
-- REST (`/m/api`, cookie сессии): `GET /privacy` → `{mode, rules[]}`; `POST /privacy` `{mode, rules[]}` → 204, применяется к следующему сообщению; `GET /privacy/folders` → папки Telegram юзера `{id, title, chats}`; `GET /privacy/seen?day=YYYY-MM-DD` → `{chats:[{chat_id, title, count, readable}], open_texts}`; `POST /chats/{chat_id}/stop-reading` → 204: правило `deny` + стирание `memory_facts` этого чата (+ строки на Диске — по ответу Илиана) + закрытие открытых карточек чата.
+- REST (`/m/api`, cookie сессии): `GET /privacy` → `{mode, rules[]}`; `POST /privacy` `{mode, rules[]}` → 204, применяется к следующему сообщению; `GET /privacy/folders` → папки Telegram юзера `{id, title, chats}`; `GET /privacy/seen?day=YYYY-MM-DD` → `{chats:[{chat_id, title, count, readable}], open_texts}`; `POST /chats/{chat_id}/stop-reading` → 204: правило `deny` + стирание `memory_facts` этого чата + строки этих фактов в документах на Диске (решение Илиана 27.11) + закрытие открытых карточек чата.
 - WS: `privacy.changed {mode}`; клиент → сервер `chat.stop_reading {card_id}` (из меню карточки на очках) → тот же эффект.
 
 ### F26а — режим без очков (бот)
