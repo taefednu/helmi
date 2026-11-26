@@ -88,3 +88,35 @@ def test_pause_via_phone_survives_restart(make_series: Callable[..., Series]) ->
     s.client.put("/m/api/pause", json={"paused": False})
     s.client.portal.call(again.load_pause)  # pyright: ignore[reportOptionalMemberAccess]
     assert again.agent == "live"
+
+
+def _read(s: Series, marked: str, usernames: tuple[str, ...]) -> bool:
+    from nod.chat_policy import ChatInfo, allowed
+
+    async def not_archived() -> bool:
+        return False
+
+    info = ChatInfo("group", int(marked[4:]), int(marked), usernames)
+    return s.client.portal.call(allowed, info, s.ingest.hub.settings, not_archived)  # type: ignore[attr-defined, union-attr]
+
+
+# tz: INV-6
+def test_phone_clear_removes_a_rule_stored_by_username(make_series: Callable[..., Series]) -> None:
+    s = make_series(group_allowlist=["@team"])  # seeded by username
+    _login(s)
+    s.tg.all_dialogs = [Dialog("-100500", "Team", "group", ("team",))]
+    c = s.client
+    assert c.get("/m/api/chats").json()[0]["rule"] == "allow"
+    assert _read(s, "-100500", ("team",))
+    assert c.delete("/m/api/chats/-100500/rule").status_code == 204
+    assert c.get("/m/api/chats").json()[0]["rule"] is None
+    assert not _read(s, "-100500", ("team",))  # no longer read
+
+
+# tz: INV-6
+def test_unmarked_id_rule_shows_as_allowed(make_series: Callable[..., Series]) -> None:
+    s = make_series(group_allowlist=["500"])  # the id without the -100 mark
+    _login(s)
+    s.tg.all_dialogs = [Dialog("-100500", "Team", "group")]
+    assert s.client.get("/m/api/chats").json()[0]["rule"] == "allow"
+    assert _read(s, "-100500", ())  # shown on <=> read

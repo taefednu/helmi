@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from nod.adapters.ports import PortNotConnected
 from nod.adapters.tg_client import Dialog
 from nod.chat_policy import _norm  # pyright: ignore[reportPrivateUsage]
-from nod.chat_rules import Rule
+from nod.chat_rules import Rule, keys_of
 from nod.gateway import Hub
 from nod.phone import require_phone
 
@@ -31,11 +31,9 @@ class PauseBody(BaseModel):
 
 
 def _rule_of(d: Dialog, rules: dict[str, Rule]) -> Rule | None:
-    normed: dict[str, Rule] = {_norm(k): v for k, v in rules.items()}
-    for key in (d.chat_id, *d.usernames):
-        if _norm(key) in normed:
-            return normed[_norm(key)]
-    return None
+    keys = keys_of(d.chat_id, d.usernames)
+    found: list[Rule] = [v for k, v in rules.items() if _norm(k) in keys]
+    return "block" if "block" in found else (found[0] if found else None)  # block beats allow
 
 
 def build_phone_api_router() -> APIRouter:
@@ -58,13 +56,26 @@ def build_phone_api_router() -> APIRouter:
             if d.kind in ("private", "group")
         ]
 
+    async def usernames_of(request: Request, chat_id: str) -> tuple[str, ...]:
+        """The dialog's usernames (a rule may be stored under one); none when Telegram is off."""
+        link = request.app.state.tg_link
+        if link.client is None or not link.connected:
+            return ()
+        hub = hub_of(request)
+        for d in await link.client.list_dialogs("", hub.settings.phone_dialogs_max):
+            if d.chat_id == chat_id:
+                return d.usernames
+        return ()
+
     @r.put("/chats/{chat_id}/rule", status_code=204)
     async def set_rule(chat_id: str, body: RuleBody, request: Request) -> None:
-        await hub_of(request).rules.set(chat_id, body.rule, body.title or chat_id)
+        await hub_of(request).rules.set(
+            chat_id, body.rule, body.title or chat_id, await usernames_of(request, chat_id)
+        )
 
     @r.delete("/chats/{chat_id}/rule", status_code=204)
     async def clear_rule(chat_id: str, request: Request) -> None:
-        await hub_of(request).rules.clear(chat_id)
+        await hub_of(request).rules.clear(chat_id, await usernames_of(request, chat_id))
 
     @r.get("/pause")
     async def get_pause(request: Request) -> PauseBody:
