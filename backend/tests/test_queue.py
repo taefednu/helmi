@@ -210,7 +210,7 @@ async def test_recover_after_restart(q: Queue) -> None:
     await q.begin_edit("ed")  # a voice edit in flight, content kept
     await q.create(mk("em", "thinking").model_copy(update={"proposal": ""}), T0)
     later = T0 + timedelta(hours=1)
-    assert await q.recover(later) == 4
+    assert (await q.recover(later))[0] == 4
     got = {c.id: await q.get(c.id) for c in [mk(i) for i in ("ap", "ex", "ed", "em")]}
     assert [(c.status, c.version) for c in got.values() if c] == [
         ("pending", 2), ("failed", 1), ("pending", 3), ("failed", 1),
@@ -220,7 +220,7 @@ async def test_recover_after_restart(q: Queue) -> None:
     assert [(r.card_id, r.error) for r in await q.recent(later, 10)] == [
         ("em", "Interrupted"), ("ex", "Unknown result"),
     ]  # fmt: skip
-    assert await q.recover(later) == 0
+    assert (await q.recover(later))[0] == 0
 
 
 async def test_decide_expired_returns_fresh_card_on_lost_race(

@@ -308,11 +308,14 @@ class Queue:
             for r in rows
         ]
 
-    async def recover(self, now: datetime) -> int:
+    async def recover(self, now: datetime) -> tuple[int, list[str]]:
         """After a restart: executing -> failed (a send is not idempotent, never retry);
         approved (still in the undo window, nothing was sent) -> pending; thinking with content
-        (a voice edit) -> pending; empty thinking -> failed. Returns count."""
+        (a voice edit) -> pending; empty thinking -> failed. Returns the count and the ids
+        of the cards that were executing (their items need to hear it)."""
         t, n = _ts(now), 0
+        async with self._db.execute("SELECT id FROM cards WHERE status='executing'") as cur:
+            lost = [r["id"] for r in await cur.fetchall()]
         for sql, args in (
             (
                 "UPDATE cards SET status='failed', finished_at=?, error='Unknown result' "
@@ -337,7 +340,7 @@ class Queue:
         ):
             n += (await self._db.execute(sql, args)).rowcount
         await self._db.commit()
-        return n
+        return n, lost
 
     def _is_due(self, card: Card, now: datetime) -> bool:
         return card.pending_at is not None and card.pending_at + self._ttl <= now

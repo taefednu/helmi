@@ -477,6 +477,17 @@ class Hub:
             except Exception as e2:
                 log.error("card %s could not be failed: %s", cid, type(e2).__name__)
 
+    async def settle_lost(self, card_ids: list[str]) -> None:
+        """After a restart: cards that were executing are failed (result unknown); their items
+        learn it like after a normal failure."""
+        for cid in card_ids:
+            if self.executed is None:
+                return
+            try:
+                await self.executed(cid, ExecResult(ok=False, error="Unknown result"))
+            except Exception as e:
+                log.error("card %s item not updated: %s", cid, type(e).__name__)
+
     # ── pairing ──────────────────────────────────────────────────────────
     async def pair_start(self, client: str) -> dict[str, str] | None:
         """Anyone can call this, so live unpaired codes are capped per client address by evicting

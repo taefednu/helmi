@@ -121,3 +121,18 @@ async def test_paused_agent_audio_is_refused_at_start(make: Any) -> None:
     )
     await env.hub._handle(Conn(env.ws), ev.type, ev.payload)  # type: ignore[arg-type]  # pyright: ignore
     assert env.ws.frames[-1]["payload"] == {"code": "bad_request", "message": "paused"}
+
+
+async def test_item_of_a_card_lost_while_executing_is_failed_on_startup(make: Any) -> None:
+    env: Env = await make(*first_message())
+    await env.errands.start(ROUTE)
+    it = await env.item()
+    card = await env.hub.queue.get(it.card_id or "")
+    assert card is not None
+    await env.hub.queue.decide(card.id, "approve", card.version, env.clock())
+    assert await env.hub.queue.mark_executing(card.id, env.clock()) is not None
+    _, lost = await env.hub.queue.recover(env.clock())  # the process died mid-send
+    assert lost == [card.id]
+    await env.hub.settle_lost(lost)
+    it = await env.item()
+    assert it.state == "failed" and it.card_id is None and it.ask == "Remind them now?"
