@@ -27,6 +27,7 @@ from starlette.middleware.cors import CORSMiddleware
 from ulid import ULID
 
 from nod.adapters.tg_client import PhotoUnavailable
+from nod.chat_rules import ChatRules
 from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
 from nod.items import AgentStore, ItemStore, ReceiptStore
@@ -170,6 +171,7 @@ class Hub:
         self.resumed: Callable[[], Awaitable[None]] | None = None
         self.catch_up: Callable[[bool], Coroutine[Any, Any, None]] | None = None
         self.agent: Literal["live", "paused"] = "live"
+        self.rules = ChatRules(db, settings)  # F16-2: exclusions, live through the settings lists
         # live: errands (CP2 C5). agent_voice(item_id, pcm) = hold inside an item ("say it
         # differently", F7-4); executed(card_id, result) after the executor ran a card (the item
         # follows); tick() on every expiry check (nudges after silence, F7-5).

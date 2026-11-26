@@ -98,6 +98,12 @@ CREATE TABLE IF NOT EXISTS errands (
     nudged_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS errands_chat ON errands (chat_id);
+-- F16-2: chat exclusions set at runtime; title is the chat's display name (never message text).
+CREATE TABLE IF NOT EXISTS chat_rules (
+    chat_id TEXT PRIMARY KEY,
+    rule    TEXT NOT NULL CHECK (rule IN ('block', 'allow')),
+    title   TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS nudges (
     day  TEXT PRIMARY KEY,
     n    INTEGER NOT NULL

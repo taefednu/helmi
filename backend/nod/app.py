@@ -170,6 +170,7 @@ def create_app(
                 stt="ok" if isinstance(hub.ingest, LiveIngest) and hub.ingest.stt else "down",
                 ai="ok" if isinstance(hub.ingest, LiveIngest) and hub.ingest.runtime else "down",
             )
+        await hub.rules.seed()
         n, lost = await hub.queue.recover(hub.now())
         if n:
             log.warning("recovered %d interrupted cards", n)
