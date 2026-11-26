@@ -29,6 +29,7 @@ from nod.agents import AgentBook, AgentBrief
 from nod.db import open_db
 from nod.gateway import Hub
 from nod.phone import require_phone
+from nod.schemas import Item
 from nod.settings import Settings
 from tests.test_agent_support import NOW, FakeClient, FakeReader, reply, series, text, use
 from tests.test_live import FakeStt, frames_until, msg
@@ -305,6 +306,30 @@ def test_tiles_are_pushed_when_a_card_of_a_custom_agent_comes_and_is_decided(
         r = s.client.post(f"/api/cards/{card['id']}/skip?token={s.token}", json={"version": 1})
         assert r.status_code == 200
         assert needs(frames_until(ws, "agents")) == 0  # and the decision
+
+
+# tz: F11-5
+def test_a_card_and_the_item_linked_to_it_count_once_on_the_tile(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    _use(s, builder()[0], lambda: aid)
+    aid = _create(s)
+    _ask(s)
+    (card,) = s.queue()
+    hub = _hub(s)
+    item = Item.model_validate(
+        {
+            "id": "it1", "agent_id": aid, "title": "Клиент", "line": "Ждёт ответа",
+            "state": "needs_you", "was": "", "now": "", "card_id": card["id"],
+            "updated_at": hub.now(),
+        }
+    )  # fmt: skip
+    s.client.portal.call(hub.item_put, item)  # pyright: ignore[reportOptionalMemberAccess]
+    tile = next(t for t in s.client.get("/m/api/agents").json() if t["id"] == aid)
+    assert tile["needs_you"] == 1  # one task, not the card plus its item
 
 
 # tz: F11-5
