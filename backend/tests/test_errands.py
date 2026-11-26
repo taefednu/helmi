@@ -305,7 +305,7 @@ async def test_f7_5_silence_over_24h_makes_one_remind_card(make: Any) -> None:
     (card,) = await env.hub.queue.active()
     assert card.source == "proactive" and card.agent_id == "errands"
     it = await env.item(e.item_id)
-    assert it.state == "waiting" and it.ask == "Remind them now?" and it.card_id == card.id
+    assert it.state == "needs_you" and it.ask == "Remind them now?" and it.card_id == card.id
     await env.hub.expire_once()  # nothing new: one nudge per silence
     assert len(await env.hub.queue.active()) == 1
 
@@ -406,7 +406,7 @@ async def test_item_act_reminds_without_counting_toward_the_nudge_cap(make: Any)
     for i in range(4):  # more than the cap of 3 a day: manual taps are not nudges
         await act(env, f"i{i}")
     it = await env.item("i3")
-    assert it.state == "waiting" and it.card_id is not None and it.ask == "Remind them now?"
+    assert it.state == "needs_you" and it.card_id is not None and it.ask == "Remind them now?"
     assert len(await env.hub.queue.active()) == 4
     assert await env.errands.store.nudges_on("2026-11-26") == 0
     env.clock.t = T0 + timedelta(hours=25)

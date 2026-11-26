@@ -379,7 +379,7 @@ class Errands:
             item.model_copy(
                 update={
                     **f,
-                    "state": "waiting" if silence else "needs_you",
+                    "state": "needs_you",  # a nudge card needs the user too: tile and bot count it
                     "ask": ask,
                     "card_id": card.id,
                     "updated_at": now,
@@ -450,6 +450,8 @@ class Errands:
                 }
             )
         )
+        if card.source == "proactive":  # a skipped nudge: the next one may come after new silence
+            await self.store.start_waiting(item.id, self.hub.now())
 
     async def remind(self, item_id: str) -> bool:
         """Tap on an item without a card: the same follow-up as a nudge, not counted in F17-1.
