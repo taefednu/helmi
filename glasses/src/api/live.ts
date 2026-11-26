@@ -326,10 +326,16 @@ export function createLiveApi(o: LiveOptions): NodApi {
       send({ type: 'agent.set', payload: { state } }) ? Promise.resolve() : offline(),
     clearQueue: () => (send({ type: 'queue.clear', payload: {} }) ? Promise.resolve() : offline()),
 
-    audioStart(purpose, cardId) {
+    audioStart(purpose, cardId, agent) {
       recording = send({
         type: 'audio.start',
-        payload: { purpose, card_id: cardId, sample_rate: AUDIO_SAMPLE_RATE },
+        payload: {
+          purpose,
+          card_id: cardId,
+          agent_id: agent?.agentId,
+          item_id: agent?.itemId,
+          sample_rate: AUDIO_SAMPLE_RATE,
+        },
       })
     },
     audioFrame(pcm) {

@@ -55,8 +55,10 @@ export type Screen =
 
 export interface Listening {
   via: 'hold' | 'menu'
-  purpose: 'command' | 'edit'
-  returnTo: 'idle' | 'card'
+  purpose: 'command' | 'edit' | 'agent'
+  returnTo: 'idle' | 'card' | 'agent' | 'item'
+  /** purpose 'agent': дело, которому «сказать иначе». */
+  itemId?: string
 }
 
 export interface AppState {
@@ -510,30 +512,37 @@ function itemAct(s: AppState, fx: Effect[]): AppState {
 
 function startListening(
   s: AppState,
-  purpose: 'command' | 'edit',
+  purpose: 'command' | 'edit' | 'agent',
   via: 'hold' | 'menu',
   fx: Effect[],
 ): AppState {
-  const returnTo = s.screen === 'card' ? 'card' : 'idle'
+  // Внутри агента (S6/S7) удержание — «сказать иначе» для дела; без дела сказать нечего (бэкенд ждёт item_id).
+  const item = purpose === 'agent' ? currentItem(s) : undefined
+  if (purpose === 'agent' && (!item || s.agentId === null)) return s
+  const returnTo =
+    s.screen === 'card' ? 'card' : s.screen === 'agent' || s.screen === 'item' ? s.screen : 'idle'
   fx.push(
-    purpose === 'edit' && s.cardId !== null
-      ? { kind: 'mic', on: true, purpose, cardId: s.cardId }
-      : { kind: 'mic', on: true, purpose },
+    item && s.agentId !== null
+      ? { kind: 'mic', on: true, purpose, agentId: s.agentId, itemId: item.id }
+      : purpose === 'edit' && s.cardId !== null
+        ? { kind: 'mic', on: true, purpose, cardId: s.cardId }
+        : { kind: 'mic', on: true, purpose },
   )
-  return {
-    ...go({ ...s, listening: { via, purpose, returnTo } }, 'listening'),
-    listening: { via, purpose, returnTo },
-  }
+  const listening: Listening = { via, purpose, returnTo, ...(item && { itemId: item.id }) }
+  return { ...go({ ...s, listening }, 'listening'), listening }
 }
 
 function stopListening(s: AppState, fx: Effect[]): AppState {
   fx.push({ kind: 'mic', on: false })
   const edit = s.listening?.purpose === 'edit'
+  // «Сказать иначе»: ждём item.upsert этого дела (S9 с шапкой агента), как после item.act.
+  const acting = s.listening?.purpose === 'agent' ? (s.listening.itemId ?? null) : null
   return {
     ...go(s, 'thinking'),
     steps: [],
     thinkingFor: edit ? s.cardId : null,
     thinkingEdit: edit,
+    actingItem: acting,
   }
 }
 
@@ -635,6 +644,7 @@ function gesture(
       return g === 'double_tap' ? { ...go(s, 'idle'), thinkingFor: null, actingItem: null } : s
     case 'agent': {
       if (g === 'double_tap') return { ...go(s, 'idle'), agentId: null, itemIndex: 0 }
+      if (g === 'long_press') return startListening(s, 'agent', 'hold', fx)
       if (g === 'tap') {
         const it = agentItems(s)[s.itemIndex]
         return it ? { ...go(s, 'item'), acted: false, itemId: it.id } : s
@@ -651,6 +661,7 @@ function gesture(
     case 'item': {
       if (g === 'double_tap') return { ...go(s, 'agent'), itemId: null }
       if (g === 'tap') return itemAct(s, fx)
+      if (g === 'long_press') return startListening(s, 'agent', 'hold', fx)
       return s
     }
     case 'more': {
@@ -760,7 +771,8 @@ function resolveThinking(s: AppState, prev: CardT[], updated: string | null): Ap
     } else if (c?.status === 'pending') hit = c
     else if (c && c.status !== 'thinking') drop = true
   }
-  if (!hit && !drop && !s.thinkingEdit && waiting) {
+  // Ждём дело агента (item.act, «сказать иначе»): конец — item.upsert, новая карточка не уводит на S2.
+  if (!hit && !drop && !s.thinkingEdit && waiting && s.actingItem === null) {
     const known = new Set(prev.map((x) => x.id))
     hit = s.queue.find((x) => x.status === 'pending' && !known.has(x.id))
   }
@@ -862,9 +874,25 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
       let next = withQueue(items ? withItems(base, items) : base, normalize(ev.payload.queue))
       for (const r of ev.payload.recent) {
         if (!sent.has(r.card_id)) continue
-        next = r.ok
-          ? transient(next, r.card_id, 'done', (x) => ({ ...x, doneSummary: r.summary }))
-          : transient(next, r.card_id, 'failed', (x) => ({ ...x, failureText: r.error }))
+        if (r.ok) {
+          next = transient(next, r.card_id, 'done', (x) => ({ ...x, doneSummary: r.summary }))
+          continue
+        }
+        // Повторяемая ошибка остаётся повторяемой: hello.queue неактивных карточек не несёт, берём свою
+        // и ставим версию сервера (retry-решение сверяет её).
+        const mine = s.queue.find((c) => c.id === r.card_id)
+        const version = r.retry === true ? r.version : undefined
+        if (mine && version !== undefined)
+          next = {
+            ...next,
+            queue: [
+              ...next.queue.filter((c) => c.id !== r.card_id),
+              { ...mine, status: 'failed', version },
+            ],
+          }
+        next = transient(next, r.card_id, 'failed', (x) => ({ ...x, failureText: r.error }))
+        if (mine && version !== undefined && next.screen === 'failed')
+          next = { ...next, retryId: r.card_id }
       }
       return syncUndo(next.screen === 'pairing' ? go(next, 'idle') : next)
     }
@@ -881,7 +909,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
           : [...s.items, it],
       )
       // Ответ на item.act: дело готово (карточка есть) — обратно на S7, тап откроет её.
-      return s.actingItem === it.id && s.screen === 'thinking'
+      return s.actingItem === it.id && s.screen === 'thinking' && it.state !== 'working'
         ? { ...go(next, 'item'), itemId: it.id, actingItem: null }
         : next
     }
@@ -1040,7 +1068,8 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     case 'mic_failed': {
       // Ответ мог прийти после отпускания/отмены: тогда показывать уже нечего.
       if (s.screen !== 'listening') return s
-      const resume = s.listening?.returnTo === 'card' ? 'card' : null
+      const back = s.listening?.returnTo
+      const resume = back === 'card' || back === 'agent' || back === 'item' ? back : null
       return { ...go(s, 'failed'), failureText: copy.failed.micUnavailable, resume }
     }
     case 'audio_level':

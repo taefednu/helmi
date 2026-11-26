@@ -41,7 +41,14 @@ export type Effect =
   | { kind: 'agent'; state: 'live' | 'paused' }
   | { kind: 'clear_queue' }
   | { kind: 'fetch_queue' }
-  | { kind: 'mic'; on: boolean; purpose?: 'command' | 'edit'; cardId?: string }
+  | {
+      kind: 'mic'
+      on: boolean
+      purpose?: 'command' | 'edit' | 'agent'
+      cardId?: string
+      agentId?: string // purpose 'agent': удержание на S6/S7, дело в itemId
+      itemId?: string
+    }
   | { kind: 'mic_cancel' }
   | { kind: 'shutdown' } // shutDownPageContainer(1), только на IDLE
   | { kind: 'persist' }

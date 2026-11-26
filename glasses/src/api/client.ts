@@ -39,7 +39,11 @@ export interface NodApi {
   /** Helmi на переднем плане / нет: пока true, бот не шлёт уведомления. Уходит и после каждого hello. */
   clientState(foreground: boolean): void
   /** Голос: start → кадры PCM s16le 16 кГц → end. */
-  audioStart(purpose: 'command' | 'edit', cardId?: string): void
+  audioStart(
+    purpose: 'command' | 'edit' | 'agent',
+    cardId?: string,
+    agent?: { agentId: string; itemId: string },
+  ): void
   audioFrame(pcm: Uint8Array): void
   audioEnd(): void
   /** Отмена записи (двойной тап в LISTENING). Шлёт `audio.cancel`. */

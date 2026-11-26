@@ -189,6 +189,16 @@ describe('mock api', () => {
     expect(types(events)).not.toContain('card.new')
   })
 
+  it('voice inside an agent: steps, then item.upsert of that item', async () => {
+    const { api, events } = setup({ introMs: 1e9 })
+    events.length = 0
+    api.audioStart('agent', undefined, { agentId: 'errands', itemId: 'seed-item-errands-alina' })
+    api.audioEnd()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(types(events)).toEqual(['agent.step', 'item.upsert'])
+    for (const e of events) expect(() => ServerEvent.parse(e)).not.toThrow()
+  })
+
   it('look: thinking (version+1), then the redrawn card (version+2); no photo -> error', async () => {
     const { api, events } = setup({ introMs: 1e9 })
     const c = seed().queue.find((x) => x.has_photo)

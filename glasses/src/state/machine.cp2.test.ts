@@ -278,6 +278,36 @@ describe('retry (card.failed.retry)', () => {
     expect([ack.screen, ack.undoLeftMs]).toEqual(['sending', 5000])
   })
 
+  it('hello.recent with retry after a reconnect keeps the failure retryable (version from the server)', () => {
+    const s = sent()
+    const id = s.cardId as string
+    const f = run(
+      [
+        { kind: 'connection', up: false },
+        { kind: 'connection', up: true },
+        hello({
+          queue: [],
+          recent: [
+            {
+              card_id: id,
+              ok: false,
+              summary: [],
+              error: 'Telegram offline',
+              version: 7,
+              retry: true,
+            },
+          ],
+        }),
+      ],
+      s,
+    )
+    expect(f.s).toMatchObject({ screen: 'failed', retryId: id })
+    expect(hc(f.s, 'main')?.content).toContain(copy.failed.retry)
+    expect(decides(run([tap], f.s).fx)).toEqual([
+      { kind: 'decide', cardId: id, decision: 'retry', version: 7 },
+    ])
+  })
+
   it('failed without retry still closes by itself and a tap does nothing', () => {
     const s = sent()
     const f = run(

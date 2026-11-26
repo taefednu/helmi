@@ -53,7 +53,12 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
   let online = true
   let sink: ((e: ServerEvent) => void) | null = null
   let onConn: ((up: boolean) => void) | null = null
-  let rec: { purpose: 'command' | 'edit'; cardId?: string; frames: number } | null = null
+  let rec: {
+    purpose: 'command' | 'edit' | 'agent'
+    cardId?: string
+    itemId?: string
+    frames: number
+  } | null = null
   let runSeq = 0
   const cancels = new Set<() => void>()
   /** Окно отмены по карточке: пока оно открыто, card.done не придёт. */
@@ -313,8 +318,8 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       return Promise.resolve()
     },
 
-    audioStart(purpose, cardId) {
-      rec = { purpose, cardId, frames: 0 }
+    audioStart(purpose, cardId, agent) {
+      rec = { purpose, cardId, itemId: agent?.itemId, frames: 0 }
     },
     audioFrame() {
       if (rec) rec.frames++
@@ -333,6 +338,25 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
           [
             ...thinking(first.id, data.commandFrom, data.commandSteps),
             ...fresh.map((c): ServerEvent => ({ type: 'card.new', payload: c })),
+          ],
+          stepMs,
+        )
+        return
+      }
+      if (r.purpose === 'agent') {
+        // Как бэкенд: шаги агента, потом item.upsert дела (F7-4 «сказать иначе»).
+        const it = seedItems().find((i) => i.id === r.itemId)
+        if (!it) {
+          emit({ type: 'error', payload: { code: 'bad_request', message: 'item_id required' } })
+          return
+        }
+        play(
+          [
+            ...data.editSteps.map((text): ServerEvent => ({
+              type: 'agent.step',
+              payload: { card_id: it.id, text },
+            })),
+            { type: 'item.upsert', payload: { ...it, state: 'needs_you' } },
           ],
           stepMs,
         )

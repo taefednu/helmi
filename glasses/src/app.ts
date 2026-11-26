@@ -68,7 +68,13 @@ export function createApp(deps: AppDeps) {
         break
       case 'mic':
         if (fx.on) {
-          api.audioStart(fx.purpose ?? 'command', fx.cardId)
+          api.audioStart(
+            fx.purpose ?? 'command',
+            fx.cardId,
+            fx.agentId !== undefined && fx.itemId !== undefined
+              ? { agentId: fx.agentId, itemId: fx.itemId }
+              : undefined,
+          )
           const failed = (): void => {
             api.audioCancel()
             void dispatch({ kind: 'mic_failed' })
@@ -108,8 +114,10 @@ export function createApp(deps: AppDeps) {
   function dispatch(event: AppEvent): Promise<void> {
     const r = reduce({ ...state, nowMs: deps.now().getTime() }, event)
     state = r.state
+    // Сначала экран, потом эффекты: «● Слушаю…» не ждёт старта микрофона (F18-1, ≤ 300 мс).
+    const rendered = deps.render(state)
     r.effects.forEach(run)
-    return deps.render(state)
+    return rendered
   }
 
   function refresh(): void {

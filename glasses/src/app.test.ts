@@ -4,7 +4,8 @@ import type { NodApi } from './api/client'
 import { APPROVE_GUARD_MS, EXIT_GUARD_MS } from './config'
 import type { AppEvent } from './state/events'
 import type { Snapshot } from './storage/store'
-import { seed } from './mocks/seed'
+import { seed, seedItems } from './mocks/seed'
+import { currentItem, type AppState } from './state/machine'
 
 function fakes() {
   const api = {
@@ -31,7 +32,7 @@ function fakes() {
       save: vi.fn(() => Promise.resolve()),
     },
     mic: { start: vi.fn(() => Promise.resolve(true)), stop: vi.fn(() => Promise.resolve()) },
-    render: vi.fn(() => Promise.resolve()),
+    render: vi.fn<(s: AppState) => Promise<void>>(() => Promise.resolve()),
     shutdown: vi.fn(),
     now: () => new Date('2026-11-26T10:00:00Z'),
   } satisfies AppDeps
@@ -211,5 +212,36 @@ describe('createApp failures', () => {
     await flush()
     expect(d.api.audioCancel).toHaveBeenCalledTimes(1)
     expect(app.state().screen).toBe('failed')
+  })
+  it('F18-1: LISTENING is rendered before the mic is asked to start', async () => {
+    const d = fakes()
+    const order: string[] = []
+    d.render.mockImplementation((s) => {
+      order.push('render:' + s.screen)
+      return Promise.resolve()
+    })
+    d.mic.start.mockImplementation(() => {
+      order.push('mic')
+      return Promise.resolve(true)
+    })
+    const app = createApp(d)
+    await app.start()
+    order.length = 0
+    await app.dispatch({ kind: 'gesture', gesture: 'long_press' })
+    expect(order).toEqual(['render:listening', 'mic'])
+  })
+
+  it('hold inside an agent sends audio.start purpose agent with agent_id and item_id', async () => {
+    const d = fakes()
+    const app = createApp(d)
+    await app.start()
+    await app.dispatch({ kind: 'items', items: seedItems() })
+    await app.dispatch({ kind: 'open_agent', agentId: 'errands' })
+    await app.dispatch({ kind: 'gesture', gesture: 'long_press' })
+    const id = currentItem(app.state())?.id
+    expect(d.api.audioStart).toHaveBeenCalledWith('agent', undefined, {
+      agentId: 'errands',
+      itemId: id,
+    })
   })
 })

@@ -144,6 +144,8 @@ export const RecentResult = z.object({
   ok: z.boolean(),
   summary: z.array(z.string()),
   error: z.string().max(80),
+  version: z.number().int().min(1).optional(), // CP2: версия карточки для retry после переподключения
+  retry: z.literal(true).optional(), // failed и повторяемо
 })
 
 const empty = z.object({})
@@ -204,8 +206,10 @@ export const ClientEvent = z.discriminatedUnion('type', [
   envelope(
     'audio.start',
     z.object({
-      purpose: z.enum(['command', 'edit']),
+      purpose: z.enum(['command', 'edit', 'agent']),
       card_id: z.string().optional(),
+      agent_id: z.string().optional(), // purpose 'agent': удержание внутри агента, «сказать иначе» для дела
+      item_id: z.string().optional(),
       sample_rate: z.literal(16000),
     }),
   ),

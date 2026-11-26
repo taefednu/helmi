@@ -211,4 +211,19 @@ describe('S7: the item (F6-3)', () => {
   it('no text anywhere says «Helmi» (F6-4)', () => {
     for (const i of items) expect(JSON.stringify(pageFor(open(i.id)))).not.toMatch(/Helmi|Nod/)
   })
+
+  it('S9 while an agent works shows the agent header, up to 3 steps and the slow line', () => {
+    const s = base({
+      screen: 'thinking',
+      agentId: 'errands',
+      actingItem: 'seed-item-errands-alina',
+      steps: ['a', 'b', 'c'],
+      slow: true,
+    })
+    const lines = (pageFor(s).containers[0]?.content ?? '').split('\n')
+    expect(lines).toEqual(['Errands', copy.thinking.title, 'a', 'b', 'c', copy.thinking.still])
+    expect(pageFor({ ...s, actingItem: null, agentId: null }).containers[0]?.content).not.toContain(
+      'Errands',
+    )
+  })
 })
