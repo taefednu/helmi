@@ -22,8 +22,8 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from nod.adapters.ports import PortNotConnected
-from nod.gateway import require_local
 from nod.pages import page_head
+from nod.phone import redirect_uri_for, require_local_or_phone
 from nod.phrases import t
 from nod.settings import Settings
 
@@ -66,14 +66,14 @@ class GoogleTokens:
     def client(self) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=self._transport, timeout=self._s.google_timeout_seconds)
 
-    async def exchange(self, code: str, verifier: str) -> None:
+    async def exchange(self, code: str, verifier: str, redirect_uri: str | None = None) -> None:
         """Authorization code -> token file."""
         data = await self._post(
             {
                 "grant_type": "authorization_code",
                 "code": code,
                 "code_verifier": verifier,
-                "redirect_uri": self._s.google_redirect_uri,
+                "redirect_uri": redirect_uri or self._s.google_redirect_uri,
             }
         )
         if not data.get("refresh_token"):  # keep the old one if Google did not repeat it
@@ -148,8 +148,8 @@ async def _ensure_memory(request: Request) -> None:
 
 
 def build_google_router(tokens: GoogleTokens) -> APIRouter:
-    router = APIRouter(dependencies=[Depends(require_local)])
-    pending: dict[str, tuple[str, float]] = {}  # state -> (PKCE verifier, expires monotonic)
+    router = APIRouter(dependencies=[Depends(require_local_or_phone)])
+    pending: dict[str, tuple[str, float, str]] = {}  # state -> (PKCE verifier, expires, redirect)
 
     def settings(request: Request) -> Settings:
         return request.app.state.settings
@@ -160,15 +160,16 @@ def build_google_router(tokens: GoogleTokens) -> APIRouter:
         if not s.google_client_id:
             return HTMLResponse(page_head("Helmi: Google") + "<p>Google не настроен.</p>", 503)
         now = time.monotonic()
-        for k in [k for k, (_, exp) in pending.items() if exp <= now]:
+        for k in [k for k, (_, exp, _r) in pending.items() if exp <= now]:
             del pending[k]
         state = secrets.token_urlsafe(32)
         verifier, challenge = _pkce()
-        pending[state] = (verifier, now + s.google_state_ttl_seconds)
+        redirect = redirect_uri_for(request, s)  # phone via the tunnel, else localhost
+        pending[state] = (verifier, now + s.google_state_ttl_seconds, redirect)
         query = urlencode(
             {
                 "client_id": s.google_client_id,
-                "redirect_uri": s.google_redirect_uri,
+                "redirect_uri": redirect,
                 "response_type": "code",
                 "scope": " ".join(SCOPES),
                 "access_type": "offline",
@@ -190,7 +191,7 @@ def build_google_router(tokens: GoogleTokens) -> APIRouter:
                 page_head("Helmi: Google") + "<p>Не вышло. Откройте /google/start заново.</p>", 400
             )
         try:
-            await tokens.exchange(code, entry[0])
+            await tokens.exchange(code, entry[0], entry[2])
         except (PortNotConnected, httpx.HTTPError) as e:
             log.error("google sign-in failed: %s", type(e).__name__)
             return HTMLResponse(

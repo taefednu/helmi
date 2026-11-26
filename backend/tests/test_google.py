@@ -5,7 +5,7 @@ import stat
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, urlsplit
 
 import httpx
 import pytest
@@ -216,3 +216,30 @@ async def test_event_id_follows_the_key_and_409_on_first_try_is_done(tmp_path: P
     assert re.fullmatch(r"[a-v0-9]{5,1024}", a)
     other = await cal.create_event("Sync", START, END, None, "card1:2")
     assert other != a
+
+
+PUBLIC = "https://quiet-fox.trycloudflare.com"
+
+
+def tunnel_client(tmp_path: Path, google: Google) -> TestClient:
+    app = create_app(cfg(tmp_path, public_url=PUBLIC), google_transport=google.transport)
+    return TestClient(app, base_url=PUBLIC, client=("127.0.0.1", 50000), follow_redirects=False)
+
+
+def test_redirect_uri_follows_the_host_and_exchange_uses_it(tmp_path: Path) -> None:
+    google = Google(TOKEN_OK)
+    with tunnel_client(tmp_path, google) as c:
+        assert c.get("/google/start").status_code == 403  # tunnel without a phone session
+        html = c.get("/m/link", headers={"Host": "localhost:8787"}).text
+        k = re.search(r"/m\?k=([\w-]+)", html).group(1)  # pyright: ignore[reportOptionalMemberAccess]
+        c.get(f"/m?k={k}")
+        loc = c.get("/google/start").headers["location"]
+        q = parse_qs(urlsplit(loc).query)
+        assert q["redirect_uri"] == [f"{PUBLIC}/google/callback"]
+        r = c.get("/google/callback", params={"code": CODE, "state": q["state"][0]})
+        assert r.status_code == 302
+        local = c.get("/google/start", headers={"Host": "localhost:8787"}).headers["location"]
+        assert parse_qs(urlsplit(local).query)["redirect_uri"] == [
+            "http://localhost:8787/google/callback"
+        ]
+    assert quote(f"{PUBLIC}/google/callback", safe="") in google.requests[0].content.decode()
