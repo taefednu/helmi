@@ -3,13 +3,20 @@ the router in phone.py reads the state and passes it in. Server-rendered, a litt
 
 import json
 from html import escape
+from typing import Any
+from urllib.parse import quote
 
 from nod.pages import phone_head
 from nod.phone_text import TEXT
 
 
+def _js(v: object) -> str:
+    """A JS literal that cannot close the <script> tag, whatever the data holds."""
+    return json.dumps(v).replace("<", "\\u003c")
+
+
 def _doc(
-    lang: str, title: str, body: str, script: str = "", consts: dict[str, str] | None = None
+    lang: str, title: str, body: str, script: str = "", consts: dict[str, Any] | None = None
 ) -> str:
     x = TEXT[lang]
     nav = "".join(
@@ -17,7 +24,7 @@ def _doc(
         for k, href in (("connections", "/m/connections"), ("exclusions", "/m/exclusions"),
                         ("privacy", "/m/privacy"))
     )  # fmt: skip
-    js = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in (consts or {}).items())
+    js = "".join(f"const {k} = {_js(v)};\n" for k, v in (consts or {}).items())
     return (
         phone_head(f"Helmi: {title}", lang)
         + f"<h1>{title}</h1>{body}<nav><a href='/m'>Helmi</a> {nav}</nav>"
@@ -45,19 +52,29 @@ def _soon(lang: str, label: str, info: bool = True) -> str:
     )
 
 
+ICONS = {  # plain glyphs, no emoji; the keys are the ones the glasses use
+    "inbox": "▤", "errands": "✓", "clients": "◉", "pitcher": "▲", "digest": "≡",
+    "post": "✎", "calendar": "▦", "star": "★",
+}  # fmt: skip
+
+
+def glyph(icon_key: str) -> str:
+    return ICONS.get(icon_key, "●")
+
+
 _PAUSE_JS = """
-const boxes = document.querySelectorAll(".pause");
-fetch("/m/api/pause").then((r) => r.json())
-  .then((p) => boxes.forEach((b) => { b.checked = !p.paused; }));
-boxes.forEach((b) => { b.onchange = async () => {
-  const r = await fetch("/m/api/pause", {method: "PUT",
+document.querySelectorAll(".pause").forEach((b) => { b.onchange = async () => {
+  const r = await fetch("/m/api/agents/" + encodeURIComponent(b.dataset.id), {method: "PATCH",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify({paused: !b.checked})});
-  if (r.ok) boxes.forEach((o) => { o.checked = b.checked; }); else b.checked = !b.checked;
+  if (!r.ok) b.checked = !b.checked;
 }; });
 """
 
 
-def main_page(lang: str, tg: bool, google: bool, facts: int = 0) -> str:
+def main_page(
+    lang: str, tg: bool, google: bool, facts: int = 0, tiles: list[dict[str, Any]] | None = None
+) -> str:
+    """P1. ``tiles`` is GET /m/api/agents (AgentTile[]); each row has its own pause switch."""
     x = TEXT[lang]
     status = (
         f'<p><a href="/m/connections">{x["tg"]} {_dot(tg)} · {x["google"]} {_dot(google)}</a></p>'
@@ -69,24 +86,24 @@ def main_page(lang: str, tg: bool, google: bool, facts: int = 0) -> str:
             f'<span class="card">{x["step3"]}</span>'
         )
         return _doc(lang, x["agents"], status + steps)
-    # ponytail: only the global pause exists (hub.agent), so both rows drive the same switch;
-    # per-agent pause comes with the agent store (CP4)
     rows = "".join(
-        f'<label class="card row"><span>{x[n]}<br><small class="dim">{x[n + "_sub"]}</small>'
-        f'</span><input type="checkbox" class="pause" checked></label>'
-        for n in ("agent_inbox", "agent_errands")
+        f'<div class="card row"><a class="grow" href="/m/agents/{quote(str(t["id"]), safe="")}">'
+        f'<span class="glyph">{glyph(str(t["icon_key"]))}</span> <b>{escape(str(t["name"]))}</b>'
+        f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
+        f'</small></a><input type="checkbox" class="pause" data-id="{escape(str(t["id"]))}" '
+        f'aria-label="{x["pause_one"]}"{"" if t.get("paused") else " checked"}></div>'
+        for t in tiles or []
     )
     body = (
         status
-        + rows
-        + f'<p class="dim"><small>{x["pause_note"]}</small></p>'
-        + _soon(lang, x["new_agent"], info=False)
+        + (rows or f'<p class="dim">{x["agents_none"]}</p>')
+        + f'<a class="card" href="/m/agents/new"><b>{x["new_agent"]}</b></a>'
         + _soon(lang, x["templates"], info=False)
         + f'<a class="card row" href="/m/memory"><span>{x["kb"]}</span>'
         + (f'<span class="ok">{facts}</span>' if facts else "")
         + "</a>"
     )
-    return _doc(lang, x["agents"], body, _PAUSE_JS)
+    return _doc(lang, x["agents"], body, _PAUSE_JS if rows else "")
 
 
 _MEM_JS = """
@@ -163,7 +180,7 @@ def memory_page(
             else ""
         )
         link += (
-            f"<h2>{x['files_h']}</h2><p class=\"dim\">{x['files_lead']}</p>"
+            f'<h2>{x["files_h"]}</h2><p class="dim">{x["files_lead"]}</p>'
             f'<div id="drop" class="drop"><button id="add">{x["files_add"]}</button>'
             f'<input id="pick" type="file" multiple hidden>'
             f'<small class="dim">{x["files_drop"]}</small></div><div id="files"></div>'
@@ -174,7 +191,7 @@ def memory_page(
     cards = "".join(
         f'<div class="card" data-fact="{escape(fid)}"><b>{escape(text)}</b><br>'
         f'<small class="dim">{x["sec_" + sec]} · {x.get("src_" + src, "")}'
-        f'{" · " + escape(chat) if chat else ""}</small>'
+        f"{' · ' + escape(chat) if chat else ''}</small>"
         f'<div class="row"><button data-do="confirm">{x["yes"]} ✓</button>'
         f'<button data-do="reject">{x["no"]} ✗</button></div></div>'
         for fid, sec, text, src, chat in facts
