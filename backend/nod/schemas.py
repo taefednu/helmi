@@ -138,6 +138,7 @@ class AgentTile(_Model):
     line: str = Field(max_length=46)
     needs_you: int = Field(ge=0)
     paused: Literal[True] | None = None
+    display_mode: Literal["cards", "compact", "prompter"] = "cards"  # F14, v2 CP4
 
 
 class Receipt(_Model):
@@ -229,7 +230,14 @@ class CardFailedPayload(_Model):
 
 
 ErrorCode = Literal[
-    "stale_card", "unknown_card", "unknown_item", "bad_request", "unauthorized", "internal"
+    "stale_card",
+    "unknown_card",
+    "unknown_item",
+    "unknown_agent",
+    "unknown_draft",
+    "bad_request",
+    "unauthorized",
+    "internal",
 ]
 
 
@@ -258,6 +266,9 @@ class AudioStartPayload(_Model):
     card_id: str | None = None
     agent_id: str | None = None
     item_id: str | None = None
+    context: str | None = (
+        None  # v2 CP4: purpose=command: "home" (create agent) or an agent id (edit)
+    )
     sample_rate: Literal[16000]
 
 
@@ -267,6 +278,21 @@ class ClientStatePayload(_Model):
 
 class AgentSetPayload(_Model):
     state: Literal["live", "paused"]
+
+
+class DraftAnswer(_Model):
+    question: int
+    option: int | None  # None = "skip": the default stays
+
+
+class AgentCreatePayload(_Model):
+    draft_id: str
+    answers: list[DraftAnswer] = Field(default_factory=lambda: list[DraftAnswer]())
+
+
+class AgentRollbackPayload(_Model):
+    agent_id: str
+    history_id: str
 
 
 # ── WS envelopes {type, payload} ─────────────────────────────────────────────
@@ -365,6 +391,16 @@ class AgentSetEvent(_Model):
     payload: AgentSetPayload
 
 
+class AgentCreateEvent(_Model):
+    type: Literal["agent.create"]
+    payload: AgentCreatePayload
+
+
+class AgentRollbackEvent(_Model):
+    type: Literal["agent.rollback"]
+    payload: AgentRollbackPayload
+
+
 class ClientStateEvent(_Model):
     type: Literal["client.state"]
     payload: ClientStatePayload
@@ -404,6 +440,8 @@ ClientEvent = Annotated[
     | AudioEndEvent
     | AudioCancelEvent
     | AgentSetEvent
+    | AgentCreateEvent
+    | AgentRollbackEvent
     | ClientStateEvent
     | QueueClearEvent
     | PingEvent,

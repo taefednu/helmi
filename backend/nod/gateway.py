@@ -28,6 +28,9 @@ from starlette.types import Receive, Scope, Send
 from ulid import ULID
 
 from nod.adapters.tg_client import PhotoUnavailable
+from nod.agent.runtime import AgentError
+from nod.agent_ctl import AgentCtl
+from nod.agents import AgentBook
 from nod.chat_rules import ChatRules
 from nod.executor import ExecResult, Ports, execute
 from nod.ingest import Ingest, Purpose
@@ -37,6 +40,8 @@ from nod.pages import page_head
 from nod.phrases import t
 from nod.queue import DecideResult, Queue
 from nod.schemas import (
+    AgentCreatePayload,
+    AgentRollbackPayload,
     AgentSetPayload,
     AgentStep,
     AgentTile,
@@ -96,6 +101,16 @@ def install_log_redaction() -> None:
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
+def _pending(queue: list[Card]) -> dict[str, int]:
+    """Pending cards per agent id (a card without an agent is the inbox's)."""
+    out: dict[str, int] = {}
+    for c in queue:
+        if c.status == "pending":
+            k = c.agent_id or "inbox"
+            out[k] = out.get(k, 0) + 1
+    return out
+
+
 def dump(m: BaseModel) -> dict[str, Any]:
     return m.model_dump(mode="json", by_alias=True, exclude_none=True)
 
@@ -117,6 +132,7 @@ class _Audio:
     card_id: str | None
     buf: bytearray
     item_id: str | None = None  # agent purpose: the errand being re-worded
+    context: str | None = None  # command purpose: "home" or an agent id (v2 CP4)
 
 
 class Conn:
@@ -152,6 +168,12 @@ class Hub:
         self.items = ItemStore(db)
         self.receipts = ReceiptStore(db)
         self.agents = AgentStore(db, settings.ui_lang)
+        self.book = AgentBook(db, settings.ui_lang)  # F11/F12: custom agents, history
+        self.ctl = AgentCtl(self)
+        # live: redraft(agent_id) = rebuild that agent's pending card after a spoken edit; returns
+        # the card id. transcribe(pcm) = speech to text for a command with a screen context.
+        self.redraft: Callable[[str], Awaitable[str | None]] | None = None
+        self.transcribe: Callable[[bytes], Awaitable[str]] | None = None
         self.memory: Memory | None = None  # F13: set by the app once the Drive port exists
         self.queue.clock = now  # approved cards carry the time left in the undo window
         self.ingest: Ingest | None = None
@@ -254,10 +276,16 @@ class Hub:
 
     async def agent_tiles(self) -> list[AgentTile]:
         queue = await self.queue.active()
-        inbox = sum(c.status == "pending" and c.agent_id in (None, "inbox") for c in queue)
         return await self.agents.tiles(
-            self.now(), inbox, await self.items.list_for_hello(self.now())
+            self.now(), _pending(queue), await self.items.list_for_hello(self.now())
         )
+
+    async def publish(self, type_: str, payload: dict[str, Any]) -> None:
+        await self._publish(type_, payload)
+
+    async def push_agents(self) -> None:
+        """The tiles changed (agent created, deleted, paused, a new view)."""
+        await self._publish("agents", {"agents": [dump(t) for t in await self.agent_tiles()]})
 
     async def item_put(self, item: Item) -> None:
         """Store an item, then ``item.upsert`` and the recomputed ``agents`` tiles (every item
@@ -642,8 +670,7 @@ class Hub:
             queue = await self.queue.active()
             recent = await self.queue.recent(self.now(), self.settings.recent_result_minutes)
             items = await self.items.list_for_hello(self.now())
-            inbox = sum(c.status == "pending" and c.agent_id in (None, "inbox") for c in queue)
-            tiles = await self.agents.tiles(self.now(), inbox, items)
+            tiles = await self.agents.tiles(self.now(), _pending(queue), items)
             await conn.send(
                 "hello",
                 {
@@ -688,6 +715,11 @@ class Hub:
             conn.foreground = p.foreground
         elif isinstance(p, AgentSetPayload):
             await self.set_agent(p.state)
+        elif isinstance(p, AgentCreatePayload):
+            await self._ws_agent_create(conn, p)
+        elif isinstance(p, AgentRollbackPayload):
+            if await self.ctl.rollback(p.agent_id, p.history_id, "glasses") is None:
+                await conn.error("unknown_agent", "no such agent or history entry")
         elif type_ == "queue.clear":
             for c in await self.queue.clear():
                 await self.card_update(c)
@@ -699,6 +731,15 @@ class Hub:
             await self._audio_end(conn)
         elif type_ == "audio.cancel":
             await self._audio_abort(conn)
+
+    async def _ws_agent_create(self, conn: Conn, p: AgentCreatePayload) -> None:
+        try:
+            made = await self.ctl.create_from_draft(p.draft_id, p.answers)
+        except ValueError as e:
+            await conn.error("bad_request", str(e))
+            return
+        if made is None:
+            await conn.error("unknown_draft", "no such draft")
 
     async def _ws_split(self, conn: Conn, p: CardDecidePayload) -> None:
         outcome, card = await self.split(p.card_id, p.version)
@@ -774,6 +815,15 @@ class Hub:
                 return
             conn.audio = _Audio("agent", None, bytearray(), p.item_id)
             return
+        if p.purpose == "command" and p.context is not None:  # create / edit an agent (F11, F12)
+            if self.agent == "paused" or self.ctl.builder is None or self.transcribe is None:
+                await conn.error("bad_request", "paused" if self.agent == "paused" else "ai_off")
+                return
+            if p.context != "home" and await self.book.get(p.context) is None:
+                await conn.error("unknown_agent", "no such agent")
+                return
+            conn.audio = _Audio("command", None, bytearray(), context=p.context)
+            return
         if p.purpose == "edit":
             if p.card_id is None:
                 await conn.error("bad_request", "card_id required")
@@ -815,7 +865,10 @@ class Hub:
     async def _voice(self, conn: Conn, a: _Audio) -> None:
         try:
             assert self.ingest is not None
-            if a.purpose == "agent":
+            if a.context is not None:
+                assert self.transcribe is not None
+                await self.ctl.on_command(await self.transcribe(bytes(a.buf)), a.context)
+            elif a.purpose == "agent":
                 assert a.item_id is not None and self.agent_voice is not None
                 await self.agent_voice(a.item_id, bytes(a.buf))
             else:
@@ -891,6 +944,7 @@ async def require_local(request: Request) -> None:
 
 class CommandRequest(BaseModel):
     text: str
+    context: str | None = None  # "home" creates an agent, an agent id edits it (v2 CP4)
 
 
 class InjectRequest(BaseModel):
@@ -1021,6 +1075,16 @@ def build_router() -> tuple[APIRouter, APIRouter]:
 
     @private.post("/api/command")
     async def command(body: CommandRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        if body.context is not None:
+            if hub.agent == "paused" or hub.ctl.builder is None:
+                return _err(409, "bad_request", "paused" if hub.agent == "paused" else "ai_off")
+            if body.context != "home" and await hub.book.get(body.context) is None:
+                return _err(404, "unknown_agent", "no such agent")
+            try:
+                await hub.ctl.on_command(body.text, body.context)
+            except (AgentError, ValueError) as e:
+                return _err(502, "internal", str(e))
+            return Response(status_code=202)
         if hub.ingest is None:
             return _err(503, "internal", "ingest not configured")
         await hub.ingest.command(body.text)

@@ -141,6 +141,18 @@ CREATE TABLE IF NOT EXISTS chat_rules (
     rule    TEXT NOT NULL CHECK (rule IN ('block', 'allow')),
     title   TEXT NOT NULL
 );
+-- F12-2: history of instruction/rules changes of an agent. Only the agent's own instruction text
+-- and the user's rules; the summary phrase is the agent's, never a message text (INV-5).
+CREATE TABLE IF NOT EXISTS agent_history (
+    id       TEXT PRIMARY KEY,
+    agent_id TEXT NOT NULL,
+    at       TEXT NOT NULL,
+    source   TEXT NOT NULL CHECK (source IN ('glasses', 'phone')),
+    summary  TEXT NOT NULL,
+    before   TEXT NOT NULL,
+    after    TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS agent_history_agent ON agent_history (agent_id, at);
 CREATE TABLE IF NOT EXISTS nudges (
     day  TEXT PRIMARY KEY,
     n    INTEGER NOT NULL
@@ -152,7 +164,9 @@ CREATE TABLE IF NOT EXISTS nudges (
 _LATE_COLUMNS = {
     "cards": ("run_at", "finished_at", "summary", "error", "agent_id", "retry"),
     "pairs": ("client",),
-    "agents": ("access_sections",),  # JSON list of memory sections; NULL = the default
+    # access_sections: JSON list of memory sections, NULL = the default; scope/triggers/
+    # allowed_actions: JSON, NULL = a base agent's role; when_to_call: text (CP4, F11)
+    "agents": ("access_sections", "scope", "triggers", "allowed_actions", "when_to_call"),
 }
 
 
@@ -169,5 +183,7 @@ async def open_db(path: Path | str) -> aiosqlite.Connection:
         for col in cols:
             if col not in have:
                 await db.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
+    # CP4: the errands list screen is the spec's `compact` view (was the internal 'items')
+    await db.execute("UPDATE agents SET display_mode='compact' WHERE display_mode='items'")
     await db.commit()
     return db

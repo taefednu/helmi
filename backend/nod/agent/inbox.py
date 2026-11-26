@@ -6,7 +6,7 @@ the ChatReader port (the real one is wired by the caller), so nothing here can w
 
 import html
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, Protocol
@@ -21,6 +21,7 @@ from nod.agent.runtime import (
     Tool,
     ToolOutput,
 )
+from nod.agents import AgentBrief
 from nod.memory import Memory, memory_tools
 from nod.schemas import PREVIEW_MAX, TgSendMessage, utf16_len
 from nod.settings import Settings
@@ -42,6 +43,7 @@ class InboxInput:
     chat_title: str
     sender_name: str
     items: Sequence[SeriesItem]
+    agents: Sequence[AgentBrief] = ()  # custom agents that may take this chat (triage picks)
 
 
 @dataclass(frozen=True)
@@ -118,7 +120,11 @@ together."""
 
 
 def build_inbox_tools(
-    inp: InboxInput, reader: ChatReader, now: Callable[[], datetime], tz: str
+    inp: InboxInput,
+    reader: ChatReader,
+    now: Callable[[], datetime],
+    tz: str,
+    reply: bool = True,
 ) -> list[Tool]:
     """Tools for one run. chat_id and chat_title come from `inp`, the model never passes them."""
     proposed = False
@@ -199,7 +205,7 @@ def build_inbox_tools(
             propose_reply,
             step="draft_reply",
         ),
-    ]
+    ][: None if reply else -1]  # a custom agent without "reply" cannot propose one
 
 
 class InboxAgent:
@@ -218,23 +224,33 @@ class InboxAgent:
         self._now = now
 
     async def run(
-        self, inp: InboxInput, on_step: StepHook | None = None, images: Sequence[Image] = ()
+        self,
+        inp: InboxInput,
+        on_step: StepHook | None = None,
+        images: Sequence[Image] = (),
+        *,
+        agent_id: str = "inbox",
+        extra: str = "",
+        actions: Collection[str] = ("reply", "fact"),
+        deny: Collection[str] = (),
     ) -> Draft | None:
         """Draft for the series, or None if the agent proposes nothing. Raises AgentError.
-        ``images``: only for the user's explicit "Look at photo"."""
+        ``images``: only for the user's explicit "Look at photo". The same engine serves the user's
+        own agents (F11-5): ``extra`` is their instruction and rules, ``actions`` the propose_*
+        tools they may use, ``deny`` memory sections closed to them."""
         s = self._settings
         return await self._runtime.run(
-            system=INBOX_SYSTEM,
+            system=INBOX_SYSTEM + extra,
             user=render_series(inp),
             tools=[
-                *build_inbox_tools(inp, self._reader, self._now, s.timezone),
+                *build_inbox_tools(inp, self._reader, self._now, s.timezone, "reply" in actions),
                 *await memory_tools(
-                    self._memory, "inbox", on_step, inp.chat_id, chat_title=inp.chat_title,
-                    fact_sections=("people",),
+                    self._memory, agent_id, on_step, inp.chat_id, deny, inp.chat_title,
+                    fact_sections=("people",) if "fact" in actions else (),
                 ),
             ],
             limits=Limits(s.agent_max_iterations, s.agent_timeout_seconds),
             on_step=on_step,
             images=images,
-            agent="inbox",
+            agent=agent_id,
         )

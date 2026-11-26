@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     promise_timeout_seconds: float = Field(20.0, validation_alias="NOD_PROMISE_TIMEOUT_SECONDS")
     agent_timeout_seconds: float = Field(20.0, validation_alias="NOD_AGENT_TIMEOUT_SECONDS")
     agent_max_iterations: int = Field(6, validation_alias="NOD_AGENT_MAX_ITERATIONS")
+    # F11/F12: one Sonnet call that writes an agent spec or rewrites its instruction.
+    agent_build_timeout_seconds: float = Field(
+        30.0, validation_alias="NOD_AGENT_BUILD_TIMEOUT_SECONDS"
+    )
     # Series of messages = one thought (spec.md section 9): close after this much silence while
     # the sender is not typing, but never later than ``max`` after the first message.
     series_silence_seconds: float = Field(15.0, validation_alias="NOD_SERIES_SILENCE_SECONDS")

@@ -220,10 +220,10 @@ interface Scope {                                        // где работа�
 
 interface AgentSpec {                                    // анкета агента (F11-1)
   name: string;                                          // ≤ 20 UTF-16
-  icon_key: 'clients' | 'pitcher' | 'digest' | 'post' | 'calendar' | 'star' | 'generic';
+  icon_key: IconKey;                                     // новому агенту — clients/pitcher/digest/post/calendar/star/generic; у базовых inbox/errands
   scope: Scope;
   triggers: Array<'message' | 'command' | 'schedule'>;   // 'schedule' хранится, пока не запускается
-  instruction: string;                                   // ≤ 2000; системный промпт агента
+  instruction: string;                                   // ≤ 2000; системный промпт агента (у базовых пусто, пока пользователь не сказал своё)
   rules: string[];                                       // ≤ 10 по ≤ 120
   allowed_actions: ActionKind[];                         // что агент может предложить; отправляет всё равно только исполнитель по тапу
   when_to_call: string;                                  // ≤ 120: когда звать пользователя

@@ -30,9 +30,11 @@ from nod.agent.inbox import (
     InboxInput,
     SeriesItem,
 )
-from nod.agent.runtime import AgentError, AgentRuntime, Image
+from nod.agent.runtime import AgentError, AgentRuntime, Draft, Image, StepHook
+from nod.agent.spec import prompt_extra
 from nod.agent.steps import step_hook
 from nod.agent.triage import TriageResult, VoiceRoute
+from nod.agents import AgentBrief
 from nod.chat_policy import ChatInfo, allowed
 from nod.errands import Errands
 from nod.gateway import Hub
@@ -175,6 +177,8 @@ class LiveIngest:
         hub.catch_up = self.catch_up
         hub.resumed = self.resumed
         hub.agent_voice = self.agent_voice
+        hub.redraft = self.redraft
+        hub.transcribe = self._transcribe
 
     async def attach(self, client: TgClient) -> None:
         """Start receiving once Telegram is connected (called by the link, no restart needed).
@@ -198,6 +202,7 @@ class LiveIngest:
             errands_agent = ErrandsAgent(
                 self.runtime, reader, self.hub.ports.calendar.busy, self.hub.settings,
                 self.hub.now, Errands.hint(self.hub.settings.ui_lang), self.hub.memory,
+                self._standing_orders,
             )  # fmt: skip
             if self.promise_fn is not None:
                 self._promises = Promises(
@@ -461,23 +466,39 @@ class LiveIngest:
             return
         t0 = self._clock()
         log.info("series closed chat=%s items=%d in %.1f s", s.chat_id, len(items), t0 - s.first)
-        inp = InboxInput(s.chat_id, s.title, s.sender, items)
+        briefs: list[AgentBrief] = await self.hub.book.routable(s.chat_id, s.title, s.private)
+        inbox = await self.hub.book.get("inbox")
+        inbox_paused = inbox is not None and inbox.paused
+        if inbox_paused and not briefs:  # the inbox is paused on the phone: nothing is called
+            log.info("series chat=%s dropped: inbox paused", s.chat_id)
+            return
+        inp = InboxInput(s.chat_id, s.title, s.sender, items, tuple(briefs))
+        target = "inbox"
         if self.triage_fn is not None:
             if self.hub.agent == "paused":  # paused while waiting: no triage call (INV-7)  # pyright: ignore[reportUnnecessaryComparison]
                 self._miss(s.chat_id, len(items), s.first_msg_id, s.last_msg_id)
                 return
             try:
-                if not (await self.triage_fn(inp)).needs_action:
+                verdict = await self.triage_fn(inp)
+                if not verdict.needs_action:
                     log.info("triage chat=%s: no action", s.chat_id)
                     return
+                if any(b.id == verdict.agent for b in briefs):  # an unknown id means the inbox
+                    target = verdict.agent
             except AgentError as e:  # better to show a card than to miss one
                 log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
         if self.hub.agent == "paused":  # paused during triage: no agent call (INV-7)  # pyright: ignore[reportUnnecessaryComparison]
             self._miss(s.chat_id, len(items), s.first_msg_id, s.last_msg_id)
             return
+        if target != "inbox" and await self.hub.book.usable(target) is None:
+            target = "inbox"  # paused or deleted while the triage ran: it is not called
+        if target == "inbox" and inbox_paused:
+            log.info("series chat=%s dropped: inbox paused", s.chat_id)
+            return
         cid = str(ULID())
         try:
-            draft = await self._agent.run(inp)  # no THINKING for an incoming series: no steps
+            # no THINKING for an incoming series: no steps
+            draft = await self._run_agent(target, inp)
             if draft is None or not draft.actions:
                 log.info("agent chat=%s proposed nothing", s.chat_id)
                 return
@@ -497,6 +518,7 @@ class LiveIngest:
                 {
                     "id": cid, "version": 1, "status": "pending", "created_at": now,
                     "source": "incoming", "from": display.from_(s.sender), **fields,
+                    "agent_id": None if target == "inbox" else target,
                     "actions": [a.model_dump() for a in actions],
                 }
             )  # fmt: skip
@@ -516,6 +538,86 @@ class LiveIngest:
             if isinstance(e, AgentError):
                 msg = t(lang, "agent_failed", code=e.code)
             await self.hub.card_failed(cid, msg[:ERROR_MAX])
+
+    async def _run_agent(
+        self,
+        agent_id: str,
+        inp: InboxInput,
+        hook: StepHook | None = None,
+        images: list[Image] | None = None,
+    ) -> Draft | None:
+        """One engine for every agent: the inbox, or a user's own agent with its instruction and
+        rules in the prompt and only its allowed propose_* tools (F11-5). AgentError "paused": the
+        agent was paused or deleted after it was chosen: no model call."""
+        assert self._agent is not None
+        a = await self.hub.book.get(agent_id)
+        if agent_id != "inbox":
+            if a is None or not a.enabled or a.paused:
+                raise AgentError("paused")
+            return await self._agent.run(
+                inp, hook, images or (), agent_id=agent_id, extra=prompt_extra(a.spec),
+                actions=a.spec.allowed_actions, deny=("about",),
+            )  # fmt: skip
+        extra = prompt_extra(a.spec) if a is not None else ""  # rules the user spoke for the inbox
+        if extra:
+            return await self._agent.run(inp, hook, images or (), extra=extra)
+        if hook is None and not images:
+            return await self._agent.run(inp)
+        return await self._agent.run(inp, hook, images=images or ())
+
+    async def _standing_orders(self) -> str:
+        a = await self.hub.book.get("errands")
+        return prompt_extra(a.spec) if a is not None else ""
+
+    async def redraft(self, agent_id: str) -> str | None:
+        """After a spoken edit (F12-1): the agent's pending card gets a new text from the new
+        instruction. Same card id, ``thinking`` then ``pending`` again (INV-8: the preview is
+        what will be sent). None: nothing to redraft or it did not work (the card is unchanged)."""
+        if self._agent is None or self.hub.agent == "paused":
+            return None
+        mine = [
+            c
+            for c in await self.hub.queue.active()
+            if c.status == "pending" and (c.agent_id or "inbox") == agent_id and c.id in self._parts
+        ]
+        if not mine:
+            return None
+        card = mine[-1]
+        s, pairs = self._parts[card.id]
+        if s.chat is not None and not await allowed(s.chat, self.hub.settings, _not_archived):
+            return None  # excluded since the card was made: nothing reaches the AI (INV-6)
+        inp = InboxInput(s.chat_id, s.title, s.sender, [i for i, _ in pairs])
+        async with self._locks.setdefault(s.chat_id, asyncio.Lock()):
+            if (begun := await self.hub.queue.begin_edit(card.id, card.version)) is None:
+                return None
+            await self.hub.card_update(begun)
+            try:
+                hook = step_hook(self.hub.agent_step, card.id, self.hub.settings.ui_lang)
+                draft = await self._run_agent(agent_id, inp, hook)
+                if draft is None or not draft.actions:
+                    raise AgentError("no_draft")
+                actions: list[Action] = [
+                    a.model_copy(update={"reply_to": s.last_msg_id})
+                    if isinstance(a, TgSendMessage)
+                    else a
+                    for a in draft.actions
+                ]
+                new = await self.hub.queue.set_pending(
+                    card.id, self.hub.now(), actions=actions,
+                    gist=display.gist(draft.gist), proposal=display.proposal(draft.proposal),
+                    preview=draft.preview,
+                )  # fmt: skip
+            except BaseException as e:  # the card must never stay thinking
+                if back := await self.hub.queue.cancel_edit(card.id, self.hub.now()):
+                    await self.hub.card_update(back)
+                if not isinstance(e, Exception):
+                    raise
+                log.warning("redraft %s failed: %s", card.id, type(e).__name__)
+                return None
+            if new is None:
+                return None
+            await self.hub.card_update(new)
+            return card.id
 
     def _remember(self, card_id: str, s: _Series) -> None:
         pairs = [(i, m) for i, m in zip(s.items, s.ids, strict=True) if i is not None]
@@ -643,7 +745,9 @@ class LiveIngest:
                 if self.hub.agent == "paused":  # INV-7: no LLM call; the card goes back unchanged  # pyright: ignore[reportUnnecessaryComparison]
                     raise AgentError("paused")
                 hook = step_hook(self.hub.agent_step, card_id, self.hub.settings.ui_lang)
-                draft = await self._agent.run(ref.inp, hook, images=[Image(PHOTO_MEDIA_TYPE, data)])
+                draft = await self._run_agent(
+                    card.agent_id or "inbox", ref.inp, hook, [Image(PHOTO_MEDIA_TYPE, data)]
+                )
                 del data
                 if draft is None or not draft.actions:
                     raise AgentError("no_draft")

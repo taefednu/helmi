@@ -4,14 +4,26 @@ from typing import Annotated, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from nod.adapters.ports import PortNotConnected
 from nod.adapters.tg_client import Dialog
+from nod.agent.runtime import AgentError
+from nod.agent.spec import (
+    CUSTOM_ICONS,
+    AgentDraft,
+    AgentSpec,
+    DisplayMode,
+    RuleText,
+    Scope,
+    Section,
+)
+from nod.agents import AgentDetail
 from nod.chat_policy import _norm  # pyright: ignore[reportPrivateUsage]
 from nod.chat_rules import Rule, keys_of
 from nod.gateway import Hub
 from nod.phone import require_phone
+from nod.schemas import AgentTile
 
 
 class ChatRow(BaseModel):
@@ -28,6 +40,30 @@ class RuleBody(BaseModel):
 
 class PauseBody(BaseModel):
     paused: bool
+
+
+class DraftBody(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+class AgentBody(BaseModel):
+    spec: AgentSpec
+
+
+class AgentPatch(BaseModel):
+    """Only the fields that were sent change (F12-3)."""
+
+    model_config = ConfigDict(extra="forbid")
+    instruction: str | None = Field(default=None, max_length=2000)
+    rules: list[RuleText] | None = Field(default=None, max_length=10)
+    display_mode: DisplayMode | None = None
+    access: list[Section] | None = None
+    paused: bool | None = None
+    scope: Scope | None = None
+    triggers: list[Literal["message", "command", "schedule"]] | None = Field(
+        default=None, min_length=1
+    )
+    when_to_call: str | None = Field(default=None, max_length=120)
 
 
 def _rule_of(d: Dialog, rules: dict[str, Rule]) -> Rule | None:
@@ -102,5 +138,68 @@ def build_phone_api_router() -> APIRouter:
     async def reject_fact(fact_id: str, request: Request) -> None:
         if not await request.app.state.memory.reject_fact(fact_id):
             raise HTTPException(404, "no_such_fact")
+
+    @r.get("/agents")
+    async def agents(request: Request) -> list[AgentTile]:
+        return await hub_of(request).agent_tiles()
+
+    async def detail(hub: Hub, agent_id: str) -> AgentDetail:
+        got = await hub.book.get(agent_id)
+        if got is None:
+            raise HTTPException(404, "no_such_agent")
+        return got
+
+    @r.get("/agents/{agent_id}")
+    async def agent(agent_id: str, request: Request) -> AgentDetail:
+        return await detail(hub_of(request), agent_id)
+
+    @r.post("/agents/draft", response_model_exclude_none=True)
+    async def draft(body: DraftBody, request: Request) -> AgentDraft:
+        try:
+            return await hub_of(request).ctl.draft(body.text)
+        except AgentError as e:
+            if e.code == "ai_off":
+                raise HTTPException(503, "ai_off") from None
+            raise HTTPException(502, "ai_error") from None
+
+    @r.post("/agents", status_code=201)
+    async def create_agent(body: AgentBody, request: Request) -> AgentDetail:
+        if body.spec.icon_key not in CUSTOM_ICONS:
+            raise HTTPException(422, "bad_icon")
+        try:
+            return await hub_of(request).ctl.create(body.spec, "phone")
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from None
+
+    @r.patch("/agents/{agent_id}")
+    async def patch_agent(agent_id: str, body: AgentPatch, request: Request) -> AgentDetail:
+        hub = hub_of(request)
+        upd = {k: v for k in body.model_fields_set if (v := getattr(body, k)) is not None}
+        if agent_id == "errands" and upd.get("paused"):  # its runs are not gated yet
+            raise HTTPException(409, "pause_unsupported")
+        if await hub.book.patch(agent_id, upd, hub.now()) is None:
+            raise HTTPException(404, "no_such_agent")
+        if upd.keys() & {"display_mode", "paused", "scope", "triggers"}:
+            await hub.push_agents()
+        return await detail(hub, agent_id)
+
+    @r.post("/agents/{agent_id}/rollback/{history_id}")
+    async def rollback(agent_id: str, history_id: str, request: Request) -> AgentDetail:
+        hub = hub_of(request)
+        await detail(hub, agent_id)
+        if await hub.ctl.rollback(agent_id, history_id, "phone") is None:
+            raise HTTPException(404, "no_such_history")
+        return await detail(hub, agent_id)
+
+    @r.delete("/agents/{agent_id}", status_code=204)
+    async def delete_agent(agent_id: str, request: Request) -> None:
+        hub = hub_of(request)
+        if (await detail(hub, agent_id)).kind == "base":
+            raise HTTPException(409, "base_agent")
+        for c in await hub.queue.active():  # its open cards end unsent
+            if c.status == "pending" and c.agent_id == agent_id:
+                await hub.decide(c.id, "skip", c.version)
+        await hub.book.delete(agent_id)
+        await hub.push_agents()
 
     return r

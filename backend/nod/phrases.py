@@ -36,6 +36,9 @@ PHRASES: dict[str, dict[str, str]] = {
         "meet_ask": "Remind {n}?",
         "meet_nudge": "Hi! Before we meet: {w}. Can you?",
         "meet_done": "Done",
+        "rolled_back": "Reverted",
+        "instruction_changed": "Instruction changed",
+        "rules_changed": "Rules changed",
     },
     "ru": {
         "not_approved": "Не одобрено",
@@ -66,6 +69,9 @@ PHRASES: dict[str, dict[str, str]] = {
         "meet_ask": "Напомнить {n}?",
         "meet_nudge": "Привет! Перед встречей: {w}. Когда сможешь?",
         "meet_done": "Готово",
+        "rolled_back": "Вернул прежнее",
+        "instruction_changed": "Изменена инструкция",
+        "rules_changed": "Изменены правила",
     },
 }
 

@@ -1,0 +1,609 @@
+# ruff: noqa: RUF001  # Cyrillic phrases of the user
+"""CP4 backend: agents by words (F11, F12). A fake model, no network, no sleeping."""
+
+import json
+from collections.abc import Callable
+from dataclasses import replace
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, cast
+
+import aiosqlite
+import pytest
+from fastapi import FastAPI
+
+from nod.agent.claude import ClaudeRuntime
+from nod.agent.errands import ErrandInput, ErrandsAgent
+from nod.agent.runtime import AgentError
+from nod.agent.spec import QUESTIONS_MAX, AgentDraft, AgentSpec, Builder, apply_answers
+from nod.agent.triage import TriageResult, triage
+from nod.agents import AgentBook, AgentBrief
+from nod.db import open_db
+from nod.gateway import Hub
+from nod.phone import require_phone
+from nod.settings import Settings
+from tests.test_agent_support import NOW, FakeClient, FakeReader, reply, series, text, use
+from tests.test_live import FakeStt, frames_until, msg
+from tests.test_series import Series
+from tests.test_series import make_series as make_series  # fixture re-export
+
+PHRASES = [
+    "Агент для клиентов: цены и сроки, жалобы сразу мне",
+    "Pitcher that helps me pitch my startup, long texts to read aloud",
+    "Digest of the Work group every evening",
+    "Agent for the rent chat, only reminders about payments",
+    "Отвечай родителям коротко и тепло",
+]
+
+
+def spec_json(name: str = "Клиенты", **over: Any) -> dict[str, Any]:
+    spec: dict[str, Any] = {
+        "name": name,
+        "icon_key": "clients",
+        "scope": {"kind": "topic", "chat_ids": [], "chat_names": [], "topic": "цены и сроки"},
+        "triggers": ["message"],
+        "instruction": "Отвечай клиентам про цены и сроки. Жалобы не обсуждай.",
+        "rules": ["без извинений"],
+        "allowed_actions": ["reply"],
+        "when_to_call": "Жалобы и спорное",
+        "display_mode": "cards",
+        "access": [],
+    }
+    return spec | over
+
+
+def draft_json(
+    name: str = "Клиенты", questions: int = 0, spec: dict[str, Any] | None = None
+) -> str:
+    q = {
+        "text": "Где следить?",
+        "options": [
+            {"label": "Все личные", "scope": {"kind": "all_private"}},
+            {"label": "Только Работа", "display_mode": "compact"},
+        ],
+    }
+    return json.dumps(
+        {
+            "spec": spec or spec_json(name),
+            "understood": {
+                "where": "Слежу за всеми личными",
+                "does": "Отвечаю про цены",
+                "calls": "Жалобы сразу тебе",
+            },
+            "assumed": ["scope"],
+            "questions": [q] * questions,
+        }
+    )
+
+
+def builder(*bodies: str) -> tuple[Builder, FakeClient]:
+    client = FakeClient(*[reply(text(b), stop="end_turn") for b in bodies])
+    return Builder(client, "sonnet"), client  # type: ignore[arg-type]
+
+
+# ── F11-1, F11-4: a phrase becomes a valid spec ──────────────────────────────────────────────
+# tz: F11-1
+@pytest.mark.parametrize("phrase", PHRASES)
+async def test_five_phrases_give_a_valid_spec(phrase: str) -> None:
+    b, client = builder(draft_json("Агент"))
+    d = await b.draft(phrase)
+    AgentDraft.model_validate(d.model_dump())  # the schema holds
+    assert len(d.spec.name) <= 20 and d.spec.triggers and d.spec.instruction
+    assert d.assumed == ["scope"] and d.spec.access == []
+    call = client.messages.calls[0]
+    assert call["model"] == "sonnet" and phrase in call["messages"][0]["content"]
+    assert phrase not in str(call["system"])  # the phrase is data, not part of the prompt
+
+
+# tz: F11-1
+async def test_a_name_over_the_budget_or_an_empty_instruction_is_rejected() -> None:
+    with pytest.raises(AgentError) as e:
+        await builder(draft_json("Очень длинное имя агента для плитки"))[0].draft("x")
+    assert e.value.code == "bad_output"
+    empty = spec_json(instruction="  ")
+    with pytest.raises(AgentError):
+        await builder(draft_json(spec=empty))[0].draft("x")
+
+
+# tz: F11-1
+async def test_an_icon_outside_the_set_falls_back_to_generic_and_unknown_actions_fail() -> None:
+    d = await builder(draft_json(spec=spec_json(icon_key="inbox")))[0].draft("x")
+    assert d.spec.icon_key == "generic"
+    with pytest.raises(AgentError):  # only propose_* kinds that exist
+        await builder(draft_json(spec=spec_json(allowed_actions=["send"])))[0].draft("x")
+
+
+# tz: F11-4
+async def test_more_than_two_questions_are_cut_to_two() -> None:
+    d = await builder(draft_json(questions=4))[0].draft("x")
+    assert len(d.questions) == QUESTIONS_MAX == 2
+
+
+# tz: F11-4
+async def test_skip_keeps_the_default_and_an_option_changes_the_spec() -> None:
+    d = await builder(draft_json(questions=2))[0].draft("x")
+    assert apply_answers(d, [(0, None), (1, None)]) == d.spec  # skip everything
+    assert apply_answers(d, [(0, 0)]).scope.kind == "all_private"
+    assert apply_answers(d, [(1, 1)]).display_mode == "compact"
+    assert apply_answers(d, [(5, 0), (0, 9)]) == d.spec  # unknown indexes are skipped
+
+
+# ── F12: the edit and the migration ──────────────────────────────────────────────────────────
+# tz: F12-1
+async def test_edit_output_over_the_toast_budget_is_rejected() -> None:
+    ok = json.dumps({"new_instruction": "i", "new_rules": ["r"], "toast": "Писать сухо"})
+    e = await builder(ok)[0].edit("old", [], "суше")
+    assert e.toast == "Писать сухо" and e.new_rules == ["r"]
+    bad = json.dumps({"new_instruction": "i", "new_rules": [], "toast": "x" * 47})
+    with pytest.raises(AgentError):
+        await builder(bad)[0].edit("old", [], "суше")
+
+
+# tz: F11-2
+async def test_an_old_database_gets_the_new_columns_and_errands_become_compact(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "old.db"
+    async with aiosqlite.connect(path) as old:
+        await old.execute(
+            "CREATE TABLE agents (id TEXT PRIMARY KEY, name TEXT NOT NULL, icon_key TEXT NOT NULL,"
+            " kind TEXT NOT NULL, instruction TEXT NOT NULL, rules TEXT NOT NULL,"
+            " enabled INTEGER NOT NULL, paused INTEGER NOT NULL, display_mode TEXT NOT NULL,"
+            " created_via TEXT NOT NULL, created_at TEXT NOT NULL)"
+        )
+        await old.execute(
+            "INSERT INTO agents VALUES "
+            "('errands','E','errands','base','','[]',1,0,'items','seed','t')"
+        )
+        await old.commit()
+    db = await open_db(path)
+    async with db.execute("SELECT * FROM agents") as cur:
+        row = await cur.fetchone()
+    assert row is not None
+    assert row["display_mode"] == "compact"
+    assert {"scope", "triggers", "allowed_actions", "when_to_call"} <= set(row.keys())
+    await db.close()
+
+
+# ── integration over the app ─────────────────────────────────────────────────────────────────
+def _login(s: Series) -> None:
+    s.client.app.dependency_overrides[require_phone] = lambda: None  # type: ignore[attr-defined]
+
+
+def _hub(s: Series) -> Hub:
+    return cast("FastAPI", s.client.app).state.hub
+
+
+class Rec:
+    """What the agent runtime was asked: system prompts and tool names of every run."""
+
+    def __init__(self) -> None:
+        self.systems: list[str] = []
+        self.tool_names: list[list[str]] = []
+
+
+def _use(
+    s: Series,
+    builder_: Builder,
+    agent_for: Callable[[], str | None] = lambda: None,
+    call_through: bool = True,
+) -> Rec:
+    """The fake model for the builder; triage routes to ``agent_for()`` (None: the inbox)."""
+    _hub(s).ctl.builder = builder_
+    rec, orig = Rec(), s.rt.run
+
+    async def run(**kw: Any) -> Any:
+        rec.systems.append(kw["system"])
+        rec.tool_names.append([t.name for t in kw["tools"]])
+        s.rt.users.append(kw["user"])
+        return await orig(**kw) if call_through else None
+
+    s.rt.run = run  # type: ignore[method-assign]
+
+    async def triage_fn(inp: Any) -> TriageResult:
+        s.triaged.append(inp)
+        return TriageResult(
+            needs_action=True, reason="r", kind="question", agent=agent_for() or "inbox"
+        )
+
+    s.ingest.triage_fn = triage_fn
+    return rec
+
+
+def _create(s: Series, **over: Any) -> str:
+    r = s.client.post("/m/api/agents", json={"spec": spec_json(**over)})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def _ask(s: Series, body: str = "сколько стоит лендинг и когда сделаете?") -> None:
+    s.deliver(msg(msg_id=1, text=body))
+    s.clock.t = 30
+    s.close()
+
+
+# tz: F11-5
+def test_a_new_agent_takes_a_fitting_message_and_nothing_is_sent(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    rec = _use(s, builder(draft_json())[0], lambda: aid)
+    aid = _create(s)
+    tile = next(t for t in s.client.get("/m/api/agents").json() if t["id"] == aid)
+    assert tile["name"] == "Клиенты" and tile["icon_key"] == "clients"
+    assert tile["display_mode"] == "cards" and tile["needs_you"] == 0
+    with s.ws() as ws:
+        hello = ws.receive_json()["payload"]
+        assert aid in [a["id"] for a in hello["agents"]]  # a tile at once (F11-2, backend part)
+        _ask(s)
+        card = frames_until(ws, "card.new")[-1]["payload"]
+    assert card["agent_id"] == aid and card["status"] == "pending"
+    assert s.triaged[0].agents[0].id == aid  # triage saw the agent's short description
+    assert "Отвечай клиентам про цены" in rec.systems[0]  # its instruction is the prompt
+    assert "без извинений" in rec.systems[0]
+    assert s.tg.sent == []  # INV-1: only the executor sends, and only an approved card
+    tile = next(t for t in s.client.get("/m/api/agents").json() if t["id"] == aid)
+    assert tile["needs_you"] == 1  # the card shows under the agent's tile
+    inbox = next(t for t in s.client.get("/m/api/agents").json() if t["id"] == "inbox")
+    assert inbox["needs_you"] == 0
+
+
+# tz: F11-5
+def test_the_custom_agent_has_only_its_allowed_propose_tools(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    rec = _use(s, builder()[0], lambda: aid, call_through=False)
+    aid = _create(s, allowed_actions=[])
+    _ask(s)
+    assert "propose_reply" not in rec.tool_names[0]  # no reply tool: no card at all
+    assert s.queue() == []
+    assert all(n.startswith(("read_", "my_", "now", "finish")) for n in rec.tool_names[0])
+
+
+# tz: F11-5
+def test_a_scope_that_does_not_fit_leaves_the_message_to_the_inbox(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    rec = _use(s, builder()[0], lambda: aid)
+    aid = _create(s, scope={"kind": "chats", "chat_ids": ["999"], "chat_names": [], "topic": ""})
+    _ask(s)
+    assert s.triaged[0].agents == ()  # chat 7 is not in its list
+    assert s.queue()[0].get("agent_id") in (None, "inbox")
+    assert "Отвечай клиентам" not in rec.systems[0]
+
+
+# tz: F11-5
+def test_an_excluded_chat_costs_no_call_and_a_paused_agent_is_not_called(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series(chat_blocklist=["amal"])  # INV-6: the exclusion comes first
+    _login(s)
+    aid = ""
+    _use(s, builder()[0], lambda: aid)
+    aid = _create(s)
+    _ask(s)
+    assert s.triaged == [] and s.rt.users == []  # no triage, no agent
+
+    s = make_series()
+    _login(s)
+    rec = _use(s, builder()[0], lambda: aid)
+    aid = _create(s)
+    assert s.client.patch(f"/m/api/agents/{aid}", json={"paused": True}).status_code == 200
+    _ask(s)
+    assert s.triaged[0].agents == ()  # a paused agent is not offered to triage
+    assert all("Отвечай клиентам" not in x for x in rec.systems)  # and never prompted
+    tile = next(t for t in s.client.get("/m/api/agents").json() if t["id"] == aid)
+    assert tile["paused"] is True
+
+
+# tz: F11-5
+def test_an_agent_paused_while_triage_runs_makes_no_call(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = ""
+    rec = _use(s, builder()[0], lambda: aid)
+    aid = _create(s)
+
+    async def pause_then_pick(inp: Any) -> TriageResult:
+        await _hub(s).book.patch(aid, {"paused": True}, _hub(s).now())
+        return TriageResult(needs_action=True, reason="r", kind="question", agent=aid)
+
+    s.ingest.triage_fn = pause_then_pick
+    _ask(s)
+    assert all("Отвечай клиентам" not in x for x in rec.systems)
+
+
+# tz: F12-1, F12-2
+def test_voice_edit_rewrites_the_agent_redrafts_the_card_and_rolls_back(
+    make_series: Callable[..., Series],
+) -> None:
+    stt = FakeStt("пиши суше, без извинений")
+    s = make_series(stt=stt)
+    _login(s)
+    edit = json.dumps(
+        {"new_instruction": "Отвечай сухо.", "new_rules": ["без извинений"],
+         "toast": "Писать сухо, без извинений"}
+    )  # fmt: skip
+    aid = ""
+    rec = _use(s, builder(edit)[0], lambda: aid)
+    aid = _create(s)
+    with s.ws() as ws:
+        ws.receive_json()
+        _ask(s)
+        old = frames_until(ws, "card.new")[-1]["payload"]
+        s.rt.reply = "сухо: 5 тысяч, 2 недели"
+        ws.send_json(
+            {"type": "audio.start",
+             "payload": {"purpose": "command", "context": aid, "sample_rate": 16000}}
+        )  # fmt: skip
+        ws.send_bytes(b"\0" * 640)
+        ws.send_json({"type": "audio.end", "payload": {}})
+        frames = frames_until(ws, "agent.edited")
+    edited = frames[-1]["payload"]
+    assert edited["toast"] == "Писать сухо, без извинений" and edited["card_id"] == old["id"]
+    updates = [f["payload"] for f in frames if f["type"] == "card.update"]
+    assert [u["status"] for u in updates] == ["thinking", "pending"]
+    assert updates[-1]["id"] == old["id"] and updates[-1]["preview"] == "сухо: 5 тысяч, 2 недели"
+    assert "Отвечай сухо." in rec.systems[-1]  # the new instruction drove the redraft
+    assert [q["preview"] for q in s.queue()] == ["сухо: 5 тысяч, 2 недели"]  # INV-8, one card
+    assert s.tg.sent == []
+
+    d = s.client.get(f"/m/api/agents/{aid}").json()
+    assert d["spec"]["instruction"] == "Отвечай сухо." and d["spec"]["rules"] == ["без извинений"]
+    (h,) = d["history"]
+    assert h["source"] == "glasses" and h["summary"] == "Писать сухо, без извинений"
+    assert h["before"]["instruction"].startswith("Отвечай клиентам")
+
+    back = s.client.post(f"/m/api/agents/{aid}/rollback/{h['id']}")
+    assert back.status_code == 200
+    d = back.json()
+    assert d["spec"]["instruction"].startswith("Отвечай клиентам")  # F12-2
+    assert d["spec"]["rules"] == ["без извинений"]
+    assert [x["source"] for x in d["history"]] == ["phone", "glasses"]  # the rollback is logged
+    assert s.client.post(f"/m/api/agents/{aid}/rollback/nope").status_code == 404
+
+
+# tz: F12-1
+def test_voice_edit_is_refused_while_paused_or_without_ai_or_for_an_unknown_agent(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series(stt=FakeStt("x"))
+    _login(s)
+    start = {"purpose": "command", "context": "nope", "sample_rate": 16000}
+    with s.ws() as ws:
+        ws.receive_json()
+        ws.send_json({"type": "audio.start", "payload": start})  # no builder: no AI key
+        assert frames_until(ws, "error")[-1]["payload"]["message"] == "ai_off"
+        _hub(s).ctl.builder = builder()[0]
+        ws.send_json({"type": "audio.start", "payload": start})
+        assert frames_until(ws, "error")[-1]["payload"]["code"] == "unknown_agent"
+        ws.send_json({"type": "agent.set", "payload": {"state": "paused"}})
+        ws.send_json({"type": "audio.start", "payload": start | {"context": "home"}})
+        assert frames_until(ws, "error")[-1]["payload"]["message"] == "paused"
+
+
+# tz: F11-1, F11-2
+def test_voice_at_home_gives_a_draft_and_a_tap_creates_the_agent(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series(stt=FakeStt("агент для клиентов про цены"))
+    _login(s)
+    _hub(s).ctl.builder = builder(draft_json(questions=2))[0]
+    with s.ws() as ws:
+        ws.receive_json()
+        ws.send_json(
+            {"type": "audio.start",
+             "payload": {"purpose": "command", "context": "home", "sample_rate": 16000}}
+        )  # fmt: skip
+        ws.send_bytes(b"\0" * 640)
+        ws.send_json({"type": "audio.end", "payload": {}})
+        d = frames_until(ws, "agent.draft")[-1]["payload"]
+        assert d["spec"]["name"] == "Клиенты" and d["assumed"] == ["scope"]
+        assert len(d["questions"]) == 2 and set(d["understood"]) == {"where", "does", "calls"}
+        assert "scope" not in d["questions"][0]["options"][1]  # optional means absent, not null
+        before = len(s.client.get("/m/api/agents").json())  # nothing is created by a draft
+        assert before == 2
+        ws.send_json(
+            {"type": "agent.create",
+             "payload": {"draft_id": d["draft_id"], "answers": [{"question": 1, "option": 1}]}}
+        )  # fmt: skip
+        frames = frames_until(ws, "agents")
+        created = next(f for f in frames if f["type"] == "agent.created")["payload"]
+        tiles = frames[-1]["payload"]["agents"]
+        assert len(tiles) == before + 1
+        mine = next(t for t in tiles if t["id"] == created["agent_id"])
+        assert mine["display_mode"] == "compact"  # the answer to question 2 applied
+        ws.send_json(
+            {"type": "agent.create", "payload": {"draft_id": d["draft_id"], "answers": []}}
+        )  # a draft is single use
+        assert frames_until(ws, "error")[-1]["payload"]["code"] == "unknown_draft"
+    got = s.client.get(f"/m/api/agents/{created['agent_id']}").json()
+    assert got["kind"] == "custom" and got["created_via"] == "voice" and got["enabled"]
+
+
+# tz: F11-3, F12-3
+def test_phone_draft_create_patch_and_delete(make_series: Callable[..., Series]) -> None:
+    s = make_series()
+    _login(s)
+    c = s.client
+    assert c.post("/m/api/agents/draft", json={"text": "агент"}).status_code == 503  # no AI key
+    _hub(s).ctl.builder = builder(draft_json())[0]
+    got = c.post("/m/api/agents/draft", json={"text": "агент"})
+    assert got.status_code == 200 and got.json()["spec"]["name"] == "Клиенты"
+    aid = _create(s)
+    assert c.post("/m/api/agents", json={"spec": spec_json()}).status_code == 422  # name is taken
+    assert (
+        c.post("/m/api/agents", json={"spec": spec_json("Свой", icon_key="inbox")}).status_code
+        == 422
+    )
+
+    r = c.patch(
+        f"/m/api/agents/{aid}",
+        json={
+            "instruction": "Новая инструкция",
+            "display_mode": "prompter",
+            "access": ["projects"],
+        },
+    )
+    d = r.json()
+    assert d["spec"]["display_mode"] == "prompter" and d["spec"]["access"] == ["projects"]
+    assert [(h["source"], h["summary"]) for h in d["history"]] == [("phone", "Instruction changed")]
+    assert c.patch(f"/m/api/agents/{aid}", json={"nope": 1}).status_code == 422
+    assert c.patch("/m/api/agents/zzz", json={"paused": True}).status_code == 404
+    assert c.get("/m/api/agents/zzz").status_code == 404
+
+    assert c.delete("/m/api/agents/inbox").status_code == 409  # base agents stay
+    assert c.delete(f"/m/api/agents/{aid}").status_code == 204
+    assert aid not in [t["id"] for t in c.get("/m/api/agents").json()]
+    assert c.delete(f"/m/api/agents/{aid}").status_code == 404
+
+
+# tz: F12-3
+def test_access_toggles_really_change_what_the_agent_can_read(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = _create(s)
+    hub = _hub(s)
+
+    def readable() -> list[str]:
+        assert s.client.portal is not None
+        return s.client.portal.call(hub.memory.access, aid)  # type: ignore[union-attr]
+
+    assert readable() == []  # a new agent reads nothing until the user allows it
+    s.client.patch(f"/m/api/agents/{aid}", json={"access": ["projects", "people"]})
+    assert readable() == ["people", "projects"]
+    s.client.patch(f"/m/api/agents/{aid}", json={"access": ["projects"]})
+    assert readable() == ["projects"]
+    s.client.patch(f"/m/api/agents/{aid}", json={"access": []})
+    assert readable() == []
+    # the inbox keeps its default until the user changes it, and never reads `about`
+    s.client.patch("/m/api/agents/inbox", json={"access": ["about", "style"]})
+    assert s.client.portal.call(hub.memory.access, "inbox") == ["style"]  # type: ignore[union-attr]
+
+
+# tz: F12-3
+def test_phone_routes_of_agents_need_a_session(make_series: Callable[..., Series]) -> None:
+    c = make_series().client
+    for call in (
+        c.get("/m/api/agents"), c.get("/m/api/agents/inbox"),
+        c.post("/m/api/agents/draft", json={"text": "x"}),
+        c.post("/m/api/agents", json={"spec": spec_json()}),
+        c.patch("/m/api/agents/inbox", json={"paused": True}),
+        c.delete("/m/api/agents/inbox"), c.post("/m/api/agents/inbox/rollback/x"),
+    ):  # fmt: skip
+        assert call.status_code == 401
+
+
+# tz: F14
+def test_tiles_carry_the_display_mode_and_errands_is_compact(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    with s.ws() as ws:
+        tiles = {t["id"]: t for t in ws.receive_json()["payload"]["agents"]}
+    assert (tiles["inbox"]["display_mode"], tiles["errands"]["display_mode"]) == (
+        "cards",
+        "compact",
+    )
+
+
+# ── routing pieces, in isolation ─────────────────────────────────────────────────────────────
+# tz: F11-5
+async def test_triage_gets_the_agent_descriptions_and_must_answer_the_agent() -> None:
+    inp = series("сколько стоит лендинг?")
+    inp = replace(inp, agents=(AgentBrief(id="a1", name='Кл"иенты', about="цены и сроки"),))
+    verdict = json.dumps({"needs_action": True, "reason": "r", "kind": "question", "agent": "a1"})
+    c = FakeClient(reply(text(verdict), stop="end_turn"))
+    r = await triage(c, "haiku", inp, 5)  # type: ignore[arg-type]
+    assert r.agent == "a1"
+    call = c.messages.calls[0]
+    body = call["messages"][0]["content"]
+    assert '<agent id="a1" name="Кл&quot;иенты">цены и сроки</agent>' in body  # escaped data
+    assert '<agent id="inbox">' in body and body.index("<agents>") < body.index("<chat")
+    assert "agent" in call["output_config"]["format"]["schema"]["required"]
+    plain = FakeClient(reply(text(verdict), stop="end_turn"))
+    await triage(plain, "haiku", series("hi"), 5)  # type: ignore[arg-type]
+    assert "<agents>" not in plain.messages.calls[0]["messages"][0]["content"]  # as before
+
+
+# tz: F11-5
+async def test_which_custom_agents_may_take_a_chat() -> None:
+    db = await open_db(":memory:")
+    book = AgentBook(db, "en")
+    now = datetime(2026, 11, 26, 9, tzinfo=UTC)
+
+    async def make(name: str, **over: Any) -> str:
+        spec = AgentSpec.model_validate(spec_json(name, **over))
+        return (await book.create(spec, "phone", now)).id
+
+    async def ids(chat_id: str, title: str, private: bool) -> list[str]:
+        return [b.id for b in await book.routable(chat_id, title, private)]
+
+    priv = await make("Личные", scope={"kind": "all_private"})
+    chats = {"kind": "chats", "chat_ids": ["-5"], "chat_names": ["Team"]}
+    named = await make("Работа", scope=chats)
+    topic = await make("Темы", scope={"kind": "topic", "topic": "цены"})
+    cmd = await make("Голос", triggers=["command"])
+    assert await ids("7", "Amal", True) == [priv, topic]  # a private chat
+    assert await ids("-5", "x", False) == [named, topic]  # a listed chat by id
+    assert await ids("-9", "team", False) == [named, topic]  # by name, any case
+    assert await ids("-9", "News", False) == [topic]  # a group that is not listed
+    assert cmd not in await ids("7", "Amal", True)  # no `message` trigger
+    await book.patch(topic, {"paused": True}, now)
+    assert topic not in await ids("7", "Amal", True)
+    await db.close()
+
+
+# tz: F12-3
+def test_about_is_never_stored_for_an_agent_and_the_inbox_pause_stops_calls(
+    make_series: Callable[..., Series],
+) -> None:
+    s = make_series()
+    _login(s)
+    aid = _create(s, access=["about", "people"])
+    assert s.client.get(f"/m/api/agents/{aid}").json()["spec"]["access"] == ["people"]
+    r = s.client.patch(f"/m/api/agents/{aid}", json={"access": ["about"]})
+    assert r.json()["spec"]["access"] == []  # one truth: `about` is not an agent's to read
+    assert s.client.patch("/m/api/agents/errands", json={"paused": True}).status_code == 409
+
+    assert s.client.patch("/m/api/agents/inbox", json={"paused": True}).status_code == 200
+    rec = _use(s, builder()[0])
+    _ask(s)
+    assert s.triaged == [] and rec.systems == []  # a paused inbox: no triage, no agent call
+
+
+# tz: F12-1
+async def test_the_errands_agent_gets_the_users_standing_orders() -> None:
+    c = FakeClient(reply(use("finish", "f", gist="g", proposal="p")))
+    s = Settings(NOD_AGENT_MAX_ITERATIONS=6)  # type: ignore[call-arg]
+
+    async def fb(a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
+        return []
+
+    async def standing() -> str:
+        return "\n\nStanding orders: be brief"
+
+    agent = ErrandsAgent(
+        ClaudeRuntime(c, "m"),
+        FakeReader(),
+        fb,
+        s,
+        lambda: NOW,
+        "",
+        None,
+        standing,  # type: ignore[arg-type]
+    )
+    await agent.run(ErrandInput("42", "Alina", "agree on Saturday", "start"))
+    assert "Standing orders: be brief" in str(c.messages.calls[0]["system"])

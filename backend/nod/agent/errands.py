@@ -294,8 +294,12 @@ class ErrandsAgent:
         now: Callable[[], datetime],
         nudge_hint: str,
         memory: Memory | None = None,
+        standing: Callable[[], Awaitable[str]] | None = None,
     ) -> None:
         self._memory = memory
+        self._standing = (
+            standing  # the user's own rules for this agent (F12), appended to the prompt
+        )
         self._runtime, self._reader, self._busy = runtime, reader, busy
         self._settings, self._now, self._hint = settings, now, nudge_hint
 
@@ -304,7 +308,8 @@ class ErrandsAgent:
         s = self._settings
         patch: dict[str, str] = {}
         draft = await self._runtime.run(
-            system=errands_system(s.ui_lang, self._hint),
+            system=errands_system(s.ui_lang, self._hint)
+            + (await self._standing() if self._standing else ""),
             user=render_errand(inp),
             tools=[
                 *build_errand_tools(inp, self._reader, self._busy, self._now, s.timezone, patch),

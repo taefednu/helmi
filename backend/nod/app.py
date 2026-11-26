@@ -20,6 +20,7 @@ from nod.adapters.tg_client import TelethonClient, TgClient
 from nod.agent.claude import ClaudeRuntime, make_client
 from nod.agent.inbox import InboxInput
 from nod.agent.runtime import AgentRuntime
+from nod.agent.spec import Builder
 from nod.agent.triage import TriageResult, VoiceRoute, route_voice, triage
 from nod.bot import Bot
 from nod.db import open_db
@@ -179,6 +180,13 @@ def create_app(
         hub = Hub(db, Queue(db, settings.card_ttl_minutes), ports, settings, clock)
         drive = GoogleDrive(settings, google) if live else FakeDrive()
         app.state.memory = hub.memory = Memory(db, drive, settings, clock)
+        if live and (key := settings.anthropic_api_key.get_secret_value()):  # F11/F12: Sonnet
+            hub.ctl.builder = Builder(
+                make_client(key),
+                settings.agent_model,
+                settings.ui_lang,
+                settings.agent_build_timeout_seconds,
+            )
         if live:
             hub.integrations = lambda: Integrations(
                 telegram="ok" if link.connected else "down",
