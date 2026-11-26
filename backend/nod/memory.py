@@ -65,6 +65,12 @@ _T: dict[str, dict[str, Any]] = {
 _NO_MEMORY = "memory is not available now: do not guess what it says"
 
 
+def _private(chat_id: str) -> bool:
+    """Telegram marked ids: a private chat is a plain positive number, groups and channels are
+    negative. A person's note is only ever bound to a private chat."""
+    return chat_id.isdigit()
+
+
 class Memory:
     def __init__(
         self,
@@ -150,25 +156,28 @@ class Memory:
         """Stores a ``proposed`` fact (cut to memory_fact_max_chars); returns its id, or None for
         an empty text / unknown section / people without a chat. Never touches Drive."""
         text = " ".join(text.split())[: self._s.memory_fact_max_chars]
-        if not text or section not in SECTIONS or (section == "people" and not chat_id):
+        if not text or section not in SECTIONS or (section == "people" and not _private(chat_id)):
             return None
         fid = secrets.token_hex(6)
         await self._db.execute(
             "INSERT INTO memory_facts (id, section, text, source, status, created_at, chat_id, "
             "title) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?)",
             (fid, section, text, source, self._now().astimezone(UTC).isoformat(),
-             chat_id if section == "people" else "", title),
+             chat_id if section == "people" else "", title),  # title: where it came from
         )  # fmt: skip
         await self._db.commit()
         return fid
 
-    async def proposed_facts(self) -> list[tuple[str, str, str, str]]:
-        """(id, section, text, source) of the facts waiting for ✓/✗, oldest first."""
+    async def proposed_facts(self) -> list[tuple[str, str, str, str, str]]:
+        """(id, section, text, source, chat title) of the facts waiting for ✓/✗, oldest first."""
         async with self._db.execute(
-            "SELECT id, section, text, source FROM memory_facts WHERE status='proposed' "
+            "SELECT id, section, text, source, title FROM memory_facts WHERE status='proposed' "
             "ORDER BY created_at, rowid"
         ) as cur:
-            return [(r["id"], r["section"], r["text"], r["source"]) for r in await cur.fetchall()]
+            return [
+                (r["id"], r["section"], r["text"], r["source"], r["title"])
+                for r in await cur.fetchall()
+            ]
 
     async def counts(self) -> dict[str, int | None]:
         """Notes per section known locally (people); None where only Drive knows."""
@@ -199,6 +208,8 @@ class Memory:
                 row = await cur.fetchone()
             if row is None or row["status"] == "rejected":
                 return False
+            if row["section"] == "people" and not _private(row["chat_id"]):
+                return False  # never bind a note to a group id
             if row["status"] == "proposed":
                 doc = await self._fact_doc(row["section"], row["chat_id"], row["title"])
                 await self._drive.append_doc(doc, f"- {row['text']}")
@@ -294,11 +305,16 @@ class Memory:
         )
 
     async def fact_tool(
-        self, agent_id: str, chat_id: str = "", title: str = "", deny: Collection[str] = ()
+        self,
+        agent_id: str,
+        chat_id: str = "",
+        title: str = "",
+        deny: Collection[str] = (),
+        only: Collection[str] | None = None,
     ) -> Tool | None:
         """propose_fact: stores one ``proposed`` row per run, on the sections the agent may read.
         Kind "read": it has no outside effect (nothing leaves the DB; Drive is the user's ✓)."""
-        allowed = await self.access(agent_id, deny)
+        allowed = [s for s in await self.access(agent_id, deny) if only is None or s in only]
         if not allowed:
             return None
         done = False
@@ -306,7 +322,8 @@ class Memory:
         async def run(args: dict[str, Any]) -> ToolOutput:
             nonlocal done
             section, text = args.get("section"), args.get("text")
-            if not isinstance(section, str) or section not in await self.access(agent_id, deny):
+            live = await self.access(agent_id, deny)  # a section switched off stops at once
+            if not isinstance(section, str) or section not in allowed or section not in live:
                 return ToolOutput(f"no access to this section; allowed: {', '.join(allowed)}")
             if done:
                 return ToolOutput("one fact per run is enough")
@@ -342,13 +359,15 @@ async def memory_tools(
     chat_id: str = "",
     deny: Collection[str] = (),
     chat_title: str = "",
+    fact_sections: Collection[str] | None = None,
 ) -> list[Tool]:
     """The tool list of an agent run: read_memory and propose_fact when memory is wired and the
-    agent has access."""
+    agent has access. ``fact_sections`` narrows propose_fact: a run driven by a correspondent's
+    text may only propose to the per-chat note, never to what other chats' agents read."""
     if memory is None:
         return []
     tools = (
         await memory.tool(agent_id, on_step, chat_id, deny),
-        await memory.fact_tool(agent_id, chat_id, chat_title, deny),
+        await memory.fact_tool(agent_id, chat_id, chat_title, deny, fact_sections),
     )
     return [t for t in tools if t]

@@ -229,7 +229,8 @@ class InboxAgent:
             tools=[
                 *build_inbox_tools(inp, self._reader, self._now, s.timezone),
                 *await memory_tools(
-                    self._memory, "inbox", on_step, inp.chat_id, chat_title=inp.chat_title
+                    self._memory, "inbox", on_step, inp.chat_id, chat_title=inp.chat_title,
+                    fact_sections=("people",),
                 ),
             ],
             limits=Limits(s.agent_max_iterations, s.agent_timeout_seconds),

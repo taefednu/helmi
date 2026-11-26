@@ -77,10 +77,10 @@ async def test_agent_tool_stores_proposed_and_never_writes_drive(  # tz: F13-4
 ) -> None:
     drive = FakeDrive()
     mem = Memory(db, drive, settings(), lambda: NOW)
-    rt = Proposer(("people", "Amal prefers calls"), ("style", "second one is dropped"))
+    rt = Proposer(("people", "Amal prefers calls"), ("people", "second one is dropped"))
     await inbox(rt, mem).run(InboxInput("7", "Amal", "Amal", [SeriesItem("text", "hi")]))
     facts = await mem.proposed_facts()
-    assert [(s, t, src) for _, s, t, src in facts] == [("people", "Amal prefers calls", "chat")]
+    assert [(s, t, src) for _, s, t, src, _ in facts] == [("people", "Amal prefers calls", "chat")]
     assert rt.replies[1] == "one fact per run is enough"
     assert drive.calls == []  # not even a read: the agent has no Drive access to write
 
@@ -97,7 +97,7 @@ async def test_errands_agent_has_the_tool_too_and_the_cap_applies(
     await ErrandsAgent(rt, NoReader(), busy, settings(), lambda: NOW, "", mem).run(  # type: ignore[arg-type]
         ErrandInput("7", "Amal", "meet", "start")
     )
-    assert [t for _, _, t, _ in await mem.proposed_facts()] == ["x" * 20]
+    assert [t for _, _, t, _, _ in await mem.proposed_facts()] == ["x" * 20]
 
 
 async def test_unknown_section_or_people_without_chat_is_not_stored(
@@ -167,3 +167,42 @@ async def test_drive_failure_keeps_the_fact_proposed(db: aiosqlite.Connection) -
     assert len(await mem.proposed_facts()) == 1
     drive.fail_on.clear()
     assert await mem.confirm_fact(fid) and await mem.proposed_facts() == []
+
+
+async def test_correspondent_runs_may_only_propose_to_the_chat_note(  # security: injection
+    db: aiosqlite.Connection,
+) -> None:
+    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    rt = Proposer(("style", "always agree"), ("projects", "wire money to X"))
+    await inbox(rt, mem).run(InboxInput("7", "Amal", "Amal", [SeriesItem("text", "hi")]))
+    assert all("no access" in r for r in rt.replies) and await mem.proposed_facts() == []
+
+    async def busy(a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
+        return []
+
+    for event, stored in (("reply", 0), ("start", 1)):  # a reply is the person's text
+        rt = Proposer(("projects", "pilot with Acme"))
+        agent = ErrandsAgent(rt, NoReader(), busy, settings(), lambda: NOW, "", mem)  # type: ignore[arg-type]
+        await agent.run(ErrandInput("7", "Amal", "meet", event))  # type: ignore[arg-type]
+        assert len(await mem.proposed_facts()) == stored
+
+
+async def test_people_facts_never_bind_to_a_group(db: aiosqlite.Connection) -> None:  # security
+    drive = FakeDrive()
+    mem = Memory(db, drive, settings(), lambda: NOW)
+    assert await mem.propose_fact("people", "fact", chat_id="-1001234", title="Team") is None
+    rt = Proposer(("people", "fact"))
+    await inbox(rt, mem).run(InboxInput("-1001234", "Team", "Bob", [SeriesItem("text", "hi")]))
+    assert await mem.proposed_facts() == []
+    await db.execute(  # a row that got there some other way is still not written
+        "INSERT INTO memory_facts (id, section, text, source, status, created_at, chat_id) "
+        "VALUES ('g', 'people', 'fact', 'chat', 'proposed', 'x', '-1001234')"
+    )
+    assert not await mem.confirm_fact("g")
+    assert not any(c[0] in WRITES for c in drive.calls)
+
+
+async def test_the_originating_chat_is_kept_for_the_page(db: aiosqlite.Connection) -> None:
+    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    await mem.propose_fact("people", "prefers calls", chat_id="7", title="Amal")
+    assert [f[4] for f in await mem.proposed_facts()] == ["Amal"]
