@@ -190,7 +190,7 @@ interface Receipt {           // чек «что ушло» (F4, S8) — соб�
 
 | REST | |
 |---|---|
-| `GET /api/receipts/{id}` | `Receipt` (Bearer) |
+| `GET /api/receipts/{id}` | `Receipt` (Bearer); нет такого — 404 `{code: 'unknown_receipt'}` |
 | `GET /google/start` → 302 Google, `GET /google/callback` | OAuth (F8), только с машины бэкенда или через туннель; scopes ровно `calendar.events`, `calendar.readonly`, `drive.file` |
 
 Хранение (NF-4): `items`, `agents`, `receipts` — в SQLite; в `items` и `receipts` нет сырого текста собеседников (INV-5), только фразы агента и собственный исходящий текст.
