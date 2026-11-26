@@ -86,7 +86,7 @@ Set `NOD_MODE=live` and start the backend as above. Then:
 pnpm -C glasses run pack     # builds and writes glasses/helmi.ehpk
 ```
 
-Use `run pack`: a bare `pnpm pack` is a built-in pnpm command. The package contains the built plugin and `app.json`, and no keys.
+Use `run pack`: a bare `pnpm pack` is a built-in pnpm command. The package is built in `live` mode and talks to the backend at `VITE_NOD_API_URL` / `VITE_NOD_WS_URL` (default `localhost:8787`). It contains the built plugin and `app.json`, and no keys.
 
 ### On a real phone
 
@@ -127,25 +127,32 @@ More: `docs/product/architecture.md`, `docs/product/spec-v2.md`.
 
 | Mode | What is real | What is not |
 |---|---|---|
-| `live` | Telegram messages, Anthropic calls, speech to text, Google Calendar and Drive, the Telegram bot | the glasses: the plugin runs in the Even Hub simulator |
+| `live` | Telegram messages, Anthropic calls, speech to text, Google Calendar and Drive, the Telegram bot (see below for what we have run end to end) | the glasses: the plugin runs in the Even Hub simulator |
 | `replay` | the plugin, the backend, the queue, the executor, the approve and undo timing | Telegram, Calendar, Drive, the bot and the model answers are recorded in `tools/replay/*.jsonl`; sends go to a log; the phone page shows Telegram and Google as connected |
 | `mock` | the screens only | everything behind them |
 
 Replay exists so the demo path runs the same way every time and so tests need no network. Nothing in `live` is faked: a feature that is not ready is marked "soon" in the interface.
 
-In the video, every scene is labelled. The glasses are always the Even Hub simulator: we have no G2 hardware.
+What we have run live, on a real Telegram account with real models (as of 26.11):
 
-- **live** (simulator plus real Telegram and Google): the Inbox card with tap, undo and send; the errand with Alina, a calendar conflict and the event in Google Calendar; creating an agent by voice and editing it with "no apologies"; the phone page with Telegram, the agent page and the knowledge base on Drive.
-- **replay**: the promise "I'll send the deck tomorrow" and the card before a meeting, since both need the clock moved forward; the opening shot with incoming notifications.
+| Feature | Run live |
+|---|---|
+| Telegram sign-in (QR and cloud password), pairing the glasses | yes |
+| Inbox: a burst of messages and voice notes becomes one card, the reply is sent on tap | yes |
+| Google sign-in from the laptop and from the phone | yes |
+| Phone page opened on a phone through a tunnel | yes |
+| Voice on the glasses: hold, speak, the backend transcribes it (Windows simulator with a real microphone) | yes, transport and transcription |
+| Undo window, bot notifications, the errand with a calendar event, promises, the meeting card, knowledge base on Drive, agents made by voice, pause and exclusions | not yet: covered by tests and by replay, live run planned for 27.11 |
 
-If a live scene is unstable on the day of filming, the same scene is filmed in replay and labelled replay.
+This table is updated after each live run. In the video every scene is labelled live or replay, and the glasses are always the Even Hub simulator: we have no G2 hardware. A scene that has not been run live is filmed in replay.
 
 ## Privacy
 
 - A new incoming message starts the work. To understand it, the agent reads up to 30 earlier messages of that same chat, from both sides. Personal chats are read except the ones you exclude. Groups are read only if you listed them. Bots, channels, service chats and archived chats are never read. A paused agent sees nothing.
 - To write in your style, the drafting model gets up to 50 of your own recent messages in that one chat. Nothing is kept.
 - Sent to Anthropic: the new message, up to 30 earlier messages of that chat, up to 50 of your own messages there (for your style), your instruction for the agent, the Helmi Memory sections that agent is allowed to read, and your calendar's busy and free times when an errand needs them. Two smaller calls go to `claude-haiku-5-5`: each text you send in a private chat, to spot a promise like "I'll send it tomorrow", and your voice commands after transcription, to sort them. Voice messages go to the speech-to-text provider you chose (Groq or OpenAI), are transcribed, and the audio is dropped. A photo goes to the model only when you ask for it on the card.
-- Message text and audio are not written to logs or to the database; a test plants marker strings in text, voice and photo and checks logs and DB for them.
+- Incoming messages and audio are never written to logs or to the database; a test plants marker strings in text, voice and photo and checks logs and DB for them.
+- What the database does keep: the gist of each card, the reply you approved and the receipt. Without them a crash would lose your queue and you could not check what was sent. They are deleted 48 hours after the card or task is closed (`NOD_TEXT_RETENTION_HOURS`); a test checks the database at 47 and 49 hours. An errand or promise that is still open keeps its text until it closes.
 - Nothing is sent without your tap. After the tap you have 5 seconds to cancel. An approved card runs once, even if the tap arrives twice.
 - A reply written in your name is never cut on the glasses. If it does not fit, you page through it, and the action unlocks only when the whole text has been shown.
 - Every finished action has a receipt that links to the real message or event.
