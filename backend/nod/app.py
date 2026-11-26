@@ -16,11 +16,13 @@ from nod.agent.claude import ClaudeRuntime, make_client
 from nod.agent.inbox import InboxInput
 from nod.agent.runtime import AgentRuntime
 from nod.agent.triage import TriageResult, triage
+from nod.bot import Bot
 from nod.db import open_db
 from nod.executor import Ports
 from nod.gateway import Clock, Cors204, Hub, install_log_redaction, register
 from nod.ingest import Ingest
 from nod.live import LiveIngest, Triage
+from nod.notify import Notifier
 from nod.queue import Queue
 from nod.replay import ReplayIngest, load_scenario
 from nod.schemas import Integrations
@@ -98,6 +100,9 @@ def create_app(
             await hub.ingest.attach(client)
         await hub.push_status()
 
+    async def _owner_id() -> int | None:  # the Telegram account that signed in is the owner
+        return await link.client.my_id() if link.client is not None and link.connected else None
+
     link = TelegramLink(tg_client if live else None, on_connected, settings.tg_qr_refresh_seconds)
     install_log_redaction()
     install_app_logging()
@@ -122,8 +127,19 @@ def create_app(
         app.state.hub = hub
         await link.start()  # an already signed-in session starts receiving right here
         loop = asyncio.create_task(hub.expiry_loop())
+        bot: Bot | None = None
+        poll: asyncio.Task[None] | None = None
+        if live:  # Helmi bot: live mode only, and only with a token
+            bot = Bot(db, settings, _owner_id)
+            if bot.enabled:
+                hub.notify = Notifier(bot, settings, hub.now, hub.glasses_open).card_new
+                poll = asyncio.create_task(bot.run())
         yield
         loop.cancel()
+        if poll is not None:
+            poll.cancel()
+        if bot is not None:
+            await bot.close()
         await link.close()
         if isinstance(hub.ingest, LiveIngest):
             await hub.ingest.close()

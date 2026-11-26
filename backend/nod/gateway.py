@@ -39,6 +39,7 @@ from nod.schemas import (
     Card,
     CardDecidePayload,
     CardLookPayload,
+    ClientStatePayload,
     DecideRequest,
     Integrations,
     PairConfirmRequest,
@@ -109,6 +110,7 @@ class Conn:
     def __init__(self, ws: WebSocket) -> None:
         self.ws = ws
         self.audio: _Audio | None = None
+        self.foreground = False  # Helmi open on the glasses; set by client.state, off on connect
 
     async def send(self, type_: str, payload: dict[str, Any]) -> None:
         try:
@@ -158,6 +160,8 @@ class Hub:
         self.resumed: Callable[[], Awaitable[None]] | None = None
         self.catch_up: Callable[[bool], Coroutine[Any, Any, None]] | None = None
         self.agent: Literal["live", "paused"] = "live"
+        # live + bot token: runs for a new pending card (F3); never blocks the broadcast
+        self.notify: Callable[[Card], Coroutine[Any, Any, None]] | None = None
         self._clients: set[Conn] = set()
         self._lock = asyncio.Lock()
         self._last_status: dict[str, Any] = {}
@@ -221,8 +225,13 @@ class Hub:
                 card = card.model_copy(update={"incoming": text})
         return dump(card)
 
+    def glasses_open(self) -> bool:
+        return any(c.foreground for c in self._clients)
+
     async def card_new(self, card: Card) -> None:
         await self._publish("card.new", self.view(card))
+        if self.notify is not None:
+            self.spawn(self.notify(card))
         await self.push_status()
 
     async def card_update(self, card: Card) -> None:
@@ -547,6 +556,8 @@ class Hub:
             await self._ws_decide(conn, p)
         elif isinstance(p, CardLookPayload):
             await self._ws_look(conn, p)
+        elif isinstance(p, ClientStatePayload):
+            conn.foreground = p.foreground
         elif isinstance(p, AgentSetPayload):
             was, self.agent = self.agent, p.state
             await self.push_status()
