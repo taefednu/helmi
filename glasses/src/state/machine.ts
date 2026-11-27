@@ -73,6 +73,9 @@ const interviewOf = (d: AgentDraft): Interview => ({
   answers: [],
 })
 
+/** Экраны, на которых импортированный черновик открывается сразу (спокойные: главный и списки). */
+const IMPORT_SCREENS: Screen[] = ['idle', 'agent', 'item', 'more', 'people']
+
 export type Screen =
   | 'pairing'
   | 'idle'
@@ -195,6 +198,8 @@ export interface AppState {
   draft: ({ id: string } & AgentDraft) | null
   /** S11': шаг анкеты (вопрос → «остальное додумаю» → «Понял так») и выбор в списке; null без черновика. */
   interview: Interview | null
+  /** Импортированный по ссылке черновик (`origin: 'import'`), пока очки заняты: откроется, когда вернёмся на главный. */
+  pendingDraft: ({ id: string } & AgentDraft) | null
   /** Черновик, пока ждём `agent.created`: на `trial_required` возвращаем S11' с причиной (F30-4). */
   hiring: ({ id: string } & AgentDraft) | null
   /** Кого наняли (тап на S11): имя и ключ героя-аватара (`persona.avatar.key`) для тоста, пока `draft` уже обнулён. */
@@ -266,6 +271,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     actingItem: null,
     draft: null,
     interview: null,
+    pendingDraft: null,
     hiring: null,
     hired: null,
     ctx: null,
@@ -572,6 +578,14 @@ const setStatus = (queue: CardT[], id: string, status: CardT['status']): CardT[]
   queue.map((c) => (c.id === id ? { ...c, status } : c))
 
 // --- переходы ---
+
+/** S11' с черновиком: общий вход и для ответа на диктовку, и для импорта. */
+const openDraft = (s: AppState, draft: { id: string } & AgentDraft): AppState => ({
+  ...go(s, 'newagent'),
+  draft,
+  interview: interviewOf(draft),
+  ctx: null,
+})
 
 function go(s: AppState, screen: Screen): AppState {
   const fromWork =
@@ -1374,7 +1388,15 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
         s.screen === 'agent' || s.screen === 'item' || s.screen === 'card' || s.screen === 'receipt'
       return gone && inside ? go(next, 'idle') : next
     }
-    case 'agent.draft':
+    case 'agent.draft': {
+      // Импорт по ссылке с телефона (диктовки нет): открывается из главного и списков; карточку, запись голоса и
+      // всё прочее не перебивает — ждёт возврата на главный (reduce).
+      if (ev.payload.origin === 'import') {
+        const draft = { id: ev.payload.draft_id, ...ev.payload }
+        return IMPORT_SCREENS.includes(s.screen)
+          ? openDraft({ ...s, pendingDraft: null }, draft)
+          : { ...s, pendingDraft: draft }
+      }
       // Только как ответ на нашу диктовку на главном; опоздавший черновик (ушли двойным тапом) не оживляем.
       return s.screen === 'thinking' && s.ctx?.context === 'home'
         ? {
@@ -1384,6 +1406,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
             ctx: null,
           }
         : s
+    }
     case 'agent.created':
       // Плитка приходит следом событием `agents`.
       return s.screen === 'thinking' && s.ctx?.context === CREATE_CTX
@@ -1652,6 +1675,9 @@ function shown(s: AppState): string | null {
 export function reduce(state: AppState, event: AppEvent): { state: AppState; effects: Effect[] } {
   const effects: Effect[] = []
   let next = settle(step(state, event, effects))
+  // Ждавший импортированный черновик открывается, как только очки вернулись на главный.
+  if (next.screen === 'idle' && next.pendingDraft !== null)
+    next = openDraft({ ...next, pendingDraft: null }, next.pendingDraft)
   // Карточка сменилась сама (THINKING, очередь, update) — тап ждёт защитный интервал.
   // Свайп и открытие по тапу — действие пользователя, он видел, что нажимает; skip (2×)
   // показывает следующую карточку сразу под пальцем, поэтому защита включается и там.
