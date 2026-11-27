@@ -50,6 +50,11 @@ _T = {
         "imp_noruns": "The trial run did not work. Is Telegram connected?",
         "imp_create": "Create",
         "imp_taken": "You already have an agent with this name.",
+        "imp_net": "No connection. Check the internet and try again.",
+        "imp_need_trial": "Run the trial first.",
+        "imp_run_trial": "Run the trial",
+        "imp_ai_off": "The AI is off: there is no key.",
+        "imp_tg_off": "Telegram is not connected, so the trial cannot run.",
         "gone": "This agent link no longer works.",
         "chain_for": "Errand chain",
         "chain_n": "{n} agents passed the errand on",
@@ -96,6 +101,11 @@ _T = {
         "imp_noruns": "Пробный прогон не получился. Telegram подключён?",
         "imp_create": "Создать",
         "imp_taken": "У тебя уже есть агент с таким именем.",
+        "imp_net": "Нет связи. Проверь интернет и повтори.",
+        "imp_need_trial": "Сначала пробный прогон.",
+        "imp_run_trial": "Сделать пробный прогон",
+        "imp_ai_off": "ИИ выключен: нет ключа.",
+        "imp_tg_off": "Telegram не подключён, прогон не сделать.",
         "gone": "Эта ссылка на агента больше не работает.",
         "chain_for": "Цепочка дела",
         "chain_n": "Агентов, передавших дело: {n}",
@@ -227,6 +237,13 @@ def share_page(lang: str, agent: dict[str, Any]) -> str:
 
 # ── F24 Import ────────────────────────────────────────────────────────────────────────────────
 _IMPORT_JS = """
+const call = (url, body) => fetch(url, {method: "POST", headers: {"Content-Type": "application/json"},
+  body: JSON.stringify(body)}).catch(() => null);  // null = no connection
+const code = async (r) => { try { const d = (await r.clone().json()).detail; return typeof d === "string" ? d : ""; } catch (e) { return ""; } };
+const WHY = {"name is taken": X.imp_taken, trial_required: X.imp_need_trial, ai_off: X.imp_ai_off,
+  telegram_off: X.imp_tg_off};  // by the "detail" code, never by the status: every 409 is not "taken"
+const why = async (r) => (r ? WHY[await code(r)] || X.imp_err : X.imp_net);
+const mkText = $("mk")?.textContent;
 let pick = false;
 const chats = $("chats");
 function mode(p) {
@@ -251,10 +268,8 @@ $("m_pick").onclick = async () => {
 if ($("add")) $("add").onclick = async () => {
   const ids = pick ? [...chats.querySelectorAll("input:checked")].map((i) => i.value) : [];
   const scope = pick && ids.length ? {kind: "chats", chat_ids: ids} : {kind: "all_private"};
-  const r = await fetch("/m/api/recipes/" + encodeURIComponent(CODE) + "/import", {
-    method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({scope}),
-  });
-  if (!r.ok) { $("e").textContent = r.status === 409 ? X.imp_taken : X.imp_err; return; }
+  const r = await call("/m/api/recipes/" + encodeURIComponent(CODE) + "/import", {scope});
+  if (!r || !r.ok) { $("e").textContent = await why(r); return; }
   const j = await r.json();
   $("add").hidden = true; $("e").textContent = "";
   const t = j.trial ? X.imp_trial.replace("{n}", j.trial.count)
@@ -262,16 +277,20 @@ if ($("add")) $("add").onclick = async () => {
   $("res").textContent = (j.glasses ? X.imp_glasses + " " : "") + t;
   if (!j.trial || j.glasses) return;
   $("mk").hidden = false;
+  let need = false;  // the create said "trial first": the next tap runs the trial, then creates
   $("mk").onclick = async () => {  // the glasses are off: the same create, which checks the trial
-    const c = await fetch("/m/api/agents/factory/create", {
-      method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({spec: j.spec, persona: j.persona}),
-    });
-    if (c.ok) { location.href = "/m/agents/" + encodeURIComponent((await c.json()).id) + "?new=1"; }
-    else $("e").textContent = c.status === 409 ? X.imp_taken : X.imp_err;
+    if (need) {
+      const t = await call("/m/api/agents/factory/trial", {spec: j.spec});
+      if (!t || !t.ok) { $("e").textContent = await why(t); return; }
+      need = false; $("mk").textContent = mkText;
+    }
+    const c = await call("/m/api/agents/factory/create", {spec: j.spec, persona: j.persona});
+    if (c && c.ok) { location.href = "/m/agents/" + encodeURIComponent((await c.json()).id) + "?new=1"; return; }
+    $("e").textContent = await why(c);
+    if (c && !c.ok && (await code(c)) === "trial_required") { need = true; $("mk").textContent = X.imp_run_trial; }
   };
 };
-"""
+"""  # noqa: E501
 
 
 def import_page(lang: str, code: str, recipe: dict[str, Any] | None, signed_in: bool) -> str:

@@ -19,7 +19,11 @@ const F = "/m/api/agents/factory/";
 let spec = null, persona = null, draft = null, answers = [];
 const ROWS = [["where", ["scope", "triggers"]], ["does", ["instruction", "allowed_actions"]],
   ["calls", ["when_to_call"]], ["rules", ["rules"]]];
-const post = (url, body) => fetch(F + url, {method: "POST", headers: J, body: JSON.stringify(body)});
+const NET = new Response(JSON.stringify({detail: "net"}), {status: 599});  // fetch failed: no connection
+const post = (url, body) => fetch(F + url, {method: "POST", headers: J, body: JSON.stringify(body)})
+  .catch(() => NET.clone());
+// The words come from the "detail" code of the answer, never from the status: a 409 is not always "taken".
+const why = async (r) => { let d = ""; try { d = (await r.clone().json()).detail; } catch (e) {} return E[d] || E.gen; };
 function bubble(cls, text) {
   const d = document.createElement("div"); d.className = "bubble " + cls; d.textContent = text;
   chat.append(d); return d;
@@ -94,20 +98,22 @@ function times(n) {
 }
 async function finish() {
   const r = await post("finish", {draft, answers});
-  if (!r.ok) { bubble("bot", E.gen); return; }
+  if (!r.ok) { bubble("bot", await why(r)); return; }
   const fin = await r.json();
   spec = fin.spec; out.replaceChildren(); bubble("bot", RECAP); out.append(anketa(fin));
   await trial();
 }
-async function trial() {
+async function trial(again) {
   const box = document.createElement("div"); box.className = "card";
   const h = document.createElement("b"); h.textContent = TR.h; const v = document.createElement("p");
   v.textContent = TR.run; const note = document.createElement("small"); note.className = "dim";
   note.textContent = TR.note; box.append(h, v); out.append(box);
   try {
     const r = await post("trial", {spec});
-    if (r.status === 409) { v.textContent = TR.empty; box.append(note); look(); return; }
-    if (!r.ok) throw new Error(r.status);
+    if (!r.ok) {
+      const d = (await r.clone().json().catch(() => ({}))).detail;
+      v.textContent = d === "empty" ? TR.empty : E[d] || TR.err; box.append(note); if (!again) look(); return;
+    }
     const res = await r.json();
     v.textContent = res.count ? TR.t.split("{count}").join(res.count).split("{w}").join(times(res.count)) : TR.none;
     for (const e of res.examples) {
@@ -116,7 +122,7 @@ async function trial() {
     }
   } catch (e) { v.textContent = TR.err; }
   box.append(note);
-  look(); // the trial is shown (a result or its error) before the agent can be created
+  if (!again) look(); // the trial is shown (a result or its error) before the agent can be created
 }
 function look() {
   const box = document.createElement("div"); box.className = "card";
@@ -130,7 +136,7 @@ function look() {
   other.className = "ghost"; other.textContent = CH.other;
   other.onclick = async () => {
     const r = await post("persona", {persona});
-    if (r.ok) { persona = await r.json(); show(); }
+    if (r.ok) { persona = await r.json(); show(); } else bubble("bot", await why(r));
   };
   const th = document.createElement("b"); th.textContent = CH.temper;
   const segs = document.createElement("div"), marks = []; segs.className = "segs";
@@ -147,7 +153,11 @@ function look() {
     go.disabled = true;
     const r = await post("create", {spec, persona});
     if (r.status === 201) { location.href = "/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"; return; }
-    go.disabled = false; bubble("bot", r.status === 409 ? E.taken : r.status === 422 ? E.create : E.gen);
+    go.disabled = false; bubble("bot", await why(r));
+    if ((await r.clone().json().catch(() => ({}))).detail === "trial_required") {
+      const b = document.createElement("button"); b.textContent = TR.again;
+      b.onclick = () => { b.remove(); trial(true); }; out.append(b);
+    }
   };
   out.append(go);
 }
@@ -157,7 +167,7 @@ $("f").onsubmit = async (e) => {
   $("t").value = ""; bubble("me", text); const wait = bubble("bot", THINK);
   const r = await post("start", {text});
   wait.remove();
-  if (!r.ok) { bubble("bot", r.status === 503 ? E.off : r.status === 502 ? E.ai : E.gen); return; }
+  if (!r.ok) { bubble("bot", await why(r)); return; }
   draft = await r.json(); persona = draft.persona; answers = []; spec = draft.spec;
   ask(0);
 };
@@ -186,15 +196,16 @@ def new_agent_page(lang: str) -> str:
     consts = {
         "SC": {"all": x["scope_all"], "chats": x["scope_chats"], "topic": x["scope_topic"],
                "chats_ph": x["scope_chats_ph"], "topic_ph": x["scope_topic_ph"]},
-        "E": {"off": x["err_ai_off"], "ai": x["err_ai"], "create": x["err_create"],
-              "taken": x["err_taken"], "gen": x["err_gen"]},
+        "E": {"ai_off": x["err_ai_off"], "ai_error": x["err_ai"], "net": x["err_net"],
+              "telegram_off": x["err_telegram_off"], "trial_required": x["err_trial_required"],
+              "name is taken": x["err_taken"], "gen": x["err_gen"]},
         "SAVE": x["save"], "SKIP": x["skip"], "CREATE": x["create"], "THINK": x["p2_think"],
         "ENOUGH": x["p2_enough"], "QN": x["p2_q_n"], "RECAP": x["p2_recap"], "LANG": lang,
         "RULES_NONE": x["an_rules_none"],
         "TIMES": {k: x["times_" + k] for k in ("one", "few", "many", "other")},
         "TR": {"h": x["p2_trial_h"], "run": x["p2_trial_run"], "t": x["p2_trial_t"],
                "none": x["p2_trial_none"], "empty": x["p2_trial_empty"],
-               "err": x["p2_trial_err"], "note": x["p2_trial_note"]},
+               "err": x["p2_trial_err"], "again": x["p2_trial_again"], "note": x["p2_trial_note"]},
         "CH": {"h": x["p2_char_h"], "other": x["p2_other"], "temper": x["p2_temper_h"],
                "note": x["p2_temper_note"],
                "tempers": {k: x["temper_" + k] for k in ("business", "friendly", "grumpy")}},
