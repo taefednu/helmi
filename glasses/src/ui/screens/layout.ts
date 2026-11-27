@@ -21,6 +21,9 @@ import type { IconBrightness } from '../icons'
  *   heroPage (A) персонаж слева + колонка · tilesPage (B) плитки · listPage (C) список · messagePage (D) сообщение.
  */
 
+/** Метка шапки у экранов без своего «что это»: имя продукта. */
+export const brand = (): string => copy.idle.header(false)
+
 /** Три зоны 576×288: шапка, тело, низ (меню или подсказка, не оба). */
 export const ZONE = {
   head: { y: 0, h: 36 },
@@ -143,8 +146,8 @@ function column(f: Frame, b: Body, col: Col): PageSpec {
       : null
   const linesY = ZONE.body.y + (b.title === undefined ? 0 : TITLE_H + GAP)
   const capture = b.hint === undefined ? (b.lines === undefined ? 'title' : 'lines') : 'hint'
+  // Шапка в конце списка: экран читается с тела (`containers[0]` — заголовок), порядок на раскладку не влияет.
   const containers: ContainerSpec[] = [
-    ...head.containers,
     ...(b.title === undefined
       ? []
       : [
@@ -179,6 +182,7 @@ function column(f: Frame, b: Body, col: Col): PageSpec {
         ]),
     ...(f.hero ? [heroLabel(f.hero.label)] : []),
     ...(b.hint === undefined ? [] : [foot(b.hint, true, b.hintTone)]),
+    ...head.containers,
   ]
   return {
     menu: b.menu ?? false,

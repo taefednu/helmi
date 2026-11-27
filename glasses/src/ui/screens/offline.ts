@@ -1,6 +1,11 @@
 import { copy } from '../../copy'
-import { join, mainPage, type PageSpec } from './page'
+import type { AppState } from '../../state/machine'
+import { brand, messagePage } from './layout'
+import type { PageSpec } from './page'
 
-export function offlineScreen(): PageSpec {
-  return mainPage(join(copy.offline.title, copy.offline.retrying))
+export function offlineScreen(s: AppState): PageSpec {
+  return messagePage(
+    { head: brand(), nowMs: s.nowMs },
+    { title: copy.offline.title, lines: copy.offline.retrying },
+  )
 }

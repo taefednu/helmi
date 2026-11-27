@@ -16,14 +16,8 @@ const preview = (screen: (typeof PREVIEW_SCREENS)[number]): AppState =>
     initialState(previewStart(screen)),
   )
 
-const resting = (): AppState => {
-  const base = initialState('idle')
-  return { ...base, status: { ...base.status, agent: 'resting' } }
-}
-
-/** Три места крупного текста: [состояние, ключ фразы, имя картинки]. */
+/** Места крупного текста (лимит S21 с 27.11 обычным текстом, шаблон D): [состояние, ключ фразы, имя картинки]. */
 const PLACES: [string, () => AppState, string][] = [
-  ['limit', resting, 'limit'],
   ['trial', () => preview('new_agent'), 'trial'],
   ['hidden', () => preview('inbox_empty'), 'hidden'],
 ]
@@ -85,7 +79,6 @@ describe.each(['en', 'ru'] as const)('big text in three places (%s)', (lang: Lan
       expect(p.images?.some((i) => i.name === name)).toBeFalsy()
       limits(p, name)
       const phrase = {
-        limit: copy.resting.limit,
         trial: copy.newAgent.trial(4),
         hidden: copy.agent.hiddenToday(s.status.hidden_today ?? 0),
       }[name]

@@ -302,11 +302,11 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview: 'See you at 15:00', undo_ms: 5000 })
     const s = { ...stateOf('sending', [c], false), undoLeftMs: 3200 }
     const by = (st: AppState) => Object.fromEntries(pageFor(st).containers.map((x) => [x.name, x]))
-    expect(by(s).where).toMatchObject({ content: 'Inbox', brightness: 2 })
-    expect(by(s).text?.padding).toBeGreaterThan(1) // отступ текста, как у S7
-    expect(by({ ...s, origin: 'item', agentId: 'errands' }).where?.content).toBe('Errands')
-    expect(by(s).done?.content).toBe('■ Sent: Sam')
-    expect(by(s).text?.content).toBe('See you at 15:00')
+    expect(by(s).hdr).toMatchObject({ content: 'INBOX', brightness: 2 })
+    expect(by(s).lines?.padding).toBeGreaterThan(1) // отступ текста, как у S7
+    expect(by({ ...s, origin: 'item', agentId: 'errands' }).hdr?.content).toBe('ERRANDS')
+    expect(by(s).title?.content).toBe('■ Sent: Sam')
+    expect(by(s).lines?.content).toBe('See you at 15:00')
     expect(by(s).hint?.content).toBe('Tap — undo · 4')
     expect(by({ ...s, undoLeftMs: 1000 }).hint?.content).toBe('Sending… 1') // F4-1: счёт до 1, отмены уже нет
     expect(by({ ...s, undoLeftMs: 0 }).hint?.content).toBe('Sending…')
@@ -320,9 +320,9 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview, undo_ms: 5000 })
     const p = pageFor({ ...stateOf('sending', [c], false), undoLeftMs: 3200 })
     const by = Object.fromEntries(p.containers.map((x) => [x.name, x]))
-    expect(by.done?.content).toBe('■ Sent: Sam · 1/2') // 600 знаков латиницы по ширине шрифта — 2 страницы по 6 строк
+    expect(by.title?.content).toBe('■ Sent: Sam · 1/2') // 600 знаков латиницы по ширине шрифта — 2 страницы по 6 строк
     expect(by.hint?.content).toBe('Tap — undo · 4')
-    const t = by.text
+    const t = by.lines
     expect(t && t.y + t.h).toBeLessThanOrEqual(by.hint?.y ?? 0)
     expect(t?.content.split('\n').length).toBeLessThanOrEqual(SEND_LINES)
     expect(p.containers.map((x) => x.content).join('').length).toBeLessThan(1000)
@@ -346,8 +346,8 @@ describe('screens', () => {
       )
       expect(by.hint?.content).toBe('Tap — undo · 4')
       expect(by.hint?.capture).toBe(true)
-      expect(by.done?.content).toBe(`■ Sent: Sam · ${i + 1}/${total}`)
-      parts.push(by.text?.content ?? '')
+      expect(by.title?.content).toBe(`■ Sent: Sam · ${i + 1}/${total}`)
+      parts.push(by.lines?.content ?? '')
     }
     expect(parts.join('\n')).toBe(replyPages(c, SEND_LINES).map(showPage).join('\n'))
     expect(parts.join(' ').split(/\s+/).join(' ')).toBe(preview)
@@ -370,13 +370,15 @@ describe('screens', () => {
   })
 
   it('thinking shows at most 3 steps and the slow hint', () => {
-    const c = pageFor(stateOf('thinking', [], false)).containers[0]
-    expect(c?.content.split('\n').length).toBe(5)
+    const p = pageFor(stateOf('thinking', [], false))
+    const by = Object.fromEntries(p.containers.map((x) => [x.name, x]))
+    expect(by.lines?.content.split('\n').length).toBe(4) // 3 шага и «всё ещё думаю»; заголовок — отдельно
   })
 
   it('failed with empty reason falls back', () => {
-    const c = pageFor({ ...stateOf('failed', [], false), failureText: '' }).containers[0]
-    expect(c?.content).toBe('Failed\nSomething went wrong')
+    const p = pageFor({ ...stateOf('failed', [], false), failureText: '' })
+    expect(p.containers.find((x) => x.name === 'title')?.content).toBe('Failed')
+    expect(p.containers.find((x) => x.name === 'lines')?.content).toBe('Something went wrong')
   })
 })
 

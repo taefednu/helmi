@@ -79,13 +79,13 @@ describe('gate B UX', () => {
       expect(hintOf([...cards], at)).toBeUndefined()
   })
 
-  it('S20 pairing: the code is its own bright container with blank lines around, one input', () => {
+  it('S20 pairing: the code is the bright title, the request below it, one input', () => {
     const p = pageFor({ ...initialState('pairing'), pairing: { code: '123456', url: 'x' } })
-    const code = p.containers.find((c) => c.name === 'code')
-    expect(code?.content).toBe(`\n${copy.pairing.code('123456')}\n`)
+    const code = p.containers.find((c) => c.name === 'title')
+    expect(code?.content).toBe(copy.pairing.code('123456'))
     expect(code?.brightness).toBe(4)
     expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
-    expect(p.containers.find((c) => c.name === 'ask')?.content).toBe(copy.pairing.ask)
+    expect(p.containers.find((c) => c.name === 'lines')?.content).toBe(copy.pairing.ask)
   })
 
   it('xx: menu items are not stretched and fit the SDK limit', () => {

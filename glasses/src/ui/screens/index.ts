@@ -7,7 +7,8 @@ import { idleScreen } from './idle'
 import { itemScreen } from './item'
 import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
-import { caps, mainPage, type PageSpec } from './page'
+import { brand, messagePage } from './layout'
+import { caps, type PageSpec } from './page'
 import { copy } from '../../copy'
 import { peopleScreen } from './people'
 import { pairingScreen } from './pairing'
@@ -25,7 +26,7 @@ export type { ContainerSpec, ImageSpec, PageSpec } from './page'
 function build(s: AppState): PageSpec {
   switch (s.screen) {
     case 'idle':
-      return s.status.agent === 'resting' ? restingScreen() : idleScreen(s)
+      return s.status.agent === 'resting' ? restingScreen(s) : idleScreen(s)
     case 'card':
       return cardScreen(s)
     case 'sending':
@@ -39,7 +40,7 @@ function build(s: AppState): PageSpec {
     case 'failed':
       return failedScreen(s)
     case 'offline':
-      return offlineScreen()
+      return offlineScreen(s)
     case 'pairing':
       return pairingScreen(s)
     case 'agent':
@@ -53,9 +54,9 @@ function build(s: AppState): PageSpec {
     case 'receipt':
       return receiptScreen(s)
     case 'undone':
-      return mainPage(copy.sending.undone)
+      return messagePage({ head: brand(), nowMs: s.nowMs }, { title: copy.sending.undone })
     case 'stopped':
-      return mainPage(copy.stopped)
+      return messagePage({ head: brand(), nowMs: s.nowMs }, { title: copy.stopped })
     case 'created':
       return createdScreen(s)
     case 'newagent':

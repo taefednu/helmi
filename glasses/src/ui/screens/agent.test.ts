@@ -250,15 +250,14 @@ describe('S7: the item (F6-3)', () => {
     const p = pageFor(s)
     const by = Object.fromEntries(p.containers.map((c) => [c.name, c]))
     expect(by.hdr).toMatchObject({ content: 'ERRANDS', brightness: 2 })
-    expect(p.images?.[0]).toMatchObject({ icon: 'errands' })
-    expect(by.work).toMatchObject({
+    expect(by.title).toMatchObject({
       content: copy.thinking.working(
         items.find((i) => i.id === 'seed-item-errands-alina')?.title ?? '',
       ),
       brightness: 4,
     })
-    expect(by.steps?.content.split('\n')).toEqual(['a', 'b', 'c', copy.thinking.still])
-    expect(by.steps?.brightness).toBeLessThan(4)
+    expect(by.lines?.content.split('\n')).toEqual(['a', 'b', 'c', copy.thinking.still])
+    expect(by.lines?.brightness).toBeLessThan(4)
     expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
     expect(pageFor({ ...s, actingItem: null, agentId: null }).containers[0]?.content).not.toContain(
       'Errands',

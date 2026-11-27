@@ -138,7 +138,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
     expect(u.fx).toEqual([{ kind: 'decide', cardId: alina.id, decision: 'undo', version: 1 }])
     const back = run([srv({ type: 'card.update', payload: { ...alina, version: 2 } })], u.s).s
     expect(back.screen).toBe('undone')
-    expect(hc(back, 'main')?.content).toBe(copy.sending.undone)
+    expect(hc(back, 'title')?.content).toBe(copy.sending.undone)
     expect(run([{ kind: 'tick', elapsedMs: TIMERS.toastMs - 1 }], back).s.screen).toBe('undone')
     expect(run([{ kind: 'tick', elapsedMs: TIMERS.toastMs }], back).s).toMatchObject({
       screen: 'item',
@@ -211,13 +211,13 @@ describe('F4-5 receipt (S8)', () => {
     const a = run([tap], onDone())
     expect(a.fx).toEqual([{ kind: 'fetch_receipt', id: receipt.id }])
     expect(a.s.screen).toBe('receipt')
-    expect(hc(a.s, 'text')?.content).toBe(copy.receipt.loading)
+    expect(hc(a.s, 'lines')?.content).toBe(copy.receipt.loading)
     const b = run([{ kind: 'receipt', receipt }], a.s).s
-    expect(hc(b, 'who')?.content).toBe(
+    expect(hc(b, 'title')?.content).toBe(
       copy.receipt.who('Sam', copy.idle.clock(new Date(receipt.at)), true),
     )
-    expect(hc(b, 'who')?.content).toMatch(/Sam · \d\d:\d\d · read$/)
-    expect(hc(b, 'text')?.content.replace(/\n/g, ' ')).toContain('If something does not add up')
+    expect(hc(b, 'title')?.content).toMatch(/Sam · \d\d:\d\d · read$/)
+    expect(hc(b, 'lines')?.content.replace(/\n/g, ' ')).toContain('If something does not add up')
     expect(hc(b, 'hdr')?.content).toBe(caps(copy.receipt.header('Errands')))
   })
 
@@ -230,9 +230,9 @@ describe('F4-5 receipt (S8)', () => {
   it('unread receipt says «not read»; a missing one says so; double tap goes back to S7', () => {
     const a = run([tap], onDone()).s
     const unread = run([{ kind: 'receipt', receipt: { ...receipt, read: false } }], a).s
-    expect(hc(unread, 'who')?.content.endsWith('not read')).toBe(true)
+    expect(hc(unread, 'title')?.content.endsWith('not read')).toBe(true)
     const gone = run([{ kind: 'receipt_failed', id: receipt.id }], a).s
-    expect(hc(gone, 'text')?.content).toBe(copy.receipt.missing)
+    expect(hc(gone, 'lines')?.content).toBe(copy.receipt.missing)
     expect(run([dbl], gone).s).toMatchObject({ screen: 'item', receipt: null })
   })
 
@@ -242,12 +242,12 @@ describe('F4-5 receipt (S8)', () => {
     const pages: string[] = []
     let s = a
     for (let i = 0; i < 10 && (i === 0 || s.receiptPage > 0 || i === 1); i++) {
-      pages.push(hc(s, 'text')?.content ?? '')
+      pages.push(hc(s, 'lines')?.content ?? '')
       const next = run([down], s).s
       if (next.receiptPage === s.receiptPage) break
       s = next
     }
-    pages.push(hc(s, 'text')?.content ?? '')
+    pages.push(hc(s, 'lines')?.content ?? '')
     expect(new Set(pages).size).toBeGreaterThan(1)
     expect(pages.join(' ').split(/\s+/).filter(Boolean)).toContain('word79')
     expect(
@@ -275,7 +275,7 @@ describe('retry (card.failed.retry)', () => {
       s,
     ).s
     expect(f.screen).toBe('failed')
-    expect(hc(f, 'main')?.content).toContain(copy.failed.retry)
+    expect(hc(f, 'lines')?.content).toContain(copy.failed.retry)
     expect(run([{ kind: 'tick', elapsedMs: TIMERS.failedMs * 5 }], f).s.screen).toBe('failed')
     const r = run([tap], f)
     const version = f.queue.find((c) => c.id === id)?.version as number
@@ -323,7 +323,7 @@ describe('retry (card.failed.retry)', () => {
       s,
     )
     expect(f.s).toMatchObject({ screen: 'failed', retryId: id })
-    expect(hc(f.s, 'main')?.content).toContain(copy.failed.retry)
+    expect(hc(f.s, 'lines')?.content).toContain(copy.failed.retry)
     expect(decides(run([tap], f.s).fx)).toEqual([
       { kind: 'decide', cardId: id, decision: 'retry', version: 7 },
     ])
@@ -336,7 +336,7 @@ describe('retry (card.failed.retry)', () => {
       s,
     ).s
     expect(run([tap], f).fx).toEqual([])
-    expect(hc(f, 'main')?.content).not.toContain(copy.failed.retry)
+    expect(hc(f, 'lines')?.content).not.toContain(copy.failed.retry)
     expect(run([{ kind: 'tick', elapsedMs: TIMERS.failedMs }], f).s.screen).not.toBe('failed')
   })
 
