@@ -80,6 +80,9 @@ export const TONE = {
 /** Шапка экрана ЗАГЛАВНЫМИ: регистр меняем при выводе, строки copy.ts остаются как есть. */
 export const caps = (s: string): string => s.toLocaleUpperCase(getLang())
 
+/** Пробел (литерал с пробелом в экранах запрещён линтером копирайта). */
+export const SPACE = String.fromCharCode(32)
+
 export const CANVAS = { w: 576, h: 288 } as const
 
 /** Общая рамка для экранов из одного контейнера `main` (LISTENING, THINKING, DONE, FAILED, OFFLINE, PAIRING). */

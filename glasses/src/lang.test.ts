@@ -53,7 +53,7 @@ describe('F21-1: language switches at runtime', () => {
       expect(after, sc).not.toMatch(CYRILLIC)
       expect(after, sc).not.toBe(before[sc])
     }
-    expect(copy.idle.header(false, 0)).not.toMatch(CYRILLIC)
+    expect(copy.idle.header(false)).not.toMatch(CYRILLIC)
 
     reduce(en, status('ru'))
     expect(getLang()).toBe('ru')

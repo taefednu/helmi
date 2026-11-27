@@ -49,7 +49,7 @@ describe('gate B UX', () => {
   it('S1 «+ New agent»: a separate label, the plus on its own line, no wrap inside a word', () => {
     for (const lang of ['en', 'ru'] as const) {
       setLang(lang)
-      expect(copy.idle.newAgent(false).trim()).toBe('+')
+      expect(copy.idle.newAgent).toBe('+')
       expect(copy.idle.newAgentLabel.length).toBeLessThanOrEqual(11)
       const last = pageFor(home([tile('a')])).containers.find((c) => c.name === 't2')
       expect(last?.content.split('\n')).toHaveLength(2)

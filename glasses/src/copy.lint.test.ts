@@ -10,7 +10,7 @@ const len = (s: string): number => Array.from(seg.segment(s)).length
 
 /** Вызов каждой функции-строки с типичными аргументами; новая функция без записи здесь краснит тест. */
 const SAMPLES: Record<string, unknown[]> = {
-  'idle.header': [false, 12],
+  'idle.header': [false],
   'idle.clock': [new Date(2026, 10, 26, 9, 5)],
   'idle.waiting': [99],
   'idle.incoming': [1, 'Alina'],
@@ -46,11 +46,10 @@ const SAMPLES: Record<string, unknown[]> = {
   'sending.countdown': [5],
   'sending.late': [1],
   'idle.tile': [true, 'Поручения · errands name 20', 'Alina replied, needs your ok today please'],
-  'idle.more': [true, 12],
-  'idle.name': [true, 'Переговорщик и ещё слова'],
+  'idle.more': [12],
+  'idle.name': ['Переговорщик и ещё слова'],
   'idle.status': ['Alina replied, needs your ok today please'],
   'idle.hidden': [999],
-  'idle.newAgent': [true],
   'receipt.header': ['Errands'],
   'receipt.who': ['Alina', '10:01', false],
   'receipt.hint': [true],
@@ -171,6 +170,7 @@ describe('copy dictionaries', () => {
     'agent.nowDone',
     'failed.reason',
     'idle.clock',
+    'idle.header',
     'idle.tile',
     'idle.name',
     'idle.status',

@@ -57,7 +57,7 @@ describe('copy', () => {
   it('every screen fits the screen budget at worst case', () => {
     const screens = [
       [
-        copy.idle.header(false, 3),
+        copy.idle.header(false),
         copy.idle.waiting(99999),
         copy.idle.tapToReview,
         copy.idle.holdToCommand,
