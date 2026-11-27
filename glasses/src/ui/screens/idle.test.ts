@@ -38,7 +38,7 @@ describe('S1 tiles', () => {
 
   it("S1': header, time, a column per tile: name and the status phrase under the character", () => {
     const c = by(home(tiles.slice(0, 3), { nowMs: new Date(2026, 10, 26, 14, 32).getTime() }))
-    expect(c.hdr?.content).toBe(copy.idle.header(false, 12)) // needs_you: 9 + 1 + 2 + 0
+    expect(c.hdr?.content).toBe(copy.idle.header(false, 13)) // needs_you: 10 + 1 + 2 + 0
     expect(c.time?.content).toBe('14:32')
     expect(c.t1?.content).toBe(`▶ Inbox\n${copy.idle.status('Amal is waiting for a reply')}`)
     expect(c.t2?.content.startsWith('   ')).toBe(true) // курсор только у выбранной

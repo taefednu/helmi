@@ -242,6 +242,23 @@ export function seed(now: Date = clockNow()) {
         },
       ],
     },
+    {
+      ...base,
+      id: 'seed-card-amal-question',
+      created_at: ago(20),
+      from: 'Amal',
+      gist: pick('Amal спрашивает про счёт за ноябрь', 'Amal asks about the November invoice'),
+      proposal: pick('Ответить сегодня', 'Reply today'),
+      preview: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '100100',
+          chat_title: 'Amal',
+          text: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+        },
+      ],
+    },
   ]
 
   /** Голосовая команда демо-пути (S4): две карточки двум людям. */
@@ -598,16 +615,19 @@ export function seedAgentCards(now: Date = clockNow()): Card[] {
       id: 'seed-card-digest',
       agent_id: 'digest',
       created_at: ago(20),
-      from: 'Amal',
-      gist: pick('Amal спрашивает про счёт за ноябрь', 'Amal asks about the November invoice'),
-      proposal: pick('Ответить сегодня', 'Reply today'),
-      preview: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+      from: pick('Команда проекта', 'Project team'),
+      gist: pick(
+        'Команда проекта: решили сдвинуть релиз на пятницу. Тебя ждут: 1',
+        'Project team: release moved to Friday. Waiting for you: 1',
+      ),
+      proposal: pick('Ответить в группе', 'Reply in the group'),
+      preview: pick('Пятница подходит.', 'Friday works for me.'),
       actions: [
         {
           kind: 'tg.send_message',
-          chat_id: '100100',
-          chat_title: 'Amal',
-          text: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+          chat_id: '-100500',
+          chat_title: pick('Команда проекта', 'Project team'),
+          text: pick('Пятница подходит.', 'Friday works for me.'),
         },
       ],
     },
