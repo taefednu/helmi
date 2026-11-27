@@ -340,6 +340,7 @@ const en = {
     /** S14: суфлёр. Счётчик кусков и подсказка (на последнем куске «дальше» нет). */
     prompter: {
       pos: (n: number, total: number): string => `${n} of ${total}`,
+      head: (label: string, n: number, total: number): string => `${label} · ${n} of ${total}`,
       hint: (last: boolean): string =>
         last ? 'Double tap — back · Hold — rehearse aloud' : 'Swipe — next · Hold — rehearse aloud',
     },
@@ -650,6 +651,7 @@ const ru: Copy = {
     },
     prompter: {
       pos: (n, total) => `${n} из ${total}`,
+      head: (label, n, total) => `${label} · ${n} из ${total}`,
       hint: (last) =>
         last ? 'Удерживай — репетиция вслух' : 'Свайп — дальше · Удерживай — репетиция вслух',
     },

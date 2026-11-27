@@ -1,11 +1,14 @@
+import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { config } from '../../config'
 import { copy, setLang, type Lang } from '../../copy'
 import { CARD_BIG, boldWidth, fitRows, setBigTextSupport } from '../../lib/bigtext'
 import { CARD_LINE } from '../reply'
 import { seedAgents, seedItems } from '../../mocks/seed'
-import { initialState, reduce, type AppState } from '../../state/machine'
+import { initialState, promptChunks, reduce, type AppState } from '../../state/machine'
 import { fitPage, overflows } from '../fit'
+import { createRenderer, type RenderBridge } from '../render'
+import { COLS, GRID } from './layout'
 import { itemScreen } from './item'
 import { BIG_MAX, SEL_BORDER, type ContainerSpec, type PageSpec } from './page'
 
@@ -136,5 +139,73 @@ describe('S7 on the v4 grid: the gist as a bold one-line picture', () => {
     expect((p.images ?? []).filter((i) => i.bigText)).toEqual([])
     expect(by(p, 'now')).toBeDefined()
     expect(by(p, 'msg')).toBeUndefined()
+  })
+})
+
+describe('S14 prompter on the v4 grid', () => {
+  const pitch = (chunk = 0): AppState =>
+    open('seed-item-pitcher-pitch', { agentId: 'pitcher', chunk })
+
+  it.each(['en', 'ru', 'xx'] as const)(
+    '%s: every chunk: header + clock, body from x=16 on 27 px steps, hint in the foot, no overflow, no images',
+    (lang: Lang) => {
+      setLang(lang)
+      const total = promptChunks(pitch()).length
+      expect(total).toBeGreaterThan(2)
+      for (let k = 0; k < total; k++) {
+        const p = fitPage(itemScreen(pitch(k)))
+        const name = `chunk ${k}`
+        expect(p.images ?? [], name).toEqual([])
+        expect(by(p, 'hdr')?.y, name).toBe(GRID.head.y)
+        expect(by(p, 'hdr')?.h, name).toBe(GRID.head.h)
+        expect(by(p, 'time'), name).toBeDefined()
+        const body = by(p, 'lines')
+        expect(body?.x, name).toBe(COLS.full.x)
+        expect(body?.y, name).toBe(GRID.bodyY)
+        expect(((body?.y ?? 0) - GRID.bodyY) % GRID.step, name).toBe(0)
+        expect((body?.y ?? 0) + (body?.h ?? 0), name).toBeLessThanOrEqual(GRID.foot.y)
+        const hint = by(p, 'hint')
+        expect(hint?.y, name).toBe(GRID.foot.y)
+        expect(hint?.h, name).toBe(GRID.foot.h)
+        expect(hint?.capture, name).toBe(true)
+        expect(
+          p.containers.filter((c) => c.capture),
+          name,
+        ).toHaveLength(1)
+        expect(
+          p.containers.filter(overflows).map((c) => c.name),
+          name,
+        ).toEqual([])
+        expect(p.containers.length, name).toBeLessThanOrEqual(8)
+      }
+    },
+  )
+
+  it('the prompter branch holds no coordinate literals and no old icon', () => {
+    const src = readFileSync(new URL('./item.ts', import.meta.url), 'utf8')
+    const fn = /function prompterScreen[\s\S]*?\n}\n/.exec(src)?.[0] ?? ''
+    expect(fn).toContain('messagePage')
+    expect(fn).not.toMatch(/\b(x|y|w|h):/)
+    expect(fn).not.toMatch(/icon|images/)
+  })
+
+  it('swipe only changes text: no rebuild, no image sent', async () => {
+    let s = pitch()
+    const calls: string[] = []
+    const bridge: RenderBridge = {
+      createStartUpPageContainer: () => Promise.resolve(0 as never),
+      rebuildPageContainer: () => (calls.push('rebuild'), Promise.resolve(true)),
+      textContainerUpgrade: () => (calls.push('upgrade'), Promise.resolve(true)),
+      updateImageRawData: () => (calls.push('image'), Promise.resolve(0 as never)),
+    }
+    const r = createRenderer(bridge)
+    await r.render(s)
+    calls.length = 0
+    s = reduce(s, { kind: 'gesture', gesture: 'swipe_down' }).state
+    expect(s.chunk).toBe(1)
+    await r.render(s)
+    expect(calls).not.toContain('rebuild')
+    expect(calls).not.toContain('image')
+    expect(calls).toContain('upgrade')
   })
 })
