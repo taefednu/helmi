@@ -30,14 +30,15 @@ SIM_PORT = 9951
 SCALE = 0.75  # contact sheet frame scale: 432x216
 
 # preview -> S code of glasses-ux-v3.md / glasses-ux-v2.md ("" = not sure, the caption is the name)
+# no preview gives a clean S2' of the Postman (people opens the card + a menu): the reference is tied to agent_card
 CODES = {
-    "listening": "S10", "thinking": "S9", "pairing": "S20", "failed": "S16", "done": "",
-    "sending": "S5", "offline": "S16", "incoming": "", "undoing": "S5", "catch_up": "S15",
-    "home": "S1'", "home_more": "S1'", "agent_card": "S2'", "more": "", "receipt": "S8",
+    "listening": "S10", "thinking": "S9", "pairing": "S20", "failed": "S16", "done": "S3",
+    "sending": "S5", "offline": "S16", "incoming": "S1'", "undoing": "S5", "catch_up": "S15",
+    "home": "S1'", "home_more": "S1'", "agent_card": "S2' (Сводчик)", "more": "S1'", "receipt": "S8",
     "undone": "S5", "errands": "S6'", "clients": "S6'", "pitcher": "S6'", "agent_empty": "S6'",
-    "inbox_empty": "S2'", "people": "S4", "item_needs_you": "S7'", "item_waiting": "S7'",
+    "inbox_empty": "S6'", "people": "S4", "item_needs_you": "S7'", "item_waiting": "S7'",
     "item_done": "S7'", "item_failed": "S7'", "item_listening": "S10", "agent_thinking": "S9",
-    "agent_slow": "S9", "digest_compact": "", "pitch_prompter": "S14",
+    "agent_slow": "S9", "digest_compact": "S6'", "pitch_prompter": "S14",
     "pitch_prompter_next": "S14", "new_agent": "S11'", "new_agent_no_trial": "S11'",
     "remembered": "S12", "lang_en": "S1'", "lang_ru": "S1'",
 }  # fmt: skip
@@ -46,7 +47,7 @@ EXTRA = {"new_agent_img": ("new_agent", "&s11=img")}
 CODES["new_agent_img"] = "S11'"
 # reference: (name, lang) -> file in docs/product/refs ; hire-image-mode.png appears later
 REF_FOR = {
-    ("agent_card", "ru"): "glasses-v3-mock.png",  # reference of S2'
+    ("agent_card", "ru"): "glasses-v3-mock.png",  # reference of S2' (Postman); the closest preview is the Digest card
     ("new_agent_img", "ru"): "hire-image-mode.png",  # reference of S11'
 }
 
