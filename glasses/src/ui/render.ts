@@ -68,7 +68,7 @@ const property = (c: ContainerSpec) =>
   })
 
 /** Раскладка без текста: если она не изменилась, хватит textContainerUpgrade. */
-const layoutKey = (p: PageSpec, menu: string): string =>
+export const layoutKey = (p: PageSpec, menu: string): string =>
   JSON.stringify([
     p.containers.map((c) => ({ ...c, content: '' })),
     p.images ?? [],
@@ -225,6 +225,11 @@ export function createRenderer(
   }
 
   return {
+    /** Заранее рисует крупные картинки экрана в кэш (S9/S10 появляются мгновенно после жеста); на очки ничего не шлёт. */
+    warm(state: AppState): void {
+      for (const i of fitPage(screen(state)).images ?? [])
+        if (i.bigText) bigCached(i.bigText, i.w, i.h, i.tone)
+    },
     /** Вызовы моста идут строго по очереди; промежуточные состояния отбрасываются. */
     render(state: AppState): Promise<void> {
       latest = state
