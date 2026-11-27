@@ -335,14 +335,13 @@ describe('S7: the actions menu from the item data (ux-v3)', () => {
 
   it('the question of the agent in the frame, then «Say it differently» and «Back» dim', () => {
     const p = pageFor(open('seed-item-errands-alina'))
-    // вопрос целиком в одной строке рамки внизу; остальные пункты рядом не помещаются, они по свайпу
+    // v4: пункт в рамке и остальные рядом, все три видны
     const sel = get(p, 'sel')
-    expect(sel?.content).toBe(
-      copy.card.pick(copy.agent.act('Offer her 16:30 and add it to the calendar?')),
-    )
+    expect(sel?.content).toBe(copy.card.pick(copy.agent.act('Offer 16:30')))
     expect(sel && overflows(sel)).toBe(false)
     expect(sel?.y).toBe(244)
-    expect(get(p, 'rest')).toBeUndefined()
+    expect(get(p, 'rest')?.content).toContain(copy.card.act.edit)
+    expect(get(p, 'rest')?.content).toContain(copy.card.act.back)
     expect(get(p, 'now')?.content).not.toContain('…') // текст дела не пострадал
     for (const c of p.containers.filter((x) => ['was', 'now', 'chain'].includes(x.name)))
       expect(c.y + c.h, c.name).toBeLessThanOrEqual(sel?.y ?? 0)

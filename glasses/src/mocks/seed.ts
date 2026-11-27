@@ -404,10 +404,7 @@ export function seedItems(now: Date = clockNow()): Item[] {
         'Alina предлагает субботу 14:00, но там спортзал. После 16:00 ты свободен.',
         'Alina suggests Saturday 14:00, but you have the gym then. You are free after 16:00.',
       ),
-      ask: pick(
-        'Предложить ей 16:30 и поставить в календарь?',
-        'Offer her 16:30 and add it to the calendar?',
-      ),
+      ask: pick('Предложить 16:30', 'Offer 16:30'), // коротко, как на refs/v4/item.png: все три пункта меню в строку
       card_id: 'seed-card-alina',
       updated_at: ago(3),
       // F23 / E2E-10: Входящие → Поручения → Календарь (конфликт с залом)

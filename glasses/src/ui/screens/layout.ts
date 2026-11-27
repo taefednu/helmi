@@ -250,7 +250,9 @@ function column(f: Frame, b: Body, col: Col): PageSpec {
   for (const blk of b.blocks) {
     if (blk.big) {
       const n = Math.min(GRID.maxRows - k, typeof blk.rows === 'number' ? blk.rows : 1)
-      images.push(...bigTiles(blk.content, blk.big, col, rowY(k), GRID.step * n))
+      // После текстового блока его нижнее поле (2·pad) налезало бы на картинку: сдвигаем и укорачиваем её.
+      const lift = k > 0 ? 2 * GRID.pad : 0
+      images.push(...bigTiles(blk.content, blk.big, col, rowY(k) + lift, GRID.step * n - lift))
       k += n
       continue
     }

@@ -62,7 +62,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'agent.rowLine': ['Alina replied, needs your ok'],
   'agent.itemHeader': ['Errands', 'Meeting with Alina on Saturday'],
   'agent.chain': ['Inbox', 'Errands', 4],
-  'agent.act': ['Offer her 16:30 and add it to the calendar?'],
+  'agent.act': ['Offer 16:30'],
   'agent.nowDone': ['Sent at 10:01, Sam read it'],
   'agent.prompter.pos': [2, 5],
   'agent.prompter.hint': [false],
