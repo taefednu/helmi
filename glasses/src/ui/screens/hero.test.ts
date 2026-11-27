@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { seedAgentDraft, seedAgents, seedItems } from '../../mocks/seed'
 import { initialState, replyKeyOf, type AppState } from '../../state/machine'
 import { mk } from '../fixtures'
-import { characterData } from '../characters'
+import { CHARACTER_KEYS, characterData, characterOf } from '../characters'
+import { copy, setLang } from '../../copy'
+import { fitPx, textPx } from '../../lib/budget'
+import { heroLabelOf, heroOf } from './agent'
+import { GRID } from './layout'
+import { HERO } from './page'
 import { pageFor, type PageSpec } from './index'
 
 /** Экраны с персонажем (ux-v3 §1): картинка в (12, 12), ничего не заходит под неё и к левому краю. */
@@ -135,5 +140,56 @@ describe('S17 handoff toast: two small characters', () => {
       base({ screen: 'remembered', remembered: { name: 'Клиенты', text: 'Писать сухо' } }),
     )
     expect(r.images ?? []).toEqual([])
+  })
+})
+
+describe('one character per agent on every screen (T07)', () => {
+  const charOf = (p: PageSpec): string[] =>
+    (p.images ?? []).flatMap((i) => (i.character ? [i.character.name] : []))
+
+  it('every hero name fits the 120 px column under the picture without an ellipsis (en, ru)', () => {
+    for (const lang of ['en', 'ru'] as const) {
+      setLang(lang)
+      for (const k of CHARACTER_KEYS) {
+        const label = copy.characters[k]
+        expect(textPx(label), `${lang} ${k}`).toBeLessThanOrEqual(HERO.size - 2 * GRID.pad)
+        expect(fitPx(label, HERO.size - 2 * GRID.pad), `${lang} ${k}`).toBe(label)
+      }
+    }
+    setLang('ru')
+  })
+
+  it('clients and pitcher have the same character on S1, S6 and S7', () => {
+    for (const [id, hero] of [
+      ['clients', 'seller'],
+      ['pitcher', 'scout'],
+    ] as const) {
+      const tile = seedAgents().find((a) => a.id === id)
+      if (!tile) throw new Error(id)
+      const item = seedItems(NOW).find((i) => i.agent_id === id)
+      expect(characterOf(tile)).toBe(hero)
+      expect(charOf(pageFor(base({ screen: 'agent', agentId: id })))).toEqual([hero])
+      if (item && id === 'clients')
+        // у питчера S7 — телесуфлёр, без персонажа
+        expect(charOf(pageFor(base({ screen: 'item', agentId: id, itemId: item.id })))).toEqual([
+          hero,
+        ])
+      expect(charOf(pageFor(base({ screen: 'idle', agents: [tile] })))).toContain(hero)
+    }
+  })
+
+  it('an agent missing from the tile list keeps its built-in hero (icon_key is not lost)', () => {
+    expect(heroOf(base({ screen: 'agent', agentId: 'clients', agents: [] }))).toBe('seller')
+    expect(heroOf(base({ screen: 'agent', agentId: 'pitcher', agents: [] }))).toBe('scout')
+  })
+
+  it('the label: built-in agent shows the hero name, own agent shows its own name', () => {
+    const first = seedAgents()[0]
+    if (!first) throw new Error('no seed agents')
+    const own = { ...first, id: 'a-own', name: 'Бухгалтер', icon_key: 'generic' as const }
+    expect(heroLabelOf(base({ screen: 'agent', agentId: 'a-own', agents: [own] }))).toBe(
+      'Бухгалтер',
+    )
+    expect(heroLabelOf(base({ screen: 'agent', agentId: 'clients' }))).toBe(copy.characters.seller)
   })
 })

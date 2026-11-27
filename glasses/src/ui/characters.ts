@@ -33,6 +33,7 @@ export type CharacterKey = (typeof CHARACTER_KEYS)[number]
 
 const BY_ICON: Record<string, CharacterKey> = {
   clients: 'seller',
+  pitcher: 'scout',
   digest: 'owl',
   calendar: 'secretary',
 }

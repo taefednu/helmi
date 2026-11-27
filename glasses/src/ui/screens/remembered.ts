@@ -1,14 +1,13 @@
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import { characterOf } from '../characters'
+import { tileOf } from './agent'
 import { bigPhrase, brand, messagePage } from './layout'
 import { TONE, glyphSlot } from './page'
 import type { ImageSpec, PageSpec } from './page'
 
 /** Два маленьких персонажа 64×64 внутри рамки тоста передачи: кто передал и кому. */
 function handoffImages(s: AppState, from: string, to: string): ImageSpec[] {
-  const tile = (id: string) =>
-    s.agents.find((a) => a.id === id) ?? { id, icon_key: 'generic' as const }
   const chars: ImageSpec[] = [
     [7, 'from', from, 64],
     [8, 'to', to, 148],
@@ -20,7 +19,7 @@ function handoffImages(s: AppState, from: string, to: string): ImageSpec[] {
     w: 64,
     h: 64,
     character: {
-      name: characterOf(tile(agent as string)),
+      name: characterOf(tileOf(s, agent as string)),
       frame: 'idle' as const,
       size: 64 as const,
     },

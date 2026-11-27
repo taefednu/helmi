@@ -28,13 +28,30 @@ export function nameFor(s: AppState, id: string | null): string {
   )
 }
 
+/** Плитка агента по id: с сервера, иначе по id (встроенные агенты не теряют `icon_key`, а с ним — своего героя). */
+export const tileOf = (
+  s: AppState,
+  id: string,
+): { id: string; icon_key: string; character?: string } =>
+  s.agents.find((a) => a.id === id) ?? {
+    id,
+    icon_key: ICON_NAMES.find((n) => n === id) ?? 'generic',
+  }
+
 /**
- * Персонаж агента экрана: у своих агентов — их герой, Входящие — Почтальон, Поручения — Переговорщик.
+ * Персонаж агента экрана: один на всех экранах (`characterOf`): герой агента, Входящие — Почтальон, Поручения — Переговорщик.
  * У карточки — по её `agent_id`, а не по открытому агенту.
  */
 export function heroOf(s: AppState, card?: { agent_id?: string }) {
   const agent = (card ? (card.agent_id ?? 'inbox') : s.agentId) ?? 'inbox'
-  return characterOf(s.agents.find((a) => a.id === agent) ?? { id: agent, icon_key: 'generic' })
+  return characterOf(tileOf(s, agent))
+}
+
+/** Подпись под персонажем: у встроенных агентов — имя героя, у своих — имя агента (не «Новенький»). */
+export function heroLabelOf(s: AppState, card?: { agent_id?: string }): string {
+  const agent = (card ? (card.agent_id ?? 'inbox') : s.agentId) ?? 'inbox'
+  const own = !ICON_NAMES.some((n) => n === agent)
+  return own ? nameFor(s, agent) : copy.characters[heroOf(s, card)]
 }
 
 export function nameOf(s: AppState): string {
@@ -77,7 +94,7 @@ function emptyScreen(s: AppState): PageSpec {
     {
       head: nameOf(s),
       nowMs: s.nowMs,
-      hero: { image: heroImage(hero), label: copy.characters[hero] },
+      hero: { image: heroImage(hero), label: heroLabelOf(s) },
     },
     {
       blocks: [...stat, { name: 'item1', content: copy.agent.empty, tone: TONE.body, rows: 1 }],
@@ -115,7 +132,7 @@ export function agentScreen(s: AppState): PageSpec {
     {
       head: nameOf(s),
       nowMs: s.nowMs,
-      hero: { image: heroImage(hero), label: copy.characters[hero] },
+      hero: { image: heroImage(hero), label: heroLabelOf(s) },
     },
     { blocks, hint: copy.agent.hint.list },
   )
