@@ -32,6 +32,8 @@ export interface LiveOptions {
 }
 
 const WS_OPEN = 1
+// ponytail: константа здесь, чтобы не трогать config.ts (вне зоны задачи); перенести в NET при следующей правке конфига.
+const PAIR_OFFLINE_AFTER = 3
 type Decide = Extract<ClientEvent, { type: 'card.decide' }>
 
 // В логи — только факт: сообщения сервера содержат переписку.
@@ -196,6 +198,7 @@ export function createLiveApi(o: LiveOptions): NodApi {
   async function pairLoop(): Promise<void> {
     if (pairing) return
     pairing = true
+    let fails = 0
     try {
       while (!stopped) {
         onPair?.({ code: null, url: pairUrl })
@@ -203,6 +206,7 @@ export function createLiveApi(o: LiveOptions): NodApi {
           const started = await doFetch(`${o.apiUrl}/api/pair/start`, { method: 'POST' })
           if (!started.ok) throw new Error('pair start')
           const { pair_id, code } = PairStart.parse(await started.json())
+          fails = 0
           onPair?.({ code, url: pairUrl })
           for (;;) {
             await sleep(NET.pairPollMs)
@@ -218,6 +222,8 @@ export function createLiveApi(o: LiveOptions): NodApi {
             }
           }
         } catch {
+          // S20 не висит на «введи код» молча: после 3 неудач — «Нет связи», попытки идут дальше.
+          if (++fails === PAIR_OFFLINE_AFTER) onConn?.(false)
           await sleep(NET.reconnectBaseMs)
         }
       }
