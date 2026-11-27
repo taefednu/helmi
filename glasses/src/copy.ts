@@ -340,6 +340,10 @@ const en = {
     gotIt: 'Got it',
     assumed: ' ~',
     assumedNote: '~ my guess, edit on the phone',
+    /** S11'-img (кадр картинкой): знак пункта, «раза сделал бы» и подпись под цифрой пробного прогона. */
+    bullet: '•',
+    trialUnit: (n: number): string => `${n === 1 ? 'time' : 'times'} it would do it`,
+    trialSub: 'on your recent messages',
     /** Пробный прогон по последним сообщениям (не «вчера»: считается не за вчера). */
     trial: (n: number): string =>
       `On your recent messages I'd have done this ${n} ${n === 1 ? 'time' : 'times'}`,
@@ -638,6 +642,9 @@ const ru: Copy = {
     gotIt: 'Понял так',
     assumed: ' ~',
     assumedNote: '~ додумал, поправь на телефоне',
+    bullet: '•',
+    trialUnit: (n) => `${plural(n, 'раз', 'раза', 'раз')} сделал бы`,
+    trialSub: 'на последних сообщениях',
     trial: (n) => `На последних сообщениях сделал бы это ${n} ${plural(n, 'раз', 'раза', 'раз')}`,
     createdHint: 'Настроить подробно — в телефоне',
     pick: (selected, label) => `${selected ? '▶ ' : '   '}${label}`,

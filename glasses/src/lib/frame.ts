@@ -1,0 +1,233 @@
+// Эксперимент S11' (`?s11=img`): весь экран «Понял так» — ОДИН кадр 576×288 на canvas, который режется механически
+// на 4 тайла 288×144 (предел SDK на картинку). Раскладка (`layoutFrame`) чистая: ширину текста ей даёт измеритель,
+// поэтому её проверяет vitest без canvas. Низ кадра (y ≥ FRAME_BOTTOM) остаётся чёрным: там обычное меню найма.
+import type { CharacterRef } from '../ui/characters'
+
+export interface FrameModel {
+  /** Шапка мелким тусклым, уже ЗАГЛАВНЫМИ. */
+  head: string
+  /** «Понял так» крупно. */
+  title: string
+  /** Знак пункта и сами пункты (пометка «~» уже в тексте). */
+  bullet: string
+  bullets: string[]
+  /** Пробный прогон: цифра, «раза сделал бы», «на последних сообщениях». */
+  trial?: { n: string; unit: string; sub: string }
+  /** Причина, почему прогона нет (вместо него, тусклой строкой). */
+  reason?: string
+  /** Имя агента под персонажем и сноска про «~» (необязательна). */
+  name: string
+  note?: string
+  /** Персонаж: PNG 96×96 кладётся в FRAME_CHAR 1:1; `built` — сборный аватар (PNG отдаёт бэкенд). */
+  char: { ref: CharacterRef; built?: Record<string, string | number> }
+}
+
+/** Что рисуем: текст, позиция левого верхнего угла, кегль, жирность, тон. */
+export interface FrameText {
+  text: string
+  x: number
+  y: number
+  px: number
+  bold: boolean
+  tone: 'bright' | 'dim'
+}
+
+export const FRAME = { w: 576, h: 288, tile: { w: 288, h: 144 } } as const
+/** Ниже этой линии кадр чёрный: меню найма — текстовые контейнеры поверх тайлов. */
+export const FRAME_BOTTOM = 224
+export const FRAME_CHAR = { x: 24, y: 20, size: 96 } as const
+const COL_X = 150
+const COL_W = 418
+const LEFT_W = 140
+const LEADING = 1.2
+
+export type Measure = (text: string, px: number, bold: boolean) => number
+
+/** Перенос по словам под ширину. */
+function wrap(text: string, maxW: number, w: (s: string) => number): string[] {
+  const out: string[] = []
+  let line = ''
+  for (const word of text.split(/\s+/).filter((x) => x !== '')) {
+    const next = line === '' ? word : `${line} ${word}`
+    if (line !== '' && w(next) > maxW) {
+      out.push(line)
+      line = word
+    } else line = next
+  }
+  if (line !== '') out.push(line)
+  return out
+}
+
+/** Режет по слову с «…», пока строка не влезет в ширину. */
+function ellipsize(text: string, maxW: number, w: (s: string) => number): string {
+  if (w(text) <= maxW) return text
+  const words = text.split(' ')
+  while (words.length > 1 && w(words.join(' ') + '…') > maxW) words.pop()
+  let s = words.join(' ')
+  while (s.length > 1 && w(s + '…') > maxW) s = s.slice(0, -1)
+  return s + '…'
+}
+
+/** Не больше `n` строк: хвост последней режется «…». */
+function clamp(lines: string[], n: number, maxW: number, w: (s: string) => number): string[] {
+  if (lines.length <= n) return lines
+  return [...lines.slice(0, n - 1), ellipsize(lines.slice(n - 1).join(' '), maxW, w)]
+}
+
+export function layoutFrame(m: FrameModel, measure: Measure): FrameText[] {
+  const out: FrameText[] = []
+  const put = (
+    text: string,
+    x: number,
+    y: number,
+    px: number,
+    tone: FrameText['tone'],
+    bold = false,
+  ): void => {
+    out.push({ text, x: Math.round(x), y: Math.round(y), px, bold, tone })
+  }
+  const w =
+    (px: number, bold = false) =>
+    (s: string) =>
+      measure(s, px, bold)
+
+  // Колонка текста, порядок чтения сверху вниз: шапка, «Понял так», пункты, прогон.
+  put(ellipsize(m.head, COL_W, w(12)), COL_X, 12, 12, 'dim')
+  put(ellipsize(m.title, COL_W, w(24, true)), COL_X, 34, 24, 'bright', true)
+
+  const top = 72
+  const reserve = m.trial ? 50 : m.reason ? 40 : 0
+  const area = FRAME_BOTTOM - 4 - reserve - top
+  const GAP = 5
+  // Кегль уменьшаем, пока пункты не влезут; на минимуме — по одной строке с «…».
+  let px = 16
+  let rows: string[][] = []
+  const lay = (): void => {
+    const maxW = COL_W - measure(m.bullet + ' ', px, false)
+    rows = m.bullets.map((b) => wrap(b, maxW, w(px)))
+  }
+  const height = (): number => rows.reduce((a, r) => a + r.length * px * LEADING + GAP, -GAP)
+  for (; px >= 12; px -= 1) {
+    lay()
+    if (height() <= area) break
+  }
+  if (px < 12) {
+    px = 12
+    const maxW = COL_W - measure(m.bullet + ' ', px, false)
+    rows = m.bullets.map((b) => clamp(wrap(b, maxW, w(px)), 1, maxW, w(px)))
+  }
+  const bw = measure(m.bullet + ' ', px, false)
+  let y = top
+  for (const r of rows) {
+    put(m.bullet, COL_X, y, px, 'bright')
+    r.forEach((line, k) => put(line, COL_X + bw, y + k * px * LEADING, px, 'bright'))
+    y += r.length * px * LEADING + GAP
+  }
+
+  y += 3
+  if (m.trial) {
+    put(m.trial.n, COL_X, y, 40, 'bright', true)
+    const x = COL_X + measure(m.trial.n, 40, true) + 12
+    put(ellipsize(m.trial.unit, COL_X + COL_W - x, w(16)), x, y + 4, 16, 'bright')
+    put(ellipsize(m.trial.sub, COL_X + COL_W - x, w(12)), x, y + 27, 12, 'dim')
+  } else if (m.reason)
+    clamp(wrap(m.reason, COL_W, w(14)), 2, COL_W, w(14)).forEach((line, k) =>
+      put(line, COL_X, y + k * 14 * LEADING, 14, 'dim'),
+    )
+
+  // Левая колонка: имя и сноска под персонажем, по центру.
+  const cx = FRAME_CHAR.x + FRAME_CHAR.size / 2
+  const centred = (text: string, yy: number): void =>
+    put(text, Math.max(4, cx - measure(text, 12, false) / 2), yy, 12, 'dim')
+  centred(ellipsize(m.name, LEFT_W, w(12)), FRAME_CHAR.y + FRAME_CHAR.size + 6)
+  if (m.note)
+    clamp(wrap(m.note, LEFT_W, w(12)), 2, LEFT_W, w(12)).forEach((line, k) =>
+      centred(line, FRAME_CHAR.y + FRAME_CHAR.size + 26 + k * 12 * LEADING),
+    )
+  return out
+}
+
+const FAMILY = 'sans-serif'
+/** Те же уровни серого, что у PNG персонажей и крупного текста (lib/bigtext.ts). */
+const LEVEL = { bright: 255, dim: 115 } as const
+
+/** Есть ли чем рисовать кадр (в vitest/node — нет). */
+export const frameSupported = (): boolean =>
+  typeof document !== 'undefined' && typeof document.createElement === 'function'
+
+const loadImage = (b64: string): Promise<HTMLImageElement> =>
+  new Promise((ok, fail) => {
+    const img = new Image()
+    img.onload = () => ok(img)
+    img.onerror = () => fail(new Error('character png'))
+    img.src = 'data:image/png;base64,' + b64
+  })
+
+const surface = (): [HTMLCanvasElement, CanvasRenderingContext2D] | null => {
+  const c = document.createElement('canvas')
+  c.width = FRAME.w
+  c.height = FRAME.h
+  const x = c.getContext('2d', { willReadFrequently: true })
+  return x ? [c, x] : null
+}
+
+/**
+ * Рисует кадр целиком. Текст каждого тона — на своём слое с порогом (без серого месива антиалиасинга на 4-битном
+ * дисплее), слои складываются; персонаж ложится сверху без сглаживания. null — нет canvas. Нет PNG персонажа
+ * (`charPng === null`) — кадр без него: текст важнее.
+ */
+export async function renderFrame(
+  m: FrameModel,
+  charPng: string | null,
+): Promise<HTMLCanvasElement | null> {
+  if (!frameSupported()) return null
+  const main = surface()
+  if (!main) return null
+  const [canvas, ctx] = main
+  ctx.fillStyle = '#000'
+  ctx.fillRect(0, 0, FRAME.w, FRAME.h)
+  const font = (px: number, bold: boolean): string => `${bold ? 'bold ' : ''}${px}px ${FAMILY}`
+  const texts = layoutFrame(m, (s, px, bold) => {
+    ctx.font = font(px, bold)
+    return ctx.measureText(s).width
+  })
+  ctx.globalCompositeOperation = 'lighter'
+  for (const tone of ['bright', 'dim'] as const) {
+    const layer = surface()
+    if (!layer) return null
+    const [lc, lx] = layer
+    lx.fillStyle = '#000'
+    lx.fillRect(0, 0, FRAME.w, FRAME.h)
+    lx.fillStyle = '#fff'
+    lx.textBaseline = 'top'
+    for (const t of texts.filter((x) => x.tone === tone)) {
+      lx.font = font(t.px, t.bold)
+      lx.fillText(t.text, t.x, t.y)
+    }
+    const img = lx.getImageData(0, 0, FRAME.w, FRAME.h)
+    for (let i = 0; i < img.data.length; i += 4) {
+      const v = (img.data[i] ?? 0) >= 128 ? LEVEL[tone] : 0
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = v
+      img.data[i + 3] = 255
+    }
+    lx.putImageData(img, 0, 0)
+    ctx.drawImage(lc, 0, 0)
+  }
+  if (charPng !== null) {
+    ctx.imageSmoothingEnabled = false
+    const { x, y, size } = FRAME_CHAR
+    ctx.drawImage(await loadImage(charPng), x, y, size, size)
+  }
+  return canvas
+}
+
+/** Тайл кадра (tx, ty — левый верхний угол) как base64 PNG без префикса. */
+export function frameTile(full: HTMLCanvasElement, tx: number, ty: number): string | null {
+  const c = document.createElement('canvas')
+  c.width = FRAME.tile.w
+  c.height = FRAME.tile.h
+  const ctx = c.getContext('2d')
+  if (!ctx) return null
+  ctx.drawImage(full, -tx, -ty)
+  return c.toDataURL('image/png').replace(/^data:[^,]*,/, '')
+}

@@ -14,6 +14,7 @@ import {
 import type { AppState } from '../state/machine'
 import { characterData } from './characters'
 import { renderBigText } from '../lib/bigtext'
+import { frameTile, renderFrame } from '../lib/frame'
 import { glyphData } from './glyphs'
 import { iconData } from './icons'
 import { fitPage } from './fit'
@@ -84,15 +85,32 @@ export function createRenderer(
 
   /** Данные картинок шлём только после create/rebuild: контейнеры при создании пустые. сбой не критичен. */
   async function sendImages(page: PageSpec): Promise<void> {
+    /** Кадр S11'-img рисуется один раз на страницу, тайлы режутся из него. */
+    const frames = new Map<object, Promise<HTMLCanvasElement | null>>()
     for (const i of page.images ?? []) {
       if (!bridge.updateImageRawData) return
       const remote = i.built && built ? await built(i.built, i.w, i.tone).catch(() => null) : null
       // Крупный текст и глиф: нечем нарисовать / файла ещё нет — картинку не шлём, контейнер остаётся пустым.
-      const own = i.bigText
-        ? renderBigText(i.bigText, i.w, i.h, i.tone)
-        : i.glyph
-          ? glyphData(i.glyph, i.w === 32 ? 32 : 20, i.tone)
-          : undefined
+      let tile: string | null | undefined
+      if (i.frame && i.tile) {
+        const f = i.frame
+        const make = async (): Promise<HTMLCanvasElement | null> => {
+          const remote =
+            f.char.built && built ? await built(f.char.built, 96, i.tone).catch(() => null) : null
+          return renderFrame(f, remote ?? characterData(f.char.ref, i.tone)).catch(() => null)
+        }
+        const job = frames.get(f) ?? make()
+        frames.set(f, job)
+        const full = await job
+        tile = full ? frameTile(full, i.tile.x, i.tile.y) : null
+      }
+      const own = i.frame
+        ? tile
+        : i.bigText
+          ? renderBigText(i.bigText, i.w, i.h, i.tone)
+          : i.glyph
+            ? glyphData(i.glyph, i.w === 32 ? 32 : 20, i.tone)
+            : undefined
       if (own === null) continue
       const r = await bridge.updateImageRawData(
         new ImageRawDataUpdate({

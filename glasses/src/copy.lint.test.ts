@@ -21,6 +21,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'card.posShort': [9, 9],
   'card.reply': ['Yes, Thursday at 3 pm works'],
   'card.pick': ['Say it differently'],
+  'newAgent.trialUnit': [4],
   'card.translated.note': ['uz'],
   'card.translated.draft': ['Thanks, I will wait'],
   'card.metaTo': [9, 9, 'Alina', '59 minutes ago'],

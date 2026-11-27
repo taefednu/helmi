@@ -4,6 +4,7 @@ import { fitContainer } from '../fit'
 import type { CharacterKey, CharacterRef } from '../characters'
 import type { IconBrightness, IconName } from '../icons'
 import { bigTextSupported, type BigText } from '../../lib/bigtext'
+import type { FrameModel } from '../../lib/frame'
 import { glyphData, type GlyphName, type GlyphSize } from '../glyphs'
 
 /** Текстовый контейнер страницы. Координаты и ID живут только в ui/screens/. */
@@ -42,6 +43,9 @@ export interface ImageSpec {
   glyph?: GlyphName
   /** Крупный текст, нарисованный canvas при отправке (lib/bigtext.ts); `tone` задаёт яркость. */
   bigText?: BigText
+  /** Тайл общего кадра 576×288 (lib/frame.ts, S11'-img): `tile` — левый верхний угол тайла в кадре. Тайлы лежат и под меню: низ кадра чёрный. */
+  frame?: FrameModel
+  tile?: { x: number; y: number }
   tone: IconBrightness
 }
 
