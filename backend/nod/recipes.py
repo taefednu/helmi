@@ -87,8 +87,9 @@ class Recipes:
     """The table looks across users (a code is opened by someone else), so it takes the raw
     connection like ``Users`` does."""
 
-    def __init__(self, conn: aiosqlite.Connection) -> None:
+    def __init__(self, conn: aiosqlite.Connection, users: Users | None = None) -> None:
         self._conn = conn
+        self._users = users
 
     async def save(self, owner: str, agent_id: str, p: RecipePayload) -> str:
         """The recipe of this agent: a second share refreshes the payload and keeps the code."""
@@ -112,11 +113,26 @@ class Recipes:
         return code
 
     async def get(self, code: str) -> RecipePayload | None:
+        """What the owner's agent is NOW: a deleted agent has no recipe, an edited instruction is
+        the new one (the stored payload is only the fallback of a registry without users)."""
         async with self._conn.execute(
-            "SELECT payload FROM agent_recipes WHERE code=?", (code,)
+            "SELECT owner_user_id, agent_id, payload FROM agent_recipes WHERE code=?", (code,)
         ) as cur:
             row = await cur.fetchone()
-        return None if row is None else RecipePayload.model_validate_json(row[0])
+        if row is None:
+            return None
+        if self._users is None:
+            return RecipePayload.model_validate_json(row[2])
+        hub = await self._users.hub(row[0])
+        agent = None if hub is None else await hub.book.get(row[1])
+        return None if agent is None else payload_of(agent)
+
+    async def forget(self, owner: str, agent_id: str) -> None:
+        """The agent was deleted: its recipe link stops working for good."""
+        await self._conn.execute(
+            "DELETE FROM agent_recipes WHERE owner_user_id=? AND agent_id=?", (owner, agent_id)
+        )
+        await self._conn.commit()
 
     async def imported(self, code: str) -> None:
         await self._conn.execute(
@@ -133,7 +149,7 @@ class Recipes:
 
 
 def recipes_of(users: Users) -> Recipes:
-    return Recipes(users._conn)  # pyright: ignore[reportPrivateUsage]  # the registry's connection
+    return Recipes(users._conn, users)  # pyright: ignore[reportPrivateUsage]  # the registry's connection
 
 
 # ── the bot's name, for t.me/<bot>?start=agent_<code> ───────────────────────────────────────

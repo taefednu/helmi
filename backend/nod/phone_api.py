@@ -423,6 +423,7 @@ def build_phone_api_router() -> APIRouter:
             if c.status == "pending":
                 await hub.decide(c.id, "skip", c.version)
         await hub.book.delete(agent_id)
+        await recipes_of(request.app.state.users).forget(hub.user_id, agent_id)
         await hub.push_agents()
 
     @r.post("/agents/{agent_id}/share")

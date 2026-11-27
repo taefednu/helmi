@@ -423,16 +423,28 @@ def test_a_hostile_recipe_name_and_instruction_are_escaped_on_the_import_page(
     w.run(w.hub(OWNER_ID).book.patch, aid, {}, w.clock())
     code = share(w, OWNER_ID, aid)["code"]
 
-    async def rename() -> None:  # a name of up to 20 units: the recipe row carries it as is
+    async def rename() -> None:  # a name of up to 20 units: the recipe shows the live agent
         c = w.users._conn  # pyright: ignore[reportPrivateUsage]
-        row = await recipes_of(w.users).get(code)
-        assert row is not None
-        row.name = "</title><script>x"
-        sql = "UPDATE agent_recipes SET payload=? WHERE code=?"
-        await c.execute(sql, (row.model_dump_json(), code))
+        await c.execute("UPDATE agents SET name=? WHERE id=?", ("</title><script>x", aid))
         await c.commit()
 
     w.run(rename)
     page = w.c.get(f"/m/import/{code}").text
     assert "<script>alert(1)" not in page and "<script>x" not in page
     assert "<title>Helmi: &lt;/title&gt;&lt;script&gt;x</title>" in page
+
+
+# tz: F24 (auto review: the recipe of a deleted agent stayed public, an edit did not show)
+def test_the_recipe_follows_the_live_agent_and_dies_with_it(rworld: RWorld) -> None:
+    w = rworld
+    two_users(w)
+    aid = mk_agent(w, OWNER_ID)
+    code = share(w, OWNER_ID, aid)["code"]
+    w.run(w.hub(OWNER_ID).book.patch, aid, {"instruction": "Новая инструкция."}, w.clock())
+    got = w.c.get(f"/m/api/recipes/{code}")
+    assert got.status_code == 200 and got.json()["instruction"] == "Новая инструкция."
+    w.c.cookies.clear()
+    cookie = {"Cookie": f"helmi_phone={w.cookie[OWNER_ID]}"}
+    assert w.c.delete(f"/m/api/agents/{aid}", headers=cookie).status_code == 204
+    assert w.c.get(f"/m/api/recipes/{code}").status_code == 404
+    assert aid not in table(w)  # the row is gone too
