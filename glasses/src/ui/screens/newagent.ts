@@ -143,41 +143,14 @@ export function newAgentScreen(s: AppState): PageSpec {
   const bodyH = 27 * body.split('\n').length + 3
   const guessed = d?.assumed.length ? copy.newAgent.assumedNote : ''
   const trial = d?.trial ? copy.newAgent.trial(d.trial.count) : ''
-  // Сноска про «~» — тусклая строка под пунктами, если до меню остаётся место (пробный прогон — после неё);
-  // иначе (длинные пункты + прогон) уходит под имя персонажа в левую колонку.
-  const noteLines = wrapLines(guessed, CARD_LINE).map((l) => l.trimEnd())
-  const noteH = guessed === '' ? 0 : 27 * noteLines.length + 3
+  // Сноска про «~» — одна тусклая строка колонки под пунктами (пробный прогон — после неё). Не влезает до меню —
+  // её нет, «~» остаётся у пунктов: левее колонки текста быть не должно.
+  const noteH = 30
   const trialH = trial === '' ? 0 : 57
-  const inColumn = 8 + bodyH + noteH + trialH <= MENU_Y
   const note =
-    guessed === ''
-      ? []
-      : inColumn
-        ? [
-            {
-              ...BOX,
-              id: 10,
-              name: 'guess',
-              y: 8 + bodyH,
-              h: noteH,
-              content: noteLines.join('\n'),
-              brightness: 1,
-            },
-          ]
-        : [
-            {
-              id: 10,
-              name: 'guess',
-              x: 8,
-              y: 178,
-              w: 144,
-              h: 84,
-              content: guessed,
-              capture: false,
-              brightness: 1,
-              padding: 1,
-            },
-          ]
+    guessed !== '' && 8 + bodyH + noteH + trialH <= MENU_Y
+      ? [{ ...BOX, id: 10, name: 'guess', y: 8 + bodyH, h: noteH, content: guessed, brightness: 1 }]
+      : []
   return {
     menu: false,
     images: [heroImage(av.character, 'idle', 'bright', av.built)],
@@ -190,7 +163,7 @@ export function newAgentScreen(s: AppState): PageSpec {
               ...BOX,
               id: 2,
               name: 'lead',
-              y: 8 + bodyH + (inColumn ? noteH : 0),
+              y: 8 + bodyH + (note.length > 0 ? noteH : 0),
               h: trialH,
               content: trial,
               brightness: 4,

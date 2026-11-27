@@ -51,7 +51,7 @@ describe.each(['ru', 'en'] as const)('S11 / S12 copy (%s)', (lang) => {
   it('~ marks a guess; one dim footnote explains it', () => {
     expect(t.newAgent.assumed).toBe(' ~')
     expect(t.newAgent.assumedNote).toBe(
-      lang === 'ru' ? '~ додумал сам, поправишь на телефоне' : '~ my guess, fix it on the phone',
+      lang === 'ru' ? '~ додумал, поправь на телефоне' : '~ my guess, edit on the phone',
     )
   })
   it('trial line: «recent messages», not «yesterday»; Russian plural', () => {
@@ -83,20 +83,20 @@ describe('S11 «Понял так»', () => {
     expect(get(page, 'sel')?.content).toBe(copy.card.pick(copy.newAgent.hire[0] ?? ''))
     expect(get(page, 'sel')?.borderWidth).toBe(1)
   })
-  it('the footnote sits in the text column under the lines when it fits; with the trial and long lines it goes under the name', () => {
+  it('the footnote is one dim line in the text column (x >= 156), never under the picture; no room — no footnote', () => {
     const roomy = pageFor(
       s11({ ...withoutTrial, understood: { where: 'a', does: 'b', calls: 'c' } }),
     )
-    expect(get(roomy, 'guess')?.x).toBeGreaterThanOrEqual(156)
+    const note = get(roomy, 'guess')
+    expect(note?.x).toBeGreaterThanOrEqual(156)
+    expect(note?.content).not.toContain('\n')
     const tight = pageFor(s11({ ...longDraft, assumed: ['scope'], trial: { count: 3 } }))
-    expect(get(tight, 'guess')?.y).toBeGreaterThanOrEqual(140) // под картинкой
-    expect(get(tight, 'guess')?.x).toBeLessThan(156)
     for (const p of [roomy, tight]) {
       const sel = get(p, 'sel')
-      for (const c of p.containers.filter(
-        (x) => ['body', 'guess', 'lead'].includes(x.name) && x.x >= 156,
-      ))
+      for (const c of p.containers.filter((x) => ['body', 'guess', 'lead'].includes(x.name))) {
+        expect(c.x, c.name).toBeGreaterThanOrEqual(156)
         expect(c.y + c.h, c.name).toBeLessThanOrEqual(sel?.y ?? 0)
+      }
     }
   })
   it('the name of the hired agent sits under the picture, the layout is the S2 one', () => {
@@ -124,8 +124,10 @@ describe('S11 «Понял так»', () => {
     expect(
       body.replace(/\n/g, ' ').startsWith(draft.understood.where + copy.newAgent.assumed),
     ).toBe(true)
-    expect(get(page, 'guess')).toMatchObject({ brightness: 1 })
-    expect(get(page, 'guess')?.content.replace(/\n/g, ' ')).toBe(copy.newAgent.assumedNote)
+    // с пробным прогоном 6 строк пунктов + сноска до меню не помещаются; без него сноска есть
+    const noTrial = pageFor(s11({ ...withoutTrial }))
+    expect(get(noTrial, 'guess')).toMatchObject({ brightness: 1 })
+    expect(get(noTrial, 'guess')?.content).toBe(copy.newAgent.assumedNote)
     expect(get(pageFor(s11({ ...draft, assumed: [] })), 'guess')).toBeUndefined()
   })
   it('every assumed field marks its own row', () => {

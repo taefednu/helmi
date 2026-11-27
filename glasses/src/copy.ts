@@ -294,8 +294,8 @@ const en = {
         ].join(' ▷ '),
         BUDGET.line,
       ),
-    /** Пункт меню дела: вопрос агента («Да, предложи 16:30»), влезает в строку колонки. */
-    act: (ask: string): string => fit(ask, 30),
+    /** Пункт меню дела: вопрос агента («Да, предложи 16:30») целиком: рамка переносит его на 2 строки. */
+    act: (ask: string): string => ask,
     /** Пункты меню дела без вопроса агента: чек у сделанного, заметка. */
     did: { receipt: 'Show what was sent', note: 'Got it' },
     /** «Сейчас» у сделанного дела. */
@@ -324,7 +324,7 @@ const en = {
     header: (name: string): string => `New agent · “${fit(name, BUDGET.header - 16)}”`,
     /** Пометка в конце строки, которую бэкенд додумал сам, и одна сноска про неё под списком. */
     assumed: ' ~',
-    assumedNote: '~ my guess, fix it on the phone',
+    assumedNote: '~ my guess, edit on the phone',
     /** Пробный прогон по последним сообщениям (не «вчера»: считается не за вчера). */
     trial: (n: number): string =>
       `On your recent messages I'd have done this ${n} ${n === 1 ? 'time' : 'times'}`,
@@ -611,7 +611,7 @@ const ru: Copy = {
   newAgent: {
     header: (name) => `Новый агент · «${fit(name, BUDGET.header - 16)}»`,
     assumed: ' ~',
-    assumedNote: '~ додумал сам, поправишь на телефоне',
+    assumedNote: '~ додумал, поправь на телефоне',
     trial: (n) => `На последних сообщениях сделал бы это ${n} ${plural(n, 'раз', 'раза', 'раз')}`,
     createdHint: 'Настроить подробно — в телефоне',
     pick: (selected, label) => `${selected ? '▶ ' : '   '}${label}`,
