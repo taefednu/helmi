@@ -105,8 +105,9 @@ describe('F14 prompter (S14)', () => {
       'chain', // F23: the seed item came down a chain
       'was',
       'now',
-      'act',
-      'hint',
+      'cname',
+      'sel',
+      'rest',
     ])
   })
 })

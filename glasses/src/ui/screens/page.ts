@@ -71,15 +71,16 @@ export function heroImage(
   frame: CharacterRef['frame'] = 'idle',
   tone: IconBrightness = 'bright',
   built?: Record<string, string | number>,
+  size: 64 | 128 = HERO.size,
 ): ImageSpec {
   return {
-    id: 7,
+    id: 30,
     name: 'char',
     x: HERO.x,
     y: HERO.y,
-    w: HERO.size,
-    h: HERO.size,
-    character: { name, frame, size: HERO.size },
+    w: size,
+    h: size,
+    character: { name, frame, size },
     ...(built && { built }),
     tone,
   }
@@ -136,4 +137,14 @@ export function menuRow(items: string[], at: number, y = 244): ContainerSpec[] {
       brightness: 1,
     },
   ]
+}
+
+/**
+ * Меню действий столбиком (S7): выбранный пункт в рамке на всю ширину колонки, остальные тусклой строкой под ним.
+ * Те же контейнеры `sel`/`rest`, та же перестановка текстов при выборе.
+ */
+export function menuStack(items: string[], at: number, y = 196): ContainerSpec[] {
+  return menuRow(items, at, y).map((c) =>
+    c.name === 'sel' ? { ...c, w: COL.w } : { ...c, x: COL.x, y: y + 44, w: COL.w },
+  )
 }

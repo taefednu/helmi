@@ -230,7 +230,7 @@ describe('screens', () => {
     const p = cardScreen(stateOf('card', [mk(1)], false), NOW)
     expect(p.images).toEqual([
       {
-        id: 7,
+        id: 30,
         name: 'char',
         x: 12,
         y: 12,

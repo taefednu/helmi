@@ -9,7 +9,7 @@ import type { Item } from '../../api/types'
 import { copy, dictionaries } from '../../copy'
 import { BUDGET } from '../../lib/budget'
 import { seedItems } from '../../mocks/seed'
-import { initialState, type AppState } from '../../state/machine'
+import { initialState, itemActsOf, reduce, type AppState } from '../../state/machine'
 import { pageFor, type PageSpec } from './index'
 
 const NOW = new Date('2026-11-26T15:05:00+05:00')
@@ -113,13 +113,20 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
     const hdr = p.containers.find((c) => c.name === 'hdr')
     expect(hdr?.content).toBe(copy.agent.names.errands)
     expect(JSON.stringify(p)).not.toMatch(/Helmi|Nod/)
-    expect(p.images?.[0]).toMatchObject({ w: 20, h: 20, icon: 'errands' })
+    expect(p.images?.[0]).toMatchObject({
+      x: 12,
+      y: 12,
+      w: 64,
+      h: 64,
+      character: { name: 'negotiator', size: 64 },
+    })
+    for (const c of p.containers) expect(c.x, c.name).toBeGreaterThanOrEqual(88) // текст правее персонажа
   })
 
-  it('a custom agent gets the generic icon and name', () => {
+  it('a custom agent gets the rookie and the generic name', () => {
     const custom = items.map((i) => ({ ...i, agent_id: 'my-agent' }))
     const p = pageFor(list('my-agent', 0, custom))
-    expect(p.images?.[0]?.icon).toBe('generic')
+    expect(p.images?.[0]?.character?.name).toBe('rookie')
     expect(p.containers.find((c) => c.name === 'hdr')?.content).toBe(copy.agent.names.generic)
   })
 
@@ -173,9 +180,9 @@ describe('S7: the item (F6-3)', () => {
     const c = Object.fromEntries(
       pageFor(open('seed-item-errands-alina')).containers.map((x) => [x.name, x]),
     )
-    expect([c['was']?.brightness, c['now']?.brightness, c['act']?.brightness]).toEqual([2, 3, 4])
-    expect(c['act']?.content.startsWith('▶ ')).toBe(true)
-    expect(c['act']?.borderWidth).toBe(1)
+    expect([c['was']?.brightness, c['now']?.brightness, c['sel']?.brightness]).toEqual([2, 3, 4])
+    expect(c['sel']?.content.startsWith('▶ ')).toBe(true)
+    expect(c['sel']?.borderWidth).toBe(1)
     expect(c['hdr']?.content).toContain(copy.agent.names.errands)
     expect(len(c['hdr']?.content ?? '')).toBeLessThanOrEqual(BUDGET.header)
   })
@@ -192,7 +199,7 @@ describe('S7: the item (F6-3)', () => {
           items: items.map((i) => ({ ...i, now: text })),
         }),
       ).containers.find((c) => c.name === 'now')?.content
-    expect(now('x'.repeat(40) + ' 16:00 ok')).toBe('x'.repeat(40) + '\n16:00 ok')
+    expect(now('x'.repeat(28) + ' 16:00 ok')).toBe('x'.repeat(28) + '\n16:00 ok')
   })
 
   it('done: «now» starts with ■ and the action is the receipt', () => {
@@ -200,12 +207,12 @@ describe('S7: the item (F6-3)', () => {
       pageFor(open('seed-item-errands-invoice')).containers.map((x) => [x.name, x]),
     )
     expect(c['now']?.content.startsWith('■ ')).toBe(true)
-    expect(c['act']?.content).toBe(copy.agent.receipt)
+    expect(c['sel']?.content).toBe(copy.card.pick(copy.agent.did.receipt))
   })
 
   it('after a tap in mock the hint says that it is not available yet', () => {
     const p = pageFor(open('seed-item-errands-alina', true))
-    expect(p.containers.find((c) => c.name === 'hint')?.content).toBe(copy.agent.hint.unavailable)
+    expect(p.containers.find((c) => c.name === 'rest')?.content).toBe(copy.agent.hint.unavailable)
   })
 
   it('no text anywhere says «Helmi» (F6-4)', () => {
@@ -294,5 +301,47 @@ describe('S4: Inbox by people', () => {
   it('no people: the empty phrase', () => {
     const p = pageFor({ ...s, queue: [] })
     expect(p.containers.find((c) => c.name === 'who1')?.content).toBe(copy.agent.empty)
+  })
+})
+
+describe('S7: the actions menu from the item data (ux-v3)', () => {
+  const gest = (s: AppState, g: 'tap' | 'swipe_down' | 'swipe_up' | 'double_tap') =>
+    reduce(s, { kind: 'gesture', gesture: g })
+  const ready = (id: string): AppState => ({ ...open(id), itemId: id, screenMs: 99_999 })
+  const get = (p: PageSpec, n: string) => p.containers.find((c) => c.name === n)
+
+  it('the question of the agent in the frame, then «Say it differently» and «Back» dim', () => {
+    const p = pageFor(open('seed-item-errands-alina'))
+    expect(get(p, 'sel')?.content).toBe(
+      copy.card.pick(copy.agent.act('Offer her 16:30 and add it to the calendar?')),
+    )
+    expect(get(p, 'rest')?.content).toBe(
+      [copy.card.act.edit, copy.card.act.back].join(copy.card.gap),
+    )
+    expect(itemActsOf(open('seed-item-errands-alina'))).toEqual(['act', 'say', 'back'])
+  })
+
+  it('swipe moves the choice; tap on «Back» returns to the list, tap on «Say it differently» listens', () => {
+    const s = ready('seed-item-errands-alina')
+    const say = gest(s, 'swipe_down').state
+    expect(get(pageFor(say), 'sel')?.content).toBe(copy.card.pick(copy.card.act.edit))
+    expect(gest(say, 'tap').state).toMatchObject({ screen: 'listening' })
+    const back = gest(gest(say, 'swipe_down').state, 'tap').state
+    expect(back).toMatchObject({ screen: 'agent', itemId: null })
+    expect(gest(s, 'double_tap').state.screen).toBe('agent') // двойной тап — назад, как было
+  })
+
+  it('layout: persona 128 at (12, 12), the name under it, the column right of x=156, one input, <= 4 images', () => {
+    for (const i of items) {
+      const p = pageFor(open(i.id))
+      expect(p.images?.[0]).toMatchObject({ x: 12, y: 12, w: 128, h: 128 })
+      expect(p.images?.length).toBeLessThanOrEqual(4)
+      expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
+      for (const c of p.containers.filter((x) => x.name !== 'cname'))
+        expect(c.x, c.name).toBeGreaterThanOrEqual(156)
+      const frame = get(p, 'sel')
+      for (const c of p.containers.filter((x) => ['was', 'now', 'chain', 'hdr'].includes(x.name)))
+        expect(c.y + c.h, `${i.id} ${c.name}`).toBeLessThanOrEqual(frame?.y ?? 0)
+    }
   })
 })

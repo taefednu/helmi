@@ -151,7 +151,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
     const noCard = run([tap], { ...onAlina(), queue: [] })
     expect(noCard.fx).toEqual([])
     expect(noCard.s).toMatchObject({ screen: 'item', acted: true })
-    expect(hc(noCard.s, 'hint')?.content).toBe(copy.agent.hint.unavailable)
+    expect(hc(noCard.s, 'rest')?.content).toBe(copy.agent.hint.unavailable)
   })
 
   it('the open item is tracked by id: an upsert that reorders the list does not swap it', () => {
@@ -189,7 +189,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
     })
   })
 
-  it('failed item without a card and nothing to act on: tap says it is not available', () => {
+  it('failed item without a card and nothing to act on: the menu has no action, tap is «Say it differently»', () => {
     const noAsk = items.map((i) => ({
       ...i,
       state: 'failed' as const,
@@ -197,7 +197,8 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
       card_id: undefined,
     }))
     const s = run([hello({ items: noAsk }), down, tap, guard, tap, guard, tap]).s
-    expect(s.acted).toBe(true)
+    expect(s.screen).toBe('listening')
+    expect(s.listening).toMatchObject({ via: 'menu', purpose: 'agent' })
   })
 })
 

@@ -1,14 +1,19 @@
 import { copy } from '../../copy'
+import type { Item } from '../../api/types'
+import { fitWords } from '../../lib/budget'
 import {
   currentItem,
   displayModeOf,
   isNote,
+  itemActsOf,
+  itemAtOf,
   promptChunks,
   type AppState,
+  type ItemAct,
 } from '../../state/machine'
-import { iconOf, nameFor, nameOf } from './agent'
-import { wrapLines } from '../reply'
-import type { PageSpec } from './page'
+import { heroOf, iconOf, nameFor, nameOf } from './agent'
+import { CARD_LINE, wrapLines } from '../reply'
+import { COL, heroImage, heroLabel, menuStack, type ContainerSpec, type PageSpec } from './page'
 
 /** Явные переносы по словам: контейнер режет по ширине сам и рвёт «16:00» посередине. */
 const wrap = (text: string): string =>
@@ -72,93 +77,77 @@ function prompterScreen(s: AppState): PageSpec {
   }
 }
 
-/** S7: экран дела — было (тускло), сейчас, действие ▶ (ярко). */
+/** Не больше n строк колонки; лишнее — «…» в конце последней. */
+function clip(text: string, n: number): string {
+  const l = wrapLines(text, CARD_LINE)
+  if (l.length <= n) return l.map((x) => x.trimEnd()).join('\n')
+  const head = l.slice(0, n - 1).map((x) => x.trimEnd())
+  return [...head, fitWords(l.slice(n - 1).join(''), CARD_LINE)].join('\n')
+}
+
+/** Высота контейнера на n строк (≈ 27 px на строку + padding). */
+const heightOf = (text: string): number => 27 * Math.max(1, text.split('\n').length) + 3
+
+/** Подпись пункта меню дела. */
+function itemLabel(act: ItemAct, item: Item | undefined): string {
+  if (act === 'say') return copy.card.act.edit
+  if (act === 'back') return copy.card.act.back
+  if (item?.state === 'done') return copy.agent.did.receipt
+  return item?.ask !== undefined ? copy.agent.act(item.ask) : copy.agent.did.note
+}
+
+/**
+ * S7 (glasses-ux-v3): персонаж агента слева, справа шапка, цепочка, «было» (тускло) и «сейчас», внизу меню
+ * столбиком: выбранный пункт в рамке («Да, предложи 16:30»), под ним тусклые «Сказать иначе» и «Назад».
+ * Пункты — из данных дела (itemActsOf); свайп выбирает, тап выполняет, двойной тап — назад.
+ */
 export function itemScreen(s: AppState): PageSpec {
   if (displayModeOf(s) === 'prompter') return prompterScreen(s)
   const item = currentItem(s)
-  const box = { x: 0, w: 576, capture: false, padding: 4 } as const
   const done = item?.state === 'done'
-  // Действие: вопрос агента (needs_you, waiting, failed) или чек у сделанного; у «в работе» действия нет.
-  const act = !item
-    ? ''
-    : done
-      ? item.receipt_id !== undefined
-        ? copy.agent.receipt
-        : ''
-      : item.ask !== undefined
-        ? copy.agent.act(item.ask)
-        : ''
-  const hint = s.acted
-    ? copy.agent.hint.unavailable
-    : act !== '' && !done
-      ? copy.agent.hint.act
-      : item && isNote(item)
-        ? copy.agent.hint.note
-        : copy.agent.hint.back
-  // F23: у дела по цепочке над «сейчас» строка «Входящие → Поручения» (ярк. 1); «было» сжимается до строки.
+  const box = { ...COL, capture: false, padding: 1 } as const
+  const labels = itemActsOf(s).map((a) => itemLabel(a, item))
+  const menu = menuStack(labels, itemAtOf(s))
+  // Тап по действию был, а сделать нечего (нет карточки или действия на сервере): подсказка вместо тусклых пунктов.
+  if (s.acted) for (const c of menu) if (c.name === 'rest') c.content = copy.agent.hint.unavailable
+  // F23: у дела по цепочке над «сейчас» строка «Входящие → Поручения» (ярк. 1).
   const chain =
     item?.handed_from_agent !== undefined
       ? copy.agent.chain(nameFor(s, item.handed_from_agent), nameOf(s), item.chain_step ?? 2)
       : ''
+  const was = clip(item?.was ?? '', chain !== '' ? 1 : 2)
+  const now = item ? clip(done ? copy.agent.nowDone(item.now) : item.now, 3) : ''
+  const stack: [string, string, number][] = [
+    ['chain', chain, 1],
+    // Заметка агента лежит в `was` и это единственный текст экрана: яркость `now` (3), а не «было» (2).
+    ['was', was, item && isNote(item) ? 3 : 2],
+    ['now', now, done ? 2 : 3],
+  ]
+  let y = 36
+  const texts: ContainerSpec[] = stack
+    .filter(([, text]) => text !== '')
+    .map(([name, content, brightness], k) => {
+      const c = { ...box, id: 3 + k, name, y, h: heightOf(content), content, brightness }
+      y += c.h
+      return c
+    })
+  const hero = heroOf(s)
   return {
     menu: false,
-    images: [{ id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s), tone: 'dim' }],
+    images: [heroImage(hero)],
     containers: [
       {
         ...box,
         id: 2,
         name: 'hdr',
-        x: 28,
-        w: 548,
-        y: 0,
-        h: 36,
+        y: 6,
+        h: 30,
         content: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
         brightness: 2,
       },
-      ...(chain !== ''
-        ? [
-            {
-              ...box,
-              id: 7,
-              name: 'chain',
-              y: 76,
-              h: 32,
-              padding: 1,
-              content: chain,
-              brightness: 1,
-            },
-          ]
-        : []),
-      {
-        ...box,
-        id: 3,
-        name: 'was',
-        y: 40,
-        h: chain !== '' ? 36 : 56,
-        content: wrap(item?.was ?? ''),
-        // Заметка агента лежит в `was` и это единственный текст экрана: яркость `now` (3), а не «было» (2).
-        brightness: item && isNote(item) ? 3 : 2,
-      },
-      {
-        ...box,
-        id: 4,
-        name: 'now',
-        y: chain !== '' ? 108 : 96,
-        h: chain !== '' ? 64 : 76,
-        content: item ? wrap(done ? copy.agent.nowDone(item.now) : item.now) : '',
-        brightness: done ? 2 : 3,
-      },
-      {
-        ...box,
-        id: 5,
-        name: 'act',
-        y: 176,
-        h: 68,
-        content: act,
-        brightness: 4,
-        ...(act !== '' && { borderWidth: 1, borderRadius: 6, padding: 8 }),
-      },
-      { ...box, id: 6, name: 'hint', y: 252, h: 36, content: hint, capture: true, brightness: 1 },
+      ...texts,
+      heroLabel(copy.characters[hero]),
+      ...menu,
     ],
   }
 }

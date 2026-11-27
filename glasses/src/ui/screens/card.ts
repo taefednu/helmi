@@ -12,7 +12,6 @@ import {
   type Act,
   type AppState,
 } from '../../state/machine'
-import { characterOf } from '../characters'
 import {
   cardView,
   msgPages,
@@ -24,7 +23,7 @@ import {
   showCardPage,
   whoOf,
 } from '../reply'
-import { nameOf } from './agent'
+import { heroOf, nameOf } from './agent'
 import { COL, heroImage, heroLabel, menuRow, type ContainerSpec, type PageSpec } from './page'
 
 function age(createdAt: string, now: Date): string {
@@ -51,13 +50,6 @@ const heightOf = (text: string): number => 27 * rows(text) + 3
 /** Подпись пункта меню действий. «Отправить» у карточки без отправки (календарь) — «Сделать». */
 const actLabel = (a: Act, send: boolean): string =>
   a === 'send' ? (send ? copy.card.act.send : copy.card.act.do) : copy.card.act[a]
-
-/** Персонаж и имя агента карточки: у своих агентов — их иконка, Входящие — Почтальон. */
-function heroOf(s: AppState) {
-  const agent = s.agentId ?? 'inbox'
-  const tile = s.agents.find((a) => a.id === agent) ?? { id: agent, icon_key: 'generic' as const }
-  return characterOf(tile)
-}
 
 /**
  * S2' (glasses-ux-v3 §1): персонаж 128×128 в x=12, y=12 с именем под ним; справа шапка «ПЕРСОНАЖ · агент · время»,

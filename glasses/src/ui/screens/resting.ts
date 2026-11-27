@@ -1,37 +1,24 @@
 import { copy } from '../../copy'
-import { CANVAS, join, type PageSpec } from './page'
+import { COL, heroImage, heroLabel, join, type PageSpec } from './page'
 
-const PIC = 96
-
-/** S21 (glasses-ux-v3, characters.md §4): дневной лимит. Почтальон спит (96×96, тусклый) над текстом. */
+/** S21 (glasses-ux-v3, characters.md §4): дневной лимит. Почтальон спит (128×128 слева, тусклый), фразы справа. */
 export function restingScreen(): PageSpec {
   return {
     menu: false,
-    images: [
-      {
-        id: 2,
-        name: 'pic',
-        x: (CANVAS.w - PIC) / 2,
-        y: 24,
-        w: PIC,
-        h: PIC,
-        character: { name: 'postman', frame: 'sleep', size: PIC },
-        tone: 'dim',
-      },
-    ],
+    images: [heroImage('postman', 'sleep', 'dim')],
     containers: [
       {
+        ...COL,
         id: 1,
         name: 'main',
-        x: 0,
-        y: 128,
-        w: CANVAS.w,
-        h: 160,
+        y: 36,
+        h: 200,
         content: join(copy.resting.now, copy.resting.limit, copy.resting.bot),
         capture: true,
         brightness: 4,
-        padding: 8,
+        padding: 1,
       },
+      heroLabel(copy.characters.postman),
     ],
   }
 }

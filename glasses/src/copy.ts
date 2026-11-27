@@ -273,9 +273,9 @@ const en = {
     glyph: { needs_you: '★', failed: '★', working: '◐', waiting: '◐', done: '■' },
     /** Первая строка дела: курсор ▶ у выбранного, у остальных отступ той же ширины. */
     row: (selected: boolean, glyph: string, title: string): string =>
-      `${selected ? '▶ ' : '   '}${glyph} ${fit(title, BUDGET.line - 5)}`,
+      `${selected ? '▶ ' : '   '}${glyph} ${fit(title, BUDGET.line - 13)}`,
     /** Вторая строка дела: одна фраза агента под знаком состояния. */
-    rowLine: (line: string): string => `   ${fit(line, BUDGET.line - 3)}`,
+    rowLine: (line: string): string => `   ${fit(line, BUDGET.line - 11)}`,
     empty: 'All done. Nothing new.',
     /** Пусто во Входящих, второй строкой: сколько сообщений триаж скрыл сегодня (F2-11). */
     hiddenToday: (n: number): string =>
@@ -294,8 +294,10 @@ const en = {
         ].join(' ▷ '),
         BUDGET.line,
       ),
-    /** Действие дела, которое ждёт тапа. */
-    act: (ask: string): string => `▶ ${fit(ask, BUDGET.gist)}`,
+    /** Пункт меню дела: вопрос агента («Да, предложи 16:30»), влезает в строку колонки. */
+    act: (ask: string): string => fit(ask, 30),
+    /** Пункты меню дела без вопроса агента: чек у сделанного, заметка. */
+    did: { receipt: 'Show what was sent', note: 'Got it' },
     /** «Сейчас» у сделанного дела. */
     nowDone: (text: string): string => `■ ${fit(text, BUDGET.preview)}`,
     /** Действие сделанного дела: чек «что ушло» (S8, CP2). */
@@ -590,6 +592,7 @@ const ru: Copy = {
         BUDGET.line,
       ),
     act: en.agent.act,
+    did: { receipt: 'Что ушло', note: 'Понял' },
     nowDone: en.agent.nowDone,
     receipt: 'Тап — показать, что ушло',
     hint: {

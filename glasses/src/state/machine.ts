@@ -160,6 +160,8 @@ export interface AppState {
   agentId: string | null
   /** Курсор в agentItems(state): S6 — выбранное дело, S7 — открытое. */
   itemIndex: number
+  /** S7: выбранный пункт меню дела (itemActsOf) и дело, для которого он выбран; у другого дела — 0. */
+  itemAt: { id: string; at: number } | null
   /** S7: тап по действию был, но сделать нечего (нет карточки или действия на сервере) — экран говорит об этом. */
   acted: boolean
   /** Плитки главного S1 (hello.agents, `agents`). Пусто — одна плитка Входящих из очереди. */
@@ -198,7 +200,7 @@ export interface AppState {
   /** THINKING после голоса с контекстом: ждём `agent.draft` ('home') или `agent.edited` (id агента); куда вернуться потом. */
   ctx: { context: string; returnTo: Listening['returnTo'] } | null
   /** S12: что запомнил агент (имя и фраза бэкенда). */
-  remembered: { name: string; text: string; handoff?: true } | null
+  remembered: { name: string; text: string; handoff?: { from: string; to: string } } | null
 }
 
 export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
@@ -251,6 +253,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     personIndex: 0,
     moreIndex: 0,
     itemId: null,
+    itemAt: null,
     origin: 'card',
     errandItem: null,
     retryIds: [],
@@ -353,6 +356,26 @@ export const currentItem = (s: AppState): ItemT | undefined =>
   s.screen !== 'agent' && s.itemId !== null
     ? s.items.find((i) => i.id === s.itemId)
     : agentItems(s)[s.itemIndex]
+
+/** Пункты меню дела S7 (glasses-ux-v3): действие (вопрос агента, «Понял», чек), «сказать иначе», «назад». */
+export type ItemAct = 'act' | 'say' | 'back'
+
+export function itemActsOf(s: AppState): ItemAct[] {
+  const it = currentItem(s)
+  if (!it) return ['back']
+  const hasAct =
+    it.state === 'done' ? it.receipt_id !== undefined : it.ask !== undefined || isNote(it)
+  return [
+    ...(hasAct ? (['act'] as const) : []),
+    ...(it.state === 'done' ? [] : (['say'] as const)),
+    'back',
+  ]
+}
+
+/** Выбранный пункт меню открытого дела (0 у другого дела). */
+export function itemAtOf(s: AppState): number {
+  return s.itemAt !== null && s.itemAt.id === s.itemId ? s.itemAt.at : 0
+}
 
 /** Новый список дел: курсор не выходит за список открытого агента. */
 const withItems = (s: AppState, items: ItemT[]): AppState => ({
@@ -781,9 +804,9 @@ function stopListening(s: AppState, fx: Effect[]): AppState {
  * Удержание внутри агента (S6/S7/S14). Дело Поручений — «сказать иначе» (purpose 'agent', контракт не меняется);
  * остальные агенты и пустой список — править самого агента (context = его id, F12).
  */
-function holdInAgent(s: AppState, fx: Effect[]): AppState {
-  if (s.agentId === 'errands') return currentItem(s) ? startListening(s, 'agent', 'hold', fx) : s
-  return s.agentId === null ? s : startListening(s, 'command', 'hold', fx, s.agentId)
+function holdInAgent(s: AppState, fx: Effect[], via: Listening['via'] = 'hold'): AppState {
+  if (s.agentId === 'errands') return currentItem(s) ? startListening(s, 'agent', via, fx) : s
+  return s.agentId === null ? s : startListening(s, 'command', via, fx, s.agentId)
 }
 
 /** Соседняя карточка очереди (свайп); с краёв остаёмся на месте. */
@@ -978,7 +1001,7 @@ function gesture(
       if (g === 'long_press') return holdInAgent(s, fx)
       if (g === 'tap') {
         const it = agentItems(s)[s.itemIndex]
-        return it ? { ...go(s, 'item'), acted: false, itemId: it.id, chunk: 0 } : s
+        return it ? { ...go(s, 'item'), acted: false, itemId: it.id, itemAt: null, chunk: 0 } : s
       }
       if (g === 'swipe_up' || g === 'swipe_down') {
         const last = Math.max(0, agentItems(s).length - 1)
@@ -995,7 +1018,16 @@ function gesture(
         const last = promptChunks(s).length - 1
         return { ...s, chunk: Math.max(0, Math.min(last, s.chunk + (g === 'swipe_up' ? -1 : 1))) }
       }
-      if (g === 'tap') return itemAct(s, fx)
+      const acts = itemActsOf(s)
+      if (g === 'swipe_up' || g === 'swipe_down') {
+        const at = Math.max(0, Math.min(acts.length - 1, itemAtOf(s) + (g === 'swipe_up' ? -1 : 1)))
+        return s.itemId === null ? s : { ...s, itemAt: { id: s.itemId, at } }
+      }
+      if (g === 'tap') {
+        const act = acts[itemAtOf(s)] ?? 'back'
+        if (act === 'say') return holdInAgent(s, fx, 'menu')
+        return act === 'back' ? { ...go(s, 'agent'), itemId: null } : itemAct(s, fx)
+      }
       if (g === 'long_press') return holdInAgent(s, fx)
       return s
     }
@@ -1372,7 +1404,11 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
       if (s.screen === 'idle' || s.screen === 'agent' || s.screen === 'item')
         return {
           ...go(s, 'remembered'),
-          remembered: { name: '', text: ev.payload.line, handoff: true },
+          remembered: {
+            name: '',
+            text: ev.payload.line,
+            handoff: { from: ev.payload.from, to: ev.payload.to },
+          },
           resume: s.screen === 'idle' ? null : s.screen,
         }
       return s

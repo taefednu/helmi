@@ -90,9 +90,12 @@ describe('agent screens: transitions', () => {
         tap,
       ])
       expect(base.s.screen).toBe('item')
-      const after = run([guard, tap, tap], base.s)
-      expect(after.fx).toEqual([])
-      expect(after.s.screen).toBe('item')
+      const after = run([guard, tap], base.s)
+      // действия у дела нет: тап — первый пункт меню, «Сказать иначе» (голос), ничего не отправляется
+      expect(
+        (after.fx as { kind: string }[]).some((f) => f.kind === 'decide' || f.kind === 'item_act'),
+      ).toBe(false)
+      expect(['item', 'listening']).toContain(after.s.screen)
     },
   )
 

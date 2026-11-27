@@ -30,12 +30,13 @@ const onS7 = (it: Item, screenMs = APPROVE_GUARD_MS): AppState => ({
   screenMs,
 })
 
-const hint = (s: AppState) => pageFor(s).containers.find((c) => c.name === 'hint')?.content
+/** Выбранный пункт меню дела (S7): рамка `sel`. */
+const hint = (s: AppState) => pageFor(s).containers.find((c) => c.name === 'sel')?.content
 
 describe('S7 of a note item (call_user): tap = «Понял»', () => {
   it('shows «Tap — got it»; tap sends item_dismiss for that item and goes back to S6', () => {
     const s = onS7(note)
-    expect(hint(s)).toBe(copy.agent.hint.note)
+    expect(hint(s)).toBe(copy.card.pick(copy.agent.did.note))
     const r = reduce(structuredClone(s), tap)
     expect(r.effects).toEqual<Effect[]>([{ kind: 'item_dismiss', itemId: 'note-1' }])
     expect(r.state).toMatchObject({ screen: 'agent', itemId: null })
@@ -44,7 +45,7 @@ describe('S7 of a note item (call_user): tap = «Понял»', () => {
   it('brightness follows glasses-ux-v2 S7: header 2, the note text 3 (a normal «was» stays 2)', () => {
     const b = (it: Item) =>
       Object.fromEntries(pageFor(onS7(it)).containers.map((c) => [c.name, c.brightness] as const))
-    expect(b(note)).toMatchObject({ hdr: 2, was: 3, hint: 1 })
+    expect(b(note)).toMatchObject({ hdr: 2, was: 3, rest: 1 })
     expect(b({ ...note, ask: 'Remind them now?' })).toMatchObject({ hdr: 2, was: 2 })
   })
 
@@ -54,12 +55,13 @@ describe('S7 of a note item (call_user): tap = «Понял»', () => {
 
   it('items with a question or a card are not notes', () => {
     const asked = onS7({ ...note, ask: 'Remind them now?' })
-    expect(hint(asked)).toBe(copy.agent.hint.act)
+    expect(hint(asked)).toBe(copy.card.pick(copy.agent.act('Remind them now?')))
     expect(reduce(structuredClone(asked), tap).effects).toEqual([
       { kind: 'item_act', itemId: 'note-1' },
     ])
     const done = onS7({ ...note, state: 'done' })
-    expect(hint(done)).toBe(copy.agent.hint.back)
+    // сделанное без чека: действия нет, первый пункт — «Сказать иначе» (тап не отправляет ничего)
+    expect(hint(done)).toBe(copy.card.pick(copy.card.act.back))
     expect(reduce(structuredClone(done), tap).effects).toEqual([])
   })
 })

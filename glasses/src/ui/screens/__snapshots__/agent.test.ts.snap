@@ -1,7 +1,7 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > clients 1`] = `
-"[img icon 20x20 clients/dim]
+"[img char 64x64 undefined/bright]
 hdr b2: "Clients"
 time b1: "15:05"
 item1 b4: "▶ ★ Contract for Rustam\\n   Rustam asks for edits in clause 4"
@@ -11,7 +11,7 @@ hint b1 ★input: "Tap — open · Hold — tell the agent""
 `;
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > empty state: the phrase, no rows, back hint 1`] = `
-"[img icon 20x20 errands/dim]
+"[img char 64x64 undefined/bright]
 hdr b2: "Errands"
 time b1: "15:05"
 item1 b3: "All done. Nothing new."
@@ -21,7 +21,7 @@ hint b1 ★input: "Double tap — back""
 `;
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > errands 1`] = `
-"[img icon 20x20 errands/dim]
+"[img char 64x64 undefined/bright]
 hdr b2: "Errands"
 time b1: "15:05"
 item1 b4: "▶ ★ Meet Alina on Saturday\\n   Alina replied — needs your OK"
@@ -31,7 +31,7 @@ hint b1 ★input: "Tap — open · Hold — tell the agent""
 `;
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > pitcher 1`] = `
-"[img icon 20x20 pitcher/dim]
+"[img char 64x64 undefined/bright]
 hdr b2: "Pitcher"
 time b1: "15:05"
 item1 b3: "▶ ◐ Letters to investors\\n   Preparing a list of five funds"
@@ -41,47 +41,52 @@ hint b1 ★input: "Tap — open · Hold — tell the agent""
 `;
 
 exports[`S7: the item (F6-3) > done 1`] = `
-"[img icon 20x20 errands/dim]
+"[img char 128x128 undefined/bright]
 hdr b2: "Errands · Amal"
-was b2: "You asked me to send Amal the invoice."
+was b2: "You asked me to send Amal the\\ninvoice."
 now b2: "■ Sent at 10:01. Amal read it."
-act b4 frame: "Tap — show what was sent"
-hint b1 ★input: "Double tap — back""
+cname b2: "Negotiator"
+sel b4 ★input frame: "▶ Show what was sent"
+rest b1: "Back""
 `;
 
 exports[`S7: the item (F6-3) > failed 1`] = `
-"[img icon 20x20 clients/dim]
+"[img char 128x128 undefined/bright]
 hdr b2: "Clients · Madina"
-was b2: "You asked me to invoice Madina for October."
-now b3: "Could not send: Telegram is not responding."
-act b4 frame: "▶ Retry sending?"
-hint b1 ★input: "Tap — yes · Hold — say it differently""
+was b2: "You asked me to invoice Madina\\nfor October."
+now b3: "Could not send: Telegram is not\\nresponding."
+cname b2: "Rookie"
+sel b4 ★input frame: "▶ Retry sending?"
+rest b1: "Say it differently   Back""
 `;
 
 exports[`S7: the item (F6-3) > needs_you 1`] = `
-"[img icon 20x20 errands/dim]
+"[img char 128x128 undefined/bright]
 hdr b2: "Errands · Alina"
 chain b1: "Inbox ▷ Errands ▷ Calendar"
-was b2: "You asked me to agree on Saturday."
-now b3: "Alina suggests Saturday 14:00, but you have\\nthe gym then. You are free after 16:00."
-act b4 frame: "▶ Offer her 16:30 and add it to the calendar?"
-hint b1 ★input: "Tap — yes · Hold — say it differently""
+was b2: "You asked me to agree on…"
+now b3: "Alina suggests Saturday 14:00,\\nbut you have the gym then. You\\nare free after 16:00."
+cname b2: "Negotiator"
+sel b4 ★input frame: "▶ Offer her 16:30 and add it to…"
+rest b1: "Say it differently   Back""
 `;
 
 exports[`S7: the item (F6-3) > waiting 1`] = `
-"[img icon 20x20 errands/dim]
+"[img char 128x128 undefined/bright]
 hdr b2: "Errands · Client X"
-was b2: "You asked me to collect the November acts."
-now b3: "I wrote them at 11:30. Not read yet."
-act b4 frame: "▶ Remind them now?"
-hint b1 ★input: "Tap — yes · Hold — say it differently""
+was b2: "You asked me to collect the\\nNovember acts."
+now b3: "I wrote them at 11:30. Not read\\nyet."
+cname b2: "Negotiator"
+sel b4 ★input frame: "▶ Remind them now?"
+rest b1: "Say it differently   Back""
 `;
 
 exports[`S7: the item (F6-3) > working 1`] = `
-"[img icon 20x20 pitcher/dim]
+"[img char 128x128 undefined/bright]
 hdr b2: "Pitcher"
-was b2: "You asked me to find funds for the round."
-now b3: "Found three funds out of five. Looking for\\ncontacts."
-act b4: ""
-hint b1 ★input: "Double tap — back""
+was b2: "You asked me to find funds for\\nthe round."
+now b3: "Found three funds out of five.\\nLooking for contacts."
+cname b2: "Rookie"
+sel b4 ★input frame: "▶ Say it differently"
+rest b1: "Back""
 `;
