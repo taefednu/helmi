@@ -6,6 +6,7 @@ import { initialState, reduce, type AppState } from '../state/machine'
 import { pageFor } from './screens'
 import {
   CARD_LINE,
+  cardView,
   REPLY_LINES,
   msgPages,
   paginate,
@@ -127,5 +128,26 @@ describe('F33 translation on S2', () => {
         if (k >= 0) expect(k, `n=${n}\n${p}`).toBeLessThan(ls.length - 1)
       }
     }
+  })
+})
+
+describe("S2' column: the incoming translation beats the draft translation (after3, ru)", () => {
+  it('a 3-line incoming translation stays whole; the draft translation moves to «Show whole»', () => {
+    const c = base({
+      from: 'Dilshod',
+      incoming: "Juma kuni soat 15:00 da uchrashsak bo'ladimi? Ofisga kelasizmi?",
+      translation:
+        'Можем ли мы встретиться в пятницу в 15:00? Вы придёте в офис или лучше созвониться?',
+      thread_lang: 'uz',
+      preview:
+        "Juma kuni 15:00 da ofisda bo'laman, kelishdik. Hujjatlarni ham olib kelaman, shartnomani birga ko'rib chiqamiz.",
+      reply_translation: 'В пятницу в 15:00 буду в офисе.',
+    })
+    const v = cardView(c)
+    expect(v.reply.split('\n')).toHaveLength(3) // колонке тесно: 3 строки черновика + сноска
+    expect(v.msg).not.toMatch(/…|ещё|more/)
+    expect(v.msg.replace(/\n/g, ' ')).toContain('лучше созвониться?')
+    expect(v.trn).toBe('')
+    expect(v.cut).toBe(true) // перевод черновика доступен в «Целиком»
   })
 })

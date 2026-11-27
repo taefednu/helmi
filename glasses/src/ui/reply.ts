@@ -189,7 +189,8 @@ export function cardView(c: Card): CardView {
   let trn = tr ? lines(copy.card.translated.draft(tr)) : []
   const room = COLUMN_LINES - (note ? 1 : 0) - replyLines.length
   let trnCut = false
-  if (trn.length > 0 && (trn.length > 2 || room - trn.length < 2)) {
+  // Входящее важнее перевода черновика: не влезает входящее целиком — перевод черновика уходит в «Целиком».
+  if (trn.length > 0 && (trn.length > 2 || msgAll.length > room - trn.length)) {
     trn = []
     trnCut = true
   }
