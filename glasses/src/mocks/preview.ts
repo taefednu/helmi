@@ -187,11 +187,15 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
         ...(screen === 'pitch_prompter_next' ? swipe(1) : []),
       ]
     case 'new_agent':
+    case 'new_agent_no_trial':
       return [
         helloEvent(now, 5),
         { kind: 'gesture', gesture: 'long_press' },
         { kind: 'gesture', gesture: 'long_release' },
-        server({ type: 'agent.draft', payload: seedAgentDraft() }),
+        server({
+          type: 'agent.draft',
+          payload: seedAgentDraft(screen === 'new_agent_no_trial' ? 'telegram_off' : undefined),
+        }),
       ]
     case 'remembered':
       return [
