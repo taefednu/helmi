@@ -4,7 +4,7 @@ import { bigTextSupported } from '../../lib/bigtext'
 import { agentItems, displayModeOf, type AppState } from '../../state/machine'
 import { ICON_NAMES, type IconName } from '../icons'
 import { characterOf } from '../characters'
-import { heroPage } from './layout'
+import { heroPage, type Block } from './layout'
 import {
   TONE,
   COL,
@@ -62,6 +62,26 @@ export const windowStart = (index: number, total: number, size: number = ITEMS_O
 function emptyScreen(s: AppState): PageSpec {
   const hidden = s.agentId === 'inbox' ? (s.status.hidden_today ?? 0) : 0
   const hero = heroOf(s)
+  // Число крупно двумя тайлами колонки (canvas) или то же предложением текстом; нет скрытых — блока нет.
+  const stat: Block[] =
+    hidden <= 0
+      ? []
+      : bigTextSupported()
+        ? [
+            {
+              name: 'hidden',
+              content: String(hidden),
+              tone: TONE.body,
+              rows: 4,
+              big: {
+                px: 56,
+                minPx: 56,
+                maxLines: 1,
+                stat: { caption: copy.agent.hiddenCaption, sub: copy.agent.hiddenSub },
+              },
+            },
+          ]
+        : [{ name: 'hidden', content: copy.agent.hiddenToday(hidden), tone: TONE.dim, rows: 2 }]
   return heroPage(
     {
       head: nameOf(s),
@@ -69,10 +89,7 @@ function emptyScreen(s: AppState): PageSpec {
       hero: { image: heroImage(hero), label: copy.characters[hero] },
     },
     {
-      blocks: [{ name: 'item1', content: copy.agent.empty, tone: TONE.dim, rows: 1 }],
-      ...(hidden > 0 && {
-        big: { name: 'hidden', content: copy.agent.hiddenToday(hidden), px: 28 },
-      }),
+      blocks: [...stat, { name: 'item1', content: copy.agent.empty, tone: TONE.body, rows: 1 }],
       hint: copy.agent.hint.back,
     },
   )

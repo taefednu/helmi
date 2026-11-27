@@ -13,7 +13,7 @@ hint b1 ★input: "Tap — open · Hold — tell the agent""
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > empty state: the phrase, no rows, back hint 1`] = `
 "[img char 128x128 undefined/bright]
-item1 b2: "All done. Nothing new."
+item1 b4: "All done. Nothing new."
 cname b2: "   Negotiator"
 hint b1 ★input: "Double tap — back"
 hdr b2: "Errands"

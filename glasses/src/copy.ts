@@ -296,6 +296,9 @@ const en = {
     /** Вторая строка дела: одна фраза агента под знаком состояния. */
     rowLine: (line: string): string => `   ${fit(line, BUDGET.line - 11)}`,
     empty: 'All done. Nothing new.',
+    /** S6' пустые Входящие: число крупно, справа подпись и мелкая строка под ней (refs/v4/inbox_empty.png). */
+    hiddenCaption: 'hidden today',
+    hiddenSub: "don't need you",
     /** Пусто во Входящих, второй строкой: сколько сообщений триаж скрыл сегодня (F2-11). */
     hiddenToday: (n: number): string =>
       `Today I hid ${n} ${n === 1 ? 'message' : 'messages'} that ${n === 1 ? "doesn't" : "don't"} need you.`,
@@ -613,6 +616,8 @@ const ru: Copy = {
       `${selected ? '▶ ' : '   '}${glyph} ${fit(title, ROW_TITLE_RU)}`,
     rowLine: (line) => `   ${fit(line, ROW_LINE_RU)}`,
     empty: 'Всё сделано. Новых дел нет.',
+    hiddenCaption: 'скрыл сегодня',
+    hiddenSub: 'не требуют тебя',
     hiddenToday: (n) =>
       `Сегодня скрыл ${n} ${plural(n, 'сообщение, которое не требует', 'сообщения, которые не требуют', 'сообщений, которые не требуют')} тебя.`,
     itemHeader: en.agent.itemHeader,
