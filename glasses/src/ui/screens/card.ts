@@ -1,4 +1,5 @@
 import { copy } from '../../copy'
+import type { Card } from '../../api/types'
 import { overflows } from '../fit'
 import { CARD_BIG } from '../../lib/bigtext'
 import { fitPx, textPx } from '../../lib/budget'
@@ -28,16 +29,8 @@ import {
 } from '../reply'
 import { heroOf, nameOf } from './agent'
 import { COLS, GRID, HEAD_WITH_POS, heroPage, type Block } from './layout'
-import {
-  TONE,
-  COL,
-  glyphLead,
-  heroImage,
-  heroLabel,
-  menuRow,
-  type ContainerSpec,
-  type PageSpec,
-} from './page'
+import { bigLead } from './lead'
+import { TONE, COL, heroImage, heroLabel, menuRow, type ContainerSpec, type PageSpec } from './page'
 
 function age(createdAt: string, now: Date): string {
   const t = Date.parse(createdAt)
@@ -155,6 +148,32 @@ function actScreen(s: AppState, now: Date): PageSpec {
 }
 
 /**
+ * S15 «Пауза снята» (v4): персонаж слева, шапка «Входящие · возраст» и «n/m»; фраза про пропущенное (3) с замком,
+ * вопрос «Разобрать?» крупно картинкой (одна на показ), подсказка внизу. Без `who` и без листания.
+ */
+function catchUpScreen(s: AppState, card: Card, hint: string, now: Date): PageSpec {
+  const hero = heroOf(s, card)
+  const lead = bigLead(copy.card.catchUp.act, 32, { minPx: 24, rows: 2 })
+  return heroPage(
+    {
+      head: copy.card.header(age(card.created_at, now)),
+      nowMs: s.nowMs,
+      noClock: true,
+      pos: copy.card.posShort(s.index + 1, visibleCards(s).length),
+      hero: { image: heroImage(hero), label: copy.characters[hero] },
+    },
+    {
+      blocks: [
+        { name: 'msg', content: card.gist, tone: TONE.draft, glyph: 'lock' },
+        lead ?? { name: 'reply', content: copy.card.catchUp.act, tone: TONE.body, rows: 1 },
+      ],
+      hint,
+      platformMenu: true,
+    },
+  )
+}
+
+/**
  * Карточка без меню действий и «Показать целиком»: постраничное чтение (входящее, потом ответ) со строкой
  * подсказки внизу. Так выглядят карточка дела, «пока был на паузе», несинхронная и уже не ждущая тапа,
  * а у обычной карточки — «Показать целиком».
@@ -190,26 +209,22 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
               : lastCard
                 ? copy.card.hintLast
                 : copy.card.hint
+  if (catchUp && card) return catchUpScreen(s, card, hint, now)
   const box = { ...COL, padding: 1, capture: false } as const
   const hero = heroOf(s, card)
-  // S15: замок слева от шапки — пауза снята.
-  const lock = glyphLead(40, 'lock', { x: COL.x, y: 11 })
-  const lockOn = catchUp && card !== undefined
   return {
     menu: !errand,
-    images: [heroImage(hero), ...(lockOn ? lock.images : [])],
+    images: [heroImage(hero)],
     containers: [
       {
         ...box,
         id: 1,
         name: 'hdr',
-        x: COL.x + (lockOn ? lock.shift : 0),
+        x: COL.x,
         y: 6,
-        w: 304 - (lockOn ? lock.shift : 0),
+        w: 304,
         h: 30,
-        content:
-          (lockOn ? lock.lead : '') +
-          (card ? (own ? nameOf(s) : copy.card.header(age(card.created_at, now))) : ''),
+        content: card ? (own ? nameOf(s) : copy.card.header(age(card.created_at, now))) : '',
         brightness: TONE.head,
       },
       {
@@ -229,7 +244,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         name: 'who',
         y: 36,
         h: 30,
-        content: card && !catchUp ? whoOf(card) : '',
+        content: card ? whoOf(card) : '',
         brightness: TONE.body,
       },
       {
@@ -238,8 +253,8 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         name: 'msg',
         y: 66,
         h: 84,
-        content: catchUp ? (card?.gist ?? '') : card ? (msgPages(card)[at.msg] ?? '') : '',
-        brightness: catchUp ? TONE.draft : TONE.body,
+        content: card ? (msgPages(card)[at.msg] ?? '') : '',
+        brightness: TONE.body,
       },
       {
         ...box,
@@ -247,8 +262,8 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         name: 'reply',
         y: 150,
         h: 84,
-        content: catchUp ? copy.card.catchUp.act : showCardPage(pages[at.reply] ?? ''),
-        brightness: catchUp ? TONE.body : TONE.draft,
+        content: showCardPage(pages[at.reply] ?? ''),
+        brightness: TONE.draft,
       },
       heroLabel(copy.characters[hero]),
       {

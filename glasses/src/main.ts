@@ -1,5 +1,6 @@
 import { StartUpPageCreateResult, waitForEvenAppBridge } from '@evenrealities/even_hub_sdk'
 import { createApp } from './app'
+import { initialState } from './state/machine'
 import type { NodApi } from './api/client'
 import { createLiveApi } from './api/live'
 import { createMockApi } from './api/mock'
@@ -68,6 +69,16 @@ const renderer = createRenderer(
   undefined,
   (parts, size, tone) => api.builtAvatar?.(parts, size, tone) ?? Promise.resolve(null),
 )
+
+// S9/S10: главная фраза не зависит от данных; кадры готовим до первого жеста, чтобы экран вставал мгновенно.
+const warmBase = initialState('idle')
+renderer.warm({ ...warmBase, screen: 'thinking' })
+for (const context of [undefined, 'home'])
+  renderer.warm({
+    ...warmBase,
+    screen: 'listening',
+    listening: { via: 'hold', purpose: 'command', returnTo: 'idle', ...(context && { context }) },
+  })
 
 const realMic = createMic(
   bridge,
