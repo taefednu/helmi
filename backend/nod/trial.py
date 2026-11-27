@@ -1,4 +1,5 @@
-"""F30-4: the trial run of a new agent: «on the recent messages it would have acted N times», with 1-3 examples.
+"""F30-4: the trial run of a new agent: «on the recent messages it would have acted N times»,
+with 1-3 examples.
 
 Read only. The messages come from ``ChatReader`` (the real one is ``TelegramChatReader``: the F27
 rules decide per chat and a chat they forbid costs no request at all), go to the model as data and
@@ -17,8 +18,8 @@ from nod.agent.spec import AgentSpec
 from nod.display import fit
 
 CHATS_MAX = 20  # dialogs looked at
-# ponytail: ChatReader has no dates, so the latest messages are what is counted (the UI says «recent»); add a
-# TgClient.messages_since(chat_id, since) and a ``since`` here to count a day
+# ponytail: ChatReader has no dates, so the latest messages are what is counted (the UI says
+# «recent»); add a TgClient.messages_since(chat_id, since) and a ``since`` here to count a day
 PER_CHAT = 20  # latest incoming messages of one chat
 JUDGE_MAX = 60  # texts to the model in one call
 TEXT_MAX = 200  # one text to the model

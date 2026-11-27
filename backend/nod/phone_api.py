@@ -25,7 +25,7 @@ from nod.agents import AgentDetail
 from nod.chat_policy import _norm  # pyright: ignore[reportPrivateUsage]
 from nod.chat_rules import Effect, Mode, PrivacyRule, Rule, keys_of
 from nod.factory_api import build_factory_router
-from nod.first_minute import build_first_minute_router
+from nod.first_minute import SuggestedChat, build_first_minute_router, suggested_chats
 from nod.gateway import Hub
 from nod.handoff import Chain
 from nod.phone import public_base, require_phone
@@ -269,6 +269,15 @@ def build_phone_api_router() -> APIRouter:
             return []
         return [FolderRow(id=f.id, title=f.title, chats=len(f.chat_ids))
                 for f in await link.client.folders()]  # fmt: skip
+
+    @r.get("/privacy/suggested")
+    async def privacy_suggested(request: Request) -> list[SuggestedChat]:
+        """Onb2: the 10 busiest private chats (names and counts); Telegram off: none."""
+        hub = hub_of(request)
+        link = hub.link
+        if link.client is None or not link.connected:
+            return []
+        return await suggested_chats(link.client, hub.settings)
 
     @r.get("/privacy/seen")
     async def privacy_seen(request: Request, day: date | None = None) -> Seen:

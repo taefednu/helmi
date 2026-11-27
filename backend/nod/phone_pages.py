@@ -700,19 +700,38 @@ document.querySelectorAll("[data-plan]").forEach((b) => { b.onclick = () => {
 
 _ONB2_JS = """
 const EFFECT = {all_except: "deny", only_selected: "allow"};
-let P = null, F = [];
+let P = null, F = [], S = [];
 const plural = (n) => N_CHATS[new Intl.PluralRules(LANG).select(n)].replace("{n}", n);
 async function save() {
   const r = await fetch("/m/api/privacy", {method: "POST",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify(P)});
   $("e").textContent = r.ok ? "" : ERR;
+  return r.ok;
 }
+function drawSugg() {  // only «read only the chosen» offers chats; none without Telegram
+  $("sugg").hidden = !(P.mode === "only_selected" && S.length);
+  const list = $("sl");
+  list.replaceChildren();
+  S.forEach((c) => {
+    const d = document.createElement("div"); d.className = "o-item";
+    const t = document.createElement("span"); t.className = "o-grow"; t.textContent = c.title;
+    const n = document.createElement("small"); n.textContent = SUGG_N.replace("{n}", c.count);
+    t.append(n); d.append(t); list.append(d);
+  });
+}
+$("sb").onclick = async () => {
+  P.rules = P.rules.filter((r) => !S.some((c) => r.kind === "chat" && r.chat_id === c.chat_id));
+  S.forEach((c) => P.rules.push(
+    {kind: "chat", chat_id: c.chat_id, effect: "allow", title: c.title}));
+  if (await save()) { $("sb").hidden = true; $("e").textContent = SUGG_DONE; }
+};
 function draw() {
   document.querySelectorAll("[data-mode]").forEach((b) => {
     b.classList.toggle("sel", b.dataset.mode === P.mode);
     b.setAttribute("aria-pressed", b.dataset.mode === P.mode);
   });
   const eff = EFFECT[P.mode];
+  drawSugg();
   $("lt").textContent = TITLES[P.mode];
   const list = $("folders");
   list.replaceChildren();
@@ -749,6 +768,7 @@ document.querySelectorAll("[data-mode]").forEach((b) => { b.onclick = () => {
   try { a = await fetch("/m/api/privacy"); b = await fetch("/m/api/privacy/folders"); } catch {}
   if (!a || !b || !a.ok || !b.ok) { $("ctl").hidden = true; $("soon").hidden = false; return; }
   P = await a.json(); F = await b.json();
+  try { const c = await fetch("/m/api/privacy/suggested"); if (c.ok) S = await c.json(); } catch {}
   if (!P.rules) P.rules = [];
   draw();
 })();
@@ -869,6 +889,9 @@ def _onb2(x: dict[str, str]) -> tuple[str, str]:
     body = (
         f'<div id="ctl"><div class="o-list">{modes}</div><p class="o-cap" id="lt"></p>'
         f'<div class="o-list" id="folders"></div>'
+        f'<div id="sugg" hidden><p class="o-cap">{x["onb2_sugg_h"]}</p>'
+        f'<div class="o-list" id="sl"></div>'
+        f'<button type="button" class="o-btn" id="sb">{x["onb2_sugg_btn"]}</button></div>'
         f'<a class="o-ghost" href="/m/exclusions">{x["onb2_chats"]}</a></div>'
         f'<p class="o-lead" id="soon" hidden>{x["onb_api_soon"]}</p><p id="e" class="dim"></p>'
         f'<div class="o-note">{_ICON_LOCK} {x["onb2_note"]}</div><div class="o-grow"></div>'
@@ -951,6 +974,7 @@ def onboarding_page(lang: str, step: int, tg: bool = False, resume: bool = False
         body, script = _onb2(x)
         consts = {
             "LANG": lang, "ERR": x["onb_save_err"], "NONE": x["onb2_none"],
+            "SUGG_N": x["onb2_sugg_n"], "SUGG_DONE": x["onb2_sugg_done"],
             "N_CHATS": {k: x["n_chats_" + k] for k in ("one", "few", "many", "other")},
             "TITLES": {m: x["onb_l_" + m] for m in PRIVACY_MODES},
         }  # fmt: skip

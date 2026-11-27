@@ -17,15 +17,19 @@ from pydantic import BaseModel
 
 from nod.agent.inbox import ChatReader
 from nod.agent.spec import AgentSpec, Scope
+from nod.chat_policy import allowed
 from nod.phone_text import TEXT, WORDS
 from nod.schemas import IconKey
 from nod.trial import CHATS_MAX, PER_CHAT, Dialogs
 
 if TYPE_CHECKING:
+    from nod.adapters.tg_client import TgClient
     from nod.gateway import Hub
+    from nod.settings import Settings
 
 SHORT_MAX = 300  # a longer message is not something a one-line reply answers
 SUGGESTIONS_MAX = 3
+SUGGESTED_CHATS = 10  # Onb2: the busiest private chats offered as «read these»
 Key = Literal["clients", "meetings", "groups"]
 KEYS = get_args(Key)
 ICON: dict[Key, IconKey] = {"clients": "clients", "meetings": "calendar", "groups": "digest"}
@@ -75,6 +79,31 @@ async def count(dialogs: Dialogs, reader: ChatReader) -> Counts:
                 c.would_answer += 1
             c.meetings += bool(_MEET.search(t))
     return c
+
+
+class SuggestedChat(BaseModel):
+    chat_id: str
+    title: str
+    count: int  # incoming messages among the latest ones of the chat; never their text
+
+
+async def suggested_chats(client: "TgClient", settings: "Settings") -> list[SuggestedChat]:
+    """Onb2: the busiest private chats of the newest dialogs, busiest first. Only the F27 hard
+    rules apply (blocklist, bots, channels, groups, Saved Messages, archive): the user has not
+    chosen anything yet, that is the point. Messages are counted and forgotten (INV-5)."""
+    out: list[SuggestedChat] = []
+    for d in await client.list_dialogs("", CHATS_MAX):
+        if d.kind != "private":
+            continue
+        info = await client.chat_info(d.chat_id)
+        if not await allowed(info, settings, lambda cid=d.chat_id: client.is_archived(cid)):
+            continue
+        got = await client.recent_messages(d.chat_id, PER_CHAT)
+        n = sum(1 for m in got if not m.from_me and m.text.strip())
+        if n:
+            out.append(SuggestedChat(chat_id=d.chat_id, title=d.title, count=n))
+    out.sort(key=lambda x: -x.count)  # stable: equal counts stay newest first
+    return out[:SUGGESTED_CHATS]
 
 
 def suggest(c: Counts, lang: str) -> list[Suggestion]:

@@ -297,6 +297,10 @@ TEXT = {
         "onb2_chats": "+ Single chats",
         "onb2_note": "Helmi never reads channels, bots and the archive. You can change the mode "
         "at any time.",
+        "onb2_sugg_h": "Your busiest chats",
+        "onb2_sugg_n": "messages: {n}",
+        "onb2_sugg_btn": "Choose these",
+        "onb2_sugg_done": "Chosen: Helmi reads these chats.",
         "onb2_none": "No Telegram folders to show yet.",
         "onb_api_soon": "This choice will work soon: the server cannot take it yet.",
         "onb_save_err": "Could not save. Try again.",
@@ -676,6 +680,10 @@ TEXT = {
         "onb2_chats": "+ Отдельные чаты",
         "onb2_note": "Каналы, боты и архив Helmi не читает никогда. Режим можно сменить "
         "в любой момент.",
+        "onb2_sugg_h": "Самые активные чаты",
+        "onb2_sugg_n": "сообщений: {n}",
+        "onb2_sugg_btn": "Выбрать эти",
+        "onb2_sugg_done": "Выбрано: Helmi читает эти чаты.",
         "onb2_none": "Папок Telegram пока не видно.",
         "onb_api_soon": "Этот выбор скоро заработает: сервер пока не может его принять.",
         "onb_save_err": "Не удалось сохранить. Попробуй ещё раз.",
