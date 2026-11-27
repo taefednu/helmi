@@ -105,6 +105,7 @@ function stateOf(screen: Screen, queue: Card[], paused: boolean): AppState {
 const LIMITS: Record<string, number> = {
   hdr: 48, // колонка 408 px: «ПЕРСОНАЖ · агент · время · 1/3»
   time: 5,
+  rule: 60,
   t1: BUDGET.line,
   t2: BUDGET.line,
   t3: BUDGET.line,

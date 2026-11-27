@@ -1,7 +1,7 @@
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import { iconOf, nameOf } from './agent'
-import { TONE, join, mainPage, type PageSpec } from './page'
+import { TONE, join, mainPage, rule, type PageSpec } from './page'
 
 const STEPS_SHOWN = 3
 
@@ -30,11 +30,12 @@ export function thinkingScreen(s: AppState): PageSpec {
         content: nameOf(s),
         brightness: TONE.head,
       },
+      rule(5, 36),
       {
         ...box,
         id: 3,
         name: 'work',
-        y: 40,
+        y: 66,
         h: 36,
         content: copy.thinking.working(what),
         brightness: TONE.body,

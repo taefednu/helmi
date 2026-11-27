@@ -41,6 +41,7 @@ describe.each(['en', 'ru'] as const)('tone by role (%s)', (lang: Lang) => {
             expect(c.borderWidth, at).toBe(1)
           }
           if (c.name === 'rest') expect(c.brightness, at).toBe(TONE.rest)
+          if (c.name === 'rule') expect(c.brightness, at).toBe(TONE.hint)
         }
       }
     expect(seen).toBeGreaterThan(100)

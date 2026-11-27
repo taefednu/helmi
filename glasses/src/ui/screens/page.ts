@@ -127,6 +127,26 @@ export function heroLabel(label: string): ContainerSpec {
   }
 }
 
+/**
+ * Разделитель шапки и тела: отдельный тусклый контейнер из знаков `━` на всю ширину. Выше 30 px строка не
+ * прокручивается (27 px + поля), поэтому ставим его только там, где есть 30 px по вертикали.
+ */
+export function rule(id: number, y: number, x = 0, w: number = CANVAS.w): ContainerSpec {
+  const n = Math.floor((w - 2) / textPx(copy.rule))
+  return {
+    id,
+    name: 'rule',
+    x,
+    y,
+    w,
+    h: 30,
+    content: copy.rule.repeat(n),
+    capture: false,
+    brightness: TONE.hint,
+    padding: 1,
+  }
+}
+
 /** Ширина текста шрифтом очков, px (реальный замер, не оценка). */
 export { textPx }
 

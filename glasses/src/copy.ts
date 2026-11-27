@@ -256,6 +256,8 @@ const en = {
   },
   /** Тост после пункта меню «Не читать чат»: чат больше не читается, карточка ушла. */
   stopped: 'No longer reading this chat',
+  /** Разделитель между шапкой и телом (один знак, повторяется на ширину). */
+  rule: '━',
   /** S21 (glasses-ux-v3): дневной лимит, `status.agent = 'resting'`. */
   resting: {
     now: 'Helmi is resting until tomorrow',
@@ -564,6 +566,7 @@ const ru: Copy = {
     waiting: 'Жду код…',
   },
   stopped: 'Больше не читаю этот чат',
+  rule: '━',
   resting: {
     now: 'Helmi отдыхает до завтра',
     limit: 'Дневной лимит исчерпан',

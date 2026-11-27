@@ -176,6 +176,7 @@ describe('copy dictionaries', () => {
     'newAgent.pick',
     'people.row',
     'pairing.code',
+    'rule',
     'remembered.what',
     'thinking.step',
   ])
