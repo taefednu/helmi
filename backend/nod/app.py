@@ -286,7 +286,7 @@ def create_app(
                 bot = bot_ref[0]
 
                 async def sink(card: Card) -> None:
-                    await bot.push_card(uid, card, hub.settings.ui_lang)
+                    await bot.push_card(uid, hub.with_lang(card), hub.settings.ui_lang)
 
                 async def duplicate() -> bool:
                     return await bot.wants_duplicate(hub)

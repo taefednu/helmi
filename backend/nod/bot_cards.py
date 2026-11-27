@@ -44,6 +44,11 @@ _T = {
         "stop_soon": "Not available yet.",
         "too_long": "Too long for Telegram. Send a shorter text.",
         "no_voice": "Could not read the voice message. Send text instead.",
+        "tr_in": "Translated from {lang}:",
+        "tr_out": "Translation of the reply (not sent):",
+        "lang_ru": "Russian",
+        "lang_en": "English",
+        "lang_uz": "Uzbek",
     },
     "ru": {
         "send": "Отправить",
@@ -62,6 +67,11 @@ _T = {
         "stop_soon": "Пока недоступно.",
         "too_long": "Слишком длинно для Telegram. Пришли текст короче.",
         "no_voice": "Голосовое разобрать не вышло. Пришли текстом.",
+        "tr_in": "Перевод с {lang}:",  # noqa: RUF001
+        "tr_out": "Перевод ответа (не отправится):",
+        "lang_ru": "русского",
+        "lang_en": "английского",
+        "lang_uz": "узбекского",
     },
 }
 
@@ -141,8 +151,16 @@ def card_keyboard(secret: str, user_id: int, card_id: str, version: int, lang: L
 def render_card(
     card: Card, lang: Lang, secret: str, user_id: int
 ) -> list[tuple[str, Markup | None]]:
-    """[(text, markup)]: who, gist, the whole reply; buttons only on the last part."""
-    parts = _chunks(f"{card.from_}: {card.gist}\n\n{card.preview}")
+    """[(text, markup)]: who, gist, (F33: the incoming translation), the whole reply, (the reply
+    translation, marked as not sent); buttons only on the last part. No parse_mode anywhere."""
+    x = _T[lang]
+    tr_in = tr_out = ""
+    if card.translation:
+        name = x.get(f"lang_{card.thread_lang}", card.thread_lang or "")
+        tr_in = f"{x['tr_in'].format(lang=name)}\n{card.translation}\n\n"
+    if card.reply_translation:
+        tr_out = f"\n\n{x['tr_out']}\n{card.reply_translation}"
+    parts = _chunks(f"{card.from_}: {card.gist}\n\n{tr_in}{card.preview}{tr_out}")
     kb = card_keyboard(secret, user_id, card.id, card.version, lang)
     return [(p, kb if i == len(parts) - 1 else None) for i, p in enumerate(parts)]
 

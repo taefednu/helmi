@@ -145,3 +145,29 @@ async def test_client_calls() -> None:
         {"callback_query_id": "777", "show_alert": True, "text": "This button does not work"},
     )
     assert all("parse_mode" not in b for _, b in bot.calls)
+
+
+# tz: F33 (review 27.11: the bot card showed no translation)
+@pytest.mark.parametrize(
+    ("lang", "marks"),
+    [
+        ("en", ["Translated from Uzbek:", "Translation of the reply (not sent):"]),
+        ("ru", ["Перевод с узбекского:", "Перевод ответа (не отправится):"]),
+    ],
+)
+def test_render_card_shows_both_translations_and_the_reply_stays_whole(
+    lang: bc.Lang, marks: list[str]
+) -> None:
+    card = _card("Ha, juma kuni.").model_copy(
+        update={"thread_lang": "uz", "translation": "Hello, Friday?", "reply_translation": "Yes."}
+    )
+    [(text, kb)] = bc.render_card(card, lang, S, U)
+    assert kb is not None
+    head, incoming, rest = text.partition(f"{marks[0]}\nHello, Friday?\n\n")
+    assert head == "Anya: asks about five\n\n" and incoming
+    assert rest == f"Ha, juma kuni.\n\n{marks[1]}\nYes."  # the reply as it is sent, then its twin
+
+
+def test_render_card_without_translation_is_unchanged() -> None:
+    [(text, _)] = bc.render_card(_card(), "en", S, U)
+    assert "Translat" not in text and text.endswith("Ok, see you at 5")

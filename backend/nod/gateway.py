@@ -483,10 +483,16 @@ class Hub:
         while len(self._card_lang) > CARD_LANG_KEEP:
             self._card_lang.popitem(last=False)
 
+    def with_lang(self, card: Card) -> Card:
+        """A pending card with its F33 language (thread_lang, translations): the bot shows them
+        too, they live in memory only."""
+        if card.status == "pending" and (extra := self._card_lang.get(card.id)):
+            return card.model_copy(update=extra)
+        return card
+
     def view(self, card: Card) -> dict[str, Any]:
         """Added here: ``has_photo``, ``has_voice``, ``parts``, ``incoming``, F33 language."""
-        if card.status == "pending" and (extra := self._card_lang.get(card.id)):
-            card = card.model_copy(update=extra)
+        card = self.with_lang(card)
         if (
             card.status == "pending"
             and card.source != "catch_up"

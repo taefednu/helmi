@@ -172,6 +172,16 @@ async def test_f26_1_card_message_has_who_gist_full_text_and_buttons(w: World) -
     ]  # fmt: skip
 
 
+async def test_f33_bot_card_carries_the_translations_of_the_hub(w: World) -> None:
+    card = await w.card(w.hub, preview="Ha, juma.")
+    w.hub.card_lang(card.id, "uz", "Hello, Friday?", "Yes.")
+    await w.bot.push_card(OWNER_ID, w.hub.with_lang(card), "en")  # as app.py does
+    [msg] = w.api.of("sendMessage")
+    assert "Translated from Uzbek:\nHello, Friday?" in msg["text"]
+    assert msg["text"].endswith("Ha, juma.\n\nTranslation of the reply (not sent):\nYes.")
+    assert "parse_mode" not in msg  # the text goes byte for byte (INV-8)
+
+
 async def test_f26_2_send_counts_down_sends_through_the_executor_then_receipt(w: World) -> None:
     card = await w.card(w.hub)
     await w.press("send", card)

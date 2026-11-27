@@ -300,7 +300,9 @@ class Bot:
             await bc.clear_buttons(self, chat, mid)
             if card.status == "pending":
                 assert user.tg_user_id is not None
-                await bc.send_card(self, chat, card, lang, self.secret, user.tg_user_id)
+                await bc.send_card(
+                    self, chat, hub.with_lang(card), lang, self.secret, user.tg_user_id
+                )
             return
         if cb.action == "stop":
             if self.on_stop is None:
@@ -343,7 +345,7 @@ class Bot:
         elif action == "undo":  # same cancel as on the glasses; the card is pending again
             await bc.edit_text(self, chat, mid, bc.say(lang, "undone"))
             assert user.tg_user_id is not None
-            await bc.send_card(self, chat, card, lang, self.secret, user.tg_user_id)
+            await bc.send_card(self, chat, hub.with_lang(card), lang, self.secret, user.tg_user_id)
         else:
             assert user.tg_user_id is not None
             n = math.ceil(hub.settings.undo_seconds)
@@ -424,7 +426,7 @@ class Bot:
         if wait[2] is not None:
             await bc.clear_buttons(self, chat, wait[2])
         assert user.tg_user_id is not None
-        await bc.send_card(self, chat, new, lang, self.secret, user.tg_user_id)
+        await bc.send_card(self, chat, hub.with_lang(new), lang, self.secret, user.tg_user_id)
 
     async def _redraft(self, hub: "Hub", card_id: str, text: str) -> Card | None:
         """The new text as the card's reply: the same steps as a voice edit on the glasses
