@@ -11,6 +11,7 @@ import {
   readAt,
   readPages,
   MSG_LINES,
+  cardView,
   REPLY_LINE,
   REPLY_LINES,
 } from './reply'
@@ -105,5 +106,32 @@ describe('msgPages / readAt', () => {
     expect(readAt(c, 0)).toEqual({ msg: 0, reply: 0 })
     expect(readAt(c, m - 1)).toEqual({ msg: m - 1, reply: 0 })
     expect(readAt(c, m)).toEqual({ msg: m - 1, reply: 1 })
+  })
+})
+
+describe('cardView: sender name', () => {
+  const card = (from: string, gist: string, incoming?: string): Card =>
+    ({
+      id: 'a',
+      version: 1,
+      status: 'pending',
+      created_at: 'x',
+      source: 'incoming',
+      from,
+      gist,
+      proposal: 'p',
+      preview: 'Sure',
+      incoming,
+      actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: from, text: 'Sure' }],
+    }) as Card
+  it('the gist already starts with the sender: no second «Sam: »', () => {
+    expect(cardView(card('Sam', 'Sam asks about the invoice')).msg).toBe(
+      'Sam asks about the invoice',
+    )
+  })
+  it('incoming text gets the sender prefix', () => {
+    expect(cardView(card('Sam', 'the gist', 'Where is the invoice?')).msg).toBe(
+      'Sam: Where is the invoice?',
+    )
   })
 })

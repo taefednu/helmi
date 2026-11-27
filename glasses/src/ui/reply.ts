@@ -184,7 +184,9 @@ export function cardView(c: Card): CardView {
   const tr = c.reply_translation ? renderable(c.reply_translation).replace(/\s+/g, ' ') : ''
   const note = c.translation ? copy.card.translated.note(c.thread_lang ?? '') : ''
   const incoming = renderable(c.translation ?? (c.incoming || c.gist))
-  const msgAll = lines(`${whoOf(c)}: ${incoming}`)
+  // Суть (`gist`) сама начинается с имени отправителя: второй раз «Имя:» не добавляем.
+  const named = c.from !== '' && incoming.startsWith(c.from)
+  const msgAll = lines(named ? incoming : `${whoOf(c)}: ${incoming}`)
   // Перевод черновика не режем многоточием: 1–2 тусклые строки, а не влезает — он в «Показать целиком».
   let trn = tr ? lines(copy.card.translated.draft(tr)) : []
   const room = COLUMN_LINES - (note ? 1 : 0) - replyLines.length
