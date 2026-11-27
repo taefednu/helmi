@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { dictionaries } from './copy'
-import { BUDGET } from './lib/budget'
+import { dictOf, dictionaries } from './copy'
+import { BUDGET, textPx } from './lib/budget'
+import { CARD_LINE, REPLY_LINE } from './ui/reply'
 
 /** Линтер копирайта (tz-v2 F6-5, F21-1; glasses-ux-v2 §2): оба языка, все строки очков. */
 const seg = new Intl.Segmenter()
@@ -202,5 +203,23 @@ describe('screens contain no user text', () => {
     ]
     const text = lits.map((m) => m[1] ?? m[2] ?? m[3] ?? '').filter((s) => /\s|\P{ASCII}/u.test(s))
     expect(text).toEqual([])
+  })
+})
+
+/** P0 27.11: ширина по шрифту очков, а не по числу знаков (кириллица шире латиницы). */
+describe.each(['en', 'ru', 'xx'] as const)('copy widths in px (%s)', (lang) => {
+  const all = leaves(dictOf(lang), '', [])
+
+  // xx (+40 %) переносит длинные фразы на 2 строки, это законно; одной строкой обязаны влезать en и ru.
+  it.skipIf(lang === 'xx')('every line fits the full-width text box (568 px)', () => {
+    for (const [path, s] of all)
+      for (const line of s.split('\n'))
+        expect(textPx(line), `${path}: ${line}`).toBeLessThanOrEqual(REPLY_LINE)
+  })
+
+  it('no word is wider than the column (400 px): it could not wrap', () => {
+    for (const [path, s] of all)
+      for (const word of s.split(/\s+/))
+        expect(textPx(word), `${path}: ${word}`).toBeLessThanOrEqual(CARD_LINE)
   })
 })

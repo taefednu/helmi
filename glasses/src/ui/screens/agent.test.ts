@@ -12,6 +12,7 @@ import { seedItems } from '../../mocks/seed'
 import { initialState, itemActsOf, reduce, type AppState } from '../../state/machine'
 import { pageFor, type PageSpec } from './index'
 import { textPx } from './page'
+import { overflows } from '../fit'
 import { config } from '../../config'
 
 const NOW = new Date('2026-11-26T15:05:00+05:00')
@@ -215,7 +216,9 @@ describe('S7: the item (F6-3)', () => {
           items: items.map((i) => ({ ...i, now: text })),
         }),
       ).containers.find((c) => c.name === 'now')?.content
-    expect(now('x'.repeat(28) + ' 16:00 ok')).toBe('x'.repeat(28) + '\n16:00 ok')
+    // Перенос по ширине шрифта (400 px колонки), по слову: «16:00» не рвётся.
+    const long = 'x'.repeat(34)
+    expect(now(long + ' 16:00 ok')).toBe(long + '\n16:00 ok')
   })
 
   it('done: «now» starts with ■ and the action is the receipt', () => {
@@ -333,10 +336,11 @@ describe('S7: the actions menu from the item data (ux-v3)', () => {
     expect(sel?.content.replace(/\n/g, ' ')).toBe(
       copy.card.pick(copy.agent.act('Offer her 16:30 and add it to the calendar?')),
     )
-    expect(sel?.content.split('\n')).toHaveLength(2)
+    // по замеру шрифта вопрос сида (393 px) влезает в одну строку рамки (400 px); длиннее — переносится, не режется
+    expect(sel && overflows(sel)).toBe(false)
     expect(sel?.content).not.toContain('…')
     expect((sel?.y ?? 0) + (sel?.h ?? 0)).toBeLessThanOrEqual(get(p, 'rest')?.y ?? 0)
-    expect(get(p, 'now')?.content.split('\n')).toHaveLength(3) // текст дела не пострадал
+    expect(get(p, 'now')?.content).not.toContain('…') // текст дела не пострадал
     for (const c of p.containers.filter((x) => ['was', 'now', 'chain'].includes(x.name)))
       expect(c.y + c.h, c.name).toBeLessThanOrEqual(sel?.y ?? 0)
     expect(get(p, 'rest')?.content).toBe(

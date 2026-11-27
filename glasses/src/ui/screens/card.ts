@@ -1,4 +1,5 @@
 import { copy } from '../../copy'
+import { fitPx, textPx } from '../../lib/budget'
 import { now as clockNow } from '../../lib/clock'
 import {
   actOf,
@@ -52,6 +53,20 @@ export const cardPreview = renderText
 
 type Held = keyof typeof copy.card.held
 
+/** Шапка S2' в одну строку колонки: не влезает — без «когда», потом имя агента режется «…»; номер «4/7» остаётся. */
+function heroHeaderFit(hero: string, agent: string, when: string, pos: string): string {
+  const w = COL.w - 2
+  const full = copy.card.heroHeader(hero, agent, when, pos)
+  if (textPx(full) <= w) return full
+  const noAge = copy.card.heroHeader(hero, agent, '', pos)
+  if (textPx(noAge) <= w) return noAge
+  for (let px = textPx(agent) - 8; px > 0; px -= 8) {
+    const cut = copy.card.heroHeader(hero, fitPx(agent, px), '', pos)
+    if (textPx(cut) <= w) return cut
+  }
+  return copy.card.heroHeader(hero, '', '', pos)
+}
+
 /** Строка шрифта ≈ 27 px: контейнер на n строк = 27 n + 3 (при padding 4 в 30-px или 3 строках в 84-px симулятор рисует полосу прокрутки). */
 const rows = (text: string): number => Math.max(1, text.split('\n').length)
 const heightOf = (text: string): number => 27 * rows(text) + 3
@@ -102,7 +117,7 @@ function actScreen(s: AppState, now: Date): PageSpec {
         y: 6,
         h: 30,
         content: card
-          ? copy.card.heroHeader(
+          ? heroHeaderFit(
               copy.characters[hero],
               own ? nameOf(s) : copy.card.title,
               age(card.created_at, now),

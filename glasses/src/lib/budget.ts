@@ -1,3 +1,4 @@
+import { getTextWidth } from '@evenrealities/pretext'
 import { copy } from '../copy'
 
 /** Бюджеты текста очков (docs/product/glasses-ux.md §Бюджеты текста). */
@@ -72,6 +73,21 @@ export function fitWords(text: string, max: number): string {
   const cut = g.slice(0, max - 1)
   const sp = cut.lastIndexOf(' ')
   return (sp > 0 ? cut.slice(0, sp) : cut).join('').trimEnd() + '…'
+}
+
+/** Ширина строки шрифтом очков, px (замер @evenrealities/pretext, как рисует прошивка). */
+export const textPx = (t: string): number => getTextWidth(t)
+
+/** Как `fitWords`, но по ширине в px: строка ≤ maxPx, режется по слову, `…` входит в ширину. */
+export function fitPx(text: string, maxPx: number): string {
+  const t = display(text)
+  if (textPx(t) <= maxPx) return t
+  const g = graphemes(t)
+  let n = g.length
+  while (n > 0 && textPx(g.slice(0, n).join('').trimEnd() + '…') > maxPx) n--
+  const cut = g.slice(0, n)
+  const sp = cut.lastIndexOf(' ')
+  return (sp > 0 && n < g.length ? cut.slice(0, sp) : cut).join('').trimEnd() + '…'
 }
 
 /** До maxLines непустых строк по \n, каждая ≤ perLine графем. */

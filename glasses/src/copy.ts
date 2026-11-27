@@ -132,7 +132,7 @@ const en = {
     hintLast: 'Tap — send',
     /** S2' (v3): шапка «ПЕРСОНАЖ · агент · время» и позиция в очереди («1/3», у единственной карточки пусто). */
     heroHeader: (hero: string, agent: string, age: string, pos: string): string =>
-      [`${hero.toUpperCase()} · ${agent} · ${age}`, pos].filter(Boolean).join(' · '),
+      [hero.toUpperCase(), agent, age, pos].filter(Boolean).join(' · '),
     posShort: (pos: number, total: number): string => (total > 1 ? `${pos}/${total}` : ''),
     /** Черновик ответа акцентом; календарь и составные карточки показывают текст как есть. */
     reply: (text: string): string => `I'd reply: «${text}»`,
@@ -600,7 +600,7 @@ const ru: Copy = {
     nowDone: en.agent.nowDone,
     receipt: 'Тап — показать, что ушло',
     hint: {
-      list: 'Тап — открыть · Удерживай — сказать агенту',
+      list: 'Тап — открыть · Держи — сказать агенту',
       act: 'Тап — да · Удерживай — сказать иначе',
       back: 'Двойной тап — назад',
       note: 'Тап — понял',

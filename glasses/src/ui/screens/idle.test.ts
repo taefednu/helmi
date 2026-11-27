@@ -222,8 +222,7 @@ describe("S1' hidden count in the pseudo-locale xx", () => {
     const t1 = by(
       home(tiles.slice(0, 3), { status: { ...initialState().status, hidden_today: 37 } }),
     ).t1
-    const row = (t1?.content ?? '').split('\n').find((l) => l.includes('hidden'))
-    expect(row).toBeDefined()
-    expect((row ?? '').slice(0, 11)).toContain('37') // 144 px колонка ≈ 11 знаков в строке
+    // Строка «скрыто» последняя и не съедена переносом статуса: число видно, даже если хвост урезан «…».
+    expect((t1?.content ?? '').split('\n').at(-1)).toContain('37')
   })
 })

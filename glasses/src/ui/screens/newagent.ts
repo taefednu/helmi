@@ -30,7 +30,7 @@ const ROW_LINES = 2
 /** Строка пересказа: переносится по словам на ≤ ROW_LINES строк по BUDGET.line; не влезло — режем по слову с «…», пометка остаётся. */
 function row(text: string, mark: string): string {
   const wrap = (t: string): string[] => wrapLines(t + mark, CARD_LINE).map((l) => l.trimEnd())
-  let max = CARD_LINE * ROW_LINES - graphemes(mark).length
+  let max = graphemes(text).length
   let out = wrap(text)
   while (out.length > ROW_LINES && max > 1) out = wrap(fitWords(text, max--))
   return out.join('\n')

@@ -9,6 +9,7 @@ import { cardScreen } from './card'
 import { pageFor, type PageSpec } from './index'
 import { levelBar } from './listening'
 import { SEND_LINES, replyPages, showPage } from '../reply'
+import { fitPage, overflows } from '../fit'
 
 const seg = new Intl.Segmenter()
 const len = (s: string) => Array.from(seg.segment(s)).length
@@ -117,8 +118,8 @@ const LIMITS: Record<string, number> = {
   who3: BUDGET.line,
   who4: BUDGET.line,
   who5: BUDGET.line,
-  msg: 4 * BUDGET.line,
-  reply: 3 * BUDGET.line,
+  msg: 5 * BUDGET.line, // грубый предел по графемам; настоящий — overflows() по ширине шрифта ниже
+  reply: 4 * BUDGET.line, // 3 строки колонки латиницей ≈ 174 знака; настоящий предел — overflows()
   clock: 5,
   ftr: 60,
   hint: 40,
@@ -151,6 +152,7 @@ function check(p: PageSpec, label: string) {
     ).toBe(true)
     expect(c.name.length).toBeLessThanOrEqual(16)
     expect(c.content, `${label} ${c.name}`).not.toMatch(banned)
+    if (!full) expect(overflows(c), `${label} ${c.name} scrolls`).toBe(false)
     expect(len(c.content), `${label} ${c.name} budget`).toBeLessThanOrEqual(
       full
         ? Infinity
@@ -165,8 +167,10 @@ function check(p: PageSpec, label: string) {
         a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h,
         `${label} ${a.name}/${b.name} overlap`,
       ).toBe(false)
+  // S2' переносит по ширине шрифта: 7 строк колонки латиницей ≈ 58 знаков — до ~450 на предельной карточке
+  // (решение 27.11, night-decisions: бюджет экрана — по строкам, а не по знакам).
   expect(len(cs.map((c) => c.content).join('\n')), `${label} page`).toBeLessThanOrEqual(
-    full ? Infinity : BUDGET.screen,
+    full ? Infinity : label.startsWith('card') ? 460 : BUDGET.screen,
   )
   const sdk = validateEvenHubPageContainer({
     textObject: cs.map(
@@ -310,7 +314,7 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview, undo_ms: 5000 })
     const p = pageFor({ ...stateOf('sending', [c], false), undoLeftMs: 3200 })
     const by = Object.fromEntries(p.containers.map((x) => [x.name, x]))
-    expect(by.done?.content).toBe('■ Sent: Amal · 1/3')
+    expect(by.done?.content).toBe('■ Sent: Amal · 1/2') // 600 знаков латиницы по ширине шрифта — 2 страницы по 6 строк
     expect(by.hint?.content).toBe('Tap — undo · 4')
     const t = by.text
     expect(t && t.y + t.h).toBeLessThanOrEqual(by.hint?.y ?? 0)
@@ -374,13 +378,6 @@ describe('pseudo-locale xx (+40 %, [!!…!!]): nothing overflows its container',
   const before = getLang()
   beforeAll(() => setLang('xx'))
   afterAll(() => setLang(before))
-  const CHAR_PX = 12.3 // BUDGET.line = 46 символов в контейнере 576 px
-  const LINE_PX = 27 // высота строки (ui/screens/idle.ts: «строка ~27 px»)
-  /** Сколько строк займёт текст после переноса по ширине контейнера. */
-  const rows = (c: PageSpec['containers'][number]): number => {
-    const perLine = Math.floor((c.w - 2 * c.padding) / CHAR_PX)
-    return c.content.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(len(l) / perLine)), 0)
-  }
   /**
    * Однострочная «обвязка» (шапка, подсказка, подвал, счётчик): её тексты уже занимают 30–40 из 46 знаков,
    * +40 % не помещаются по построению. Это не ошибка кода, а предел сетки: ux-auditor смотрит их в ru
@@ -409,10 +406,10 @@ describe('pseudo-locale xx (+40 %, [!!…!!]): nothing overflows its container',
         const p = pageFor(s)
         expect(p.containers.length).toBeLessThanOrEqual(8)
         expect((p.images ?? []).length).toBeLessThanOrEqual(4)
+        // Тело экранов — по замеру шрифта; после общего guard (render) не прокручивается ничего, включая обвязку.
         for (const c of p.containers.filter((x) => !CHROME.has(x.name)))
-          expect(
-            rows(c) * LINE_PX,
-            `xx ${screen}/${qn} ${c.name}: ${c.content}`,
-          ).toBeLessThanOrEqual(c.h - 2 * c.padding + 4)
+          expect(overflows(c), `xx ${screen}/${qn} ${c.name}: ${c.content}`).toBe(false)
+        for (const c of fitPage(p).containers)
+          expect(overflows(c), `xx guard ${screen}/${qn} ${c.name}`).toBe(false)
       })
 })

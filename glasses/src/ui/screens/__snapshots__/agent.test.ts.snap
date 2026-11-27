@@ -47,7 +47,7 @@ hint b1 ★input: "Tap — open · Hold — tell the agent""
 exports[`S7: the item (F6-3) > done 1`] = `
 "[img char 128x128 undefined/bright]
 hdr b2: "Errands · Amal"
-was b2: "You asked me to send Amal the\\ninvoice."
+was b2: "You asked me to send Amal the invoice."
 now b2: "■ Sent at 10:01. Amal read it."
 cname b2: "Negotiator"
 sel b4 ★input frame: "▶ Show what was sent"
@@ -57,8 +57,8 @@ rest b1: "Back""
 exports[`S7: the item (F6-3) > failed 1`] = `
 "[img char 128x128 undefined/bright]
 hdr b2: "Clients · Madina"
-was b2: "You asked me to invoice Madina\\nfor October."
-now b3: "Could not send: Telegram is not\\nresponding."
+was b2: "You asked me to invoice Madina for October."
+now b3: "Could not send: Telegram is not responding."
 cname b2: "Rookie"
 sel b4 ★input frame: "▶ Retry sending?"
 rest b1: "Say it differently   Back""
@@ -68,18 +68,18 @@ exports[`S7: the item (F6-3) > needs_you 1`] = `
 "[img char 128x128 undefined/bright]
 hdr b2: "Errands · Alina"
 chain b1: "Inbox ▷ Errands ▷ Calendar"
-was b2: "You asked me to agree on…"
-now b3: "Alina suggests Saturday 14:00,\\nbut you have the gym then. You\\nare free after 16:00."
+was b2: "You asked me to agree on Saturday."
+now b3: "Alina suggests Saturday 14:00, but you have\\nthe gym then. You are free after 16:00."
 cname b2: "Negotiator"
-sel b4 ★input frame: "▶ Offer her 16:30 and add it to\\nthe calendar?"
+sel b4 ★input frame: "▶ Offer her 16:30 and add it to the calendar?"
 rest b1: "Say it differently   Back""
 `;
 
 exports[`S7: the item (F6-3) > waiting 1`] = `
 "[img char 128x128 undefined/bright]
 hdr b2: "Errands · Client X"
-was b2: "You asked me to collect the\\nNovember acts."
-now b3: "I wrote them at 11:30. Not read\\nyet."
+was b2: "You asked me to collect the November acts."
+now b3: "I wrote them at 11:30. Not read yet."
 cname b2: "Negotiator"
 sel b4 ★input frame: "▶ Remind them now?"
 rest b1: "Say it differently   Back""
@@ -88,8 +88,8 @@ rest b1: "Say it differently   Back""
 exports[`S7: the item (F6-3) > working 1`] = `
 "[img char 128x128 undefined/bright]
 hdr b2: "Pitcher"
-was b2: "You asked me to find funds for\\nthe round."
-now b3: "Found three funds out of five.\\nLooking for contacts."
+was b2: "You asked me to find funds for the round."
+now b3: "Found three funds out of five. Looking for\\ncontacts."
 cname b2: "Rookie"
 sel b4 ★input frame: "▶ Say it differently"
 rest b1: "Back""

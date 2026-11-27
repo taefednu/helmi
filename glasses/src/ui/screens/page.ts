@@ -1,4 +1,6 @@
 import { copy } from '../../copy'
+import { textPx } from '../../lib/budget'
+import { fitContainer } from '../fit'
 import type { CharacterKey, CharacterRef } from '../characters'
 import type { IconBrightness, IconName } from '../icons'
 
@@ -102,19 +104,8 @@ export function heroLabel(label: string): ContainerSpec {
   }
 }
 
-/** Оценка ширины текста меню, px, с запасом (замер по снимкам): кириллица ≈ 11,3 на знак, латиница ≈ 8–10, пробел ≈ 5. */
-export const GLYPH_PX = { cyrillic: 11.5, latin: 9.5, space: 5 } as const
-export const textPx = (t: string): number =>
-  [...t].reduce(
-    (w, ch) =>
-      w +
-      (/\s/.test(ch)
-        ? GLYPH_PX.space
-        : /\p{Script=Cyrillic}/u.test(ch)
-          ? GLYPH_PX.cyrillic
-          : GLYPH_PX.latin),
-    0,
-  )
+/** Ширина текста шрифтом очков, px (реальный замер, не оценка). */
+export { textPx }
 
 /** Поля контейнеров меню: внутри остаётся ≥ 30 px под строку (27 px + 3), иначе симулятор рисует полосу прокрутки,
  *  а первый свайп уходит в неё, а не в приложение. */
@@ -176,6 +167,6 @@ export function menuStack(items: string[], at: number, y = 252): ContainerSpec[]
   return menuRow(items, at, y).map((c) =>
     c.name === 'sel'
       ? { ...c, x: COL.x, w: COL.w, y: y - 44, h: 40 }
-      : { ...c, x: COL.x, w: COL.w, h: 36 },
+      : fitContainer({ ...c, x: COL.x, w: COL.w, h: 36 }),
   )
 }

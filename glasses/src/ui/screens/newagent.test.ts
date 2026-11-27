@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { copy, dictionaries } from '../../copy'
-import { BUDGET, graphemes } from '../../lib/budget'
+import { BUDGET, graphemes, textPx } from '../../lib/budget'
+import { CARD_LINE } from '../reply'
 import { seedAgentDraft } from '../../mocks/seed'
 import { initialState, type AppState } from '../../state/machine'
 import { pageFor, type PageSpec } from './index'
@@ -164,21 +165,21 @@ describe('S11 «Понял так»', () => {
     expect(p.images?.length).toBeLessThanOrEqual(4)
     expect(p.containers.length).toBeLessThanOrEqual(8)
   })
-  it('every «Понял так» line fits the column (32) even when the backend sends 90 in one word', () => {
+  it('every «Понял так» line fits the column (400 px) even when the backend sends 90 in one word', () => {
     const p = pageFor(s11({ ...longDraft, assumed: ['scope'] }))
     for (const line of (get(p, 'body')?.content ?? '').split('\n'))
-      expect(len(line)).toBeLessThanOrEqual(32)
+      expect(textPx(line)).toBeLessThanOrEqual(CARD_LINE)
   })
   const wordy = (n: number): string => Array.from({ length: n }, (_, i) => `слово${i}`).join(' ')
   const bodyOf = (d: typeof draft): string => get(pageFor(s11(d)), 'body')?.content ?? ''
-  it('a row longer than 32 wraps at a word boundary instead of being cut with «…»', () => {
+  it('a row wider than the column wraps at a word boundary instead of being cut with «…»', () => {
     const where = 'Слежу за чатами из папки «Работа» и группами'
     const body = bodyOf({ ...draft, assumed: [], understood: { ...draft.understood, where } })
     expect(body.replace(/\n/g, ' ')).toContain(where)
     expect(body).not.toContain('…')
-    for (const line of body.split('\n')) expect(len(line)).toBeLessThanOrEqual(32)
+    for (const line of body.split('\n')) expect(textPx(line)).toBeLessThanOrEqual(CARD_LINE)
   })
-  it('too long for two lines: cut at a word, «…», mark kept, at most 6 lines, none over 32', () => {
+  it('too long for two lines: cut at a word, «…», mark kept, at most 6 lines, none wider than the column', () => {
     const body = bodyOf({
       ...draft,
       assumed: ['scope'],
@@ -186,7 +187,7 @@ describe('S11 «Понял так»', () => {
     })
     const lines = body.split('\n')
     expect(lines.length).toBeLessThanOrEqual(6)
-    for (const l of lines) expect(len(l)).toBeLessThanOrEqual(32)
+    for (const l of lines) expect(textPx(l)).toBeLessThanOrEqual(CARD_LINE)
     for (const w of body.replaceAll('…', ' ').split(/\s+/)) expect(w).toMatch(/^(слово\d+|~)?$/)
     expect(lines[1]?.endsWith(copy.newAgent.assumed.trim())).toBe(true)
     expect(lines[1]).toContain('…')

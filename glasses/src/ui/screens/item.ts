@@ -1,6 +1,6 @@
 import { copy } from '../../copy'
 import type { Item } from '../../api/types'
-import { fitWords } from '../../lib/budget'
+import { fitPx } from '../../lib/budget'
 import {
   currentItem,
   displayModeOf,
@@ -82,7 +82,7 @@ function clip(text: string, n: number): string {
   const l = wrapLines(text, CARD_LINE)
   if (l.length <= n) return l.map((x) => x.trimEnd()).join('\n')
   const head = l.slice(0, n - 1).map((x) => x.trimEnd())
-  return [...head, fitWords(l.slice(n - 1).join(''), CARD_LINE)].join('\n')
+  return [...head, fitPx(l.slice(n - 1).join(''), CARD_LINE)].join('\n')
 }
 
 /** Высота контейнера на n строк (≈ 27 px на строку + padding). */

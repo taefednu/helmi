@@ -1,4 +1,5 @@
 import { characterOf } from '../characters'
+import { fitContainer } from '../fit'
 import { needYouTotal, tileRows, type AppState } from '../../state/machine'
 import { copy } from '../../copy'
 import { join, type ContainerSpec, type ImageSpec, type PageSpec } from './page'
@@ -47,7 +48,8 @@ export function idleScreen(s: AppState): PageSpec {
         row.kind === 'more'
           ? copy.idle.more(selected, row.n)
           : join(copy.idle.newAgent(selected), copy.idle.newAgentLabel)
-    return {
+    // Статус переносится на вторую строку, только если под ним нет «скрыто N»: лишнее режет «…» (иначе прокрутка).
+    return fitContainer({
       id: 7 + k,
       name: 't' + (k + 1),
       x: COLX + COLW * k,
@@ -59,7 +61,7 @@ export function idleScreen(s: AppState): PageSpec {
       brightness: hot ? 4 : 2,
       // Рамки нет: выбранную колонку показывает только ▶ (рамка меняла бы раскладку и слала картинки заново).
       padding: 4,
-    }
+    })
   })
 
   return {

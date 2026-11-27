@@ -1,11 +1,11 @@
 import type { Action, Card } from '../api/types'
 import { copy } from '../copy'
-import { graphemes, renderable } from '../lib/budget'
+import { graphemes, renderable, textPx } from '../lib/budget'
 
-/** Символов в строке `prev` (ширина 576 px, шрифт не моноширинный: запас) и строк на странице (высота 104 px). */
-export const REPLY_LINE = 46
-/** Символов в строке колонки справа от персонажа на S2' (408 px: 46 · 408 / 576, с запасом). Замера на симуляторе нет. */
-export const CARD_LINE = 32
+/** Ширина строки во всю ширину экрана, px: 576 минус padding 4 с двух сторон. Строк на странице — REPLY_LINES. */
+export const REPLY_LINE = 568
+/** Ширина строки колонки справа от персонажа на S2', px: COL.w 408 минус padding до 4 с двух сторон. */
+export const CARD_LINE = 400
 export const REPLY_LINES = 3
 /** Строк входящего на странице `msg` (576×84 px): замер по скриншоту, S2-incoming-long.png. */
 export const MSG_LINES = 3
@@ -24,12 +24,26 @@ const bodyOf = (a: Action): string => {
   }
 }
 
-/** Строки-срезы оригинала (склейка = текст): перенос по \n и пробелу, иначе по ширине. */
-export function wrapLines(text: string, perLine = REPLY_LINE): string[] {
+/** Сколько графем с позиции i влезает в строку шириной maxPx (хотя бы одна; до \n включительно). */
+function fitCount(g: string[], i: number, maxPx: number): number {
+  let n = 0
+  let line = ''
+  while (i + n < g.length) {
+    const ch = g[i + n] ?? ''
+    if (ch === '\n') return n + 1
+    if (n > 0 && textPx((line + ch).trimEnd()) > maxPx) return n
+    line += ch
+    n++
+  }
+  return n
+}
+
+/** Строки-срезы оригинала (склейка = текст): перенос по \n и пробелу, иначе по ширине. Ширина — px шрифта очков. */
+export function wrapLines(text: string, maxPx = REPLY_LINE): string[] {
   const g = graphemes(text)
   const lines: string[] = []
   for (let i = 0; i < g.length;) {
-    const win = g.slice(i, i + perLine)
+    const win = g.slice(i, i + fitCount(g, i, maxPx))
     let n = win.indexOf('\n') + 1
     if (n === 0) {
       n = win.length

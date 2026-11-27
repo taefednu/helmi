@@ -14,6 +14,7 @@ import {
 import type { AppState } from '../state/machine'
 import { characterData } from './characters'
 import { iconData } from './icons'
+import { fitPage } from './fit'
 import { menuItems } from './menu'
 import { pageFor, type ContainerSpec, type ImageSpec, type PageSpec } from './screens'
 
@@ -101,7 +102,8 @@ export function createRenderer(
   }
 
   async function apply(state: AppState): Promise<void> {
-    const page = screen(state)
+    // Общий guard: текст, который не влез бы без прокрутки, режется «…» (иначе свайп уходит в прокрутку).
+    const page = fitPage(screen(state))
     const items = menuItems(state)
     const key = layoutKey(page, JSON.stringify(items))
     const menuObject = page.menu

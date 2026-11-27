@@ -73,8 +73,8 @@ describe.each(Object.entries(SCREENS))('%s', (_name, [state, size]) => {
   it('no text under the picture; the text column is right of it (the name sits below it)', () => {
     if (!img) throw new Error('no image')
     for (const c of p.containers) {
-      if (c.name === 'cname' || c.name === 'guess') {
-        expect(c.y, c.name).toBeGreaterThanOrEqual(img.y + img.h) // подпись и сноска — под картинкой
+      if (c.name === 'cname') {
+        expect(c.y, c.name).toBeGreaterThanOrEqual(img.y + img.h) // подпись — под картинкой
         continue
       }
       expect(hits(c, img), c.name).toBe(false)
