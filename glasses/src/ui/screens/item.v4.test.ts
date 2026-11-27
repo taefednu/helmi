@@ -6,7 +6,7 @@ import { seedAgents, seedItems } from '../../mocks/seed'
 import { initialState, reduce, type AppState } from '../../state/machine'
 import { fitPage, overflows } from '../fit'
 import { itemScreen } from './item'
-import { BIG_MAX, type ContainerSpec, type PageSpec } from './page'
+import { BIG_MAX, SEL_BORDER, type ContainerSpec, type PageSpec } from './page'
 
 const NOW = new Date('2026-11-26T15:05:00+05:00')
 const items = seedItems(NOW)
@@ -90,7 +90,7 @@ describe('S7 on the v4 grid: the gist as a bold one-line picture', () => {
     const sel = by(p, 'sel')
     const rest = by(p, 'rest')
     expect(sel?.y).toBe(244)
-    expect(sel?.borderWidth).toBe(1)
+    expect(sel?.borderWidth).toBe(SEL_BORDER)
     expect(sel?.content).toContain(copy.agent.act('Offer 16:30'))
     expect(rest?.content).toContain(copy.card.act.edit)
     expect(rest?.content).toContain(copy.card.act.back)
