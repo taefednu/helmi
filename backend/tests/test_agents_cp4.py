@@ -193,6 +193,7 @@ class _StubHub:
     def __init__(self) -> None:
         self.ingest = _StubIngest()
         self.published: list[str] = []
+        self.ctl: Any = None
         self.settings = SimpleNamespace(ui_lang="ru")
         self.link = SimpleNamespace(client=None, connected=False)  # no Telegram: no trial
 
