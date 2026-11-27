@@ -68,7 +68,7 @@ export const TIMERS = {
   mockUndoMs: 5_000,
   /** Бегущая строка статуса выбранной колонки S1': пауза на краях и шаг в один символ. Каждый шаг — пересылка текста по BLE. */
   marqueePauseMs: 1_500,
-  marqueeStepMs: 250,
+  marqueeStepMs: 200,
 } as const
 /** Сеть live-клиента (мс). */
 export const NET = {
