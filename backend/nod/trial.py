@@ -1,0 +1,85 @@
+"""F30-4: the trial run of a new agent: «yesterday it would have acted N times», with 1-3 examples.
+
+Read only. The messages come from ``ChatReader`` (the real one is ``TelegramChatReader``: the F27
+rules decide per chat and a chat they forbid costs no request at all), go to the model as data and
+are forgotten: the result lives in the return value, nothing is written to the database or the
+log (INV-5), and nothing is sent anywhere (INV-1).
+"""
+
+from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import dataclass
+
+from pydantic import BaseModel
+
+from nod.adapters.tg_client import Dialog
+from nod.agent.inbox import ChatReader
+from nod.agent.spec import AgentSpec
+from nod.display import fit
+
+CHATS_MAX = 20  # dialogs looked at
+# ponytail: ChatReader has no dates, so the latest messages stand in for «yesterday»; add a
+# TgClient.messages_since(chat_id, since) and a ``since`` here to cut it at midnight
+PER_CHAT = 20  # latest incoming messages of one chat
+JUDGE_MAX = 60  # texts to the model in one call
+TEXT_MAX = 200  # one text to the model
+EXAMPLES_MAX = 3
+EXAMPLE_MAX = 80
+
+Judge = Callable[[AgentSpec, list[str]], Awaitable[list[int]]]  # ``Builder.judge``
+Dialogs = Callable[[str, int], Awaitable[Sequence[Dialog]]]
+
+
+class TrialExample(BaseModel):
+    chat: str
+    text: str
+
+
+class TrialResult(BaseModel):
+    count: int  # how many messages it would have taken up
+    scanned: int  # how many it looked at
+    examples: list[TrialExample]
+
+
+@dataclass(frozen=True)
+class _Seen:
+    chat: str
+    text: str
+
+
+def _fits(spec: AgentSpec, d: Dialog) -> bool:
+    """The scope of the agent, as for routing: a private chat is matched by id only."""
+    sc = spec.scope
+    if sc.kind == "all_private":
+        return d.kind == "private"
+    if sc.kind == "chats":
+        return d.chat_id in sc.chat_ids or (
+            d.kind != "private" and d.title.casefold() in {n.casefold() for n in sc.chat_names}
+        )
+    return True  # a topic fits any chat: the model decides
+
+
+async def trial(spec: AgentSpec, dialogs: Dialogs, reader: ChatReader, judge: Judge) -> TrialResult:
+    """The number of messages the agent would have taken up and up to three examples.
+    ``reader`` enforces the privacy rules; its empty answer is an excluded chat."""
+    seen: list[_Seen] = []
+    for d in await dialogs("", CHATS_MAX):
+        if len(seen) >= JUDGE_MAX:
+            break
+        if not _fits(spec, d):
+            continue
+        got = await reader.recent_messages(d.chat_id, PER_CHAT)
+        seen += [_Seen(d.title, m.text) for m in got if not m.from_me and m.text.strip()][
+            -PER_CHAT:
+        ]
+    seen = seen[:JUDGE_MAX]
+    if not seen:
+        return TrialResult(count=0, scanned=0, examples=[])
+    hits = await judge(spec, [fit(s.text, TEXT_MAX) for s in seen])
+    picked = [seen[i] for i in dict.fromkeys(hits) if 0 <= i < len(seen)]
+    return TrialResult(
+        count=len(picked),
+        scanned=len(seen),
+        examples=[
+            TrialExample(chat=s.chat, text=fit(s.text, EXAMPLE_MAX)) for s in picked[:EXAMPLES_MAX]
+        ],
+    )
