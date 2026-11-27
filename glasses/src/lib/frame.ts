@@ -222,10 +222,16 @@ export async function renderFrame(
 }
 
 /** Тайл кадра (tx, ty — левый верхний угол) как base64 PNG без префикса. */
-export function frameTile(full: HTMLCanvasElement, tx: number, ty: number): string | null {
+export function frameTile(
+  full: HTMLCanvasElement,
+  tx: number,
+  ty: number,
+  w: number = FRAME.tile.w,
+  h: number = FRAME.tile.h,
+): string | null {
   const c = document.createElement('canvas')
-  c.width = FRAME.tile.w
-  c.height = FRAME.tile.h
+  c.width = w
+  c.height = h
   const ctx = c.getContext('2d')
   if (!ctx) return null
   ctx.drawImage(full, -tx, -ty)

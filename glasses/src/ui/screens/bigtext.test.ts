@@ -49,9 +49,7 @@ function limits(p: PageSpec, label: string): void {
   const all = [...p.containers, ...imgs]
   for (const [i, a] of all.entries())
     for (const b of all.slice(i + 1))
-      // тайлы кадра S11'-img под меню — намеренно (низ кадра чёрный, проверяет frame.test.ts)
-      if (!('frame' in a && a.frame) && !('frame' in b && b.frame))
-        expect(overlap(a, b), `${label} ${a.name}/${b.name}`).toBe(false)
+      expect(overlap(a, b), `${label} ${a.name}/${b.name}`).toBe(false)
   for (const i of imgs) {
     expect(i.w, label).toBeLessThanOrEqual(BIG_MAX.w)
     expect(i.h, label).toBeLessThanOrEqual(BIG_MAX.h)
@@ -113,25 +111,29 @@ describe('wrapWords', () => {
 })
 
 describe("experiment: S11' hire screen as one frame in 4 tiles (?s11=img)", () => {
-  it.each(['en', 'ru'] as const)('%s: 4 tiles 288x144 cut from 576x288, menu on top', (lang) => {
-    setBigTextSupport(true)
-    setLang(lang)
-    const s = preview('new_agent')
-    setLang(lang)
-    const p = hireImageScreen(s)
-    expect(p.images?.map((i) => [i.x, i.y, i.w, i.h])).toEqual([
-      [0, 0, 288, 144],
-      [288, 0, 288, 144],
-      [0, 144, 288, 144],
-      [288, 144, 288, 144],
-    ])
-    expect(p.images?.map((i) => i.tile)).toEqual(p.images?.map((i) => ({ x: i.x, y: i.y })))
-    expect(new Set(p.images?.map((i) => i.frame)).size).toBe(1)
-    expect(p.images?.[0]?.frame?.trial?.n).toBe('4')
-    expect(p.containers.map((c) => c.name)).toEqual(['sel', 'rest'])
-    expect(p.containers.every((c) => c.y >= 224)).toBe(true)
-    limits(p, 's11img')
-  })
+  it.each(['en', 'ru'] as const)(
+    '%s: 4 tiles cut from 576x288, none under the text menu',
+    (lang) => {
+      setBigTextSupport(true)
+      setLang(lang)
+      const s = preview('new_agent')
+      setLang(lang)
+      const p = hireImageScreen(s)
+      expect(p.images?.map((i) => [i.x, i.y, i.w, i.h])).toEqual([
+        [0, 0, 288, 144],
+        [288, 0, 288, 144],
+        // нижний ряд — до меню: картинка поверх текста прятала «Нанять» в симуляторе (замер 27.11)
+        [0, 144, 288, 80],
+        [288, 144, 288, 80],
+      ])
+      expect(p.images?.map((i) => i.tile)).toEqual(p.images?.map((i) => ({ x: i.x, y: i.y })))
+      expect(new Set(p.images?.map((i) => i.frame)).size).toBe(1)
+      expect(p.images?.[0]?.frame?.trial?.n).toBe('4')
+      expect(p.containers.map((c) => c.name)).toEqual(['sel', 'rest'])
+      expect(p.containers.every((c) => c.y >= 224)).toBe(true)
+      limits(p, 's11img')
+    },
+  )
 
   it('is off by default: the text version stays', () => {
     setBigTextSupport(true)

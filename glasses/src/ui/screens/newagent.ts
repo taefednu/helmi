@@ -3,7 +3,7 @@ import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import { config } from '../../config'
 import { bigTextSupported } from '../../lib/bigtext'
-import { FRAME, FRAME_CHAR, type FrameModel } from '../../lib/frame'
+import { FRAME, FRAME_BOTTOM, FRAME_CHAR, type FrameModel } from '../../lib/frame'
 import { fit, fitWords, graphemes } from '../../lib/budget'
 import { avatarOf, heroCharacter } from '../characters'
 import { CARD_LINE, wrapLines } from '../reply'
@@ -188,7 +188,9 @@ export function hireImageScreen(s: AppState): PageSpec {
       name: `frame${k}`,
       ...tile,
       w: FRAME.tile.w,
-      h: FRAME.tile.h,
+      // Нижние тайлы — только до меню (y < FRAME_BOTTOM): симулятор рисует картинки поверх текста, и
+      // тайл 288×144 закрывал меню «Нанять / Поправить / Отмена». Ниже FRAME_BOTTOM кадр всё равно чёрный.
+      h: Math.min(FRAME.tile.h, FRAME_BOTTOM - tile.y),
       frame,
       tile,
       tone: 'bright' as const,

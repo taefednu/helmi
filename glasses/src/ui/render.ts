@@ -102,7 +102,7 @@ export function createRenderer(
         const job = frames.get(f) ?? make()
         frames.set(f, job)
         const full = await job
-        tile = full ? frameTile(full, i.tile.x, i.tile.y) : null
+        tile = full ? frameTile(full, i.tile.x, i.tile.y, i.w, i.h) : null
       }
       const own = i.frame
         ? tile

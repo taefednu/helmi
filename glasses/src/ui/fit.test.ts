@@ -80,8 +80,7 @@ describe('pictures on every preview page', () => {
       const imgs = p.images ?? []
       const ids = [...p.containers.map((c) => c.id), ...imgs.map((i) => i.id)]
       const over = p.containers
-        // S11'-img: тайлы общего кадра лежат под меню найма намеренно, низ кадра (y >= 224) чёрный (frame.test.ts).
-        .filter((c) => c.content.trim() !== '' && imgs.some((i) => !i.frame && hit(c, i)))
+        .filter((c) => c.content.trim() !== '' && imgs.some((i) => hit(c, i)))
         .map((c) => `${name} ${c.name} under a picture`)
       return [
         ...(imgs.length > 4 ? [`${name}: ${imgs.length} images`] : []),
