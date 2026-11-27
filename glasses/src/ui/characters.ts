@@ -50,6 +50,28 @@ export function characterOf(tile: {
   return BY_ICON[tile.icon_key] ?? 'rookie'
 }
 
+/** Аватар агента из `persona.avatar`: герой — локальный персонаж; собранный — детали для PNG бэкенда + запасной rookie. */
+export interface Avatar {
+  character: CharacterKey
+  built?: Record<string, string | number>
+}
+
+export function avatarOf(
+  p:
+    | {
+        avatar: {
+          kind: 'hero' | 'built'
+          key?: string | null | undefined
+          parts?: Record<string, string | number> | undefined
+        }
+      }
+    | undefined,
+): Avatar {
+  if (p?.avatar.kind === 'built' && p.avatar.parts)
+    return { character: 'rookie', built: p.avatar.parts }
+  return { character: heroCharacter(p?.avatar.key ?? null) }
+}
+
 /** Персонаж для тоста найма: герой из `persona.avatar.key`, если он есть среди наших (характер ≠ rookie); иначе «Новенький». */
 export function heroCharacter(hero: string | null): CharacterKey {
   const k = CHARACTER_KEYS.find((c) => c === hero)

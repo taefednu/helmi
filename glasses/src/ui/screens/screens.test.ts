@@ -102,7 +102,7 @@ function stateOf(screen: Screen, queue: Card[], paused: boolean): AppState {
 
 /** Бюджеты по имени контейнера (графемы): строка + запас на служебные знаки шаблонов. */
 const LIMITS: Record<string, number> = {
-  hdr: BUDGET.header,
+  hdr: 48, // колонка 408 px: «ПЕРСОНАЖ · агент · время · 1/3»
   time: 5,
   t1: BUDGET.line,
   t2: BUDGET.line,
@@ -117,12 +117,20 @@ const LIMITS: Record<string, number> = {
   who3: BUDGET.line,
   who4: BUDGET.line,
   who5: BUDGET.line,
-  msg: 3 * BUDGET.line,
+  msg: 4 * BUDGET.line,
   reply: 3 * BUDGET.line,
   clock: 5,
   ftr: 60,
   hint: 40,
   acts: 40,
+  cname: 16,
+  sel: 24,
+  rest: 48,
+  note: 40,
+  trn: 40,
+  guess: 60,
+  lead: 3 * BUDGET.line,
+  body: 6 * BUDGET.line,
   main: BUDGET.screen,
   ask: BUDGET.screen,
   code: BUDGET.code * 2 + 2,
@@ -182,22 +190,21 @@ describe('screens', () => {
           )
         })
 
+  const by = (p: PageSpec, n: string) => p.containers.find((x) => x.name === n)?.content
+
   it('group card: the chat is named once, no «To: <same chat>»', () => {
     const c = mk(1, {
       from: 'Dev chat (group)',
+      incoming: 'ok?',
       actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'Dev chat', text: 'ok' }],
     })
-    const who = cardScreen(stateOf('card', [c], false), NOW).containers.find(
-      (x) => x.name === 'who',
-    )
-    expect(who?.content).toBe('Dev chat (group)')
+    expect(by(cardScreen(stateOf('card', [c], false), NOW), 'msg')).toBe('Dev chat (group): ok?')
   })
 
-  it('composite card: one reply line per action, no proposal line', () => {
+  it('composite card: one reply line per action, position in the header', () => {
     const p = cardScreen(stateOf('card', [composite], false), NOW)
-    const get = (n: string) => p.containers.find((c) => c.name === n)?.content
-    expect(get('reply')).toBe('reply: Yes, Thursday works\nevent: Pitch review')
-    expect(get('pos')).toBe('1 of 1')
+    expect(by(p, 'reply')).toBe('reply: Yes, Thursday works\nevent: Pitch review')
+    expect(by(p, 'hdr')).toBe('POSTMAN · Inbox · just now')
     expect(p.containers.some((c) => c.name === 'prop')).toBe(false)
   })
 
@@ -207,73 +214,74 @@ describe('screens', () => {
       created_at: new Date(NOW.getTime() - 125 * 60_000).toISOString(),
     })
     const p = cardScreen(stateOf('card', [c], false), NOW)
-    expect(p.containers.find((x) => x.name === 'hdr')?.content).toBe('Inbox · 2 hours ago')
-    expect(p.containers.find((x) => x.name === 'hint')?.content).toContain('Sending…')
+    expect(by(p, 'hdr')).toBe('Inbox · 2 hours ago')
+    expect(by(p, 'hint')).toContain('Sending…')
   })
 
-  it("S2': the agent's character 128×128 on the left, the text column to its right, one input, images <= 4", () => {
+  it('the header reads «CHARACTER · agent · age» and the position only with several cards', () => {
+    const one = cardScreen(stateOf('card', [mk(1)], false), NOW)
+    expect(by(one, 'hdr')).toBe('POSTMAN · Inbox · 1 minute ago')
+    const two = cardScreen(stateOf('card', [mk(1), mk(2)], false), NOW)
+    expect(by(two, 'hdr')).toBe('POSTMAN · Inbox · 1 minute ago · 1/2')
+    expect(by(one, 'cname')).toBe('Postman')
+  })
+
+  it("S2': character 128×128 at (12, 12), name under it, the whole column right of x=156, one input, images <= 4", () => {
     const p = cardScreen(stateOf('card', [mk(1)], false), NOW)
     expect(p.images).toEqual([
       {
         id: 7,
         name: 'char',
-        x: 4,
-        y: 32,
+        x: 12,
+        y: 12,
         w: 128,
         h: 128,
         character: { name: 'postman', frame: 'idle', size: 128 },
         tone: 'bright',
       },
     ])
-    const img = p.images?.[0]
-    for (const n of ['hdr', 'who', 'msg', 'reply'])
-      expect(p.containers.find((x) => x.name === n)?.x, n).toBeGreaterThanOrEqual(
-        (img?.x ?? 0) + (img?.w ?? 0),
-      )
     expect(p.containers.filter((x) => x.capture)).toHaveLength(1)
   })
 
-  it('who: sender; recipient only when it differs; photo mark', () => {
-    const who = (c: Card) =>
-      cardScreen(stateOf('card', [c], false), NOW).containers.find((x) => x.name === 'who')?.content
-    expect(who(mk(1))).toBe('Amal')
-    expect(who(mk(1, { from: 'Igor' }))).toBe('Igor · To: Amal')
-    expect(who(mk(1, { has_photo: true }))).toBe('Amal · photo')
-    expect(who(mk(1, { has_voice: true }))).toBe('Amal · voice')
+  it('who: sender; recipient only when it differs; photo mark (in the first line of the incoming)', () => {
+    const who = (c: Card) => by(cardScreen(stateOf('card', [c], false), NOW), 'msg') ?? ''
+    expect(who(mk(1))).toMatch(/^Amal: /)
+    expect(who(mk(1, { from: 'Igor' }))).toMatch(/^Igor · To: Amal: /)
+    expect(who(mk(1, { has_photo: true }))).toMatch(/^Amal · photo: /)
+    expect(who(mk(1, { has_voice: true }))).toMatch(/^Amal · voice: /)
     const cal = mk(1, {
       actions: [{ kind: 'cal.create_event', title: 'Sync', start: 'x', end: 'y' }],
     })
-    expect(who(cal)).toBe('Amal')
+    expect(who(cal)).toMatch(/^Amal: /)
   })
 
-  it('msg: incoming text whole when it fits, gist when the text is gone', () => {
-    const msg = (c: Card) =>
-      cardScreen(stateOf('card', [c], false), NOW).containers.find((x) => x.name === 'msg')?.content
-    expect(msg(mk(1, { incoming: 'Can we meet?\nThursday 3 pm' }))).toBe(
-      'Can we meet?\nThursday 3 pm',
-    )
-    expect(msg(mk(1))).toBe('Asks to meet')
+  it('msg: sender, then the incoming text whole when it fits, gist when the text is gone', () => {
+    const msg = (c: Card) => by(cardScreen(stateOf('card', [c], false), NOW), 'msg')
+    expect(msg(mk(1, { incoming: 'Can we meet?' }))).toBe('Amal: Can we meet?')
+    expect(msg(mk(1))).toBe('Amal: Asks to meet')
   })
 
-  it('msg: long incoming shows the start and «… N more lines», swipe reads on', () => {
+  it('msg: a long incoming is cut with «… N more lines»; «Show whole» reads it page by page', () => {
     const text = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join('\n')
     const c = mk(1, { incoming: text })
+    const compact = cardScreen(stateOf('card', [c], false), NOW)
+    expect(by(compact, 'msg')).toMatch(/… \d+ more lines$/)
     const at = (step: number) => {
       const st = {
         ...stateOf('card', [c], false),
         replyKey: replyKeyOf(c),
         replyPage: step,
+        full: true,
       }
       const p = cardScreen(st, NOW)
-      const get = (n: string) => p.containers.find((x) => x.name === n)?.content
-      return { msg: get('msg'), hint: get('hint') }
+      return { msg: by(p, 'msg'), hint: by(p, 'hint') }
     }
     expect(at(0).msg).toBe('line 1\nline 2\n… 8 more lines')
     expect(at(0).hint).toBe('Swipe — read on · 1/5')
     expect(at(1).msg).toBe('line 3\nline 4\n… 6 more lines')
     expect(at(3).msg).toBe('line 7\nline 8\n… 2 more lines')
     expect(at(4).msg).toBe('line 9\nline 10')
-    expect(at(4).hint).toBe('Swipe — choose · Tap — do it')
+    expect(at(4).hint).toBe('Tap — send · Double tap — back')
   })
 
   it('sending: recipient, exact text and the countdown in their own containers', () => {
@@ -374,7 +382,18 @@ describe('pseudo-locale xx (+40 %, [!!…!!]): nothing overflows its container',
    * +40 % не помещаются по построению. Это не ошибка кода, а предел сетки: ux-auditor смотрит их в ru
    * (там слова на ~20 % длиннее en), здесь не проверяем. Всё остальное — тело экранов — обязано влезать.
    */
-  const CHROME = new Set(['hdr', 'ftr', 'hint', 'acts', 'pos', 'time', 'clock'])
+  const CHROME = new Set([
+    'hdr',
+    'ftr',
+    'hint',
+    'acts',
+    'pos',
+    'time',
+    'clock',
+    'cname',
+    'sel',
+    'rest',
+  ])
   for (const screen of SCREENS)
     for (const qn of ['empty', 'one', 'seed'])
       it(`${screen} / ${qn}`, () => {

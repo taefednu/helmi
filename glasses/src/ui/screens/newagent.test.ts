@@ -39,67 +39,125 @@ describe.each(['ru', 'en'] as const)('S11 / S12 copy (%s)', (lang) => {
     expect(len(t.remembered.title('Я'.repeat(20)))).toBeLessThanOrEqual(BUDGET.line)
     expect(len(t.remembered.what('Я'.repeat(60)))).toBeLessThanOrEqual(BUDGET.line)
   })
-  it('hire menu follows glasses-ux-v3: ▶ Hire · Adjust · Cancel, and the «rest» phrase on phone', () => {
-    expect(t.newAgent.hireRow(0)).toBe(
-      lang === 'ru' ? '▶ Нанять   Поправить   Отмена' : '▶ Hire   Adjust   Cancel',
+  it('hire menu follows glasses-ux-v3: Hire · Adjust · Cancel, and the «rest» phrase on phone', () => {
+    expect(t.newAgent.hire).toEqual(
+      lang === 'ru' ? ['Нанять', 'Поправить', 'Отмена'] : ['Hire', 'Adjust', 'Cancel'],
     )
     if (lang === 'ru')
       expect(t.newAgent.rest).toEqual(['Остальное додумаю', 'Хочешь — уточни на телефоне'])
-    expect(t.newAgent.assumed).toBe(lang === 'ru' ? ' (предположил)' : ' (assumed)')
+  })
+  it('~ marks a guess; one dim footnote explains it', () => {
+    expect(t.newAgent.assumed).toBe(' ~')
+    expect(t.newAgent.assumedNote).toBe(
+      lang === 'ru' ? '~ додумал сам, поправишь на телефоне' : '~ my guess, fix it on the phone',
+    )
+  })
+  it('trial line: «recent messages», not «yesterday»; Russian plural', () => {
+    const line = (n: number) => t.newAgent.trial(n)
+    expect(line(4)).toBe(
+      lang === 'ru'
+        ? 'На последних сообщениях сделал бы это 4 раза'
+        : "On your recent messages I'd have done this 4 times",
+    )
+    if (lang === 'ru') {
+      expect(line(1)).toMatch(/1 раз$/)
+      expect(line(5)).toMatch(/5 раз$/)
+      expect(line(22)).toMatch(/22 раза$/)
+    } else expect(line(1)).toMatch(/1 time$/)
+    expect(line(4)).not.toMatch(/вчера|yesterday/i)
   })
 })
 
 describe('S11 «Понял так»', () => {
   const page = pageFor(s11(draft))
-  it('shows name, lead, three lines and the hint; one input container', () => {
+  const get = (p: PageSpec, n: string) => p.containers.find((c) => c.name === n)
+  it('no «Понял так:» line and no header; three lines, the menu, one input container', () => {
     sane(page)
-    expect(page.containers.find((c) => c.name === 'hdr')?.content).toBe(
-      copy.newAgent.header(draft.spec.name),
-    )
-    expect(page.containers.find((c) => c.name === 'lead')?.content).toBe(copy.newAgent.understood)
-    const body = page.containers.find((c) => c.name === 'body')?.content ?? ''
-    const flat = body.replace(/\n/g, ' ')
+    expect(page.containers.some((c) => c.name === 'hdr')).toBe(false)
+    expect(text(page)).not.toContain('Understood')
+    expect(text(page)).not.toContain('Понял так')
+    const flat = (get(page, 'body')?.content ?? '').replace(/\n/g, ' ')
     for (const k of ['where', 'does', 'calls'] as const) expect(flat).toContain(draft.understood[k])
-    expect(page.containers.find((c) => c.name === 'hint')?.content).toBe(copy.newAgent.hireRow(0))
+    expect(get(page, 'sel')?.content).toBe(copy.card.pick(copy.newAgent.hire[0] ?? ''))
+    expect(get(page, 'sel')?.borderWidth).toBe(1)
   })
-  it('marks only the row whose fields were assumed (scope → «where»)', () => {
-    const body = page.containers.find((c) => c.name === 'body')?.content ?? ''
+  it('the name of the hired agent sits under the picture, the layout is the S2 one', () => {
+    expect(get(page, 'cname')?.content).toBe(draft.spec.name)
+    expect(page.images?.[0]).toMatchObject({ x: 12, y: 12, w: 128, h: 128 })
+    for (const c of page.containers.filter((x) => x.name !== 'cname' && x.name !== 'guess'))
+      expect(c.x, c.name).toBeGreaterThanOrEqual(156)
+  })
+  it('the agent persona is shown: a hero by key, a built avatar via its parts, never the «?» rookie', () => {
+    const hero = pageFor(s11({ ...draft, persona: { avatar: { kind: 'hero', key: 'seller' } } }))
+    expect(hero.images?.[0]?.character?.name).toBe('seller')
+    expect(hero.images?.[0]?.built).toBeUndefined()
+    const parts = { head: 'round', top: 'cap' }
+    const built = pageFor(s11({ ...draft, persona: { avatar: { kind: 'built', parts } } }))
+    expect(built.images?.[0]?.built).toEqual(parts)
+    expect(built.images?.[0]).toMatchObject({ w: 128, h: 128, x: 12, y: 12 })
+    expect(
+      pageFor(s11({ ...draft, persona: { avatar: { kind: 'hero', key: 'seller' } } })).images?.[0]
+        ?.character?.name,
+    ).not.toBe('rookie')
+  })
+  it('marks only the row whose fields were assumed (scope → «where»); one footnote', () => {
+    const body = get(page, 'body')?.content ?? ''
     expect(body.replace(/\n/g, ' ').split(copy.newAgent.assumed)).toHaveLength(2)
     expect(
       body.replace(/\n/g, ' ').startsWith(draft.understood.where + copy.newAgent.assumed),
     ).toBe(true)
+    expect(get(page, 'guess')).toMatchObject({ content: copy.newAgent.assumedNote, brightness: 1 })
+    expect(get(pageFor(s11({ ...draft, assumed: [] })), 'guess')).toBeUndefined()
   })
   it('every assumed field marks its own row', () => {
     const all = pageFor(
       s11({ ...draft, assumed: ['scope', 'instruction', 'when_to_call'] as typeof draft.assumed }),
     )
-    const body = all.containers.find((c) => c.name === 'body')?.content ?? ''
+    const body = get(all, 'body')?.content ?? ''
     expect(body.replace(/\n/g, ' ').split(copy.newAgent.assumed)).toHaveLength(4)
     const none = pageFor(s11({ ...draft, assumed: [] }))
     expect(text(none)).not.toContain(copy.newAgent.assumed)
   })
-  it('stays inside the screen budget with the longest draft', () => {
-    const p = pageFor(s11({ ...longDraft, assumed: ['scope', 'instruction', 'when_to_call'] }))
-    sane(p)
-    expect(len(text(p))).toBeLessThanOrEqual(BUDGET.screen)
+  it('trial: an accent line from draft.trial.count; without trial there is no line', () => {
+    const t = pageFor(s11({ ...draft, trial: { count: 4 } }))
+    expect(get(t, 'lead')).toMatchObject({ content: copy.newAgent.trial(4), brightness: 4 })
+    expect(get(page, 'lead')).toBeUndefined()
+    expect(get(pageFor(s11({ ...draft, trial: { count: 0 } })), 'lead')?.content).toBe(
+      copy.newAgent.trial(0),
+    )
   })
-  it('every «Понял так» line fits 46 even when the backend sends 90 in one word', () => {
+  it('the text column stacks without overlapping the menu, even with trial and the longest draft', () => {
+    const p = pageFor(
+      s11({
+        ...longDraft,
+        assumed: ['scope', 'instruction', 'when_to_call'],
+        trial: { count: 12 },
+      }),
+    )
+    sane(p)
+    const sel = get(p, 'sel')
+    for (const n of ['body', 'lead']) {
+      const c = get(p, n)
+      expect((c?.y ?? 0) + (c?.h ?? 0), n).toBeLessThanOrEqual(sel?.y ?? 0)
+    }
+    expect(p.images?.length).toBeLessThanOrEqual(4)
+    expect(p.containers.length).toBeLessThanOrEqual(8)
+  })
+  it('every «Понял так» line fits the column (32) even when the backend sends 90 in one word', () => {
     const p = pageFor(s11({ ...longDraft, assumed: ['scope'] }))
-    const body = p.containers.find((c) => c.name === 'body')?.content ?? ''
-    for (const line of body.split('\n')) expect(len(line)).toBeLessThanOrEqual(46)
+    for (const line of (get(p, 'body')?.content ?? '').split('\n'))
+      expect(len(line)).toBeLessThanOrEqual(32)
   })
   const wordy = (n: number): string => Array.from({ length: n }, (_, i) => `слово${i}`).join(' ')
-  const bodyOf = (d: typeof draft): string =>
-    pageFor(s11(d)).containers.find((c) => c.name === 'body')?.content ?? ''
-  it('a row longer than 46 wraps at a word boundary instead of being cut with «…»', () => {
-    const where = 'Слежу за чатами из папки «Работа» и ещё за рабочими группами'
+  const bodyOf = (d: typeof draft): string => get(pageFor(s11(d)), 'body')?.content ?? ''
+  it('a row longer than 32 wraps at a word boundary instead of being cut with «…»', () => {
+    const where = 'Слежу за чатами из папки «Работа» и группами'
     const body = bodyOf({ ...draft, assumed: [], understood: { ...draft.understood, where } })
     expect(body.replace(/\n/g, ' ')).toContain(where)
     expect(body).not.toContain('…')
-    expect(body.split('\n').length).toBeGreaterThan(3)
-    for (const line of body.split('\n')) expect(len(line)).toBeLessThanOrEqual(46)
+    for (const line of body.split('\n')) expect(len(line)).toBeLessThanOrEqual(32)
   })
-  it('too long for two lines: cut at a word, «…», mark kept, at most 6 lines, none over 46', () => {
+  it('too long for two lines: cut at a word, «…», mark kept, at most 6 lines, none over 32', () => {
     const body = bodyOf({
       ...draft,
       assumed: ['scope'],
@@ -107,9 +165,8 @@ describe('S11 «Понял так»', () => {
     })
     const lines = body.split('\n')
     expect(lines.length).toBeLessThanOrEqual(6)
-    for (const l of lines) expect(len(l)).toBeLessThanOrEqual(46)
-    for (const w of body.replaceAll('…', ' ').split(/\s+/))
-      expect(w).toMatch(/^(слово\d+|\(assumed\)|\(предположил\))?$/)
+    for (const l of lines) expect(len(l)).toBeLessThanOrEqual(32)
+    for (const w of body.replaceAll('…', ' ').split(/\s+/)) expect(w).toMatch(/^(слово\d+|~)?$/)
     expect(lines[1]?.endsWith(copy.newAgent.assumed.trim())).toBe(true)
     expect(lines[1]).toContain('…')
   })
@@ -138,6 +195,17 @@ describe('S12 «Запомнил»', () => {
 })
 
 describe('toast «Агент создан»', () => {
+  it('the hired persona (built avatar parts) goes to the picture; the layout is the S2 one', () => {
+    const parts = { head: 'round' }
+    const p = pageFor({
+      ...initialState('idle'),
+      screen: 'created',
+      hired: { name: 'Клиенты', hero: null, built: parts },
+    })
+    expect(p.images?.[0]).toMatchObject({ x: 12, y: 12, w: 128, h: 128, built: parts })
+    for (const c of p.containers.filter((x) => x.name !== 'cname'))
+      expect(c.x).toBeGreaterThanOrEqual(156)
+  })
   it('has the title and the phone hint', () => {
     const p = pageFor({
       ...initialState('idle'),

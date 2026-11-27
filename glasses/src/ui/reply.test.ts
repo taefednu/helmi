@@ -6,6 +6,7 @@ import {
   showPage,
   wrapLines,
   replyPages,
+  replyShownPages,
   msgPages,
   readAt,
   readPages,
@@ -99,7 +100,7 @@ describe('msgPages / readAt', () => {
   it('reading steps: msg pages first, then the reply pages', () => {
     const c = card(lines(10), 'x'.repeat(300))
     const m = msgPages(c).length
-    const r = replyPages(c).length
+    const r = replyShownPages(c).length
     expect(readPages(c)).toBe(m + r - 1)
     expect(readAt(c, 0)).toEqual({ msg: 0, reply: 0 })
     expect(readAt(c, m - 1)).toEqual({ msg: m - 1, reply: 0 })

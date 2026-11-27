@@ -9,11 +9,13 @@ import {
   UNDO_RESERVE_MS,
 } from '../config'
 import { copy } from '../copy'
-import { SEND_LINES, msgPages, readAt, readPages, replyPages, replyShownPages } from '../ui/reply'
+import { SEND_LINES, readPages, replyPages, replyShownPages } from '../ui/reply'
 import { pageFor } from '../ui/screens'
 import {
   type AppState,
+  actsOf,
   currentCard,
+  fullOpen,
   initialState,
   peopleOf,
   reduce,
@@ -77,8 +79,10 @@ const withQueue = (n: number, base = initialState()): AppState =>
     }),
   ).s
 const open = (n: number): AppState => run(withQueue(n), g('tap')).s
-/** S2': свайп вниз сначала ведёт по меню действий (отправить → сказать иначе → позже), потом к следующей карточке. */
-const NEXT = [g('swipe_down'), g('swipe_down'), g('swipe_down')]
+/** S2' (решение 27.11): свайп вниз — следующая карточка. */
+const NEXT = [g('swipe_down')]
+/** Двойной тап открывает меню действий, два свайпа — «Позже», тап — выполнить: карточка уходит с решением skip. */
+const LATER = [g('double_tap'), g('swipe_down'), g('swipe_down'), g('tap')]
 const ids = (s: AppState): string[] => visibleCards(s).map((c) => c.id)
 
 describe('idle home', () => {
@@ -124,7 +128,7 @@ describe('initial and idle', () => {
     expect(run(initialState(), g('double_tap')).fx).toEqual([{ kind: 'shutdown' }])
   })
   it('skip then 2x at once on IDLE is not an exit; after the window it is', () => {
-    const skipped = run(withQueue(1), g('tap'), g('double_tap')).s
+    const skipped = run(withQueue(1), g('tap'), ...LATER).s
     expect(skipped.screen).toBe('idle')
     expect(run(skipped, g('double_tap')).fx).toEqual([])
     expect(run(skipped, tick(EXIT_GUARD_MS - 1), g('double_tap')).fx).toEqual([])
@@ -190,11 +194,11 @@ describe('card screen', () => {
     expect(run(s, g('tap')).fx).toEqual([])
     expect(run(s, g('long_press')).s.screen).toBe('card')
   })
-  it('double tap skips: effect, next card, last one goes to idle', () => {
-    const a = run(open(2), g('double_tap'))
+  it('menu «Later» skips: effect, next card, last one goes to idle', () => {
+    const a = run(open(2), ...LATER)
     expect(a.fx[0]).toEqual({ kind: 'decide', cardId: '1', decision: 'skip', version: 1 })
     expect(a.s.cardId).toBe('2')
-    const b = run(a.s, g('double_tap'))
+    const b = run(a.s, ...LATER)
     expect(b.s.screen).toBe('idle')
     expect(waitingCount(b.s)).toBe(0)
   })
@@ -476,6 +480,7 @@ describe('undo window (SENDING)', () => {
       open(1),
       upd({}),
       tick(APPROVE_GUARD_MS),
+      g('tap'), // длинный черновик: тап открывает «Показать целиком»
       ...reads,
       g('tap'),
       upd({ status: 'approved', undo_ms: 5000 }),
@@ -592,7 +597,7 @@ describe('decide and mic failures', () => {
     expect(back.cardId).toBe('1')
   })
   it('decide_failed after skip restores the skipped card', () => {
-    const s = run(open(2), g('double_tap')).s
+    const s = run(open(2), ...LATER).s
     const r = run(s, { kind: 'decide_failed', cardId: '1', decision: 'skip' }).s
     expect(r.queue.find((c) => c.id === '1')?.status).toBe('pending')
   })
@@ -660,7 +665,7 @@ describe('approve guard', () => {
     expect(approves(run(open(2), ...NEXT, g('tap')))).toBe(true)
   })
   it('after skip (2×) the next card is guarded', () => {
-    expect(approves(run(open(2), g('double_tap'), g('tap')))).toBe(false)
+    expect(approves(run(open(2), ...LATER, g('tap')))).toBe(false)
   })
 })
 
@@ -1163,8 +1168,10 @@ describe('long reply pages (F2-7)', () => {
     r.fx.some((f) => f.kind === 'decide' && f.decision === 'approve')
 
   it('has several pages', () => expect(last).toBeGreaterThan(1))
+  const full = (s: AppState): AppState => run(s, g('tap')).s // длинный черновик: тап открывает «Показать целиком»
   it('tap before the end turns the page and does not approve', () => {
-    let s = withLong()
+    expect(approves(run(withLong(), g('tap')))).toBe(false)
+    let s = full(withLong())
     for (let i = 0; i < last; i++) {
       const r = run(s, g('tap'))
       expect(approves(r)).toBe(false)
@@ -1173,8 +1180,8 @@ describe('long reply pages (F2-7)', () => {
     }
     expect(approves(run(s, g('tap')))).toBe(true)
   })
-  it('swipe moves pages, then falls through to the next/previous card', () => {
-    let s = withLong()
+  it('in «Show whole» swipe moves pages and stays on the card; double tap leaves it, swipe goes on', () => {
+    let s = full(withLong())
     s = run(s, g('swipe_down')).s
     expect(page(s)).toBe(1)
     expect(s.cardId).toBe('1')
@@ -1183,10 +1190,11 @@ describe('long reply pages (F2-7)', () => {
     expect(run(s, g('swipe_up')).s.cardId).toBe('1')
     const end = run(s, ...Array.from({ length: last }, () => g('swipe_down'))).s
     expect(page(end)).toBe(last)
-    expect(run(end, ...NEXT).s.cardId).toBe('2')
+    expect(run(end, ...NEXT).s.cardId).toBe('1')
+    expect(run(end, g('double_tap'), ...NEXT).s.cardId).toBe('2')
   })
   it('a new version of the card starts from page 0', () => {
-    const s = run(withLong(), g('swipe_down')).s
+    const s = run(full(withLong()), g('swipe_down')).s
     const u = run(
       s,
       srv({ type: 'card.update', payload: card('1', { preview: longText, version: 2 }) }),
@@ -1210,25 +1218,28 @@ describe('long incoming pages before the reply (F2-8)', () => {
   const approves = (r: { fx: Effect[] }): boolean =>
     r.fx.some((f) => f.kind === 'decide' && f.decision === 'approve')
 
-  it('tap reads the incoming to the end first, then approves', () => {
-    let s = open()
-    const steps = msgPages(card('1', { incoming })).length - 1
-    for (let i = 0; i < steps; i++) {
-      const r = run(s, g('tap'))
-      expect(approves(r)).toBe(false)
-      s = r.s
-    }
+  it('a cut incoming does not hold the tap (the draft is what is sent); «Show whole» is in the menu', () => {
+    const s = open()
     expect(approves(run(s, g('tap')))).toBe(true)
+    expect(actsOf(s, card('1', { incoming }))).toContain('whole')
   })
 
-  it('hello without incoming mid-reading resets to page 0: the reply is shown before approve', () => {
-    let s = open()
-    for (let i = 0; i < 3; i++) s = run(s, g('tap')).s
+  it('«Show whole» reads the incoming page by page; hello without incoming resets to page 0', () => {
+    let s = run(
+      open(),
+      g('double_tap'),
+      g('swipe_down'),
+      g('swipe_down'),
+      g('swipe_down'),
+      g('tap'),
+    ).s
+    expect(fullOpen(s)).toBe(true)
+    for (let i = 0; i < 3; i++) s = run(s, g('swipe_down')).s
     expect(replyPageOf(s)).toBe(3)
     const bare = card('1')
     s = run(s, srv({ type: 'hello', payload: { ...HELLO, status: status(), queue: [bare] } })).s
     expect(replyPageOf(s)).toBe(0)
-    expect(readAt(bare, replyPageOf(s)).reply).toBeLessThan(replyPages(bare).length)
+    expect(fullOpen(s)).toBe(false)
   })
 })
 
@@ -1266,7 +1277,8 @@ describe('Inbox by people (F2-9, S4)', () => {
     const a = run(people(), g('tap'))
     expect(a.s).toMatchObject({ screen: 'card', person: 'Amal' })
     expect(ids(a.s)).toEqual(['1', '3'])
-    const b = run(a.s, g('double_tap'))
+    // двойной тап теперь открывает меню действий; «Назад» — его последний пункт
+    const b = run(a.s, g('double_tap'), g('swipe_down'), g('swipe_down'), g('swipe_down'), g('tap'))
     expect(b.s).toMatchObject({ screen: 'people', person: null })
     expect(b.fx.some((e) => e.kind === 'decide')).toBe(false) // back, not «skip»
     expect(run(people(), g('swipe_down'), g('tap')).s.person).toBe('Client X')

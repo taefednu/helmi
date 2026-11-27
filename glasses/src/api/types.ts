@@ -60,6 +60,7 @@ export const Card = z.object({
   translation: z.string().optional(),
   reply_translation: z.string().optional(),
   thread_lang: z.string().optional(), // код языка переписки (ru/en/uz/…): подпись «Перевод с …»
+  long: z.boolean().optional(), // черновик не влезает в 3 строки колонки: тап открывает «Показать целиком» (бэкенд)
 })
 
 export const ItemState = z.enum(['needs_you', 'working', 'waiting', 'done', 'failed'])
@@ -169,10 +170,20 @@ export const AgentDraft = z.object({
   persona: z
     .object({
       avatar: z
-        .object({ kind: z.enum(['hero', 'built']), key: z.string().nullish() })
+        .object({
+          kind: z.enum(['hero', 'built']),
+          key: z.string().nullish(),
+          // built: детали сборного аватара; очки отдают их бэкенду как есть (GET /api/characters/built.png)
+          parts: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+        })
         .passthrough(),
       temper: z.string().optional(),
     })
+    .passthrough()
+    .optional(),
+  // Пробный прогон по последним сообщениям (не «вчера»): сколько раз агент сработал бы.
+  trial: z
+    .object({ count: z.number().int().min(0) })
     .passthrough()
     .optional(),
 })

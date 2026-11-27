@@ -67,14 +67,14 @@ describe('gate B UX', () => {
     }
   })
 
-  it("S2': with the actions menu swipe means «choose», so the hint is the same on the last card and not", () => {
+  it("S2': no hint line on the card (swipe = next card, double tap = menu): the same on the last card and not", () => {
     const two = [card, { ...card, id: 'c2' }]
     for (const [cards, at] of [
       [[card], 0],
       [two, 1],
       [two, 0],
     ] as const)
-      expect(hintOf([...cards], at)).toBe(copy.card.hintAct)
+      expect(hintOf([...cards], at)).toBeUndefined()
   })
 
   it('S20 pairing: the code is its own bright container with blank lines around, one input', () => {

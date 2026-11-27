@@ -80,7 +80,8 @@ describe('F33 translation on S2', () => {
     let s = stateOf(c)
     const steps = readPages(c)
     expect(steps).toBeGreaterThan(2)
-    for (let i = 0; i < steps - 1; i++) {
+    // первый тап открывает «Показать целиком», остальные листают; на последней странице тап отправляет
+    for (let i = 0; i < steps; i++) {
       const r = tap(s)
       expect(r.effects.some((f) => f.kind === 'decide')).toBe(false)
       expect(r.state.screen).toBe('card')

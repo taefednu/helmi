@@ -78,6 +78,17 @@ const en = {
     hint: 'Tap — open · Hold — tell the agent',
     moreHint: 'Tap — open · Double tap — back',
   },
+  /** Имена персонажей (glossary.md «Персонажи»): подпись под картинкой и шапка карточки. */
+  characters: {
+    postman: 'Postman',
+    negotiator: 'Negotiator',
+    seller: 'Seller',
+    owl: 'Digest Owl',
+    scout: 'Scout',
+    rookie: 'Rookie',
+    secretary: 'Secretary',
+    archivist: 'Archivist',
+  },
   card: {
     meta: (pos: number, total: number, from: string, age: string): string =>
       metaLine(pos, total, '', from, age),
@@ -106,18 +117,36 @@ const en = {
       from: (lang: string): string =>
         `Translated from ${(LANG_EN as Record<string, string>)[lang] ?? 'another language'}:`,
       forYou: 'Translation for you:',
+      /** S2' (v3): тусклая сноска под входящим (в нём уже перевод) и перевод черновика под ответом. */
+      note: (lang: string): string =>
+        `translated from ${(LANG_EN as Record<string, string>)[lang] ?? 'another language'}`,
+      draft: (text: string): string => `= ${text}`,
     },
     /** Последняя видимая строка длинного входящего. */
     moreLines: (n: number): string => `… ${n} more ${n === 1 ? 'line' : 'lines'}`,
     hint: 'Tap — send · Swipe — next',
     /** Последняя карточка очереди: свайпать некуда. */
     hintLast: 'Tap — send',
-    /** S2': меню действий под текстом; выбранный пункт отмечен ▶, «Send» — «Do it» у карточки без отправки (календарь). */
-    actRow: (at: number | null, send: boolean): string =>
-      [send ? 'Send' : 'Do it', 'Say it differently', 'Later']
-        .map((l, k) => (k === at ? `▶ ${l}` : l))
-        .join('   '),
-    hintAct: 'Swipe — choose · Tap — do it',
+    /** S2' (v3): шапка «ПЕРСОНАЖ · агент · время» и позиция в очереди («1/3», у единственной карточки пусто). */
+    heroHeader: (hero: string, agent: string, age: string, pos: string): string =>
+      [`${hero.toUpperCase()} · ${agent} · ${age}`, pos].filter(Boolean).join(' · '),
+    posShort: (pos: number, total: number): string => (total > 1 ? `${pos}/${total}` : ''),
+    /** Черновик ответа акцентом; календарь и составные карточки показывают текст как есть. */
+    reply: (text: string): string => `I'd reply: «${text}»`,
+    /** S2' (v3): меню действий. Выбранный пункт в рамке отмечен ▶, остальные тусклые. */
+    act: {
+      send: 'Send',
+      do: 'Do it',
+      edit: 'Say it differently',
+      later: 'Later',
+      whole: 'Show whole',
+      back: 'Back',
+    },
+    pick: (label: string): string => `▶ ${label}`,
+    /** Зазор между тусклыми пунктами меню. */
+    gap: '   ',
+    /** Показать целиком: листание полного текста, тап на последней странице отправляет. */
+    hintFull: 'Tap — send · Double tap — back',
     hintDoLast: 'Tap — do',
     /** Подсказки длинного ответа и карточки без отправки (календарь). */
     hintMore: (page: number, total: number): string => `Swipe — read on · ${page}/${total}`,
@@ -291,9 +320,12 @@ const en = {
   newAgent: {
     /** Шапка: имя режется так, чтобы вся строка влезла в BUDGET.header, закрывающая кавычка на месте. */
     header: (name: string): string => `New agent · “${fit(name, BUDGET.header - 16)}”`,
-    understood: 'Understood it like this:',
-    /** Пометка у строки, которую бэкенд додумал сам. */
-    assumed: ' (assumed)',
+    /** Пометка в конце строки, которую бэкенд додумал сам, и одна сноска про неё под списком. */
+    assumed: ' ~',
+    assumedNote: '~ my guess, fix it on the phone',
+    /** Пробный прогон по последним сообщениям (не «вчера»: считается не за вчера). */
+    trial: (n: number): string =>
+      `On your recent messages I'd have done this ${n} ${n === 1 ? 'time' : 'times'}`,
     createdHint: 'Set it up in detail on the phone',
     /** S11': вопросы анкеты — варианты списком, затем «пропустить» и «хватит, делай». */
     pick: (selected: boolean, label: string): string => `${selected ? '▶ ' : '   '}${label}`,
@@ -304,8 +336,7 @@ const en = {
     rest: ['I will fill in the rest', 'Want to refine it? Use the phone'],
     restHint: 'Tap — go on',
     /** Меню найма под «Понял так». */
-    hireRow: (at: number): string =>
-      ['Hire', 'Adjust', 'Cancel'].map((l, k) => (k === at ? `▶ ${l}` : l)).join('   '),
+    hire: ['Hire', 'Adjust', 'Cancel'],
     /** Тост после найма: персонаж и строка. */
     hired: (name: string): string => `“${fit(name, BUDGET.from)}” joined the team`,
   },
@@ -395,6 +426,16 @@ const ru: Copy = {
     hint: 'Тап — открыть · Удерживай — сказать',
     moreHint: 'Тап — открыть · Двойной тап — назад',
   },
+  characters: {
+    postman: 'Почтальон',
+    negotiator: 'Переговорщик',
+    seller: 'Продажник',
+    owl: 'Сводчик',
+    scout: 'Разведчик',
+    rookie: 'Новенький',
+    secretary: 'Секретарь',
+    archivist: 'Архивариус',
+  },
   card: {
     meta: (pos, total, from, age) => metaLine(pos, total, '', from, age),
     metaTo: (pos, total, chat, age) => metaLine(pos, total, 'Кому: ', chat, age),
@@ -415,15 +456,26 @@ const ru: Copy = {
     translated: {
       from: (lang) => `Перевод с ${(LANG_RU as Record<string, string>)[lang] ?? 'другого языка'}:`,
       forYou: 'Перевод для тебя:',
+      note: (lang) => `перевод с ${(LANG_RU as Record<string, string>)[lang] ?? 'другого языка'}`,
+      draft: en.card.translated.draft,
     },
     moreLines: (n) => `… ещё ${n} ${plural(n, 'строка', 'строки', 'строк')}`,
     hint: 'Тап — отправить · Свайп — дальше',
     hintLast: 'Тап — отправить',
-    actRow: (at, send) =>
-      [send ? 'Отправить' : 'Сделать', 'Сказать иначе', 'Позже']
-        .map((l, k) => (k === at ? `▶ ${l}` : l))
-        .join('   '),
-    hintAct: 'Свайп — выбрать · Тап — выполнить',
+    heroHeader: en.card.heroHeader,
+    posShort: en.card.posShort,
+    reply: (text) => `Отвечу: «${text}»`,
+    act: {
+      send: 'Отправить',
+      do: 'Сделать',
+      edit: 'Сказать иначе',
+      later: 'Позже',
+      whole: 'Показать целиком',
+      back: 'Назад',
+    },
+    pick: en.card.pick,
+    gap: en.card.gap,
+    hintFull: 'Тап — отправить · Двойной тап — назад',
     hintDoLast: 'Тап — сделать',
     hintMore: (page, total) => `Свайп — дочитать · ${page}/${total}`,
     hintDo: 'Тап — сделать · Свайп — дальше',
@@ -555,8 +607,9 @@ const ru: Copy = {
   },
   newAgent: {
     header: (name) => `Новый агент · «${fit(name, BUDGET.header - 16)}»`,
-    understood: 'Понял так:',
-    assumed: ' (предположил)',
+    assumed: ' ~',
+    assumedNote: '~ додумал сам, поправишь на телефоне',
+    trial: (n) => `На последних сообщениях сделал бы это ${n} ${plural(n, 'раз', 'раза', 'раз')}`,
     createdHint: 'Настроить подробно — в телефоне',
     pick: (selected, label) => `${selected ? '▶ ' : '   '}${label}`,
     skip: 'Пропустить',
@@ -564,8 +617,7 @@ const ru: Copy = {
     askHint: 'Свайп — выбрать · Тап — ответить',
     rest: ['Остальное додумаю', 'Хочешь — уточни на телефоне'],
     restHint: 'Тап — дальше',
-    hireRow: (at) =>
-      ['Нанять', 'Поправить', 'Отмена'].map((l, k) => (k === at ? `▶ ${l}` : l)).join('   '),
+    hire: ['Нанять', 'Поправить', 'Отмена'],
     hired: (name) => `«${fit(name, BUDGET.from)}» в команде`,
   },
   handoff: {

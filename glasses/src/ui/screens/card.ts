@@ -1,19 +1,31 @@
-import type { Card } from '../../api/types'
 import { copy } from '../../copy'
 import { now as clockNow } from '../../lib/clock'
 import {
   actOf,
+  actsOf,
   currentCard,
+  fullOpen,
   hasActs,
-  replyDone,
+  menuOpen,
   replyPageOf,
   visibleCards,
+  type Act,
   type AppState,
 } from '../../state/machine'
 import { characterOf } from '../characters'
-import { msgPages, readAt, readPages, renderText, replyShownPages, showCardPage } from '../reply'
+import {
+  cardView,
+  msgPages,
+  readAt,
+  readPages,
+  recipientOf,
+  renderText,
+  replyShownPages,
+  showCardPage,
+  whoOf,
+} from '../reply'
 import { nameOf } from './agent'
-import type { PageSpec } from './page'
+import { COL, heroImage, heroLabel, menuRow, type ContainerSpec, type PageSpec } from './page'
 
 function age(createdAt: string, now: Date): string {
   const t = Date.parse(createdAt)
@@ -25,37 +37,102 @@ function age(createdAt: string, now: Date): string {
   return copy.card.age.day(Math.floor(min / 1440))
 }
 
-/** Получатель: чат первого действия tg.send_*; без него (календарь) null. */
-export function recipientOf(c: Card): string | null {
-  for (const a of c.actions)
-    if (a.kind === 'tg.send_message' || a.kind === 'tg.send_link') return a.chat_title
-  return null
-}
+export { recipientOf }
 
 /** Полный текст, который уйдёт (не обрезается: spec-v2 §0.3). */
 export const cardPreview = renderText
 
 type Held = keyof typeof copy.card.held
 
-/** Строка `who`: отправитель, получатель (если другой) и пометка фото. */
-const whoLine = (c: Card): string =>
-  copy.card.who(c.from, recipientOf(c), c.has_photo === true, c.has_voice === true)
+/** Строка шрифта ≈ 27 px: контейнер на n строк = 27 n + 3 (при padding 4 в 30-px или 3 строках в 84-px симулятор рисует полосу прокрутки). */
+const rows = (text: string): number => Math.max(1, text.split('\n').length)
+const heightOf = (text: string): number => 27 * rows(text) + 3
+
+/** Подпись пункта меню действий. «Отправить» у карточки без отправки (календарь) — «Сделать». */
+const actLabel = (a: Act, send: boolean): string =>
+  a === 'send' ? (send ? copy.card.act.send : copy.card.act.do) : copy.card.act[a]
+
+/** Персонаж и имя агента карточки: у своих агентов — их иконка, Входящие — Почтальон. */
+function heroOf(s: AppState) {
+  const agent = s.agentId ?? 'inbox'
+  const tile = s.agents.find((a) => a.id === agent) ?? { id: agent, icon_key: 'generic' as const }
+  return characterOf(tile)
+}
 
 /**
- * S2 (glasses-ux-v2): icon, hdr, pos, who, msg, reply, hint. Строки `prop` нет: у составной карточки
- * глаголы стоят в строках ответа («reply: …»), у календарной — в подсказке «Tap — do».
- * Чтение идёт шагами: сначала листается `msg`, потом `reply`; тап отправляет после последнего.
+ * S2' (glasses-ux-v3 §1): персонаж 128×128 в x=12, y=12 с именем под ним; справа шапка «ПЕРСОНАЖ · агент · время»,
+ * входящее (ярко) и тусклая сноска о переводе, черновик (акцент) и тусклый «= перевод»; внизу меню действий
+ * с рамкой на выбранном. Высоты блоков по числу строк: пустых промежутков нет. Тап = главное действие,
+ * двойной тап открывает меню (state/machine.ts actCard).
+ */
+function actScreen(s: AppState, now: Date): PageSpec {
+  const card = currentCard(s)
+  const v = card
+    ? cardView(card)
+    : { msg: '', note: '', reply: '', trn: '', long: false, cut: false }
+  const own = s.agentId !== null && s.agentId !== 'inbox'
+  const hero = heroOf(s)
+  const acts = card ? actsOf(s, card) : []
+  const labels = acts.map((a) => actLabel(a, card ? recipientOf(card) !== null : true))
+  const at = menuOpen(s) ? actOf(s) : 0
+  const box = { ...COL, padding: 1, capture: false } as const
+  const blocks: [string, string, number][] = [
+    ['msg', v.msg, 3],
+    ['note', v.note, 1],
+    ['reply', v.reply, 4],
+    ['trn', v.trn, 1],
+  ]
+  let y = 36
+  const stack: ContainerSpec[] = blocks
+    .filter(([, text]) => text !== '')
+    .map(([name, content, brightness], k) => {
+      const c = { ...box, id: 2 + k, name, y, h: heightOf(content), content, brightness }
+      y += c.h
+      return c
+    })
+  return {
+    menu: true,
+    images: [heroImage(hero)],
+    containers: [
+      {
+        ...box,
+        id: 1,
+        name: 'hdr',
+        y: 6,
+        h: 30,
+        content: card
+          ? copy.card.heroHeader(
+              copy.characters[hero],
+              own ? nameOf(s) : copy.card.title,
+              age(card.created_at, now),
+              copy.card.posShort(s.index + 1, visibleCards(s).length),
+            )
+          : '',
+        brightness: 2,
+      },
+      ...stack,
+      heroLabel(copy.characters[hero]),
+      ...menuRow(labels, at),
+    ],
+  }
+}
+
+/**
+ * Карточка без меню действий и «Показать целиком»: постраничное чтение (входящее, потом ответ) со строкой
+ * подсказки внизу. Так выглядят карточка дела, «пока был на паузе», несинхронная и уже не ждущая тапа,
+ * а у обычной карточки — «Показать целиком».
  */
 export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
   const card = currentCard(s)
+  if (card && hasActs(s) && !fullOpen(s)) return actScreen(s, now)
   const pages = card ? replyShownPages(card) : ['']
   const total = card ? readPages(card) : 1
   const at = card ? readAt(card, replyPageOf(s)) : { msg: 0, reply: 0 }
-  // Карточка дела (тап по S7): шапка агента, без «n из m» и без «Свайп — дальше».
+  // Карточка дела (тап по S7): шапка агента, без «n из m».
   const errand = s.errandItem !== null
-  // Карточка кастомного агента (тап по плитке): в шапке его иконка и имя, Входящие без изменений.
+  // Карточка кастомного агента (тап по плитке): в шапке его имя, Входящие без изменений.
   const own = errand || (s.agentId !== null && s.agentId !== 'inbox')
-  // S15 «Пауза снята»: фраза (3), вопрос ▶ в рамке (4), две подсказки (1); без `who` и без листания.
+  // S15 «Пауза снята»: фраза (3), вопрос (4), две подсказки (1); без `who` и без листания.
   const catchUp = card?.source === 'catch_up' && !errand
   // Последняя карточка очереди: «Свайп — дальше» некуда вести.
   const lastCard = s.index + 1 >= visibleCards(s).length
@@ -66,7 +143,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
       : at.msg + at.reply < total - 1
         ? copy.card.hintMore(at.msg + at.reply + 1, total)
         : hasActs(s)
-          ? copy.card.hintAct
+          ? copy.card.hintFull
           : errand
             ? copy.card.hintErrand
             : card && recipientOf(card) === null
@@ -76,34 +153,17 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
               : lastCard
                 ? copy.card.hintLast
                 : copy.card.hint
-  // Строка шрифта ≈ 27 px: при padding 4 в 30-px (или 3 строки в 84-px) контейнере симулятор рисует полосу прокрутки.
-  const box = { padding: 1, capture: false } as const
-  // Колонка текста правее персонажа 128×128 (S2'); раскладка постоянна для любой страницы и любого пункта меню:
-  // смена текста/выбора — только textContainerUpgrade, картинка не пересылается (F31-4).
-  const col = { x: 140, w: 436 } as const
-  const agent = s.agentId ?? 'inbox'
-  const tile = s.agents.find((a) => a.id === agent) ?? { id: agent, icon_key: 'generic' }
+  const box = { ...COL, padding: 1, capture: false } as const
+  const hero = heroOf(s)
   return {
     menu: !errand,
-    images: [
-      {
-        id: 7,
-        name: 'char',
-        x: 4,
-        y: 32,
-        w: 128,
-        h: 128,
-        character: { name: characterOf(tile), frame: 'idle', size: 128 },
-        tone: 'bright',
-      },
-    ],
+    images: [heroImage(hero)],
     containers: [
       {
         ...box,
-        ...col,
         id: 1,
         name: 'hdr',
-        y: 0,
+        y: 6,
         w: 304,
         h: 30,
         content: card ? (own ? nameOf(s) : copy.card.header(age(card.created_at, now))) : '',
@@ -113,65 +173,48 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         ...box,
         id: 2,
         name: 'pos',
-        x: 448,
-        y: 0,
-        w: 128,
+        x: 464,
+        y: 6,
+        w: 100,
         h: 30,
         content: card && !errand ? copy.card.pos(s.index + 1, visibleCards(s).length) : '',
         brightness: 1,
       },
       {
         ...box,
-        ...col,
         id: 3,
         name: 'who',
-        y: 30,
+        y: 36,
         h: 30,
-        content: card && !catchUp ? whoLine(card) : '',
+        content: card && !catchUp ? whoOf(card) : '',
         brightness: 4,
       },
       {
         ...box,
-        ...col,
         id: 4,
         name: 'msg',
-        y: 60,
+        y: 66,
         h: 84,
         content: catchUp ? (card?.gist ?? '') : card ? (msgPages(card)[at.msg] ?? '') : '',
         brightness: 3,
       },
       {
         ...box,
-        ...col,
         id: 5,
         name: 'reply',
-        y: 144,
+        y: 150,
         h: 84,
         content: catchUp ? copy.card.catchUp.act : showCardPage(pages[at.reply] ?? ''),
         brightness: 4,
       },
-      {
-        ...box,
-        id: 8,
-        name: 'acts',
-        x: 0,
-        y: 228,
-        w: 576,
-        h: 30,
-        // ▶ — только когда ответ прочитан до конца: до этого тап листает, а не действует.
-        content:
-          card && hasActs(s)
-            ? copy.card.actRow(replyDone(s) ? actOf(s) : null, recipientOf(card) !== null)
-            : '',
-        brightness: 4,
-      },
+      heroLabel(copy.characters[hero]),
       {
         ...box,
         id: 6,
         name: 'hint',
-        x: 0,
-        y: 258,
-        w: 576,
+        x: COL.x,
+        y: 240,
+        w: COL.w,
         h: 30,
         content: hint,
         capture: true,

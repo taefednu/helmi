@@ -1,11 +1,11 @@
 import type { Action, Card } from '../api/types'
 import { copy } from '../copy'
-import { graphemes, renderable } from '../lib/budget'
+import { fit, graphemes, renderable } from '../lib/budget'
 
 /** Символов в строке `prev` (ширина 576 px, шрифт не моноширинный: запас) и строк на странице (высота 104 px). */
 export const REPLY_LINE = 46
-/** Символов в строке колонки справа от персонажа на S2' (436 px: 46 · 436 / 576, с запасом). Замера на симуляторе нет. */
-export const CARD_LINE = 34
+/** Символов в строке колонки справа от персонажа на S2' (408 px: 46 · 408 / 576, с запасом). Замера на симуляторе нет. */
+export const CARD_LINE = 32
 export const REPLY_LINES = 3
 /** Строк входящего на странице `msg` (576×84 px): замер по скриншоту, S2-incoming-long.png. */
 export const MSG_LINES = 3
@@ -125,4 +125,57 @@ export const readPages = (c: Card): number =>
 export function readAt(c: Card, step: number): { msg: number; reply: number } {
   const last = msgPages(c).length - 1
   return { msg: Math.min(step, last), reply: Math.max(0, step - last) }
+}
+
+/** Получатель: чат первого действия tg.send_*; без него (календарь) null. */
+export function recipientOf(c: Card): string | null {
+  for (const a of c.actions)
+    if (a.kind === 'tg.send_message' || a.kind === 'tg.send_link') return a.chat_title
+  return null
+}
+
+/** Строка `who`: отправитель, получатель (если другой) и пометка фото/голоса. */
+export const whoOf = (c: Card): string =>
+  copy.card.who(c.from, recipientOf(c), c.has_photo === true, c.has_voice === true)
+
+/** Строк колонки S2' между шапкой и меню: 7 × ≈ 27 px. Делятся между входящим, сноской, ответом и переводом. */
+export const COLUMN_LINES = 7
+
+export interface CardView {
+  /** Входящее с отправителем: «Dilshod: …» (перевод, если он есть), урезано под бюджет колонки. */
+  msg: string
+  /** Тусклая сноска «translated from Uzbek»; нет перевода — пусто. */
+  note: string
+  /** Черновик (≤ 3 строк колонки), у длинного — с «…» в конце. */
+  reply: string
+  /** Тусклый перевод черновика «= …» одной строкой; нет — пусто. */
+  trn: string
+  /** Черновик не влез в 3 строки (или бэкенд так сказал): тап открывает «Показать целиком», а не отправляет. */
+  long: boolean
+  /** Входящее урезано: полный текст — в «Показать целиком». */
+  cut: boolean
+}
+
+const lines = (text: string): string[] => wrapLines(text, CARD_LINE).map((l) => l.trimEnd())
+
+/** Что видно на S2' без листания (glasses-ux-v3 §2): всё помещается в COLUMN_LINES строк. */
+export function cardView(c: Card): CardView {
+  const body = renderText(c)
+  const draft = lines(
+    recipientOf(c) !== null && c.actions.length < 2 ? copy.card.reply(body) : body,
+  )
+  const long = c.long === true || draft.length > REPLY_LINES
+  const replyLines = draft.slice(0, REPLY_LINES)
+  if (long) replyLines[replyLines.length - 1] += '…'
+  const tr = c.reply_translation ? renderable(c.reply_translation).replace(/\s+/g, ' ') : ''
+  const trn = tr ? copy.card.translated.draft(fit(tr, CARD_LINE - 2)) : ''
+  const note = c.translation ? copy.card.translated.note(c.thread_lang ?? '') : ''
+  const incoming = renderable(c.translation ?? (c.incoming || c.gist))
+  const msgAll = lines(`${whoOf(c)}: ${incoming}`)
+  const cap = Math.max(2, COLUMN_LINES - (note ? 1 : 0) - replyLines.length - (trn ? 1 : 0))
+  const cut = msgAll.length > cap
+  const msg = cut
+    ? [...msgAll.slice(0, cap - 1), copy.card.moreLines(msgAll.length - cap + 1)]
+    : msgAll
+  return { msg: msg.join('\n'), note, reply: replyLines.join('\n'), trn, long, cut }
 }

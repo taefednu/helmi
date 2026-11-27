@@ -16,7 +16,12 @@ const SAMPLES: Record<string, unknown[]> = {
   'idle.footer': [99, true, false],
   'card.meta': [9, 9, 'Alina', '59 minutes ago'],
   'card.hintMore': [2, 3],
-  'card.actRow': [0, true],
+  'card.heroHeader': ['Negotiator', 'Errands', '59 minutes ago', '12/12'],
+  'card.posShort': [9, 9],
+  'card.reply': ['Yes, Thursday at 3 pm works'],
+  'card.pick': ['Say it differently'],
+  'card.translated.note': ['uz'],
+  'card.translated.draft': ['Thanks, I will wait'],
   'card.metaTo': [9, 9, 'Alina', '59 minutes ago'],
   'card.proposal': ['Reply'],
   'card.header': ['59 minutes ago'],
@@ -60,7 +65,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'agent.prompter.hint': [false],
   'newAgent.header': ['Clients'],
   'newAgent.pick': [true, 'Only urgent ones'],
-  'newAgent.hireRow': [0],
+  'newAgent.trial': [12],
   'newAgent.hired': ['Clients'],
   'remembered.title': ['Clients'],
   'remembered.what': ['Write dry, no apologies'],
@@ -98,7 +103,7 @@ const FORBIDDEN: [string, RegExp][] = [
 ]
 
 /** Шрифт очков: латиница, кириллица, цифры, пунктуация, пробелы и знаки, проверенные в симуляторе. */
-const RENDERED = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\p{Z}+●○◐■□▶▷▲▼◀★☆━─│№▁▂▃▅▆]$/u
+const RENDERED = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\p{Z}+=~●○◐■□▶▷▲▼◀★☆━─│№▁▂▃▅▆]$/u
 
 describe.each(['en', 'ru'] as const)('copy lint (%s)', (lang) => {
   const all = leaves(dictionaries[lang], '', [])
@@ -118,7 +123,8 @@ describe.each(['en', 'ru'] as const)('copy lint (%s)', (lang) => {
   it('one line fits BUDGET.line, headers fit BUDGET.header', () => {
     for (const [path, s] of all) {
       // S6 «Сегодня скрыл N сообщений…» дословно из glasses-ux-v2: две строки в контейнере 64 px.
-      if (path === 'agent.hiddenToday') continue
+      // S11': пробный прогон — акцентная строка в две строки колонки 408 px.
+      if (path === 'agent.hiddenToday' || path === 'newAgent.trial') continue
       expect(len(s), `${path}: ${s}`).toBeLessThanOrEqual(
         isHeader(path) ? BUDGET.header : BUDGET.line,
       )
@@ -152,6 +158,10 @@ describe('copy dictionaries', () => {
     'card.actionLine',
     'card.meta',
     'card.proposal',
+    'card.heroHeader',
+    'card.translated.draft',
+    'card.pick',
+    'card.posShort',
     'agent.row',
     'agent.rowLine',
     'agent.itemHeader',

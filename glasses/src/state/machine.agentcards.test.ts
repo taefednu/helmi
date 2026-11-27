@@ -59,7 +59,8 @@ describe('custom agent with a pending card (CP4 live fix)', () => {
     const hdr = (s: AppState) => pageFor(s).containers.find((c) => c.name === 'hdr')?.content
     const char = (s: AppState) => pageFor(s).images?.find((i) => i.name === 'char')?.character?.name
     const own = run([hello, g('swipe_down'), g('tap')]).s
-    expect(hdr(own)).toBe(tiles.find((a) => a.id === 'digest')?.name)
+    expect(hdr(own)).toContain(tiles.find((a) => a.id === 'digest')?.name)
+    expect(hdr(own)).toMatch(/^DIGEST OWL · /)
     expect(char(own)).toBe('owl')
     const inbox = run([hello, g('tap')]).s
     expect(hdr(inbox)).toMatch(/·/)
