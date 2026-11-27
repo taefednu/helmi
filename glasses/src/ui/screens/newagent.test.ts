@@ -49,25 +49,26 @@ describe.each(['ru', 'en'] as const)('S11 / S12 copy (%s)', (lang) => {
     if (lang === 'ru')
       expect(t.newAgent.rest).toEqual(['Остальное додумаю', 'Хочешь — уточни на телефоне'])
   })
-  it('~ marks a guess; one dim footnote explains it', () => {
+  it('~ marks a guess; there is no separate footnote (the mark is enough)', () => {
     expect(t.newAgent.assumed).toBe(' ~')
-    expect(t.newAgent.assumedNote).toBe(
-      lang === 'ru' ? '~ додумал, поправь на телефоне' : '~ my guess, edit on the phone',
-    )
+    expect('assumedNote' in t.newAgent).toBe(false)
   })
-  it('trial line: «recent messages», not «yesterday»; Russian plural', () => {
-    const line = (n: number) => t.newAgent.trial(n)
-    expect(line(4)).toBe(
-      lang === 'ru'
-        ? 'На последних сообщениях сделал бы это 4 раза'
-        : "On your recent messages I'd have done this 4 times",
+  it('trial line: digit, then «of last N — would act»; N is trial.scanned', () => {
+    expect(t.newAgent.trial(4, 20)).toBe(
+      lang === 'ru' ? '4 из 20 последних — сработал бы' : '4 of last 20 — would act',
     )
-    if (lang === 'ru') {
-      expect(line(1)).toMatch(/1 раз$/)
-      expect(line(5)).toMatch(/5 раз$/)
-      expect(line(22)).toMatch(/22 раза$/)
-    } else expect(line(1)).toMatch(/1 time$/)
-    expect(line(4)).not.toMatch(/вчера|yesterday/i)
+    expect(t.newAgent.trialOf(20)).toBe(
+      lang === 'ru' ? 'из 20 последних — сработал бы' : 'of last 20 — would act',
+    )
+    expect(t.newAgent.trialOf(7)).toContain('7')
+    expect(t.newAgent.trial(4, 20)).not.toMatch(/вчера|yesterday/i)
+  })
+  it('the trial hint is gone from the copy; the empty-chat reason is short', () => {
+    expect(t.newAgent.noTrial.empty).toBe(
+      lang === 'ru'
+        ? 'Не проверил — за 48 часов сообщений нет'
+        : 'Not checked — no messages in 48 hours',
+    )
   })
 })
 
@@ -84,17 +85,12 @@ describe('S11 «Понял так»', () => {
     expect(get(page, 'sel')?.content).toBe(copy.card.pick(copy.newAgent.hire[0] ?? ''))
     expect(get(page, 'sel')?.borderWidth).toBe(1)
   })
-  it('the footnote is one dim line in the text column (x >= 156), never under the picture; no room — no footnote', () => {
-    const roomy = pageFor(
-      s11({ ...withoutTrial, understood: { where: 'a', does: 'b', calls: 'c' } }),
-    )
-    const note = get(roomy, 'guess')
-    expect(note?.x).toBeGreaterThanOrEqual(156)
-    expect(note?.content).not.toContain('\n')
+  it('there is no «~ guess» footnote in the column; the text column stays right of the picture and above the menu', () => {
     const tight = pageFor(s11({ ...longDraft, assumed: ['scope'], trial: { count: 3 } }))
-    for (const p of [roomy, tight]) {
+    for (const p of [page, tight]) {
+      expect(get(p, 'guess')).toBeUndefined()
       const sel = get(p, 'sel')
-      for (const c of p.containers.filter((x) => ['body', 'guess', 'lead'].includes(x.name))) {
+      for (const c of p.containers.filter((x) => ['body', 'lead'].includes(x.name))) {
         expect(c.x, c.name).toBeGreaterThanOrEqual(156)
         expect(c.y + c.h, c.name).toBeLessThanOrEqual(sel?.y ?? 0)
       }
@@ -103,7 +99,7 @@ describe('S11 «Понял так»', () => {
   it('the name of the hired agent sits under the picture, the layout is the S2 one', () => {
     expect(get(page, 'cname')?.content).toBe(draft.spec.name)
     expect(page.images?.[0]).toMatchObject({ x: 12, y: 12, w: 128, h: 128 })
-    for (const c of page.containers.filter((x) => x.name !== 'cname' && x.name !== 'guess'))
+    for (const c of page.containers.filter((x) => x.name !== 'cname'))
       expect(c.x, c.name).toBeGreaterThanOrEqual(156)
   })
   it('the agent persona is shown: a hero by key, a built avatar via its parts, never the «?» rookie', () => {
@@ -119,17 +115,12 @@ describe('S11 «Понял так»', () => {
         ?.character?.name,
     ).not.toBe('rookie')
   })
-  it('marks only the row whose fields were assumed (scope → «where»); one footnote', () => {
+  it('marks only the row whose fields were assumed (scope → «where»)', () => {
     const body = get(page, 'body')?.content ?? ''
     expect(body.replace(/\n/g, ' ').split(copy.newAgent.assumed)).toHaveLength(2)
     expect(
       body.replace(/\n/g, ' ').startsWith(draft.understood.where + copy.newAgent.assumed),
     ).toBe(true)
-    // с пробным прогоном 6 строк пунктов + сноска до меню не помещаются; без него сноска есть
-    const noTrial = pageFor(s11({ ...withoutTrial }))
-    expect(get(noTrial, 'guess')).toMatchObject({ brightness: 1 })
-    expect(get(noTrial, 'guess')?.content).toBe(copy.newAgent.assumedNote)
-    expect(get(pageFor(s11({ ...draft, assumed: [] })), 'guess')).toBeUndefined()
   })
   it('every assumed field marks its own row', () => {
     const all = pageFor(
@@ -143,6 +134,8 @@ describe('S11 «Понял так»', () => {
   it('trial: an accent line from draft.trial.count; without trial there is no line', () => {
     const t = pageFor(s11({ ...draft, trial: { count: 4 } }))
     expect(get(t, 'lead')).toMatchObject({ content: copy.newAgent.trial(4), brightness: 4 })
+    const scanned = pageFor(s11({ ...draft, trial: { count: 4, scanned: 20 } }))
+    expect(get(scanned, 'lead')?.content).toBe(copy.newAgent.trial(4, 20))
     expect(get(pageFor(s11(withoutTrial)), 'lead')).toBeUndefined()
     expect(get(pageFor(s11({ ...draft, trial: { count: 0 } })), 'lead')?.content).toBe(
       copy.newAgent.trial(0),

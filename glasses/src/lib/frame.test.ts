@@ -10,9 +10,8 @@ const model = (over: Partial<FrameModel> = {}): FrameModel => ({
   title: 'Got it',
   bullet: '•',
   bullets: ['Telegram chats, new messages', 'Drafts replies to clients ~', 'Calls you at once ~'],
-  trial: { n: '4', unit: 'times it would do it', sub: 'on your recent messages' },
+  trial: { n: '4', caption: 'of last 20 — would act' },
   name: 'Seller',
-  note: '~ my guess, edit on the phone',
   char: { ref: { name: 'seller', frame: 'idle', size: 96 } },
   ...over,
 })
@@ -29,7 +28,7 @@ describe('layoutFrame', () => {
       model(),
       model({ bullets: [LONG, LONG, LONG] }),
       { ...noTrial, reason: LONG },
-      model({ name: LONG, note: LONG }),
+      model({ name: LONG }),
     ]) {
       const ops = layoutFrame(m, measure)
       for (const t of ops) {
@@ -45,8 +44,20 @@ describe('layoutFrame', () => {
 
   it('the trial digit is big and bold, the label sits to its right', () => {
     const ops = layoutFrame(model(), measure)
-    expect(ops.find((t) => t.text === '4')).toMatchObject({ px: 40, bold: true, x: 150 })
-    expect(ops.find((t) => t.text === 'times it would do it')?.x).toBeGreaterThan(170)
+    expect(ops.find((t) => t.text === '4')).toMatchObject({ px: 48, bold: true, x: 150 })
+    expect(ops.find((t) => t.text === 'of last 20 — would act')?.x).toBeGreaterThan(170)
+  })
+
+  it('no empty band between the digit and the menu: the digit block is centred in the free strip', () => {
+    const ops = layoutFrame(model(), measure)
+    const digit = ops.find((t) => t.text === '4')
+    const lastBullet = Math.max(
+      ...ops.filter((t) => t.x >= 150 && t.y < (digit?.y ?? 0)).map((t) => t.y + t.px),
+    )
+    const below = FRAME_BOTTOM - ((digit?.y ?? 0) + 48)
+    const above = (digit?.y ?? 0) - lastBullet
+    expect(below).toBeLessThanOrEqual(24)
+    expect(Math.abs(above - below)).toBeLessThanOrEqual(10)
   })
 
   it('the name sits left of the text column, dim', () => {
@@ -62,8 +73,7 @@ describe('layoutFrame', () => {
       model({
         head: c.header('Seller').toUpperCase(),
         title: c.gotIt,
-        trial: { n: '4', unit: c.trialUnit(4), sub: c.trialSub },
-        note: c.assumedNote,
+        trial: { n: '4', caption: c.trialOf(20) },
       }),
       measure,
     )

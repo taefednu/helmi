@@ -739,7 +739,7 @@ export function seedAgentDraft(
     assumed: ['scope'],
     questions: [],
     // пробный прогон по последним сообщениям (не «вчера») либо причина, почему его нет (F30-4)
-    ...(trialError ? { trial_error: trialError } : { trial: { count: 4 } }),
+    ...(trialError ? { trial_error: trialError } : { trial: { count: 4, scanned: 20 } }),
   }
 }
 

@@ -184,11 +184,14 @@ export const AgentDraft = z.object({
     .optional(),
   // Пробный прогон по последним сообщениям (не «вчера»): сколько раз агент сработал бы.
   trial: z
-    .object({ count: z.number().int().min(0) })
+    // scanned: сколько последних сообщений просмотрел прогон («из 20 последних — сработал бы»)
+    .object({ count: z.number().int().min(0), scanned: z.number().int().min(1).optional() })
     .passthrough()
     .optional(),
   // Прогон не сделан (F30-4): показать черновик можно, нанять нельзя. Ровно одно из `trial` / `trial_error`.
-  trial_error: z.enum(['telegram_off', 'model']).optional(),
+  trial_error: z.enum(['telegram_off', 'model', 'empty']).optional(),
+  // Откуда черновик: 'import' — агент импортирован по ссылке с телефона, без диктовки на очках.
+  origin: z.enum(['voice', 'import']).optional(),
 })
 
 /** Чек «что ушло» (S8): собственный исходящий текст юзера. */

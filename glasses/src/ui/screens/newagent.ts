@@ -16,6 +16,7 @@ import {
   heroLabel,
   join,
   menuRow,
+  BIG_MAX,
   type ContainerSpec,
   type ImageSpec,
   type PageSpec,
@@ -56,10 +57,10 @@ const rookie = (): ImageSpec => heroImage('rookie')
 const list = (labels: string[], at: number): string =>
   join(...labels.map((l, k) => copy.newAgent.pick(k === at, l)))
 
-/** Верх меню найма (menuRow по умолчанию). */
+/** Верх меню найма в текстовой версии (в кадре картинкой меню стоит на линии FRAME_BOTTOM, где кадр кончается). */
 const MENU_Y = 244
 
-/** Высота картинки с крупным прогоном (288 × 96). */
+/** Наименьшая высота картинки с крупным прогоном (288 × 96); свободное место до меню она занимает целиком. */
 const BIG_H = 96
 
 const BOX = { ...COL, padding: 1, capture: false } as const
@@ -161,15 +162,10 @@ export function hireImageScreen(s: AppState): PageSpec {
         (BEHIND[k].some((a) => d?.assumed.includes(a) === true) ? copy.newAgent.assumed : ''),
     ),
     ...(d?.trial && {
-      trial: {
-        n: String(d.trial.count),
-        unit: copy.newAgent.trialUnit(d.trial.count),
-        sub: copy.newAgent.trialSub,
-      },
+      trial: { n: String(d.trial.count), caption: copy.newAgent.trialOf(d.trial.scanned) },
     }),
     ...(d?.trial_error && { reason: copy.newAgent.noTrial[d.trial_error] }),
     name: fit(d?.spec.name ?? '', 16),
-    ...(d?.assumed.length && { note: copy.newAgent.assumedNote }),
     char: {
       ref: { name: av.character, frame: 'idle', size: FRAME_CHAR.size },
       ...(av.built && { built: av.built }),
@@ -195,7 +191,7 @@ export function hireImageScreen(s: AppState): PageSpec {
       tile,
       tone: 'bright' as const,
     })),
-    containers: menuRow(hireLabels(d), s.interview?.cursor ?? 0, MENU_Y),
+    containers: menuRow(hireLabels(d), s.interview?.cursor ?? 0, FRAME_BOTTOM),
   }
 }
 
@@ -218,30 +214,12 @@ export function newAgentScreen(s: AppState): PageSpec {
   )
   const body = join(...rows)
   const bodyH = 27 * body.split('\n').length + 3
-  const guessed = d?.assumed.length ? copy.newAgent.assumedNote : ''
   const noTrial = d?.trial_error ? copy.newAgent.noTrial[d.trial_error] : ''
-  const trial = d?.trial ? copy.newAgent.trial(d.trial.count) : noTrial
-  // Сноска про «~» — одна тусклая строка колонки под пунктами (пробный прогон — после неё). Не влезает до меню —
-  // её нет, «~» остаётся у пунктов: левее колонки текста быть не должно.
-  const noteH = 30
+  const trial = d?.trial ? copy.newAgent.trial(d.trial.count, d.trial.scanned) : noTrial
   // Прогон крупно картинкой (canvas), если она влезает под пункты до меню; иначе обычный текст.
-  const imgFits = d?.trial !== undefined && bigTextSupported() && 8 + bodyH + BIG_H <= MENU_Y
-  const trialH = trial === '' ? 0 : imgFits ? BIG_H : 57
-  const note =
-    guessed !== '' && 8 + bodyH + noteH + trialH <= MENU_Y
-      ? [
-          {
-            ...BOX,
-            id: 10,
-            name: 'guess',
-            y: 8 + bodyH,
-            h: noteH,
-            content: guessed,
-            brightness: TONE.hint,
-          },
-        ]
-      : []
-  const leadY = 8 + bodyH + (note.length > 0 ? noteH : 0)
+  const leadY = 8 + bodyH
+  const imgFits = d?.trial !== undefined && bigTextSupported() && leadY + BIG_H <= MENU_Y
+  const trialH = trial === '' ? 0 : imgFits ? Math.min(BIG_MAX.h, MENU_Y - leadY) : 57
   const lead: ContainerSpec = {
     ...BOX,
     id: 2,
@@ -253,7 +231,7 @@ export function newAgentScreen(s: AppState): PageSpec {
   }
   const big = imgFits
     ? bigText(
-        { id: 31, name: 'trial', x: COL.x, y: leadY, w: 288, h: BIG_H, content: trial, px: 28 },
+        { id: 31, name: 'trial', x: COL.x, y: leadY, w: 288, h: trialH, content: trial, px: 36 },
         'bright',
         lead,
       )
@@ -266,7 +244,6 @@ export function newAgentScreen(s: AppState): PageSpec {
     ],
     containers: [
       { ...BOX, id: 3, name: 'body', y: 8, h: bodyH, content: body, brightness: TONE.draft },
-      ...note,
       ...(trial !== '' && 'container' in big ? [big.container] : []),
       // Под картинкой имя нанимаемого агента: шапки «Новый агент · …» в колонке нет, строк не хватает на прогон.
       heroLabel(fit(d?.spec.name ?? '', 16)),
