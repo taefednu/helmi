@@ -105,10 +105,16 @@ const en = {
     /** Шапка S2: заголовок и возраст карточки. */
     header: (age: string): string => `Inbox · ${age}`,
     pos: (pos: number, total: number): string => `${pos} of ${total}`,
-    /** Строка `who`: отправитель, получатель (если это не он) и пометка фото. */
-    who: (from: string, to: string | null, photo: boolean, voice: boolean): string =>
+    /** Строка `who`: отправитель, получатель (если это не он) и пометка фото. `noFrom` — имя уже стоит в сути. */
+    who: (
+      from: string,
+      to: string | null,
+      photo: boolean,
+      voice: boolean,
+      noFrom: boolean = false,
+    ): string =>
       [
-        fit(from, sameChat(from, to) ? BUDGET.from : WHO_NAME),
+        noFrom ? '' : fit(from, sameChat(from, to) ? BUDGET.from : WHO_NAME),
         to !== null && !sameChat(from, to) ? `To: ${fit(to, WHO_NAME)}` : '',
       ]
         .filter(Boolean)
@@ -449,9 +455,9 @@ const ru: Copy = {
     title: 'Входящие',
     header: (age) => `Входящие · ${age}`,
     pos: (pos, total) => `${pos} из ${total}`,
-    who: (from, to, photo, voice) =>
+    who: (from, to, photo, voice, noFrom = false) =>
       [
-        fit(from, sameChat(from, to) ? BUDGET.from : WHO_NAME),
+        noFrom ? '' : fit(from, sameChat(from, to) ? BUDGET.from : WHO_NAME),
         to !== null && !sameChat(from, to) ? `Кому: ${fit(to, WHO_NAME)}` : '',
       ]
         .filter(Boolean)
