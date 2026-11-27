@@ -6,11 +6,13 @@ import {
   validateEvenHubPageContainer,
 } from '@evenrealities/even_hub_sdk'
 import type { Item } from '../../api/types'
-import { copy, dictionaries } from '../../copy'
+import { copy, dictionaries, setLang } from '../../copy'
 import { BUDGET } from '../../lib/budget'
 import { seedItems } from '../../mocks/seed'
 import { initialState, itemActsOf, reduce, type AppState } from '../../state/machine'
 import { pageFor, type PageSpec } from './index'
+import { textPx } from './page'
+import { config } from '../../config'
 
 const NOW = new Date('2026-11-26T15:05:00+05:00')
 const items = seedItems(NOW)
@@ -116,11 +118,25 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
     expect(p.images?.[0]).toMatchObject({
       x: 12,
       y: 12,
-      w: 64,
-      h: 64,
-      character: { name: 'negotiator', size: 64 },
+      w: 128,
+      h: 128,
+      character: { name: 'negotiator', size: 128 },
     })
-    for (const c of p.containers) expect(c.x, c.name).toBeGreaterThanOrEqual(88) // текст правее персонажа
+    // текст в колонке x ≥ 156; левее только имя персонажа под картинкой
+    for (const c of p.containers)
+      if (c.name === 'cname') expect(c.y).toBeGreaterThanOrEqual(140)
+      else expect(c.x, c.name).toBeGreaterThanOrEqual(156)
+  })
+
+  it('every row line fits the 408 px column without wrapping (en and ru estimates)', () => {
+    for (const lang of ['en', 'ru'] as const) {
+      setLang(lang)
+      const rows = pageFor(list('errands')).containers.filter((x) => x.name.startsWith('item'))
+      for (const c of rows)
+        for (const l of c.content.split('\n'))
+          expect(textPx(l), `${lang} ${l}`).toBeLessThanOrEqual(c.w - 2 * c.padding)
+    }
+    setLang(config.lang)
   })
 
   it('a custom agent gets the rookie and the generic name', () => {

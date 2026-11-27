@@ -23,7 +23,7 @@ const SCREENS: Record<string, [AppState, 64 | 128]> = {
     base({ screen: 'card', queue: [card], cardId: 'c1', replyKey: replyKeyOf(card), full: true }),
     128,
   ],
-  'S6 agent': [base({ screen: 'agent', agentId: 'errands' }), 64],
+  'S6 agent': [base({ screen: 'agent', agentId: 'errands' }), 128],
   'S7 item': [base({ screen: 'item', agentId: 'errands', itemId: 'seed-item-errands-alina' }), 128],
   'S11 question': [
     base({

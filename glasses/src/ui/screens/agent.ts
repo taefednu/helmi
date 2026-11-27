@@ -3,7 +3,7 @@ import { copy } from '../../copy'
 import { agentItems, displayModeOf, type AppState } from '../../state/machine'
 import { ICON_NAMES, type IconName } from '../icons'
 import { characterOf } from '../characters'
-import { heroImage, join, type ContainerSpec, type PageSpec } from './page'
+import { COL, heroImage, heroLabel, join, type ContainerSpec, type PageSpec } from './page'
 
 /** Дел на экране: 2 строки каждое, 3 дела = 192 px (glasses-ux-v2 §3 S6). */
 export const ITEMS_ON_SCREEN = 3
@@ -51,8 +51,8 @@ export function agentScreen(s: AppState): PageSpec {
   const size = compact ? COMPACT_ON_SCREEN : ITEMS_ON_SCREEN
   const rowH = compact ? 40 : 64
   const start = windowStart(s.itemIndex, all.length, size)
-  // Персонаж 64×64 слева (x=12, y=12); весь текст правее него.
-  const box = { x: 88, w: 488, capture: false, padding: 4 } as const
+  // Персонаж 128×128 слева (x=12, y=12), имя под ним; весь текст в колонке справа (x ≥ 156), как на остальных экранах.
+  const box = { ...COL, capture: false, padding: 4 } as const
   const hidden = s.agentId === 'inbox' ? (s.status.hidden_today ?? 0) : 0
   const rows: ContainerSpec[] = Array.from({ length: size }, (_, k) => {
     const item = all[start + k]
@@ -83,14 +83,14 @@ export function agentScreen(s: AppState): PageSpec {
   })
   return {
     menu: false,
-    images: [heroImage(heroOf(s), 'idle', 'bright', undefined, 64)],
+    images: [heroImage(heroOf(s))],
     containers: [
       {
         ...box,
         id: 2,
         name: 'hdr',
         y: 0,
-        w: 380,
+        w: 304,
         h: 36,
         content: nameOf(s),
         brightness: 2,
@@ -107,6 +107,8 @@ export function agentScreen(s: AppState): PageSpec {
         brightness: 1,
       },
       ...rows,
+      // Компактный список (5 строк) занимает все 8 контейнеров: подписи под персонажем в нём нет.
+      ...(compact ? [] : [heroLabel(copy.characters[heroOf(s)])]),
       {
         ...box,
         id: 4 + size,

@@ -12,6 +12,9 @@ const plural = (n: number, one: string, few: string, many: string): string => {
 
 /** Имя в строке `who` (отправитель и получатель + метки укладываются в BUDGET.line). */
 const WHO_NAME = 14
+/** Список дел по-русски: колонка 408 px вмещает ≈ 32 знака кириллицы с отступом (английский влезает в BUDGET.line). */
+const ROW_TITLE_RU = 28
+const ROW_LINE_RU = 29
 
 /** Получатель уже назван в `from` («Dev chat (group)» → чат «Dev chat»): «To:» не повторяем. */
 const sameChat = (from: string, to: string | null): boolean =>
@@ -575,8 +578,9 @@ const ru: Copy = {
       generic: 'Агент',
     },
     glyph: en.agent.glyph,
-    row: en.agent.row,
-    rowLine: en.agent.rowLine,
+    row: (selected, glyph, title) =>
+      `${selected ? '▶ ' : '   '}${glyph} ${fit(title, ROW_TITLE_RU)}`,
+    rowLine: (line) => `   ${fit(line, ROW_LINE_RU)}`,
     empty: 'Всё сделано. Новых дел нет.',
     hiddenToday: (n) =>
       `Сегодня скрыл ${n} ${plural(n, 'сообщение, которое не требует', 'сообщения, которые не требуют', 'сообщений, которые не требуют')} тебя.`,
