@@ -45,7 +45,7 @@ describe('S7 of a note item (call_user): tap = «Понял»', () => {
   it('brightness follows glasses-ux-v2 S7: header 2, the note text 3 (a normal «was» stays 2)', () => {
     const b = (it: Item) =>
       Object.fromEntries(pageFor(onS7(it)).containers.map((c) => [c.name, c.brightness] as const))
-    expect(b(note)).toMatchObject({ hdr: 2, was: 3, rest: 2 })
+    expect(b(note)).toMatchObject({ hdr: 2, was: 3, rest: 3 })
     expect(b({ ...note, ask: 'Remind them now?' })).toMatchObject({ hdr: 2, was: 2 })
   })
 

@@ -335,18 +335,16 @@ const en = {
   newAgent: {
     /** Шапка: имя режется так, чтобы вся строка влезла в BUDGET.header, закрывающая кавычка на месте. */
     header: (name: string): string => `New agent · “${fit(name, BUDGET.header - 16)}”`,
-    /** Пометка в конце строки, которую бэкенд додумал сам, и одна сноска про неё под списком. */
+    /** Пометка «~» в конце строки, которую бэкенд додумал сам (отдельной сноски нет: знак говорит сам). */
     /** Эксперимент S11 из картинок: заголовок «Понял так». */
     gotIt: 'Got it',
     assumed: ' ~',
-    assumedNote: '~ my guess, edit on the phone',
-    /** S11'-img (кадр картинкой): знак пункта, «раза сделал бы» и подпись под цифрой пробного прогона. */
+    /** S11'-img (кадр картинкой): знак пункта и подпись справа от цифры пробного прогона (`scanned` — сколько сообщений просмотрено). */
     bullet: '•',
-    trialUnit: (n: number): string => `${n === 1 ? 'time' : 'times'} it would do it`,
-    trialSub: 'on your recent messages',
-    /** Пробный прогон по последним сообщениям (не «вчера»: считается не за вчера). */
-    trial: (n: number): string =>
-      `On your recent messages I'd have done this ${n} ${n === 1 ? 'time' : 'times'}`,
+    trialOf: (scanned?: number): string =>
+      `of last ${scanned === undefined ? 'messages' : scanned} — would act`,
+    /** Пробный прогон по последним сообщениям одной фразой (цифра и подпись; не «вчера»). */
+    trial: (n: number, scanned?: number): string => `${n} ${en.newAgent.trialOf(scanned)}`,
     createdHint: 'Set it up in detail on the phone',
     /** S11': вопросы анкеты — варианты списком, затем «пропустить» и «хватит, делай». */
     pick: (selected: boolean, label: string): string => `${selected ? '▶ ' : '   '}${label}`,
@@ -363,6 +361,7 @@ const en = {
     noTrial: {
       telegram_off: 'Not checked — connect Telegram',
       model: 'Not checked — try again',
+      empty: 'Not checked — no messages in 48 hours',
     },
     /** Тост после найма: персонаж и строка. */
     hired: (name: string): string => `“${fit(name, BUDGET.from)}” joined the team`,
@@ -641,11 +640,10 @@ const ru: Copy = {
     header: (name) => `Новый агент · «${fit(name, BUDGET.header - 16)}»`,
     gotIt: 'Понял так',
     assumed: ' ~',
-    assumedNote: '~ додумал, поправь на телефоне',
     bullet: '•',
-    trialUnit: (n) => `${plural(n, 'раз', 'раза', 'раз')} сделал бы`,
-    trialSub: 'на последних сообщениях',
-    trial: (n) => `На последних сообщениях сделал бы это ${n} ${plural(n, 'раз', 'раза', 'раз')}`,
+    trialOf: (scanned) =>
+      `из ${scanned === undefined ? 'последних сообщений' : `${scanned} последних`} — сработал бы`,
+    trial: (n, scanned) => `${n} ${ru.newAgent.trialOf(scanned)}`,
     createdHint: 'Настроить подробно — в телефоне',
     pick: (selected, label) => `${selected ? '▶ ' : '   '}${label}`,
     skip: 'Пропустить',
@@ -658,6 +656,7 @@ const ru: Copy = {
     noTrial: {
       telegram_off: 'Не проверил — подключи Telegram',
       model: 'Не проверил — попробуй ещё раз',
+      empty: 'Не проверил — за 48 часов сообщений нет',
     },
     hired: (name) => `«${fit(name, BUDGET.from)}» в команде`,
   },

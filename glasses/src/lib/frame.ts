@@ -11,13 +11,12 @@ export interface FrameModel {
   /** Знак пункта и сами пункты (пометка «~» уже в тексте). */
   bullet: string
   bullets: string[]
-  /** Пробный прогон: цифра, «раза сделал бы», «на последних сообщениях». */
-  trial?: { n: string; unit: string; sub: string }
+  /** Пробный прогон: цифра крупно и одна подпись справа («из 20 последних — сработал бы»). */
+  trial?: { n: string; caption: string }
   /** Причина, почему прогона нет (вместо него, тусклой строкой). */
   reason?: string
-  /** Имя агента под персонажем и сноска про «~» (необязательна). */
+  /** Имя агента под персонажем. */
   name: string
-  note?: string
   /** Персонаж: PNG 96×96 кладётся в FRAME_CHAR 1:1; `built` — сборный аватар (PNG отдаёт бэкенд). */
   char: { ref: CharacterRef; built?: Record<string, string | number> }
 }
@@ -34,12 +33,15 @@ export interface FrameText {
 
 export const FRAME = { w: 576, h: 288, tile: { w: 288, h: 144 } } as const
 /** Ниже этой линии кадр чёрный: меню найма — текстовые контейнеры поверх тайлов. */
-export const FRAME_BOTTOM = 224
+export const FRAME_BOTTOM = 232
 export const FRAME_CHAR = { x: 24, y: 20, size: 96 } as const
 const COL_X = 150
 const COL_W = 418
 const LEFT_W = 140
 const LEADING = 1.2
+/** Цифра прогона: кегль и высота блока цифры с подписью. */
+const TRIAL_PX = 48
+const TRIAL_H = 52
 
 export type Measure = (text: string, px: number, bold: boolean) => number
 
@@ -96,7 +98,7 @@ export function layoutFrame(m: FrameModel, measure: Measure): FrameText[] {
   put(ellipsize(m.title, COL_W, w(24, true)), COL_X, 34, 24, 'bright', true)
 
   const top = 72
-  const reserve = m.trial ? 50 : m.reason ? 40 : 0
+  const reserve = m.trial ? TRIAL_H + 8 : m.reason ? 40 : 0
   const area = FRAME_BOTTOM - 4 - reserve - top
   const GAP = 5
   // Кегль уменьшаем, пока пункты не влезут; на минимуме — по одной строке с «…».
@@ -124,26 +126,29 @@ export function layoutFrame(m: FrameModel, measure: Measure): FrameText[] {
     y += r.length * px * LEADING + GAP
   }
 
-  y += 3
+  // Прогон (или причина его отсутствия) — по центру свободной полосы между пунктами и меню, чтобы пустоты не было.
+  const centre = (h: number): number => Math.round(y + Math.max(0, (FRAME_BOTTOM - y - h) / 2))
   if (m.trial) {
-    put(m.trial.n, COL_X, y, 40, 'bright', true)
-    const x = COL_X + measure(m.trial.n, 40, true) + 12
-    put(ellipsize(m.trial.unit, COL_X + COL_W - x, w(16)), x, y + 4, 16, 'bright')
-    put(ellipsize(m.trial.sub, COL_X + COL_W - x, w(12)), x, y + 27, 12, 'dim')
-  } else if (m.reason)
-    clamp(wrap(m.reason, COL_W, w(14)), 2, COL_W, w(14)).forEach((line, k) =>
-      put(line, COL_X, y + k * 14 * LEADING, 14, 'dim'),
-    )
+    const ty = centre(TRIAL_H)
+    put(m.trial.n, COL_X, ty, TRIAL_PX, 'bright', true)
+    const x = COL_X + measure(m.trial.n, TRIAL_PX, true) + 12
+    put(ellipsize(m.trial.caption, COL_X + COL_W - x, w(18)), x, ty + 16, 18, 'bright')
+  } else if (m.reason) {
+    const lines = clamp(wrap(m.reason, COL_W, w(14)), 2, COL_W, w(14))
+    const ry = centre(lines.length * 14 * LEADING)
+    lines.forEach((line, k) => put(line, COL_X, ry + k * 14 * LEADING, 14, 'dim'))
+  }
 
-  // Левая колонка: имя и сноска под персонажем, по центру.
+  // Левая колонка: имя под персонажем, по центру.
   const cx = FRAME_CHAR.x + FRAME_CHAR.size / 2
-  const centred = (text: string, yy: number): void =>
-    put(text, Math.max(4, cx - measure(text, 12, false) / 2), yy, 12, 'dim')
-  centred(ellipsize(m.name, LEFT_W, w(12)), FRAME_CHAR.y + FRAME_CHAR.size + 6)
-  if (m.note)
-    clamp(wrap(m.note, LEFT_W, w(12)), 2, LEFT_W, w(12)).forEach((line, k) =>
-      centred(line, FRAME_CHAR.y + FRAME_CHAR.size + 26 + k * 12 * LEADING),
-    )
+  const label = ellipsize(m.name, LEFT_W, w(12))
+  put(
+    label,
+    Math.max(4, cx - measure(label, 12, false) / 2),
+    FRAME_CHAR.y + FRAME_CHAR.size + 6,
+    12,
+    'dim',
+  )
   return out
 }
 

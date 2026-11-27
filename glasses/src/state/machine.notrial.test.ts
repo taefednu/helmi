@@ -33,7 +33,7 @@ const create = (fx: { kind: string }[]) => fx.filter((f) => f.kind === 'agent_cr
 
 describe.each(['ru', 'en'] as const)('S11 without a trial run (%s)', (lang) => {
   const t = dictionaries[lang]
-  it.each(['telegram_off', 'model'] as const)('%s: reason line, no «Hire»', (why) => {
+  it.each(['telegram_off', 'model', 'empty'] as const)('%s: reason line, no «Hire»', (why) => {
     const s = atDraft(seedAgentDraft(why))
     // pageFor читает активный язык через copy; проверяем и словарь, и экран на активном языке
     expect(text(s)).toContain(copy.newAgent.noTrial[why])

@@ -180,7 +180,7 @@ describe("S2': the menu row", () => {
     expect(sel?.content).toBe(copy.card.pick(copy.card.act.send))
     const rest = p.containers.find((c) => c.name === 'rest')
     expect(rest?.content).toBe([copy.card.act.edit, copy.card.act.later].join(copy.card.gap))
-    expect(rest?.brightness).toBe(2)
+    expect(rest?.brightness).toBe(3)
     expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
   })
 
