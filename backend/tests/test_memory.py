@@ -136,12 +136,12 @@ async def test_tool_reads_allowed_and_refuses_foreign_section(
     mem = Memory(UserDb(db, OWNER_ID), drive, settings())
     ids = await mem.ensure()
     drive.files[ids["about"]]["text"] = SECRET
-    await drive.create_doc("Amal", ids["people"], "Amal: investor")
-    await bind(db, drive, mem, "Amal", "1")
+    await drive.create_doc("Sam", ids["people"], "Sam: investor")
+    await bind(db, drive, mem, "Sam", "1")
     tool = await mem.tool("errands", None, "1")
     assert tool is not None and tool.kind == "read"
     assert tool.input_schema["properties"]["section"]["enum"] == ["people", "projects"]
-    assert (await tool.run({"section": "people"})).text == "Amal: investor"
+    assert (await tool.run({"section": "people"})).text == "Sam: investor"
     refused = await tool.run({"section": "about"})
     assert SECRET not in refused.text and "no access" in refused.text
     assert "no access" in (await tool.run({"section": "../x"})).text
@@ -245,7 +245,7 @@ async def test_inbox_and_errands_get_read_memory_only_with_memory(
     db: aiosqlite.Connection,
 ) -> None:
     mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings())
-    inp = InboxInput("1", "Amal", "Amal", [SeriesItem("text", "hi")])
+    inp = InboxInput("1", "Sam", "Sam", [SeriesItem("text", "hi")])
     cap = Capture()
     await InboxAgent(cap, NoReader(), settings(), lambda: NOW, mem).run(inp)
     assert "read_memory" in {t.name for t in cap.tools}
@@ -258,7 +258,7 @@ async def test_inbox_and_errands_get_read_memory_only_with_memory(
 
     cap = Capture()
     errands = ErrandsAgent(cap, NoReader(), busy, settings(), lambda: NOW, "", mem)
-    await errands.run(ErrandInput("1", "Amal", "meet", "start"))
+    await errands.run(ErrandInput("1", "Sam", "meet", "start"))
     memory_tool = next(t for t in cap.tools if t.name == "read_memory")
     assert memory_tool.kind == "read"
     assert not any(t.kind not in ("read", "propose") for t in cap.tools)
@@ -285,9 +285,9 @@ async def test_people_only_the_current_correspondent_and_projects_by_trigger(
     drive = FakeDrive()
     mem = Memory(UserDb(db, OWNER_ID), drive, settings())
     ids = await mem.ensure()
-    await drive.create_doc("Amal", ids["people"], "amal-note")
+    await drive.create_doc("Sam", ids["people"], "sam-note")
     await drive.create_doc("Alina", ids["people"], "alina-secret")
-    await bind(db, drive, mem, "Amal", "1")
+    await bind(db, drive, mem, "Sam", "1")
     await bind(db, drive, mem, "Alina", "2")
     await drive.create_doc("Atlas", ids["projects"], "atlas-note")
 
@@ -295,7 +295,7 @@ async def test_people_only_the_current_correspondent_and_projects_by_trigger(
         cap = Capture()
         if agent == "inbox":
             await InboxAgent(cap, NoReader(), settings(), lambda: NOW, mem).run(
-                InboxInput("1", "Amal", "Amal", [SeriesItem("text", "hi")])
+                InboxInput("1", "Sam", "Sam", [SeriesItem("text", "hi")])
             )
         else:
 
@@ -303,17 +303,17 @@ async def test_people_only_the_current_correspondent_and_projects_by_trigger(
                 return []
 
             await ErrandsAgent(cap, NoReader(), busy, settings(), lambda: NOW, "", mem).run(
-                ErrandInput("1", "Amal", "meet", event)  # type: ignore[arg-type]
+                ErrandInput("1", "Sam", "meet", event)  # type: ignore[arg-type]
             )
         return [t for t in cap.tools if t.name == "read_memory"]
 
     (inbox,) = await tools("inbox")
     text = (await inbox.run({"section": "people"})).text
-    assert text == "amal-note" and "alina" not in text
+    assert text == "sam-note" and "alina" not in text
     (cmd,) = await tools("errands", "start")
     assert cmd.input_schema["properties"]["section"]["enum"] == ["people", "projects"]
     assert (await cmd.run({"section": "projects"})).text == "atlas-note"
-    assert (await cmd.run({"section": "people"})).text == "amal-note"
+    assert (await cmd.run({"section": "people"})).text == "sam-note"
     (reply,) = await tools("errands", "reply")
     assert reply.input_schema["properties"]["section"]["enum"] == ["people"]
     refused = await reply.run({"section": "projects"})

@@ -16,7 +16,7 @@ import {
   REPLY_LINES,
 } from './reply'
 
-const text600 = 'Привет, Amal! Да, в четверг в 15:00 удобно — Latin words too. '
+const text600 = 'Привет, Sam! Да, в четверг в 15:00 удобно — Latin words too. '
   .repeat(10)
   .slice(0, 600)
 

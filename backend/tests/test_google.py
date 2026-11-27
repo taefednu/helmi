@@ -178,7 +178,7 @@ async def test_upcoming_parses_events_and_skips_all_day_and_cancelled(tmp_path: 
     items = [
         {
             "id": "a", "summary": "Sync", "start": {"dateTime": "2026-11-26T10:00:00Z"},
-            "attendees": [{"email": "amal@x.com"}, {"email": "b@x.com", "displayName": "Bek"}],
+            "attendees": [{"email": "sam@x.com"}, {"email": "b@x.com", "displayName": "Bek"}],
         },
         {"id": "b", "summary": "Holiday", "start": {"date": "2026-11-27"}},
         {"id": "c", "status": "cancelled", "start": {"dateTime": "2026-11-26T11:00:00Z"}},
@@ -186,7 +186,7 @@ async def test_upcoming_parses_events_and_skips_all_day_and_cancelled(tmp_path: 
     google = Google((200, {"items": items}))
     cal = GoogleCalendar(cfg(tmp_path), tokens_with_file(tmp_path, google))
     [ev] = await cal.upcoming(START, END)
-    assert (ev.id, ev.title, ev.attendees) == ("a", "Sync", ["amal@x.com", "Bek"])
+    assert (ev.id, ev.title, ev.attendees) == ("a", "Sync", ["sam@x.com", "Bek"])
     assert google.requests[0].method == "GET" and "singleEvents=true" in str(google.requests[0].url)
 
 

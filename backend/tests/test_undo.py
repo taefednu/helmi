@@ -31,9 +31,9 @@ def _card(cid: str = "01JUNDO") -> Card:
     return Card.model_validate(
         {
             "id": cid, "version": 1, "status": "pending", "created_at": T0, "source": "incoming",
-            "from": "Amal", "gist": "g", "proposal": "Reply", "preview": "hi",
+            "from": "Sam", "gist": "g", "proposal": "Reply", "preview": "hi",
             "actions": [
-                {"kind": "tg.send_message", "chat_id": "c1", "chat_title": "Amal", "text": "hi"}
+                {"kind": "tg.send_message", "chat_id": "c1", "chat_title": "Sam", "text": "hi"}
             ],
         }
     )  # fmt: skip

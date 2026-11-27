@@ -17,7 +17,7 @@ from tests.test_executor import EVENT, REPLY, SECRET, make
 from tests.test_gateway import Env, decide, pair, recv
 from tests.test_gateway import make_env as make_env  # fixture re-export
 
-PHRASE = "Couldn't send to Amal. Retry?"
+PHRASE = "Couldn't send to Sam. Retry?"
 
 
 def _sends(tg: FakeTelegram) -> int:
@@ -44,7 +44,7 @@ async def test_f4_3_receipt_has_message_id() -> None:
     first, second = [await store.get(i) for i in ids]
     assert first is not None and second is not None
     assert (first.kind, first.target, first.text, first.ref, first.at) == (
-        "tg.message", "Amal", SECRET, "1", at,
+        "tg.message", "Sam", SECRET, "1", at,
     )  # fmt: skip
     assert (second.kind, second.text, second.ref) == ("cal.event", "Sync", "evt-1")
     assert first.card_id == second.card_id == "01C"
@@ -66,10 +66,10 @@ async def test_f4_4_adapter_error_failed_with_retry_phrase() -> None:
 async def test_phrase_ru_and_long_title_fit_the_budget(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(executor.get_settings(), "ui_lang", "ru")
     p = Ports(FakeTelegram(fail_on={"send_message"}), FakeCalendar())
-    assert (await execute(make([REPLY]), p)).error == "Не получилось отправить Amal. Повторить?"  # noqa: RUF001
-    long = {**REPLY, "chat_title": "Amal Karimova-Yusupova-Bek"}
+    assert (await execute(make([REPLY]), p)).error == "Не получилось отправить Sam. Повторить?"  # noqa: RUF001
+    long = {**REPLY, "chat_title": "Sam Karimova-Yusupova-Bek"}
     err = (await execute(make([long]), p)).error
-    assert len(err) <= 80 and "Amal Karimova-Yusupova-…" in err and err.endswith("…. Повторить?")
+    assert len(err) <= 80 and "Sam Karimova-Yusupova-…" in err and err.endswith("…. Повторить?")
 
 
 async def test_policy_refusal_and_partial_are_not_retryable() -> None:
@@ -175,7 +175,7 @@ def test_receipts_rest_needs_auth(make_env: Callable[..., Env]) -> None:
 async def test_long_link_text_still_gets_a_receipt() -> None:
     store = await _store()
     link = {
-        "kind": "tg.send_link", "chat_id": "1", "chat_title": "Amal",
+        "kind": "tg.send_link", "chat_id": "1", "chat_title": "Sam",
         "url": "https://example.com/a", "text": "x" * 4090,
     }  # fmt: skip
     r = await execute(make([link]), Ports(FakeTelegram(), FakeCalendar()), store)

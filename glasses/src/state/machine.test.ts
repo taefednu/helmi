@@ -1145,7 +1145,7 @@ describe('hello.recent', () => {
 })
 
 describe('long reply pages (F2-7)', () => {
-  const longText = 'Привет, Amal! Да, в четверг удобно — Latin words too. '.repeat(11).slice(0, 600)
+  const longText = 'Привет, Sam! Да, в четверг удобно — Latin words too. '.repeat(11).slice(0, 600)
   const withLong = (): AppState => {
     const s = run(
       initialState(),
@@ -1253,9 +1253,9 @@ describe('Inbox by people (F2-9, S4)', () => {
           ...HELLO,
           status: status(),
           queue: [
-            card('1', { from: 'Amal', gist: 'meeting on Thursday' }),
+            card('1', { from: 'Sam', gist: 'meeting on Thursday' }),
             card('2', { from: 'Client X', gist: 'waiting for the acts' }),
-            card('3', { from: 'Amal', gist: 'second message' }),
+            card('3', { from: 'Sam', gist: 'second message' }),
             card('4', { from: 'Alina', gist: 'Saturday?' }),
           ],
         },
@@ -1267,7 +1267,7 @@ describe('Inbox by people (F2-9, S4)', () => {
     const s = people()
     expect(s.screen).toBe('people')
     expect(peopleOf(s)).toEqual([
-      { from: 'Amal', gist: 'meeting on Thursday' },
+      { from: 'Sam', gist: 'meeting on Thursday' },
       { from: 'Client X', gist: 'waiting for the acts' },
       { from: 'Alina', gist: 'Saturday?' },
     ])
@@ -1275,7 +1275,7 @@ describe('Inbox by people (F2-9, S4)', () => {
 
   it('tap opens only that person’s cards, in a row; double tap goes back to the list', () => {
     const a = run(people(), g('tap'))
-    expect(a.s).toMatchObject({ screen: 'card', person: 'Amal' })
+    expect(a.s).toMatchObject({ screen: 'card', person: 'Sam' })
     expect(ids(a.s)).toEqual(['1', '3'])
     // двойной тап теперь открывает меню действий; «Назад» — его последний пункт
     const b = run(a.s, g('double_tap'), g('swipe_down'), g('swipe_down'), g('swipe_down'), g('tap'))
@@ -1292,7 +1292,7 @@ describe('Inbox by people (F2-9, S4)', () => {
       srv({ type: 'card.update', payload: card('2', { from: 'Client X', status: 'skipped' }) }),
     ).s
     expect(one.screen).toBe('people')
-    expect(peopleOf(one).map((p) => p.from)).toEqual(['Amal', 'Alina'])
+    expect(peopleOf(one).map((p) => p.from)).toEqual(['Sam', 'Alina'])
   })
 
   it('menu «By importance» returns to all cards; on S4 double tap goes home', () => {

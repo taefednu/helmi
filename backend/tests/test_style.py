@@ -23,7 +23,7 @@ def cfg(**kw: Any) -> Settings:
 
 def tg(own: list[str] | None = None) -> FakeTg:
     t = FakeTg(authorized=True)
-    t.infos = {"7": ChatInfo("private", 7, 7, ("amal",)), "8": ChatInfo("private", 8, 8, ("bob",))}
+    t.infos = {"7": ChatInfo("private", 7, 7, ("sam",)), "8": ChatInfo("private", 8, 8, ("bob",))}
     t.own_texts = {"7": own if own is not None else [SECRET]}
     return t
 
@@ -85,13 +85,13 @@ def test_style_read_has_no_media_or_dialog_walk() -> None:  # rules 1 and 3
 async def test_blocklisted_chat_never_reaches_telegram() -> None:  # rule 4
     t = tg()
     assert await style_samples(t, "7", cfg(NOD_CHAT_BLOCKLIST="7")) == []
-    assert await style_samples(t, "@Amal", cfg(NOD_CHAT_BLOCKLIST="amal")) == []
+    assert await style_samples(t, "@Sam", cfg(NOD_CHAT_BLOCKLIST="sam")) == []
     assert t.lookups == [] and t.history_calls == []
 
 
 async def test_blocklisted_by_username_or_policy_reads_no_history() -> None:  # rule 4
     t = tg()
-    assert await style_samples(t, "7", cfg(NOD_CHAT_BLOCKLIST="amal")) == []  # by name
+    assert await style_samples(t, "7", cfg(NOD_CHAT_BLOCKLIST="sam")) == []  # by name
     t.infos["7"] = ChatInfo("group", 7, -7)  # a group outside the allowlist
     assert await style_samples(t, "7", cfg()) == []
     t.infos["7"] = ChatInfo("private", 7, 7)

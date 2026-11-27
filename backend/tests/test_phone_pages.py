@@ -185,10 +185,10 @@ def test_memory_page_lists_proposed_facts_and_the_kb_card_links_to_it(tmp_path: 
     with phone(tmp_path) as c:
         set_tg(c, "connected")
         assert x["mem_none"] in c.get("/m/memory").text
-        seed_fact(tmp_path, "f1", text="writes <short>", title="Amal <b>")
+        seed_fact(tmp_path, "f1", text="writes <short>", title="Sam <b>")
         page = c.get("/m/memory").text
         assert "writes &lt;short&gt;" in page and 'data-fact="f1"' in page  # escaped
-        assert "Amal &lt;b&gt;" in page  # where it came from, escaped
+        assert "Sam &lt;b&gt;" in page  # where it came from, escaped
         assert x["mem_recent"] in page and x["mem_connect"] in page  # no Google yet
         card = re.search(
             r'<a class="card row" href="/m/memory"><span>[^<]*</span>(.*?)</a>', c.get("/m").text

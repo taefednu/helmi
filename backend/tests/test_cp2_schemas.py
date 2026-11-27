@@ -21,7 +21,7 @@ from tests.test_fixtures import load
 def test_item_fixture_roundtrips_with_alias() -> None:
     raw = load("item.json")
     items = TypeAdapter(list[Item]).validate_python(raw)
-    assert [i.with_ for i in items] == ["Alina", "Client X", "Amal"]
+    assert [i.with_ for i in items] == ["Alina", "Client X", "Sam"]
     assert items[0].model_dump(mode="json", by_alias=True, exclude_none=True)["with"] == "Alina"
     assert items[2].receipt_id == raw[2]["receipt_id"]
 

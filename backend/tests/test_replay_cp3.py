@@ -14,7 +14,7 @@ from nod.settings import Settings
 
 REPLAY_DIR = Path(__file__).resolve().parents[2] / "tools" / "replay"
 ASK = {"en": "Send it?", "ru": "Отправить?"}
-SENT = {"en": "Link sent to Amal", "ru": "Ссылка отправлена: Amal"}  # the user's own language
+SENT = {"en": "Link sent to Sam", "ru": "Ссылка отправлена: Sam"}  # the user's own language
 
 
 def approve(ws: Any, card: dict[str, Any]) -> None:
@@ -41,11 +41,11 @@ def play_step_4(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
         with c.websocket_connect("/ws") as ws:
             hello = ws.receive_json()["payload"]
             items = {i["id"]: i for i in hello["items"]}
-            assert set(items) == {"item-alina", "item-amal-deck"}
-            promise = items["item-amal-deck"]
+            assert set(items) == {"item-alina", "item-sam-deck"}
+            promise = items["item-sam-deck"]
             assert promise["state"] == "needs_you" and promise["ask"] == ASK[lang]
             card = next(q for q in hello["queue"] if q["id"] == promise["card_id"])
-            assert card["from"] == "Amal" and card["agent_id"] == "errands"
+            assert card["from"] == "Sam" and card["agent_id"] == "errands"
             assert [a["kind"] for a in card["actions"]] == ["tg.send_link"]
             sends = [c_ for c_ in tg.calls if c_[0] == "send_link"]
             assert not sends  # F9-5 / INV-1: the pending card sent nothing
@@ -62,7 +62,7 @@ def play_step_4(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
             assert (end.get("card_id"), end.get("ask")) == (None, None)
             assert end["receipt_id"] == done["receipt_id"]
             seen = [card["gist"], done["summary"], end["line"], end["now"]]
-        # exactly one send, to Amal's chat, with the Drive link
+        # exactly one send, to Sam's chat, with the Drive link
         seen.append(tg.calls)
         assert [(c_[0], c_[1][0]) for c_ in tg.calls if c_[0] != "is_chat_allowed"] == [
             ("send_link", "100200300")

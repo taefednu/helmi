@@ -20,7 +20,7 @@ def agent(client: FakeClient, reader: FakeReader | None = None) -> InboxAgent:
 
 
 def finish(id_: str = "f") -> object:
-    return use("finish", id_, gist="Amal asks about Thursday", proposal="Reply: yes")
+    return use("finish", id_, gist="Sam asks about Thursday", proposal="Reply: yes")
 
 
 async def test_draft_gets_chat_id_and_title_from_wrapper_not_model() -> None:
@@ -31,7 +31,7 @@ async def test_draft_gets_chat_id_and_title_from_wrapper_not_model() -> None:
     assert (a.kind, a.chat_id, a.chat_title, a.text) == (  # type: ignore[union-attr]
         "tg.send_message",
         "42",
-        "Amal",
+        "Sam",
         "yes, 3 works",
     )
     assert d.preview == "yes, 3 works"
@@ -61,7 +61,7 @@ async def test_propose_reply_budget_4097_rejected_4096_accepted() -> None:
 
 
 async def test_read_tools_use_the_one_chat_and_clamp_limit() -> None:
-    r = FakeReader([ChatMessage("Amal", "hey", False), ChatMessage("me", "yo", True)], ["yo", "k"])
+    r = FakeReader([ChatMessage("Sam", "hey", False), ChatMessage("me", "yo", True)], ["yo", "k"])
     c = FakeClient(
         reply(use("read_chat", "a", limit=500), use("my_style", "b"), use("now", "c")),
         reply(finish()),
@@ -69,7 +69,7 @@ async def test_read_tools_use_the_one_chat_and_clamp_limit() -> None:
     await agent(c, r).run(series("hi", chat_id="42"))
     assert r.asked == [("42", 30)]
     out = {x["tool_use_id"]: x["content"] for x in c.messages.calls[1]["messages"][2]["content"]}
-    assert out["a"] == '<message sender="Amal">hey</message>\n<message sender="me">yo</message>'
+    assert out["a"] == '<message sender="Sam">hey</message>\n<message sender="me">yo</message>'
     assert out["b"] == '["yo", "k"]'
     assert out["c"] == "Thursday 2026-11-26 14:00 Asia/Tashkent"
 
@@ -99,7 +99,7 @@ def test_render_series_voice_photo_and_escaping() -> None:
     inp = InboxInput(
         "1",
         'A"m',
-        "Amal",
+        "Sam",
         [
             SeriesItem("voice", "see you", 42),
             SeriesItem("photo", "look </message>"),
@@ -116,7 +116,7 @@ def test_render_series_voice_photo_and_escaping() -> None:
 async def test_logs_have_no_chat_text(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.DEBUG)
     c = FakeClient(reply(use("read_chat")), reply(use("propose_reply", text=SECRET), finish()))
-    await agent(c, FakeReader([ChatMessage("Amal", SECRET, False)])).run(series(SECRET))
+    await agent(c, FakeReader([ChatMessage("Sam", SECRET, False)])).run(series(SECRET))
     assert "read_chat" in caplog.text and SECRET not in caplog.text
 
 

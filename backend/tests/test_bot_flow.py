@@ -81,9 +81,9 @@ class World:
     async def card(self, hub: Hub, n: int = 1, preview: str = "hi") -> Card:
         card = Card.model_validate({
             "id": f"01J{n:023d}", "version": 1, "status": "pending", "created_at": T0,
-            "source": "incoming", "from": "Amal", "gist": "g", "proposal": "Reply",
+            "source": "incoming", "from": "Sam", "gist": "g", "proposal": "Reply",
             "preview": preview, "agent_id": None,
-            "actions": [{"kind": "tg.send_message", "chat_id": "c1", "chat_title": "Amal",
+            "actions": [{"kind": "tg.send_message", "chat_id": "c1", "chat_title": "Sam",
                          "text": preview}],
         })  # fmt: skip
         return await hub.queue.create(card, T0)
@@ -165,7 +165,7 @@ async def test_f26_1_card_message_has_who_gist_full_text_and_buttons(w: World) -
     await w.bot.push_card(OWNER_ID, card, "en")
     [msg] = w.api.of("sendMessage")
     assert msg["chat_id"] == A
-    assert msg["text"] == f"Amal: g\n\n{card.preview}"
+    assert msg["text"] == f"Sam: g\n\n{card.preview}"
     rows = msg["reply_markup"]["inline_keyboard"]
     assert [b["callback_data"].split(":")[0] for r in rows for b in r] == [
         "send", "edit", "skip", "stop",
@@ -190,11 +190,11 @@ async def test_f26_2_send_counts_down_sends_through_the_executor_then_receipt(w:
     assert wrote(w) == []  # the window is open: nothing went out yet
     await w.bot.settle()
     edits = [b["text"] for b in w.api.of("editMessageText")]
-    assert edits == ["Sending in 3…", "Sending in 2…", "Sending in 1…", "Amal: g"]
+    assert edits == ["Sending in 3…", "Sending in 2…", "Sending in 1…", "Sam: g"]
     assert "reply_markup" not in w.api.of("editMessageText")[-1]  # buttons gone
     assert wrote(w) == ["send_message"] and w.port.calls[-1][1][:2] == ("c1", "hi")
     receipt = w.api.texts(A)[-1]
-    assert receipt.startswith("Sent to Amal at 12:00:") or receipt.startswith("Sent to Amal at")
+    assert receipt.startswith("Sent to Sam at 12:00:") or receipt.startswith("Sent to Sam at")
     assert receipt.endswith("\n\nhi")  # a separate message, after the edits
 
 
@@ -349,7 +349,7 @@ async def test_inv_10c_refused_with_zero_writes(w: World, case: str) -> None:
 
 
 async def test_e2e_13_two_users_each_only_their_own_cards(w: World) -> None:
-    mine = await w.card(w.hub, 1, preview="for Amal only")
+    mine = await w.card(w.hub, 1, preview="for Sam only")
     theirs = await w.card(w.hub_b, 2, preview="for B only")
     await w.bot.push_card(OWNER_ID, mine, "en")
     await w.bot.push_card(w.uid_b, theirs, "en")

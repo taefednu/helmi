@@ -8,7 +8,7 @@ const card = (actions: Card['actions']): Card => ({
   status: 'done',
   created_at: '2026-11-26T10:00:00+05:00',
   source: 'incoming',
-  from: 'Amal',
+  from: 'Sam',
   gist: 'g',
   proposal: 'p',
   preview: 'x',
@@ -16,7 +16,7 @@ const card = (actions: Card['actions']): Card => ({
 })
 
 describe('doneLines: итог на языке интерфейса, а не английский summary сервера', () => {
-  const send = { kind: 'tg.send_message', chat_id: '1', chat_title: 'Amal', text: 'ok' } as const
+  const send = { kind: 'tg.send_message', chat_id: '1', chat_title: 'Sam', text: 'ok' } as const
   const ev = {
     kind: 'cal.create_event',
     title: 'Lunch',
@@ -25,13 +25,13 @@ describe('doneLines: итог на языке интерфейса, а не ан
   } as const
 
   it('ru', () => {
-    const out = doneLines(card([send, ev]), ['Sent to Amal', 'Event: Sat 16:30'], 'ru')
-    expect(out[0]).toBe('Отправлено: Amal')
+    const out = doneLines(card([send, ev]), ['Sent to Sam', 'Event: Sat 16:30'], 'ru')
+    expect(out[0]).toBe('Отправлено: Sam')
     expect(out[1]).toMatch(/^Встреча: .+, 16:30$/)
     expect(out[1]).not.toMatch(/Sat/)
   })
   it('en', () => {
-    expect(doneLines(card([send, ev]), [], 'en')).toEqual(['Sent to Amal', 'Event: Sat 16:30'])
+    expect(doneLines(card([send, ev]), [], 'en')).toEqual(['Sent to Sam', 'Event: Sat 16:30'])
   })
   it('нет карточки: summary сервера как есть', () => {
     expect(doneLines(undefined, ['x'], 'ru')).toEqual(['x'])

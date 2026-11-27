@@ -55,10 +55,10 @@ class Env:
             {
                 "id": f"01J{n:023d}",
                 "version": 1, "status": "pending", "created_at": self.clock(),
-                "source": "incoming", "from": "Amal", "gist": "g", "proposal": "Reply",
+                "source": "incoming", "from": "Sam", "gist": "g", "proposal": "Reply",
                 "preview": "p",
                 "actions": [
-                    {"kind": "tg.send_message", "chat_id": "c1", "chat_title": "Amal", "text": "hi"}
+                    {"kind": "tg.send_message", "chat_id": "c1", "chat_title": "Sam", "text": "hi"}
                 ],
             }
         )  # fmt: skip
@@ -148,7 +148,7 @@ def test_approve_executes_exactly_once(make_env: Callable[..., Env]) -> None:
         assert recv(ws, "card.update")["payload"]["status"] == "approved"
         assert recv(ws, "card.update")["payload"]["status"] == "approved"  # the duplicate's echo
         assert recv(ws, "card.update")["payload"]["status"] == "executing"
-        assert recv(ws, "card.done")["payload"]["summary"] == ["Sent to Amal"]
+        assert recv(ws, "card.done")["payload"]["summary"] == ["Sent to Sam"]
         ws.send_json({"type": "ping", "payload": {}})
         recv(ws, "pong")  # nothing else (no second execution) arrived before this
     tg = cast(FakeTelegram, env.hub.ports.telegram)
@@ -164,7 +164,7 @@ def test_failure_pushes_card_failed(make_env: Callable[..., Env]) -> None:
     with env.client.websocket_connect("/ws") as ws:
         recv(ws, "hello")
         decide(ws, card.id, "approve", 1)
-        assert recv(ws, "card.failed")["payload"]["error"] == "Couldn't send to Amal. Retry?"
+        assert recv(ws, "card.failed")["payload"]["error"] == "Couldn't send to Sam. Retry?"
 
 
 def test_stale_and_unknown_ws(make_env: Callable[..., Env]) -> None:
@@ -374,7 +374,7 @@ def test_hello_recent_after_reconnect(make_env: Callable[..., Env]) -> None:
         h = recv(ws, "hello")["payload"]
     assert h["queue"] == []
     assert h["recent"] == [
-        {"card_id": card.id, "ok": True, "summary": ["Sent to Amal"], "error": "", "version": 1}
+        {"card_id": card.id, "ok": True, "summary": ["Sent to Sam"], "error": "", "version": 1}
     ]
     assert h["now"].startswith("2026-11-25T10:09:00")
     env.clock.t = T0 + timedelta(minutes=11)  # past NOD_RECENT_RESULT_MINUTES

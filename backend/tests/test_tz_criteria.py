@@ -43,7 +43,7 @@ def test_tz_f2_5_voice_reaches_the_agent_as_a_marked_transcript(
 def test_tz_inv6_excluded_chat_reaches_no_llm_call(
     make_series: Callable[..., Series], m: IncomingMessage
 ) -> None:
-    env = make_series(FakeStt(), chat_blocklist=["amal"])
+    env = make_series(FakeStt(), chat_blocklist=["sam"])
     env.deliver(m)
     env.clock.t = 100
     env.close()

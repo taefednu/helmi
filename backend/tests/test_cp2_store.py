@@ -43,7 +43,7 @@ def test_nf4_items_receipts_agents_survive_restart(
         hub = env.hub
         env.call(env.add)  # one pending inbox card
         rec = Receipt.model_validate(
-            {"id": "r1", "card_id": "c1", "kind": "tg.message", "target": "Amal",
+            {"id": "r1", "card_id": "c1", "kind": "tg.message", "target": "Sam",
              "at": NOW, "text": "Sent text", "ref": "77", "read": True}
         )  # fmt: skip
         for it in (

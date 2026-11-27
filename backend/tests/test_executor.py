@@ -13,7 +13,7 @@ SECRET = "SECRET-BODY-42"
 REPLY: dict[str, Any] = {
     "kind": "tg.send_message",
     "chat_id": "1",
-    "chat_title": "Amal",
+    "chat_title": "Sam",
     "text": SECRET,
     "reply_to": 7,
 }
@@ -33,7 +33,7 @@ def make(actions: list[dict[str, Any]], status: str = "approved") -> Card:
             "status": status,
             "created_at": datetime(2026, 11, 25, tzinfo=UTC),
             "source": "incoming",
-            "from": "Amal",
+            "from": "Sam",
             "gist": "g",
             "proposal": "p",
             "preview": "v",
@@ -63,7 +63,7 @@ async def test_not_approved_sends_nothing(status: str) -> None:
 async def test_reply_and_event_in_order() -> None:
     p, tg, cal = ports()
     r = await execute(make([REPLY, EVENT]), p)
-    assert r.ok and r.summary == ["Sent to Amal", "Event: Thu 15:00"]
+    assert r.ok and r.summary == ["Sent to Sam", "Event: Thu 15:00"]
     assert sent(tg) == ["send_message"]
     assert tg.calls[-1] == ("send_message", ("1", SECRET, 7))
     assert [c[0] for c in cal.calls] == ["create_event"]
@@ -104,7 +104,7 @@ async def test_logs_have_no_text(caplog: pytest.LogCaptureFixture) -> None:
     await execute(make([REPLY]), p)  # failure path, exception message must not leak either
     p2, _, _ = ports()
     await execute(make([REPLY, EVENT]), p2)
-    assert caplog.records and SECRET not in caplog.text and "Amal" not in caplog.text
+    assert caplog.records and SECRET not in caplog.text and "Sam" not in caplog.text
 
 
 async def test_summary_grapheme_budget() -> None:
@@ -128,7 +128,7 @@ async def test_send_timeout_is_not_retryable() -> None:
 
     tg = Slow()
     r = await execute(make([REPLY]), Ports(tg, FakeCalendar()))
-    assert not r.ok and not r.retry and r.error == "Not sure it reached Amal. Check Telegram."
+    assert not r.ok and not r.retry and r.error == "Not sure it reached Sam. Check Telegram."
     long = REPLY | {"chat_title": "A" * 40}  # the name is cut to 24, the phrase fits 80
     r = await execute(make([long]), Ports(tg, FakeCalendar()))
     assert len(r.error) <= 80 and "A" * 23 + "…" in r.error

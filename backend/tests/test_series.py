@@ -94,7 +94,7 @@ def make_series(
         )  # fmt: skip
         tg = FakeTg(authorized=True)
         tg.infos = {
-            "7": ChatInfo("private", 7, 7, ("amal",)),
+            "7": ChatInfo("private", 7, 7, ("sam",)),
             "8": ChatInfo("private", 8, 8, ("rustam",)),
         }
         clock, rt = Clock(), FakeRuntime()
@@ -152,7 +152,7 @@ def test_three_texts_make_one_card(make_series: Callable[..., Series]) -> None:
     assert len(env.queue()) == 1 and len(env.rt.users) == 1
     assert card["preview"] == "yes, 5 pm" and card["proposal"] == "Reply: yes"
     assert card["actions"] == [
-        {"kind": "tg.send_message", "chat_id": "7", "chat_title": "Amal", "text": "yes, 5 pm",
+        {"kind": "tg.send_message", "chat_id": "7", "chat_title": "Sam", "text": "yes, 5 pm",
          "reply_to": 12}
     ]  # fmt: skip
 
@@ -229,7 +229,7 @@ def test_counter_names_the_one_writer(make_series: Callable[..., Series]) -> Non
     env = make_series()
     assert env.status()["incoming"] == 0
     env.deliver(msg())
-    assert (env.status()["incoming"], env.status()["incoming_from"]) == (1, "Amal Karimov")
+    assert (env.status()["incoming"], env.status()["incoming_from"]) == (1, "Sam Karimov")
     env.clock.t = 25
     env.close()
     st = env.status()
@@ -336,7 +336,7 @@ def test_agent_error_fails_the_card_and_sends_nothing(
     assert got[0]["payload"]["card_id"] == failed["card_id"]
     assert env.status()["incoming"] == 0
     assert env.queue() == [] and env.tg.sent == []
-    assert BODY not in caplog.text and "Amal" not in caplog.text
+    assert BODY not in caplog.text and "Sam" not in caplog.text
     assert "series closed chat=7 items=1" in caplog.text
 
 
@@ -584,16 +584,16 @@ def test_voice_download_that_hangs_times_out(make_series: Callable[..., Series])
 
 def test_group_series_names_every_sender(make_series: Callable[..., Series]) -> None:
     env = make_series()
-    env.tg.infos["7"] = ChatInfo("private", 7, 7, ("amal",))
-    env.deliver(msg(msg_id=1, text="one", sender_name="Amal Karimov"))
+    env.tg.infos["7"] = ChatInfo("private", 7, 7, ("sam",))
+    env.deliver(msg(msg_id=1, text="one", sender_name="Sam Karimov"))
     env.deliver(msg(msg_id=2, text="two", sender_name="Rustam"))
     st = env.status()
     assert (st["incoming"], st["incoming_from"]) == (1, "Rustam")
     env.clock.t = 25
     env.close()
     (inp,) = env.triaged
-    assert [i.sender for i in inp.items] == ["Amal Karimov", "Rustam"]
-    assert 'sender="Amal Karimov" type="text">one' in env.rt.users[0]
+    assert [i.sender for i in inp.items] == ["Sam Karimov", "Rustam"]
+    assert 'sender="Sam Karimov" type="text">one' in env.rt.users[0]
     assert 'sender="Rustam" type="text">two' in env.rt.users[0]
 
 

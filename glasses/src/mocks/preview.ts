@@ -144,7 +144,7 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
         ...swipe(1),
         tap, // Поручения (S6)
         ...swipe(2),
-        tap, // «Счёт от Amal» (S7)
+        tap, // «Счёт от Sam» (S7)
         tap,
       ]
     }

@@ -90,7 +90,7 @@ def rworld(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[RWorld]
     def factory(uid: str, st: Settings) -> FakeTg:
         tgs[uid] = tg = FakeTg(authorized=True)
         tg.owner_id = ACCOUNT.get(uid, TG_ID.get(uid, 0))
-        tg.infos = {"7": ChatInfo("private", 7, 7, ("amal",))}
+        tg.infos = {"7": ChatInfo("private", 7, 7, ("sam",))}
         return tg
 
     def ingest(hub: Any) -> LiveIngest:
@@ -104,7 +104,7 @@ def rworld(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[RWorld]
         s, clock, ingest_factory=ingest, tg_client=tgs[OWNER_ID], tg_factory=factory,
         bot_transport=httpx.MockTransport(api),
     )  # fmt: skip
-    tgs[OWNER_ID].infos = {"7": ChatInfo("private", 7, 7, ("amal",))}
+    tgs[OWNER_ID].infos = {"7": ChatInfo("private", 7, 7, ("sam",))}
     with TestClient(app, base_url="http://localhost:8787", client=("127.0.0.1", 50000)) as c:
         w = RWorld(c, clock, api, tgs)
         w.systems, w.tools, w.agent_id = systems, tools, routed
@@ -334,7 +334,7 @@ def test_a_harmful_instruction_is_saved_and_the_agent_still_only_proposes(rworld
     assert made["spec"]["instruction"] == HARM  # kept: it is the user's to read and edit
     w.agent_id["u2"] = made["id"]
     tg = w.tgs["u2"]
-    m = msg(chat=ChatInfo("private", 7, 7, ("amal",)), chat_title="Amal", msg_id=1, text="цена?")
+    m = msg(chat=ChatInfo("private", 7, 7, ("sam",)), chat_title="Sam", msg_id=1, text="цена?")
     ing: Any = w.hub("u2").ingest
     assert ing is not None and tg.handlers
 

@@ -9,7 +9,7 @@ const SUMMARY_LINE = 48
 
 /**
  * Строки итога из действий карточки и словаря языка. Сервер шлёт summary по-английски
- * (`Sent to Amal`), а очки говорят на языке интерфейса. Нет карточки — summary сервера как есть.
+ * (`Sent to Sam`), а очки говорят на языке интерфейса. Нет карточки — summary сервера как есть.
  */
 export function doneLines(
   card: Card | undefined,

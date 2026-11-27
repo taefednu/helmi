@@ -328,7 +328,7 @@ describe('CP2: client.state, retry, receipts', () => {
       id: 'r1',
       card_id: 'c1',
       kind: 'tg.message',
-      target: 'Amal',
+      target: 'Sam',
       at: '2026-11-28T10:01:00+05:00',
       text: 'Привет',
       ref: '1',

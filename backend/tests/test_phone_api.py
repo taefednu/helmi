@@ -27,7 +27,7 @@ def _login(s: Series) -> None:
 def _dialogs(s: Series) -> None:
     _login(s)
     s.tg.all_dialogs = [
-        Dialog("7", "Amal", "private", ("amal",)),
+        Dialog("7", "Sam", "private", ("sam",)),
         Dialog("-100500", "Team", "group"),
         Dialog("-1009", "News", "channel"),
         Dialog("12", "SomeBot", "bot"),
@@ -44,7 +44,7 @@ def test_list_search_and_toggle_exclusions(make_series: Callable[..., Series]) -
     assert all(set(r) == {"chat_id", "title", "kind", "rule"} for r in rows)  # no texts
     assert [r["title"] for r in c.get("/m/api/chats", params={"q": "tea"}).json()] == ["Team"]
 
-    assert c.put("/m/api/chats/7/rule", json={"rule": "block", "title": "Amal"}).status_code == 204
+    assert c.put("/m/api/chats/7/rule", json={"rule": "block", "title": "Sam"}).status_code == 204
     assert c.get("/m/api/chats").json()[0]["rule"] == "block"
     s.deliver(msg(msg_id=1, text="hi"))  # the new rule is live at once (INV-6)
     s.clock.t = 30

@@ -40,11 +40,11 @@ const mk = (i: number, over: Partial<Card> = {}): Card => ({
   status: 'pending',
   created_at: new Date(NOW.getTime() - i * 60_000).toISOString(),
   source: 'incoming',
-  from: 'Amal',
+  from: 'Sam',
   gist: 'Asks to meet',
   proposal: 'Reply',
   preview: 'Sure',
-  actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'Amal', text: 'Sure' }],
+  actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'Sam', text: 'Sure' }],
   ...over,
 })
 const nasty = mk(0, {
@@ -67,7 +67,7 @@ const nasty = mk(0, {
 const composite = mk(0, {
   proposal: 'Reply + event',
   actions: [
-    { kind: 'tg.send_message', chat_id: '1', chat_title: 'Amal', text: 'Yes, Thursday works' },
+    { kind: 'tg.send_message', chat_id: '1', chat_title: 'Sam', text: 'Yes, Thursday works' },
     { kind: 'cal.create_event', title: 'Pitch review', start: 'x', end: 'y' },
   ],
 })
@@ -253,20 +253,20 @@ describe('screens', () => {
 
   it('who: sender; recipient only when it differs; photo mark (in the first line of the incoming)', () => {
     const who = (c: Card) => by(cardScreen(stateOf('card', [c], false), NOW), 'msg') ?? ''
-    expect(who(mk(1))).toMatch(/^Amal: /)
-    expect(who(mk(1, { from: 'Igor' }))).toMatch(/^Igor · To: Amal: /)
-    expect(who(mk(1, { has_photo: true }))).toMatch(/^Amal · photo: /)
-    expect(who(mk(1, { has_voice: true }))).toMatch(/^Amal · voice: /)
+    expect(who(mk(1))).toMatch(/^Sam: /)
+    expect(who(mk(1, { from: 'Igor' }))).toMatch(/^Igor · To: Sam: /)
+    expect(who(mk(1, { has_photo: true }))).toMatch(/^Sam · photo: /)
+    expect(who(mk(1, { has_voice: true }))).toMatch(/^Sam · voice: /)
     const cal = mk(1, {
       actions: [{ kind: 'cal.create_event', title: 'Sync', start: 'x', end: 'y' }],
     })
-    expect(who(cal)).toMatch(/^Amal: /)
+    expect(who(cal)).toMatch(/^Sam: /)
   })
 
   it('msg: sender, then the incoming text whole when it fits, gist when the text is gone', () => {
     const msg = (c: Card) => by(cardScreen(stateOf('card', [c], false), NOW), 'msg')
-    expect(msg(mk(1, { incoming: 'Can we meet?' }))).toBe('Amal: Can we meet?')
-    expect(msg(mk(1))).toBe('Amal: Asks to meet')
+    expect(msg(mk(1, { incoming: 'Can we meet?' }))).toBe('Sam: Can we meet?')
+    expect(msg(mk(1))).toBe('Sam: Asks to meet')
   })
 
   it('msg: a long incoming is cut with «… N more lines»; «Show whole» reads it page by page', () => {
@@ -299,7 +299,7 @@ describe('screens', () => {
     expect(by(s).where).toMatchObject({ content: 'Inbox', brightness: 2 })
     expect(by(s).text?.padding).toBeGreaterThan(1) // отступ текста, как у S7
     expect(by({ ...s, origin: 'item', agentId: 'errands' }).where?.content).toBe('Errands')
-    expect(by(s).done?.content).toBe('■ Sent: Amal')
+    expect(by(s).done?.content).toBe('■ Sent: Sam')
     expect(by(s).text?.content).toBe('See you at 15:00')
     expect(by(s).hint?.content).toBe('Tap — undo · 4')
     expect(by({ ...s, undoLeftMs: 1000 }).hint?.content).toBe('Sending… 1') // F4-1: счёт до 1, отмены уже нет
@@ -314,7 +314,7 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview, undo_ms: 5000 })
     const p = pageFor({ ...stateOf('sending', [c], false), undoLeftMs: 3200 })
     const by = Object.fromEntries(p.containers.map((x) => [x.name, x]))
-    expect(by.done?.content).toBe('■ Sent: Amal · 1/2') // 600 знаков латиницы по ширине шрифта — 2 страницы по 6 строк
+    expect(by.done?.content).toBe('■ Sent: Sam · 1/2') // 600 знаков латиницы по ширине шрифта — 2 страницы по 6 строк
     expect(by.hint?.content).toBe('Tap — undo · 4')
     const t = by.text
     expect(t && t.y + t.h).toBeLessThanOrEqual(by.hint?.y ?? 0)
@@ -340,7 +340,7 @@ describe('screens', () => {
       )
       expect(by.hint?.content).toBe('Tap — undo · 4')
       expect(by.hint?.capture).toBe(true)
-      expect(by.done?.content).toBe(`■ Sent: Amal · ${i + 1}/${total}`)
+      expect(by.done?.content).toBe(`■ Sent: Sam · ${i + 1}/${total}`)
       parts.push(by.text?.content ?? '')
     }
     expect(parts.join('\n')).toBe(replyPages(c, SEND_LINES).map(showPage).join('\n'))

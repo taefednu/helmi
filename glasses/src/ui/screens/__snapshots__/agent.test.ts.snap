@@ -28,7 +28,7 @@ hdr b2: "Errands"
 time b1: "15:05"
 item1 b4: "▶ ★ Meet Alina on Saturday\\n   Alina replied — needs your OK"
 item2 b3: "   ◐ Acts from Client X\\n   Wrote at 11:30, not read yet"
-item3 b2: "   ■ Invoice for Amal\\n   Sent at 10:01, Amal read it"
+item3 b2: "   ■ Invoice for Sam\\n   Sent at 10:01, Sam read it"
 cname b2: "Negotiator"
 hint b1 ★input: "Tap — open · Hold — tell the agent""
 `;
@@ -46,9 +46,9 @@ hint b1 ★input: "Tap — open · Hold — tell the agent""
 
 exports[`S7: the item (F6-3) > done 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Errands · Amal"
-was b2: "You asked me to send Amal the invoice."
-now b2: "■ Sent at 10:01. Amal read it."
+hdr b2: "Errands · Sam"
+was b2: "You asked me to send Sam the invoice."
+now b2: "■ Sent at 10:01. Sam read it."
 cname b2: "Negotiator"
 sel b4 ★input frame: "▶ Show what was sent"
 rest b1: "Back""

@@ -50,7 +50,7 @@ def approve(ws: Any, card: dict[str, Any]) -> None:
     )
 
 
-def amal_card(client: TestClient, ws: Any) -> dict[str, Any]:
+def sam_card(client: TestClient, ws: Any) -> dict[str, Any]:
     client.post("/api/dev/inject", json={"chat": "100200300", "text": "thursday at 3?"})
     msgs = until(ws, "card.new")
     assert [m["type"] for m in msgs][:2] == ["card.thinking", "agent.step"]
@@ -66,22 +66,22 @@ def test_r1_demo_step_1(client: TestClient) -> None:
             ("errands", 1),
         ]
         assert [(i["id"], i["state"]) for i in hello["items"]] == [("item-alina", "needs_you")]
-        card = amal_card(client, ws)
-        assert card["from"] == "Amal" and card["incoming"].startswith("Amal:")
+        card = sam_card(client, ws)
+        assert card["from"] == "Sam" and card["incoming"].startswith("Sam:")
         client.get("/api/status")  # the notifier task has run
-        assert client.app.state.outbox.sent == ["Amal: meeting on Thu — reply ready"]  # type: ignore[attr-defined]
+        assert client.app.state.outbox.sent == ["Sam: meeting on Thu — reply ready"]  # type: ignore[attr-defined]
 
 
 def test_r1_demo_step_2(client: TestClient) -> None:
     """Inbox card -> tap -> done with a receipt for the sent message."""
     with client.websocket_connect("/ws") as ws:
         ws.receive_json()
-        card = amal_card(client, ws)
+        card = sam_card(client, ws)
         approve(ws, card)
         done = until(ws, "card.done")[-1]["payload"]
-        assert done["card_id"] == card["id"] and done["summary"] == ["Sent to Amal"]
+        assert done["card_id"] == card["id"] and done["summary"] == ["Sent to Sam"]
         r = client.get(f"/api/receipts/{done['receipt_id']}").json()
-        assert (r["kind"], r["target"]) == ("tg.message", "Amal")
+        assert (r["kind"], r["target"]) == ("tg.message", "Sam")
         assert "Thursday at 3" in r["text"]
 
 
