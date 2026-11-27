@@ -172,8 +172,10 @@ export function menuRow(
  * Меню действий столбиком (S7): выбранный пункт в рамке на всю ширину колонки, остальные тусклой строкой под ним.
  * Те же контейнеры `sel`/`rest`, та же перестановка текстов при выборе.
  */
-export function menuStack(items: string[], at: number, y = 196): ContainerSpec[] {
+export function menuStack(items: string[], at: number, y = 252): ContainerSpec[] {
   return menuRow(items, at, y).map((c) =>
-    c.name === 'sel' ? { ...c, w: COL.w } : { ...c, x: COL.x, y: y + 44, w: COL.w },
+    c.name === 'sel'
+      ? { ...c, x: COL.x, w: COL.w, y: y - 44, h: 40 }
+      : { ...c, x: COL.x, w: COL.w, h: 36 },
   )
 }

@@ -108,6 +108,14 @@ export function itemScreen(s: AppState): PageSpec {
   const box = { ...COL, capture: false, padding: 1 } as const
   const labels = itemActsOf(s).map((a) => itemLabel(a, item))
   const menu = menuStack(labels, itemAtOf(s))
+  // Вопрос действия не обрезаем «…» по бюджету: он переносится на 2 строки рамки, текст дела уступает место.
+  const sel = menu.find((c) => c.name === 'sel')
+  if (sel) {
+    const picked = clip(sel.content, 2)
+    const grow = 27 * (picked.split('\n').length - 1)
+    Object.assign(sel, { content: picked, y: sel.y - grow, h: sel.h + grow })
+  }
+  const textEnd = sel?.y ?? 244
   // Тап по действию был, а сделать нечего (нет карточки или действия на сервере): подсказка вместо тусклых пунктов.
   if (s.acted) for (const c of menu) if (c.name === 'rest') c.content = copy.agent.hint.unavailable
   // F23: у дела по цепочке над «сейчас» строка «Входящие → Поручения» (ярк. 1).
@@ -116,7 +124,12 @@ export function itemScreen(s: AppState): PageSpec {
       ? copy.agent.chain(nameFor(s, item.handed_from_agent), nameOf(s), item.chain_step ?? 2)
       : ''
   const was = clip(item?.was ?? '', chain !== '' ? 1 : 2)
-  const now = item ? clip(done ? copy.agent.nowDone(item.now) : item.now, 3) : ''
+  // «Сейчас» до 3 строк, но блоки не заходят в рамку выбранного пункта.
+  const nowSrc = item ? (done ? copy.agent.nowDone(item.now) : item.now) : ''
+  const used = (chain !== '' ? 30 : 0) + (was !== '' ? heightOf(was) : 0)
+  let nowN = 3
+  while (nowN > 1 && 36 + used + 27 * nowN + 3 > textEnd) nowN--
+  const now = clip(nowSrc, nowN)
   const stack: [string, string, number][] = [
     ['chain', chain, 1],
     // Заметка агента лежит в `was` и это единственный текст экрана: яркость `now` (3), а не «было» (2).

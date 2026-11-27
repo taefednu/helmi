@@ -312,9 +312,17 @@ describe('S7: the actions menu from the item data (ux-v3)', () => {
 
   it('the question of the agent in the frame, then «Say it differently» and «Back» dim', () => {
     const p = pageFor(open('seed-item-errands-alina'))
-    expect(get(p, 'sel')?.content).toBe(
+    // вопрос целиком (не обрезан «…»), перенесён на 2 строки рамки; рамка выросла вверх, не вниз
+    const sel = get(p, 'sel')
+    expect(sel?.content.replace(/\n/g, ' ')).toBe(
       copy.card.pick(copy.agent.act('Offer her 16:30 and add it to the calendar?')),
     )
+    expect(sel?.content.split('\n')).toHaveLength(2)
+    expect(sel?.content).not.toContain('…')
+    expect((sel?.y ?? 0) + (sel?.h ?? 0)).toBeLessThanOrEqual(get(p, 'rest')?.y ?? 0)
+    expect(get(p, 'now')?.content.split('\n')).toHaveLength(3) // текст дела не пострадал
+    for (const c of p.containers.filter((x) => ['was', 'now', 'chain'].includes(x.name)))
+      expect(c.y + c.h, c.name).toBeLessThanOrEqual(sel?.y ?? 0)
     expect(get(p, 'rest')?.content).toBe(
       [copy.card.act.edit, copy.card.act.back].join(copy.card.gap),
     )
