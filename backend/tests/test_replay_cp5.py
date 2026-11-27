@@ -33,6 +33,9 @@ def play_step_6(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
             ws.receive_json()
             hold(ws, "home")
             draft = until(ws, "agent.draft")
+            # Gate C repeat 2: no Telegram in replay; the recorded trial lets the glasses hire.
+            trial: dict[str, Any] = draft.get("trial") or {}
+            assert trial.get("count") == 4 and not draft.get("trial_error")
             ws.send_json({"type": "agent.create", "payload": {"draft_id": draft["draft_id"]}})
             agent_id = until(ws, "agent.created")["agent_id"]
             hold(ws, agent_id)

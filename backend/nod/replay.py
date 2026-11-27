@@ -16,7 +16,7 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 from ulid import ULID
 
-from nod.agent.factory import SLOT_ORDER
+from nod.agent.factory import SLOT_ORDER, FactoryDraft
 from nod.agent.runtime import AgentError
 from nod.agent.spec import (
     SLOT_FIELDS,
@@ -34,6 +34,7 @@ from nod.executor import ExecResult
 from nod.gateway import Clock, Hub
 from nod.ingest import Purpose
 from nod.schemas import Action, Card, DraftAnswer, Item, ItemState
+from nod.trial import TrialResult
 
 log = logging.getLogger(__name__)
 
@@ -199,6 +200,7 @@ class AgentDraftRec(_Rec):
     say: str
     draft: AgentDraft
     created: Created = Created()
+    trial: TrialResult | None = None  # the recorded trial run (replay has no Telegram to run it)
 
 
 class AgentEditRec(_Rec):
@@ -270,6 +272,7 @@ class _ReplayBuilder(Builder):
     async def draft(self, text: str) -> AgentDraft:
         rec = self._ing.take_say(AgentDraftRec, text)
         self._ing.made[rec.draft.spec.name] = rec
+        self._ing.last_draft = rec
         return rec.draft
 
     async def factory(self, text: str, part_keys: dict[str, list[str]]) -> FactoryRaw:
@@ -312,6 +315,7 @@ class ReplayIngest:
         self._open: tuple[int, str | None] = (0, None)  # open series, like live's counter
         hub.incoming = lambda: self._open
         self.made: dict[str, AgentDraftRec] = {}  # agent name -> its recorded draft
+        self.last_draft: AgentDraftRec | None = None  # the record the last factory draft came from
         self.redo: EditSpec | None = None  # the card text for the edit just applied
         if any(isinstance(r, AgentDraftRec | AgentEditRec) for r in self._records):
             self._wire_agents()
@@ -331,6 +335,20 @@ class ReplayIngest:
             return agent
 
         hub.ctl.create_from_draft = create
+        drafted = hub.ctl.factory_draft
+
+        async def factory_draft(
+            text: str,
+        ) -> tuple[FactoryDraft, dict[str, Any] | None, str | None]:
+            # No Telegram in replay: the recorded trial stands for the run, so the glasses can hire
+            # (F30-4 on the demo path). A record without one stays unhireable, like live.
+            d, res, err = await drafted(text)
+            rec = self.last_draft
+            if res is None and rec is not None and rec.trial is not None:
+                return d, rec.trial.model_dump(mode="json"), None
+            return d, res, err
+
+        hub.ctl.factory_draft = factory_draft
 
     def take_say[R: AgentDraftRec | AgentEditRec](self, kind: type[R], text: str) -> R:
         for i, r in enumerate(self._records):
