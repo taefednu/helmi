@@ -8,6 +8,7 @@ Logs: error type names only (never message text, urls, tokens or passwords).
 import os
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -94,6 +95,7 @@ class RecentMessage:
     text: str  # text with a [voice] / [photo] mark; media bytes are never fetched
     from_me: bool
     msg_id: int = 0
+    at: datetime | None = None  # when it was sent (aware); None: not known
 
 
 @dataclass(frozen=True)
@@ -512,5 +514,5 @@ class TelethonClient:
             if not text:
                 continue  # sticker, file without caption, ...
             name = utils.get_display_name(m.sender) if m.sender else ""
-            out.append(RecentMessage(name, text, bool(m.out), m.id))
+            out.append(RecentMessage(name, text, bool(m.out), m.id, m.date))
         return out[::-1]

@@ -52,6 +52,7 @@ class ChatMessage:
     sender: str
     text: str
     from_me: bool
+    at: datetime | None = None  # when it was sent; None: not known
 
 
 class ChatReader(Protocol):

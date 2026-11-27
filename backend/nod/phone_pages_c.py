@@ -33,6 +33,11 @@ _T = {
         "imp_login": "Open this page from the link the Helmi bot sent you to add the agent.",
         "imp_nochats": "Chats appear here once Telegram is connected.",
         "imp_err": "Could not add the agent. Try again.",
+        "imp_glasses": "Opened on the glasses: confirm there.",
+        "imp_trial": "Trial run, last 48 h: {n}",
+        "imp_empty": "No trial run: no messages in your allowed chats in the last 48 hours.",
+        "imp_noruns": "The trial run did not work. Is Telegram connected?",
+        "imp_create": "Create",
         "imp_taken": "You already have an agent with this name.",
         "gone": "This agent link no longer works.",
         "chain_for": "Errand chain", "chain_n": "{n} agents passed the errand on",
@@ -60,6 +65,11 @@ _T = {
         "imp_login": "Открой эту страницу по ссылке от бота Helmi, чтобы добавить агента.",
         "imp_nochats": "Чаты появятся здесь, когда подключён Telegram.",
         "imp_err": "Не получилось добавить агента. Повтори.",
+        "imp_glasses": "Открыл на очках: подтверди там.",
+        "imp_trial": "Пробный прогон за 48 ч: {n}",
+        "imp_empty": "Прогона нет: за 48 часов в разрешённых чатах нет сообщений.",
+        "imp_noruns": "Пробный прогон не получился. Telegram подключён?",
+        "imp_create": "Создать",
         "imp_taken": "У тебя уже есть агент с таким именем.",
         "gone": "Эта ссылка на агента больше не работает.",
         "chain_for": "Цепочка дела", "chain_n": "Агентов, передавших дело: {n}",
@@ -213,8 +223,22 @@ if ($("add")) $("add").onclick = async () => {
   const r = await fetch("/m/api/recipes/" + encodeURIComponent(CODE) + "/import", {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({scope}),
   });
-  if (r.ok) { location.href = "/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"; }
-  else $("e").textContent = r.status === 409 ? X.imp_taken : X.imp_err;
+  if (!r.ok) { $("e").textContent = r.status === 409 ? X.imp_taken : X.imp_err; return; }
+  const j = await r.json();
+  $("add").hidden = true; $("e").textContent = "";
+  const t = j.trial ? X.imp_trial.replace("{n}", j.trial.count)
+    : j.trial_error === "empty" ? X.imp_empty : X.imp_noruns;
+  $("res").textContent = (j.glasses ? X.imp_glasses + " " : "") + t;
+  if (!j.trial || j.glasses) return;
+  $("mk").hidden = false;
+  $("mk").onclick = async () => {  // the glasses are off: the same create, which checks the trial
+    const c = await fetch("/m/api/agents/factory/create", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({spec: j.spec, persona: j.persona}),
+    });
+    if (c.ok) { location.href = "/m/agents/" + encodeURIComponent((await c.json()).id) + "?new=1"; }
+    else $("e").textContent = c.status === 409 ? X.imp_taken : X.imp_err;
+  };
 };
 """
 
@@ -241,8 +265,10 @@ def import_page(lang: str, code: str, recipe: dict[str, Any] | None, signed_in: 
         f'<p class="o-cap">{x["imp_where"]}</p><div class="o-list" style="margin-top:0;gap:8px">'
         f'<button id="m_all" type="button" class="o-item sel">{x["imp_all"]}</button>'
         f'<button id="m_pick" type="button" class="o-item">{x["imp_pick"]}</button></div>'
-        '<div id="chats" class="a-chats" hidden></div><p id="e" class="a-err"></p>'
-        f'<div class="o-grow"></div>{act}'
+        '<div id="chats" class="a-chats" hidden></div>'
+        '<p id="res" class="o-lead"></p><p id="e" class="a-err"></p>'
+        f'<button id="mk" class="o-btn" type="button" hidden style="border:0;cursor:pointer">'
+        f'{x["imp_create"]}</button><div class="o-grow"></div>{act}'
     )
     return _doc(lang, recipe["name"], body, {"CODE": code, "X": x}, _IMPORT_JS)
 

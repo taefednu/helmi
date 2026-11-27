@@ -113,7 +113,7 @@ class TelegramChatReader:
         if not await self._readable(chat_id):
             return []
         got = await self._c.recent_messages(chat_id, min(limit, READ_CHAT_MAX))
-        return [ChatMessage(m.sender, m.text, m.from_me) for m in got]
+        return [ChatMessage(m.sender, m.text, m.from_me, m.at) for m in got]
 
     async def messages_between(
         self, chat_id: str, first_id: int, last_id: int

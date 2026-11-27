@@ -36,6 +36,9 @@ def play_step_6(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
             # Gate C repeat 2: no Telegram in replay; the recorded trial lets the glasses hire.
             trial: dict[str, Any] = draft.get("trial") or {}
             assert trial.get("count") == 4 and not draft.get("trial_error")
+            # the draft of "Clients" is the Seller, not the Rookie (the recorded persona)
+            assert draft["persona"]["avatar"]["kind"] == "hero"
+            assert draft["persona"]["avatar"]["key"] == "seller"
             ws.send_json({"type": "agent.create", "payload": {"draft_id": draft["draft_id"]}})
             agent_id = until(ws, "agent.created")["agent_id"]
             hold(ws, agent_id)
