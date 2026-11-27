@@ -201,6 +201,7 @@ class AgentDraftRec(_Rec):
     draft: AgentDraft
     created: Created = Created()
     trial: TrialResult | None = None  # the recorded trial run (replay has no Telegram to run it)
+    persona: PersonaHint | None = None  # the recorded character (no model to choose one)
 
 
 class AgentEditRec(_Rec):
@@ -277,8 +278,9 @@ class _ReplayBuilder(Builder):
 
     async def factory(self, text: str, part_keys: dict[str, list[str]]) -> FactoryRaw:
         """The recorded (pre-F30) draft as the factory's raw answer: its i-th question takes the
-        i-th slot, every slot open, the persona is left to the code."""
+        i-th slot, every slot open, the persona is the recorded hint (the code builds it)."""
         d = await self.draft(text)
+        rec = self._ing.last_draft
         qs = [
             FactoryQuestion(
                 slot=SLOT_ORDER[i], text=q.text,
@@ -289,7 +291,8 @@ class _ReplayBuilder(Builder):
         return FactoryRaw(
             spec=d.spec, understood=_DoesOut(does=d.understood.does),
             assumed=[a for f in SLOT_FIELDS.values() for a in f],
-            complexity="complex" if len(qs) > 1 else "simple", questions=qs, persona=PersonaHint(),
+            complexity="complex" if len(qs) > 1 else "simple", questions=qs,
+            persona=(rec.persona if rec else None) or PersonaHint(),
         )  # fmt: skip
 
     async def edit(self, instruction: str, rules: list[str], utterance: str) -> EditOut:
