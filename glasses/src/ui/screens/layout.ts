@@ -171,7 +171,7 @@ export const foot = (
   tone: number = TONE.hint,
   name = 'hint',
 ): ContainerSpec => ({
-  id: 95,
+  id: 99, // блоки тела берут 93… (до пяти строк списка), ниже подсказки
   name,
   ...COLS.full,
   y: GRID.foot.y,

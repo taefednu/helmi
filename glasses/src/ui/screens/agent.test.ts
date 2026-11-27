@@ -104,9 +104,9 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
     expect(rows(2)).toEqual([false, false, true])
   })
 
-  it('brightness: needs_you 4, waiting 3, done 2 (F6-3 / glasses-ux-v2 §2.6)', () => {
+  it('v4: the row tone does not depend on the cursor or the state (a swipe must not rebuild); the state is the glyph', () => {
     const b = pageFor(list('errands')).containers.filter((c) => c.name.startsWith('item'))
-    expect(b.map((c) => c.brightness)).toEqual([4, 3, 2])
+    expect(b.map((c) => c.brightness)).toEqual([3, 3, 3])
     expect(b.map((c) => c.content.match(/[★◐■]/)?.[0])).toEqual(['★', '◐', '■'])
   })
 
@@ -127,7 +127,7 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
     // текст в колонке x ≥ 156; левее только имя персонажа под картинкой
     for (const c of p.containers)
       if (c.name === 'cname') expect(c.y).toBeGreaterThanOrEqual(140)
-      else expect(c.x, c.name).toBeGreaterThanOrEqual(156)
+      else if (c.name !== 'hint') expect(c.x, c.name).toBeGreaterThanOrEqual(156)
   })
 
   it('every row line fits the 408 px column without wrapping (en and ru estimates)', () => {
@@ -348,13 +348,16 @@ describe('S4: Inbox by people', () => {
     expect(p.menu).toBe(true)
     const get = (n: string) => p.containers.find((c) => c.name === n)?.content
     expect(get('hdr')).toBe(copy.people.title)
-    expect(get('who1')).toBe('   Sam — gist of Sam')
-    expect(get('who2')).toBe('▶ Client X — gist of Client X')
+    expect(get('lines')?.split('\n')).toEqual([
+      '   Sam — gist of Sam',
+      '▶ Client X — gist of Client X',
+      '   Alina — gist of Alina',
+    ])
     expect(get('hint')).toBe(copy.people.hint)
   })
   it('no people: the empty phrase', () => {
     const p = pageFor({ ...s, queue: [] })
-    expect(p.containers.find((c) => c.name === 'who1')?.content).toBe(copy.agent.empty)
+    expect(p.containers.find((c) => c.name === 'lines')?.content).toBe(copy.agent.empty)
   })
 })
 

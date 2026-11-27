@@ -83,6 +83,7 @@ describe.each(Object.entries(SCREENS))('%s', (_name, [state, size]) => {
         expect(c.x + c.w, c.name).toBeLessThanOrEqual(564)
         continue
       }
+      if (c.name === 'hint') continue // подсказка v4 — внизу на всю ширину от x=12
       expect(c.x, c.name).toBeGreaterThanOrEqual(size === 128 ? 156 : img.x + img.w) // колонка ux-v3: x=156…564
       expect(c.y + c.h, c.name).toBeLessThanOrEqual(288)
     }

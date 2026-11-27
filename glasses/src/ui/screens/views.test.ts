@@ -31,7 +31,9 @@ describe('F14 compact: one line per item', () => {
   const rows = page.containers.filter((c) => c.name.startsWith('item'))
   it('has COMPACT_ON_SCREEN single-line rows with a state mark, tap target intact', () => {
     sane(page)
-    expect(rows).toHaveLength(COMPACT_ON_SCREEN)
+    expect(rows).toHaveLength(
+      Math.min(COMPACT_ON_SCREEN, items.filter((i) => i.agent_id === 'digest').length),
+    )
     const filled = rows.filter((r) => r.content !== '')
     expect(filled).toHaveLength(items.filter((i) => i.agent_id === 'digest').length)
     for (const r of filled) {

@@ -63,7 +63,7 @@ describe('gate B UX', () => {
       expect(more).toMatchObject({ n: moreTiles(s).length })
       expect(
         pageFor({ ...s, screen: 'more' })
-          .containers.find((c) => c.name === 'list')
+          .containers.find((c) => c.name === 'lines')
           ?.content.split('\n'),
       ).toHaveLength(Math.min(n - 2, 6))
     }
