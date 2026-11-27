@@ -13,13 +13,25 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import type { AppState } from '../state/machine'
 import { characterData } from './characters'
-import { renderBigText } from '../lib/bigtext'
+import { renderBigText, type BigText } from '../lib/bigtext'
 import { frameTile, renderFrame } from '../lib/frame'
 import { glyphData } from './glyphs'
 import { iconData } from './icons'
 import { fitPage } from './fit'
 import { menuItems } from './menu'
 import { pageFor, type ContainerSpec, type ImageSpec, type PageSpec } from './screens'
+
+/** Готовые крупные картинки по содержимому: «✓ Готово» не зависит от данных и появляется сразу после тапа. */
+const bigMemo = new Map<string, string | null>()
+function bigCached(t: BigText, w: number, h: number, tone: 'bright' | 'dim'): string | null {
+  const key = JSON.stringify([t, w, h, tone])
+  const hit = bigMemo.get(key)
+  if (hit !== undefined) return hit
+  const out = renderBigText(t, w, h, tone)
+  if (bigMemo.size >= 32) bigMemo.clear()
+  bigMemo.set(key, out)
+  return out
+}
 
 export type RenderBridge = Pick<
   EvenAppBridge,
@@ -107,7 +119,7 @@ export function createRenderer(
       const own = i.frame
         ? tile
         : i.bigText
-          ? renderBigText(i.bigText, i.w, i.h, i.tone)
+          ? bigCached(i.bigText, i.w, i.h, i.tone)
           : i.glyph
             ? glyphData(i.glyph, i.w === 32 ? 32 : 20, i.tone)
             : undefined

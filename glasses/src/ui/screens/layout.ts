@@ -3,6 +3,7 @@ import { fitPx, textPx } from '../../lib/budget'
 import { marqueeWindow } from '../../lib/marquee'
 import { wrapLines } from '../reply'
 import {
+  BIG_MAX,
   HERO,
   SPACE,
   TONE,
@@ -193,7 +194,7 @@ export interface Block {
    * Крупно-жирно картинкой (S2' карточка): текст блока рисует canvas и режет на два тайла по половине колонки
    * (предел SDK на картинку 288). Нужны `rows`; без canvas вызывающий не ставит `big` и отдаёт обычный блок.
    */
-  big?: { px: number; minPx: number; maxLines: number }
+  big?: { px: number; minPx: number; maxLines: number; check?: boolean }
 }
 
 /** Широкий жирный текст колонки: два тайла по половине ширины (≤ 288), раскладка строк одна на оба. */
@@ -204,6 +205,20 @@ function bigTiles(
   y: number,
   h: number,
 ): ImageSpec[] {
+  // С галочкой (S3): строка короткая, одна картинка во всю ширину тайла.
+  if (big.check)
+    return [
+      {
+        id: 31,
+        name: 'big1',
+        x: col.x,
+        y,
+        w: BIG_MAX.w,
+        h,
+        bigText: { content, ...big, wrap: { w: BIG_MAX.w, dx: 0 } },
+        tone: 'bright',
+      },
+    ]
   const half = col.w / 2
   return [0, 1].map((k): ImageSpec => ({
     id: 31 + k,
@@ -324,14 +339,15 @@ export const heroPage = (f: Frame & { hero: HeroSpec }, b: Body): PageSpec =>
 /** D. Сообщение: шапка, заголовок (4), детали (3), подсказка; на всю ширину (или с героем, если он задан). */
 export const messagePage = (
   f: Frame,
-  b: Omit<Body, 'blocks'> & { title?: string; glyph?: GlyphName; lines?: string },
+  b: Omit<Body, 'blocks'> & { title?: string; glyph?: GlyphName; lines?: string; lead?: Block },
 ): PageSpec => {
-  const { title, glyph, lines, ...rest } = b
+  const { title, glyph, lines, lead, ...rest } = b
   return column(
     f,
     {
       ...rest,
       blocks: [
+        ...(lead ? [lead] : []),
         ...(title === undefined
           ? []
           : [{ name: 'title', content: title, tone: TONE.body, rows: 1, ...(glyph && { glyph }) }]),
