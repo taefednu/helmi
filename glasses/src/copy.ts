@@ -258,6 +258,8 @@ const en = {
   stopped: 'No longer reading this chat',
   /** Разделитель между шапкой и телом (один знак, повторяется на ширину). */
   rule: '━',
+  /** Текстовые знаки на месте глифов-картинок, пока PNG нет (набор знаков, которые рисует шрифт очков). */
+  glyph: { waiting: '●', handoff: '▶', check: '■', clock: '○', lock: '□' },
   /** S21 (glasses-ux-v3): дневной лимит, `status.agent = 'resting'`. */
   resting: {
     now: 'Helmi is resting until tomorrow',
@@ -567,6 +569,8 @@ const ru: Copy = {
   },
   stopped: 'Больше не читаю этот чат',
   rule: '━',
+  /** Текстовые знаки на месте глифов-картинок, пока PNG нет (набор знаков, которые рисует шрифт очков). */
+  glyph: { waiting: '●', handoff: '▶', check: '■', clock: '○', lock: '□' },
   resting: {
     now: 'Helmi отдыхает до завтра',
     limit: 'Дневной лимит исчерпан',

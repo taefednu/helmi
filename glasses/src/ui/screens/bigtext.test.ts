@@ -1,0 +1,110 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { PREVIEW_SCREENS, config } from '../../config'
+import { copy, setLang, type Lang } from '../../copy'
+import { setBigTextSupport, wrapWords } from '../../lib/bigtext'
+import { previewEvents, previewStart } from '../../mocks/preview'
+import { initialState, reduce, type AppState } from '../../state/machine'
+import { pageFor } from './index'
+import { BIG_MAX, type PageSpec } from './page'
+
+const now = new Date('2026-11-26T10:05:00Z')
+
+const preview = (screen: (typeof PREVIEW_SCREENS)[number]): AppState =>
+  previewEvents(screen, now).reduce(
+    (st, e) => reduce(st, e).state,
+    initialState(previewStart(screen)),
+  )
+
+const resting = (): AppState => {
+  const base = initialState('idle')
+  return { ...base, status: { ...base.status, agent: 'resting' } }
+}
+
+/** Три места крупного текста: [состояние, ключ фразы, имя картинки]. */
+const PLACES: [string, () => AppState, string][] = [
+  ['limit', resting, 'limit'],
+  ['trial', () => preview('new_agent'), 'trial'],
+  ['hidden', () => preview('inbox_empty'), 'hidden'],
+]
+
+afterEach(() => {
+  setBigTextSupport(undefined)
+  setLang(config.lang)
+})
+
+const overlap = (
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+function limits(p: PageSpec, label: string): void {
+  const imgs = p.images ?? []
+  expect(p.containers.length, label).toBeLessThanOrEqual(8)
+  expect(imgs.length, label).toBeLessThanOrEqual(4)
+  expect(
+    p.containers.filter((c) => c.capture),
+    label,
+  ).toHaveLength(1)
+  const all = [...p.containers, ...imgs]
+  for (const [i, a] of all.entries())
+    for (const b of all.slice(i + 1))
+      expect(overlap(a, b), `${label} ${a.name}/${b.name}`).toBe(false)
+  for (const i of imgs) {
+    expect(i.w, label).toBeLessThanOrEqual(BIG_MAX.w)
+    expect(i.h, label).toBeLessThanOrEqual(BIG_MAX.h)
+    expect(i.x + i.w <= 576 && i.y + i.h <= 288, `${label} ${i.name} bounds`).toBe(true)
+  }
+}
+
+describe.each(['en', 'ru'] as const)('big text in three places (%s)', (lang: Lang) => {
+  it.each(PLACES)('%s: with canvas the phrase is a picture, limits hold', (_n, make, name) => {
+    setBigTextSupport(true)
+    setLang(lang)
+    const s = make()
+    setLang(lang)
+    const p = pageFor(s)
+    const img = p.images?.find((i) => i.name === name)
+    expect(img?.bigText?.content.length).toBeGreaterThan(3)
+    limits(p, name)
+    // фраза лежит в картинке, а не дублируется текстом
+    expect(p.containers.some((c) => c.content.includes(img?.bigText?.content ?? '\u0000'))).toBe(
+      false,
+    )
+  })
+
+  it.each(PLACES)(
+    '%s: without canvas the same phrase is an ordinary container',
+    (_n, make, name) => {
+      setBigTextSupport(false)
+      setLang(lang)
+      const s = make()
+      setLang(lang)
+      const p = pageFor(s)
+      expect(p.images?.some((i) => i.bigText)).toBeFalsy()
+      expect(p.images?.some((i) => i.name === name)).toBeFalsy()
+      limits(p, name)
+      const phrase = {
+        limit: copy.resting.limit,
+        trial: copy.newAgent.trial(4),
+        hidden: copy.agent.hiddenToday(s.status.hidden_today ?? 0),
+      }[name]
+      expect(p.containers.some((c) => c.content.includes(phrase ?? ''))).toBe(true)
+    },
+  )
+})
+
+it('the number changes the picture (layout key follows the content)', () => {
+  setBigTextSupport(true)
+  const s = preview('new_agent')
+  const a = pageFor(s).images?.find((i) => i.name === 'trial')?.bigText?.content
+  expect(a ?? '').toContain('4')
+})
+
+describe('wrapWords', () => {
+  const w = (s: string): number => s.length * 10
+  it('breaks by words under the width and keeps a long word whole', () => {
+    expect(wrapWords('aa bb cc dd', 50, w)).toEqual(['aa bb', 'cc dd'])
+    expect(wrapWords('abcdefghij kk', 50, w)).toEqual(['abcdefghij', 'kk'])
+    expect(wrapWords('', 50, w)).toEqual([])
+  })
+})

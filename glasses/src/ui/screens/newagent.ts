@@ -1,12 +1,14 @@
 import type { AgentDraft } from '../../api/types'
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
+import { bigTextSupported } from '../../lib/bigtext'
 import { fit, fitWords, graphemes } from '../../lib/budget'
 import { avatarOf, heroCharacter } from '../characters'
 import { CARD_LINE, wrapLines } from '../reply'
 import {
   TONE,
   COL,
+  bigText,
   heroImage,
   heroLabel,
   join,
@@ -46,6 +48,9 @@ const list = (labels: string[], at: number): string =>
 
 /** Верх меню найма (menuRow по умолчанию). */
 const MENU_Y = 244
+
+/** Высота картинки с крупным прогоном (288 × 96). */
+const BIG_H = 96
 
 const BOX = { ...COL, padding: 1, capture: false } as const
 
@@ -147,7 +152,9 @@ export function newAgentScreen(s: AppState): PageSpec {
   // Сноска про «~» — одна тусклая строка колонки под пунктами (пробный прогон — после неё). Не влезает до меню —
   // её нет, «~» остаётся у пунктов: левее колонки текста быть не должно.
   const noteH = 30
-  const trialH = trial === '' ? 0 : 57
+  // Прогон крупно картинкой (canvas), если она влезает под пункты до меню; иначе обычный текст.
+  const imgFits = trial !== '' && bigTextSupported() && 8 + bodyH + BIG_H <= MENU_Y
+  const trialH = trial === '' ? 0 : imgFits ? BIG_H : 57
   const note =
     guessed !== '' && 8 + bodyH + noteH + trialH <= MENU_Y
       ? [
@@ -162,25 +169,33 @@ export function newAgentScreen(s: AppState): PageSpec {
           },
         ]
       : []
+  const leadY = 8 + bodyH + (note.length > 0 ? noteH : 0)
+  const lead: ContainerSpec = {
+    ...BOX,
+    id: 2,
+    name: 'lead',
+    y: leadY,
+    h: trialH,
+    content: trial,
+    brightness: TONE.body,
+  }
+  const big = imgFits
+    ? bigText(
+        { id: 31, name: 'trial', x: COL.x, y: leadY, w: 288, h: BIG_H, content: trial, px: 28 },
+        'bright',
+        lead,
+      )
+    : { container: lead }
   return {
     menu: false,
-    images: [heroImage(av.character, 'idle', 'bright', av.built)],
+    images: [
+      heroImage(av.character, 'idle', 'bright', av.built),
+      ...('image' in big ? [big.image] : []),
+    ],
     containers: [
       { ...BOX, id: 3, name: 'body', y: 8, h: bodyH, content: body, brightness: TONE.draft },
       ...note,
-      ...(trial !== ''
-        ? [
-            {
-              ...BOX,
-              id: 2,
-              name: 'lead',
-              y: 8 + bodyH + (note.length > 0 ? noteH : 0),
-              h: trialH,
-              content: trial,
-              brightness: TONE.body,
-            },
-          ]
-        : []),
+      ...(trial !== '' && 'container' in big ? [big.container] : []),
       // Под картинкой имя нанимаемого агента: шапки «Новый агент · …» в колонке нет, строк не хватает на прогон.
       heroLabel(fit(d?.spec.name ?? '', 16)),
       ...menuRow(copy.newAgent.hire, s.interview?.cursor ?? 0),

@@ -1,9 +1,19 @@
 import type { Item } from '../../api/types'
 import { copy } from '../../copy'
+import { bigTextSupported } from '../../lib/bigtext'
 import { agentItems, displayModeOf, type AppState } from '../../state/machine'
 import { ICON_NAMES, type IconName } from '../icons'
 import { characterOf } from '../characters'
-import { TONE, COL, heroImage, heroLabel, join, type ContainerSpec, type PageSpec } from './page'
+import {
+  TONE,
+  COL,
+  bigText,
+  heroImage,
+  heroLabel,
+  join,
+  type ContainerSpec,
+  type PageSpec,
+} from './page'
 
 /** Дел на экране: 2 строки каждое, 3 дела = 192 px (glasses-ux-v2 §3 S6). */
 export const ITEMS_ON_SCREEN = 3
@@ -54,7 +64,7 @@ export function agentScreen(s: AppState): PageSpec {
   // Персонаж 128×128 слева (x=12, y=12), имя под ним; весь текст в колонке справа (x ≥ 156), как на остальных экранах.
   const box = { ...COL, capture: false, padding: 4 } as const
   const hidden = s.agentId === 'inbox' ? (s.status.hidden_today ?? 0) : 0
-  const rows: ContainerSpec[] = Array.from({ length: size }, (_, k) => {
+  const allRows: ContainerSpec[] = Array.from({ length: size }, (_, k) => {
     const item = all[start + k]
     const empty = all.length === 0 && k === 0
     const first = copy.agent.row(
@@ -81,9 +91,30 @@ export function agentScreen(s: AppState): PageSpec {
       brightness: item ? brightnessOf(item.state) : TONE.draft,
     }
   })
+  // Пустые Входящие: «Скрыл N…» крупно картинкой 288×96 на месте второй строки (canvas); без canvas — прежний текст.
+  const hiddenBig = hidden > 0 && all.length === 0 && bigTextSupported()
+  const second = allRows[1]
+  const big =
+    hiddenBig && second
+      ? bigText(
+          {
+            id: 31,
+            name: 'hidden',
+            x: COL.x,
+            y: second.y,
+            w: 288,
+            h: 96,
+            content: copy.agent.hiddenToday(hidden),
+            px: 28,
+          },
+          'bright',
+          second,
+        )
+      : { container: second }
+  const rows = hiddenBig ? allRows.slice(0, 1) : allRows
   return {
     menu: false,
-    images: [heroImage(heroOf(s))],
+    images: [heroImage(heroOf(s)), ...('image' in big ? [big.image] : [])],
     containers: [
       {
         ...box,

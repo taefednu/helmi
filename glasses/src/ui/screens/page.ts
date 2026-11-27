@@ -3,6 +3,8 @@ import { textPx } from '../../lib/budget'
 import { fitContainer } from '../fit'
 import type { CharacterKey, CharacterRef } from '../characters'
 import type { IconBrightness, IconName } from '../icons'
+import { bigTextSupported, type BigText } from '../../lib/bigtext'
+import { glyphData, type GlyphName, type GlyphSize } from '../glyphs'
 
 /** Текстовый контейнер страницы. Координаты и ID живут только в ui/screens/. */
 export interface ContainerSpec {
@@ -36,6 +38,10 @@ export interface ImageSpec {
   character?: CharacterRef
   /** Сборный аватар (F31b): PNG отдаёт бэкенд по этим деталям. */
   built?: Record<string, string | number>
+  /** Мелкий глиф 20×20 / 32×32 (ui/glyphs.ts). */
+  glyph?: GlyphName
+  /** Крупный текст, нарисованный canvas при отправке (lib/bigtext.ts); `tone` задаёт яркость. */
+  bigText?: BigText
   tone: IconBrightness
 }
 
@@ -144,6 +150,47 @@ export function rule(id: number, y: number, x = 0, w: number = CANVAS.w): Contai
     capture: false,
     brightness: TONE.hint,
     padding: 1,
+  }
+}
+
+/**
+ * Глиф на месте: картинка, если PNG уже есть, иначе текстовый знак из copy.glyph (его экран ставит в свой текст).
+ * Картинка-глиф занимает один из 4 слотов картинок страницы.
+ */
+export function glyphSlot(
+  id: number,
+  name: GlyphName,
+  at: { x: number; y: number },
+  size: GlyphSize = 20,
+  tone: IconBrightness = 'bright',
+): { image: ImageSpec } | { text: string } {
+  return glyphData(name, size, tone) === null
+    ? { text: copy.glyph[name] }
+    : { image: { id, name: 'glyph' + id, ...at, w: size, h: size, glyph: name, tone } }
+}
+
+/** Контейнер-картинка с крупным текстом (≤ 288×144, SDK ImageContainerProperty). */
+export const BIG_MAX = { w: 288, h: 144 } as const
+
+/**
+ * Крупный текст: картинка, если у плагина есть canvas, иначе тот же текст обычным контейнером `fallback`
+ * (экран не ломается). Контейнер-запасной берёт яркость и рамку у вызывающего.
+ */
+export function bigText(
+  big: { id: number; name: string; x: number; y: number; w: number; h: number } & BigText,
+  tone: IconBrightness,
+  fallback: ContainerSpec,
+): { image: ImageSpec } | { container: ContainerSpec } {
+  if (!bigTextSupported()) return { container: fallback }
+  const { content, px, ...box } = big
+  return {
+    image: {
+      ...box,
+      w: Math.min(box.w, BIG_MAX.w),
+      h: Math.min(box.h, BIG_MAX.h),
+      bigText: { content, px },
+      tone,
+    },
   }
 }
 

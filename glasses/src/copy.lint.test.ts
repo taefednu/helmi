@@ -177,6 +177,11 @@ describe('copy dictionaries', () => {
     'people.row',
     'pairing.code',
     'rule',
+    'glyph.waiting',
+    'glyph.handoff',
+    'glyph.check',
+    'glyph.clock',
+    'glyph.lock',
     'remembered.what',
     'thinking.step',
   ])
