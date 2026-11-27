@@ -1,6 +1,7 @@
 import type { Action, Card } from '../api/types'
 import { copy } from '../copy'
 import { graphemes, renderable, textPx } from '../lib/budget'
+import { CARD_BIG, bigTextSupported, boldWidth, fitRows } from '../lib/bigtext'
 
 /** Ширина строки во всю ширину экрана, px: 576 минус padding 4 с двух сторон. Строк на странице — REPLY_LINES. */
 export const REPLY_LINE = 568
@@ -176,6 +177,16 @@ export interface CardView {
   long: boolean
   /** Входящее урезано: полный текст — в «Показать целиком». */
   cut: boolean
+  /** Только с canvas (S2' на v4-сетке): входящее одной строкой для крупного жирного текста картинкой. */
+  big?: {
+    msgText: string
+    /** Строк тела под картинку: 2…4 (остальное — «Отвечу:», черновик, сноска, перевод). */
+    msgRows: number
+    /** «Отвечу:» отдельной строкой; у карточки без отправки (календарь) пусто. */
+    lead: string
+    /** Черновик без «Отвечу:», в кавычках, ≤ 3 строк (у длинного — с «…»). */
+    reply: string
+  }
 }
 
 const lines = (text: string): string[] => wrapLines(text, CARD_LINE).map((l) => l.trimEnd())
@@ -206,10 +217,43 @@ export function cardView(c: Card): CardView {
     trnCut = true
   }
   const cap = Math.max(2, room - trn.length)
-  const cut = msgAll.length > cap || trnCut
+  let cut = msgAll.length > cap || trnCut
   const msg =
     msgAll.length > cap
       ? [...msgAll.slice(0, cap - 1), copy.card.moreLines(msgAll.length - cap + 1)]
       : msgAll
-  return { msg: msg.join('\n'), note, reply: replyLines.join('\n'), trn: trn.join('\n'), long, cut }
+  let big: CardView['big']
+  if (bigTextSupported()) {
+    const lead = recipientOf(c) !== null && c.actions.length < 2 ? copy.card.replyLead : ''
+    const bare = lines(lead ? copy.card.replyQuote(body) : body).slice(0, REPLY_LINES)
+    if (long) bare[bare.length - 1] += '…'
+    const free = (t: number): number =>
+      COLUMN_LINES - (note ? 1 : 0) - (lead ? 1 : 0) - bare.length - t
+    // Не осталось двух строк под входящее: перевод черновика уходит в «Показать целиком».
+    if (trn.length > 0 && free(trn.length) < 2) {
+      trn = []
+      trnCut = true
+    }
+    const msgRows = Math.min(4, Math.max(2, free(trn.length)))
+    const msgText = who ? `${who}: ${incoming}` : incoming
+    const fit = fitRows(
+      msgText,
+      CARD_LINE,
+      CARD_BIG.px,
+      CARD_BIG.minPx,
+      msgRows === 2 ? 2 : 3,
+      boldWidth,
+    )
+    cut = fit.cut || trnCut
+    big = { msgText, msgRows, lead, reply: bare.join('\n') }
+  }
+  return {
+    msg: msg.join('\n'),
+    note,
+    reply: replyLines.join('\n'),
+    trn: trn.join('\n'),
+    long,
+    cut,
+    ...(big && { big }),
+  }
 }

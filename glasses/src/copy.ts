@@ -141,6 +141,9 @@ const en = {
     posShort: (pos: number, total: number): string => (total > 1 ? `${pos}/${total}` : ''),
     /** Черновик ответа акцентом; календарь и составные карточки показывают текст как есть. */
     reply: (text: string): string => `I'd reply: «${text}»`,
+    /** S2' на v4-сетке: «Отвечу:» отдельной тусклой строкой над черновиком в кавычках. */
+    replyLead: "I'd reply:",
+    replyQuote: (text: string): string => `«${text}»`,
     /** S2' (v3): меню действий. Выбранный пункт в рамке отмечен ▶, остальные тусклые. */
     act: {
       send: 'Send',
@@ -487,6 +490,8 @@ const ru: Copy = {
     heroHeader: en.card.heroHeader,
     posShort: en.card.posShort,
     reply: (text) => `Отвечу: «${text}»`,
+    replyLead: 'Отвечу:',
+    replyQuote: en.card.replyQuote,
     act: {
       send: 'Отправить',
       do: 'Сделать',

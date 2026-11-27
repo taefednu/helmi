@@ -1,4 +1,5 @@
 import { copy } from '../../copy'
+import { CARD_BIG } from '../../lib/bigtext'
 import { fitPx, textPx } from '../../lib/budget'
 import { now as clockNow } from '../../lib/clock'
 import {
@@ -25,7 +26,7 @@ import {
   whoOf,
 } from '../reply'
 import { heroOf, nameOf } from './agent'
-import { COLS, GRID, heroPage, type Block } from './layout'
+import { COLS, GRID, HEAD_WITH_POS, heroPage, type Block } from './layout'
 import { TONE, COL, glyphLead, heroImage, heroLabel, menuRow, type PageSpec } from './page'
 
 function age(createdAt: string, now: Date): string {
@@ -87,29 +88,47 @@ function actScreen(s: AppState, now: Date): PageSpec {
   const at = menuOpen(s) ? actOf(s) : 0
   const header = card
     ? heroHeaderFit(
-        copy.characters[hero],
+        '',
         own ? nameOf(s) : copy.card.title,
         age(card.created_at, now),
-        copy.card.posShort(s.index + 1, visibleCards(s).length),
-        COLS.side.w - 2 * GRID.pad + 2,
+        '',
+        HEAD_WITH_POS - 2 * GRID.pad + 2,
       )
     : ''
-  const blocks: Block[] = (
-    [
-      ['msg', v.msg, TONE.body],
-      ['note', v.note, TONE.hint],
-      ['reply', v.reply, TONE.draft],
-      ['trn', v.trn, TONE.hint],
-    ] as const
-  )
-    .filter(([, content]) => content !== '')
-    .map(([name, content, tone]) => ({ name, content, tone }))
+  const pos = card ? copy.card.posShort(s.index + 1, visibleCards(s).length) : ''
+  const big = v.big
+  const blocks: Block[] = big
+    ? // v4 (refs/v4/card.png): входящее крупно-жирно картинкой, «Отвечу:» тусклым, черновик в кавычках.
+      [
+        {
+          name: 'msg',
+          content: big.msgText,
+          tone: TONE.body,
+          rows: big.msgRows,
+          big: { ...CARD_BIG, maxLines: big.msgRows === 2 ? 2 : 3 },
+        },
+        { name: 'note', content: v.note, tone: TONE.hint },
+        { name: 'lead', content: big.lead, tone: TONE.dim },
+        { name: 'reply', content: big.reply, tone: TONE.draft },
+        { name: 'trn', content: v.trn, tone: TONE.hint },
+      ].filter((b) => b.content !== '')
+    : (
+        [
+          ['msg', v.msg, TONE.body],
+          ['note', v.note, TONE.hint],
+          ['reply', v.reply, TONE.draft],
+          ['trn', v.trn, TONE.hint],
+        ] as const
+      )
+        .filter(([, content]) => content !== '')
+        .map(([name, content, tone]) => ({ name, content, tone }))
   // Меню во всю ширину экрана (ux-v3 §1): в колонке 408 px четыре пункта не помещаются в одну строку.
   return heroPage(
     {
       head: header,
       nowMs: s.nowMs,
       noClock: true,
+      pos,
       hero: { image: heroImage(hero), label: copy.characters[hero] },
     },
     {
