@@ -149,6 +149,7 @@ export const DraftAssumed = z.enum([
   'when_to_call',
   'icon_key',
   'display_mode',
+  'rules',
 ])
 
 export const DraftAnswer = z.object({

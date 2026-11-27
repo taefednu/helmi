@@ -25,7 +25,7 @@ type Assumed = AgentDraft['assumed'][number]
 /** Какие поля анкеты стоят за какой строкой «Понял так»: любое додуманное → пометка у строки. */
 const BEHIND: Record<keyof AgentDraft['understood'], Assumed[]> = {
   where: ['scope', 'triggers'],
-  does: ['instruction', 'allowed_actions', 'icon_key'],
+  does: ['instruction', 'allowed_actions', 'icon_key', 'rules'],
   calls: ['when_to_call', 'display_mode'],
 }
 
@@ -35,10 +35,17 @@ const ROW_LINES = 2
 /** Строка пересказа: переносится по словам на ≤ ROW_LINES строк по BUDGET.line; не влезло — режем по слову с «…», пометка остаётся. */
 function row(text: string, mark: string): string {
   const wrap = (t: string): string[] => wrapLines(t + mark, CARD_LINE).map((l) => l.trimEnd())
-  let max = graphemes(text).length
-  let out = wrap(text)
-  while (out.length > ROW_LINES && max > 1) out = wrap(fitWords(text, max--))
-  return out.join('\n')
+  const out = wrap(text)
+  if (out.length <= ROW_LINES) return out.join('\n')
+  // Самый длинный обрезок по слову, который влезает в ROW_LINES строк: двоичный поиск по числу знаков.
+  let lo = 1
+  let hi = graphemes(text).length - 1
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2)
+    if (wrap(fitWords(text, mid)).length <= ROW_LINES) lo = mid
+    else hi = mid - 1
+  }
+  return wrap(fitWords(text, lo)).join('\n')
 }
 
 /** Новенький с «?» слева на вопросах анкеты; после «Понял так» — персонаж самого агента. */
