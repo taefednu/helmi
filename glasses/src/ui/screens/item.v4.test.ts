@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { config } from '../../config'
 import { copy, setLang, type Lang } from '../../copy'
-import { setBigTextSupport } from '../../lib/bigtext'
+import { CARD_BIG, boldWidth, fitRows, setBigTextSupport } from '../../lib/bigtext'
+import { CARD_LINE } from '../reply'
 import { seedAgents, seedItems } from '../../mocks/seed'
 import { initialState, reduce, type AppState } from '../../state/machine'
 import { fitPage, overflows } from '../fit'
@@ -109,17 +110,25 @@ describe('S7 on the v4 grid: the gist as a bold one-line picture', () => {
     expect(by(b, 'sel')?.content).not.toBe(by(a, 'sel')?.content)
   })
 
-  it('a gist that does not fit on one line at the smallest size is cut and the full text goes to the detail', () => {
-    setBigTextSupport(true)
-    setLang('en')
-    const long = items.map((i) => ({
-      ...i,
-      now: 'Alina suggests moving our Saturday meeting to Thursday evening. Free later.',
-    }))
-    const p = itemScreen(open('seed-item-errands-alina', { items: long }))
-    expect(by(p, 'detail')?.content).toContain('Alina suggests')
-    expect(by(p, 'detail')?.content).toContain('Free later')
-  })
+  it.each([
+    ['en', 'Alina suggests moving our Saturday meeting to Thursday evening. Free later.'],
+    ['ru', 'Alina предлагает перенести нашу субботнюю встречу на четверг вечером. Свободен позже.'],
+  ] as const)(
+    '%s: a gist cut with «…» is not repeated in the detail, which goes on from the cut',
+    (lang, now) => {
+      setBigTextSupport(true)
+      setLang(lang)
+      const long = items.map((i) => ({ ...i, now }))
+      const p = itemScreen(open('seed-item-errands-alina', { items: long }))
+      const gist = (p.images ?? []).find((i) => i.bigText)?.bigText?.content ?? ''
+      const detail = (by(p, 'detail')?.content ?? '').replace(/\s+/g, ' ')
+      // картинка режет суть «…»; видимое начало (без «…») в детали не повторяется, остаток и второе предложение — есть
+      const seen = fitRows(gist, CARD_LINE, CARD_BIG.px, CARD_BIG.minPx, 1, boldWidth).rows[0] ?? ''
+      expect(seen.endsWith('…')).toBe(true)
+      expect(detail).not.toContain(seen.slice(0, -1).trim().split(' ').slice(0, 3).join(' '))
+      expect(detail).toContain(lang === 'en' ? 'Free later' : 'Свободен позже')
+    },
+  )
 
   it('without canvas it falls back to text: no tiles, the old «was» and «now»', () => {
     setBigTextSupport(false)
