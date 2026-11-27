@@ -28,7 +28,6 @@ import { heroOf, nameOf } from './agent'
 import {
   TONE,
   CANVAS,
-  caps,
   COL,
   HERO,
   glyphLead,
@@ -66,12 +65,12 @@ function heroHeaderFit(
 ): string {
   const w = width - 2
   const full = copy.card.heroHeader(hero, agent, when, pos)
-  if (textPx(caps(full)) <= w) return full
+  if (textPx(full) <= w) return full
   const noAge = copy.card.heroHeader(hero, agent, '', pos)
-  if (textPx(caps(noAge)) <= w) return noAge
+  if (textPx(noAge) <= w) return noAge
   for (let px = textPx(agent) - 8; px > 0; px -= 8) {
     const cut = copy.card.heroHeader(hero, fitPx(agent, px), '', pos)
-    if (textPx(caps(cut)) <= w) return cut
+    if (textPx(cut) <= w) return cut
   }
   return copy.card.heroHeader(hero, '', '', pos)
 }

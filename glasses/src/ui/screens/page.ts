@@ -1,4 +1,4 @@
-import { copy, getLang } from '../../copy'
+import { copy } from '../../copy'
 import { textPx } from '../../lib/budget'
 import { fitContainer } from '../fit'
 import type { CharacterKey, CharacterRef } from '../characters'
@@ -77,8 +77,6 @@ export const TONE = {
   /** Выбранный пункт (и рамка). */
   sel: 4,
 } as const
-/** Шапка экрана ЗАГЛАВНЫМИ: регистр меняем при выводе, строки copy.ts остаются как есть. */
-export const caps = (s: string): string => s.toLocaleUpperCase(getLang())
 
 export const CANVAS = { w: 576, h: 288 } as const
 

@@ -7,7 +7,7 @@ import { idleScreen } from './idle'
 import { itemScreen } from './item'
 import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
-import { caps, mainPage, type PageSpec } from './page'
+import { mainPage, type PageSpec } from './page'
 import { copy } from '../../copy'
 import { peopleScreen } from './people'
 import { pairingScreen } from './pairing'
@@ -65,13 +65,7 @@ function build(s: AppState): PageSpec {
   }
 }
 
-/** Шапка (`hdr`) выводится ЗАГЛАВНЫМИ: ширину под неё меряют сами экраны, строки copy.ts не меняются. */
+/** Шапка обычным регистром (Илиан 27.11: заглавные «вырвиглазно»), как в copy.ts. */
 export function pageFor(s: AppState): PageSpec {
-  const p = build(s)
-  return {
-    ...p,
-    containers: p.containers.map((c) =>
-      c.name === 'hdr' ? { ...c, content: caps(c.content) } : c,
-    ),
-  }
+  return build(s)
 }

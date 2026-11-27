@@ -11,7 +11,6 @@ import {
   TONE,
   COL,
   bigText,
-  caps,
   heroImage,
   heroLabel,
   join,
@@ -153,7 +152,7 @@ export function hireImageScreen(s: AppState): PageSpec {
   const d = s.draft
   const av = avatarOf(d?.persona)
   const frame: FrameModel = {
-    head: caps(copy.newAgent.header(d?.spec.name ?? '')),
+    head: copy.newAgent.header(d?.spec.name ?? ''),
     title: copy.newAgent.gotIt,
     bullet: copy.newAgent.bullet,
     bullets: (['where', 'does', 'calls'] as const).map(

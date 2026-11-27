@@ -71,7 +71,7 @@ describe('layoutFrame', () => {
     const c = copy.newAgent
     const ops = layoutFrame(
       model({
-        head: c.header('Seller').toUpperCase(),
+        head: c.header('Seller'),
         title: c.gotIt,
         trial: { n: '4', caption: c.trialOf(20) },
       }),

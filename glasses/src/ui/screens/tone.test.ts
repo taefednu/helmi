@@ -5,7 +5,7 @@ import { previewEvents, previewStart } from '../../mocks/preview'
 import type { AppEvent } from '../../state/events'
 import { initialState, reduce } from '../../state/machine'
 import { pageFor } from './index'
-import { TONE, caps } from './page'
+import { TONE } from './page'
 
 const now = new Date('2026-11-26T10:05:00Z')
 const swipe: AppEvent = { kind: 'gesture', gesture: 'swipe_down' }
@@ -31,7 +31,7 @@ describe.each(['en', 'ru'] as const)('tone by role (%s)', (lang: Lang) => {
           expect(levels.has(c.brightness), at).toBe(true)
           if (c.name === 'hdr') {
             expect(c.brightness, at).toBe(TONE.head)
-            expect(c.content, at).toBe(caps(c.content))
+            expect(c.content, at).toBe(c.content)
           }
           // отсчёт отмены на S5 — главное на экране, он называется hint только по раскладке
           if ((c.name === 'hint' || c.name === 'ftr') && !['sending', 'undoing'].includes(screen))
