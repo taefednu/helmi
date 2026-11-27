@@ -87,7 +87,7 @@ function actScreen(s: AppState, now: Date): PageSpec {
     ? cardView(card)
     : { msg: '', note: '', reply: '', trn: '', long: false, cut: false }
   const own = s.agentId !== null && s.agentId !== 'inbox'
-  const hero = heroOf(s)
+  const hero = heroOf(s, card)
   const acts = card ? actsOf(s, card) : []
   const labels = acts.map((a) => actLabel(a, card ? recipientOf(card) !== null : true))
   const at = menuOpen(s) ? actOf(s) : 0
@@ -171,7 +171,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
                 ? copy.card.hintLast
                 : copy.card.hint
   const box = { ...COL, padding: 1, capture: false } as const
-  const hero = heroOf(s)
+  const hero = heroOf(s, card)
   return {
     menu: !errand,
     images: [heroImage(hero)],

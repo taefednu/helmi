@@ -26,9 +26,12 @@ export function nameFor(s: AppState, id: string | null): string {
   )
 }
 
-/** Персонаж агента открытого экрана: у своих агентов — их герой, Входящие — Почтальон, Поручения — Переговорщик. */
-export function heroOf(s: AppState) {
-  const agent = s.agentId ?? 'inbox'
+/**
+ * Персонаж агента экрана: у своих агентов — их герой, Входящие — Почтальон, Поручения — Переговорщик.
+ * У карточки — по её `agent_id`, а не по открытому агенту.
+ */
+export function heroOf(s: AppState, card?: { agent_id?: string }) {
+  const agent = (card ? (card.agent_id ?? 'inbox') : s.agentId) ?? 'inbox'
   return characterOf(s.agents.find((a) => a.id === agent) ?? { id: agent, icon_key: 'generic' })
 }
 
