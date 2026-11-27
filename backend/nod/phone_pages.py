@@ -679,7 +679,10 @@ $("go").onclick = async () => {
 (async () => {
   let r;
   try { r = await fetch("/m/api/onboarding/first-minute"); } catch { r = null; }
-  if (!r || !r.ok) { $("off").hidden = false; return; }
+  if (!r || !r.ok) {
+    const j = r ? await r.json().catch(() => ({})) : {};
+    $(j.detail === "telegram_off" ? "off" : "fail").hidden = false; return;
+  }
   const d = await r.json();
   $("h").textContent = HEAD.replace("{n}", d.total);
   $("n1").textContent = d.not_needed; $("n2").textContent = d.would_answer;
@@ -936,6 +939,7 @@ def _onb5(x: dict[str, str]) -> tuple[str, str]:
     body = (
         f'<p class="o-lead">{x["onb5_sub"]}</p>'
         f'<p class="o-lead" id="off" hidden>{x["onb5_off"]}</p>'
+        f'<p class="o-lead" id="fail" hidden>{x["onb5_fail"]}</p>'
         f'<div id="body" hidden><div class="o-stats">{stats}</div>'
         f'<p class="o-cap">{x["onb5_who"]}</p><div class="o-list" id="sugg"></div>'
         f'<div class="o-note">{_ICON_LOCK} {x["onb5_note"]}</div></div>'

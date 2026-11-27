@@ -159,6 +159,10 @@ def test_step5_page_has_the_stats_toggles_and_the_api(tmp_path: Path, lang: str)
     assert 'href="/m/onboarding/6"' in html  # «Next» works without any agent
     assert "const HEAD" in html and "const CTA_ON" in html
     assert x["onb5_off"] in html  # no Telegram, no numbers: said, not faked
+    assert (
+        x["onb5_fail"] in html and 'detail === "telegram_off"' in html
+    )  # other 503: not «connect»
+    assert x["onb5_fail"] != x["onb5_off"]
     assert ">47<" not in html  # the numbers of the design are not in the page
 
 

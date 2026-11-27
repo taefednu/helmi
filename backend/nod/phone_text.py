@@ -337,6 +337,7 @@ TEXT = {
         "onb5_note": "Counted from the latest messages of each chat; nothing is kept, "
         "only numbers.",
         "onb5_off": "Connect Telegram first: Helmi counts the first minute on your real chats.",
+        "onb5_fail": "Could not count the first minute now. Try again a bit later.",
         "onb5_cta_on": "Turn on agents: {n}",
         "onb5_s_clients": "Clients",
         "onb5_s_meetings": "Meetings",
@@ -720,6 +721,7 @@ TEXT = {
         "только числа.",
         "onb5_off": "Сначала подключи Telegram: первую минуту Helmi считает по твоим "
         "настоящим чатам.",
+        "onb5_fail": "Не получилось посчитать первую минуту. Попробуй чуть позже.",
         "onb5_cta_on": "Включить агентов: {n}",
         "onb5_s_clients": "Клиенты",
         "onb5_s_meetings": "Встречи",
