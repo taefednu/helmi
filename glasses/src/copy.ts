@@ -210,6 +210,8 @@ const en = {
   },
   done: {
     title: 'Done',
+    /** Подсказка внизу S3: тап ничего не делает, на главный ведёт двойной тап (или таймер). */
+    hint: 'Double tap — home',
     sentTo: (name: string): string => `Sent to ${fit(name, BUDGET.from)}`,
     event: (when: string): string => `Event: ${fit(when, BUDGET.from)}`,
     /** День недели и время встречи для `event`. */
@@ -551,6 +553,7 @@ const ru: Copy = {
   },
   done: {
     title: 'Готово',
+    hint: 'Двойной тап — на главный',
     sentTo: (name) => `Отправлено: ${fit(name, BUDGET.from)}`,
     event: (when) => `Встреча: ${fit(when, BUDGET.from)}`,
     when: (day, time) => `${day}, ${time}`,

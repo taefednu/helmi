@@ -25,6 +25,8 @@ export interface BigText {
   wrap?: { w: number; dx: number }
   minPx?: number
   maxLines?: number
+  /** Галочка слева от текста (S3 «Готово»): рисуется путём на canvas, текст сдвигается правее. */
+  check?: boolean
 }
 
 /** Кегль крупного текста входящего (S2'): от `px` вниз до `minPx`, дальше «…» (reply.ts, screens/card.ts). */
@@ -131,9 +133,10 @@ export function renderBigText(
     ctx.fillRect(0, 0, w, h)
     ctx.fillStyle = '#fff'
     ctx.textBaseline = 'top'
+    const lead = t.check ? Math.round(t.px * 1.2) : 0
     const fit = fitRows(
       t.content,
-      t.wrap.w - 2 * WRAP_PAD,
+      t.wrap.w - 2 * WRAP_PAD - lead,
       t.px,
       t.minPx ?? t.px,
       t.maxLines ?? 3,
@@ -144,7 +147,20 @@ export function renderBigText(
     )
     ctx.font = `bold ${fit.px}px ${FAMILY}`
     const dx = t.wrap.dx
-    fit.rows.forEach((row, k) => ctx.fillText(row, WRAP_PAD - dx, Math.round(k * fit.px * LEADING)))
+    fit.rows.forEach((row, k) =>
+      ctx.fillText(row, WRAP_PAD + lead - dx, Math.round(k * fit.px * LEADING)),
+    )
+    if (t.check) {
+      const u = fit.px
+      ctx.strokeStyle = '#fff'
+      ctx.lineWidth = Math.max(3, Math.round(u * 0.14))
+      ctx.lineCap = 'square'
+      ctx.beginPath()
+      ctx.moveTo(WRAP_PAD - dx + u * 0.05, u * 0.62)
+      ctx.lineTo(WRAP_PAD - dx + u * 0.38, u * 0.95)
+      ctx.lineTo(WRAP_PAD - dx + u * 1.05, u * 0.2)
+      ctx.stroke()
+    }
     return threshold(canvas, ctx, w, h, tone)
   }
   ctx.fillStyle = '#000'

@@ -1,7 +1,9 @@
 import { copy, dictOf, getLang, type Lang } from '../../copy'
 import type { Card } from '../../api/types'
+import { bigTextSupported } from '../../lib/bigtext'
 import { BUDGET, fit, lines } from '../../lib/budget'
 import type { AppState } from '../../state/machine'
+import { TONE } from './page'
 import { brand, messagePage } from './layout'
 import type { PageSpec } from './page'
 
@@ -39,8 +41,23 @@ export function doneLines(
 export function doneScreen(s: AppState): PageSpec {
   const card = s.queue.find((c) => c.id === s.doneCardId)
   const text = doneLines(card, s.doneSummary).join('\n')
+  // v4 (refs/v4/done.png): «✓ Готово» крупно-жирно одной картинкой (не зависит от данных: кадр строится один раз);
+  // без canvas — обычная строка с глифом-галочкой.
+  const lead = bigTextSupported()
+    ? {
+        name: 'title',
+        content: copy.done.title,
+        tone: TONE.body,
+        rows: 3,
+        big: { px: 48, minPx: 32, maxLines: 1, check: true },
+      }
+    : undefined
   return messagePage(
     { head: brand(), nowMs: s.nowMs },
-    { title: copy.done.title, lines: lines(text, SUMMARY_LINES, SUMMARY_LINE) },
+    {
+      ...(lead ? { lead } : { title: copy.done.title, glyph: 'check' as const }),
+      lines: lines(text, SUMMARY_LINES, SUMMARY_LINE),
+      hint: copy.done.hint,
+    },
   )
 }
