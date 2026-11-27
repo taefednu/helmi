@@ -7,11 +7,12 @@ the ChatReader port (the real one is wired by the caller), so nothing here can w
 import html
 import json
 from collections.abc import Callable, Collection, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any, Literal, Protocol
 from zoneinfo import ZoneInfo
 
+from nod.agent.lang import LangCtx, lang_rules
 from nod.agent.runtime import (
     AgentRuntime,
     Draft,
@@ -129,13 +130,17 @@ language of the user's interface) and then call finish alone, without propose_re
 reads your note. Never draft a reply to such a case."""
 
 
-def interface_line(lang: str) -> str:
-    """The language of what the user reads on the glasses: gist, proposal, the call_user note."""
-    who = "Russian" if lang == "ru" else "English"
-    return (
-        f"\n\nInterface language: {who}. gist, proposal and the call_user reason are written in "
-        "it; the reply text itself follows the language of the chat."
-    )
+def interface_line(lang: str | LangCtx) -> str:
+    """The language rules of an inbox run: gist, proposal, the call_user note in ui_lang, the reply
+    in thread_lang (F33). A bare ``ui_lang`` means the pre-F33 case: thread unknown."""
+    return lang_rules(lang if isinstance(lang, LangCtx) else LangCtx.from_ui(lang))
+
+
+def strip_translation(draft: Draft | None, lang: LangCtx) -> Draft | None:
+    """The code, not the model, decides whether a translation exists (i18n.md rule 7)."""
+    if draft is None or lang.need_translation:
+        return draft
+    return replace(draft, translation="", reply_translation="")
 
 
 def build_inbox_tools(
@@ -277,19 +282,19 @@ class InboxAgent:
         extra: str = "",
         actions: Collection[str] = ("reply", "fact"),
         deny: Collection[str] = (),
+        lang: LangCtx | None = None,
     ) -> Draft | None:
         """Draft for the series, or None if the agent proposes nothing. Raises AgentError.
         ``images``: only for the user's explicit "Look at photo". The same engine serves the user's
         own agents (F11-5): ``extra`` is their instruction and rules, ``actions`` the propose_*
-        tools they may use, ``deny`` memory sections closed to them."""
+        tools they may use, ``deny`` memory sections closed to them. ``lang``: F33 language
+        context; by default the user reads only ``settings.ui_lang`` and the thread is unknown."""
         s = self._settings
+        lang = lang or LangCtx.from_ui(s.ui_lang)
         custom = agent_id != "inbox"
         called: list[str] = []
         draft = await self._runtime.run(
-            system=INBOX_SYSTEM
-            + extra
-            + (CALL_USER_LINE if custom else "")
-            + interface_line(s.ui_lang),
+            system=INBOX_SYSTEM + extra + (CALL_USER_LINE if custom else "") + interface_line(lang),
             user=render_series(inp),
             tools=[
                 *build_inbox_tools(
@@ -317,4 +322,4 @@ class InboxAgent:
         )
         if called and (draft is None or not draft.actions):
             return Draft("", "", call_user=called[0])
-        return draft
+        return strip_translation(draft, lang)

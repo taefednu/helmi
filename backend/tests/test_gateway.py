@@ -403,14 +403,14 @@ def test_hello_recent_failed_stays_retryable(make_env: Callable[..., Env]) -> No
 
 
 async def _pair_row(env: Env, pid: str) -> aiosqlite.Row:
-    async with env.hub.db.execute("SELECT * FROM pairs WHERE id=?", (pid,)) as cur:
+    async with env.hub.db._conn.execute("SELECT * FROM pairs WHERE id=?", (pid,)) as cur:  # pyright: ignore[reportPrivateUsage]
         row = await cur.fetchone()
     assert row is not None
     return row
 
 
 async def _count(env: Env) -> int:
-    async with env.hub.db.execute("SELECT COUNT(*) AS n FROM pairs") as cur:
+    async with env.hub.db._conn.execute("SELECT COUNT(*) AS n FROM pairs") as cur:  # pyright: ignore[reportPrivateUsage]
         row = await cur.fetchone()
     assert row is not None
     return row["n"]

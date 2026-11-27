@@ -13,6 +13,7 @@ import logging
 import secrets
 import time
 from collections import deque
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import httpx
@@ -22,10 +23,15 @@ from pydantic import BaseModel, Field
 
 from nod.adapters.ports import PortNotConnected
 from nod.gateway import Hub
-from nod.phone import _h, _ts, require_phone  # pyright: ignore[reportPrivateUsage]
+from nod.phone import _h, require_phone  # pyright: ignore[reportPrivateUsage]
 from nod.phone_text import TEXT
 
 log = logging.getLogger("nod.mcp")
+
+
+def _ts(dt: datetime) -> str:
+    return dt.astimezone(UTC).isoformat()
+
 
 PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")
 RATE_PER_MIN = 30
@@ -58,22 +64,29 @@ class KeyBody(BaseModel):
     label: str = Field("AI", max_length=40)
 
 
-async def _auth(hub: Hub, request: Request) -> tuple[str, str]:
-    """(key id, label) of the Bearer key; 401 for a missing, unknown or revoked one."""
+async def _auth(request: Request) -> tuple[Hub, str, str]:
+    """(the key owner's hub, key id, label) of the Bearer key; 401 for a missing, unknown or
+    revoked one. The key names the user (F25): a key never reaches another user's files."""
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
     if scheme.lower() == "bearer" and token:
         h = _h(token)
-        async with hub.db.execute(
-            "SELECT id, label, hash FROM mcp_keys WHERE hash = ? AND revoked_at IS NULL", (h,)
-        ) as cur:
-            row = await cur.fetchone()
-        # lookup by the hash of a random secret; the final check is constant-time
-        if row is not None and secrets.compare_digest(row["hash"], h):
-            await hub.db.execute(
-                "UPDATE mcp_keys SET last_used_at = ? WHERE id = ?", (_ts(hub.now()), row["id"])
-            )
-            await hub.db.commit()
-            return row["id"], row["label"]
+        users = request.app.state.users
+        uid = await users.user_of_mcp_key(h)
+        hub = None if uid is None else await users.hub(uid)
+        if hub is not None:
+            async with hub.db.execute(
+                "SELECT id, label, hash FROM mcp_keys "
+                "WHERE user_id=? AND hash = ? AND revoked_at IS NULL", (hub.db.uid, h)
+            ) as cur:  # fmt: skip
+                row = await cur.fetchone()
+            # lookup by the hash of a random secret; the final check is constant-time
+            if row is not None and secrets.compare_digest(row["hash"], h):
+                await hub.db.execute(
+                    "UPDATE mcp_keys SET last_used_at = ? WHERE user_id=? AND id = ?",
+                    (_ts(hub.now()), hub.db.uid, row["id"]),
+                )
+                await hub.db.commit()
+                return hub, row["id"], row["label"]
     raise HTTPException(401, headers={"WWW-Authenticate": "Bearer"})
 
 
@@ -94,9 +107,12 @@ def _result(text: str, is_error: bool = False) -> dict[str, Any]:
 
 async def _call(request: Request, key_id: str, name: str, args: dict[str, Any]) -> Any:
     """The tool result, or None for a name that is not one of the two tools."""
-    s = request.app.state.settings
+    hub: Hub = request.state.hub
+    s = hub.settings
     t = TEXT[s.ui_lang]
-    memory = request.app.state.memory
+    memory = hub.memory
+    if memory is None:
+        return _result(t["files_off"], True)
     if name not in ("add_file", "list_files"):
         return None
     try:
@@ -140,8 +156,8 @@ def build_mcp_router() -> APIRouter:
 
     @r.post("/mcp")
     async def mcp(request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
-        hub: Hub = request.app.state.hub
-        key_id, _label = await _auth(hub, request)
+        hub, key_id, _label = await _auth(request)
+        request.state.hub = hub
         if _limited(key_id):
             return JSONResponse({"error": "rate limit"}, 429, headers={"Retry-After": "60"})
         # base64 of the biggest allowed file + room for the JSON envelope; read with a hard stop
@@ -182,7 +198,9 @@ def build_mcp_router() -> APIRouter:
         if method == "tools/call":
             args: Any = params.get("arguments")
             out = await _call(
-                request, key_id, str(params.get("name")),
+                request,
+                key_id,
+                str(params.get("name")),
                 cast(dict[str, Any], args) if isinstance(args, dict) else {},
             )
             if out is None:
@@ -197,22 +215,23 @@ def build_mcp_router() -> APIRouter:
     @guarded.get("/m/api/mcp-keys")
     async def list_keys(request: Request) -> list[dict[str, Any]]:  # pyright: ignore[reportUnusedFunction]
         """Never the key itself: only what the phone list shows."""
-        hub: Hub = request.app.state.hub
+        hub: Hub = request.state.hub
         async with hub.db.execute(
-            "SELECT id, label, created_at, last_used_at FROM mcp_keys WHERE revoked_at IS NULL "
-            "ORDER BY created_at DESC"
+            "SELECT id, label, created_at, last_used_at FROM mcp_keys "
+            "WHERE user_id=? AND revoked_at IS NULL ORDER BY created_at DESC",
+            (hub.db.uid,),
         ) as cur:
             return [dict(row) for row in await cur.fetchall()]
 
     @guarded.post("/m/api/mcp-keys")
     async def create_key(body: KeyBody, request: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
         """The only moment the key is visible: the answer of this call."""
-        hub: Hub = request.app.state.hub
+        hub: Hub = request.state.hub
         key = "hlm_" + secrets.token_urlsafe(32)
         kid = secrets.token_hex(4)
         await hub.db.execute(
-            "INSERT INTO mcp_keys (id, hash, label, created_at) VALUES (?, ?, ?, ?)",
-            (kid, _h(key), body.label.strip() or "AI", _ts(hub.now())),
+            "INSERT INTO mcp_keys (user_id, id, hash, label, created_at) VALUES (?, ?, ?, ?, ?)",
+            (hub.db.uid, kid, _h(key), body.label.strip() or "AI", _ts(hub.now())),
         )
         await hub.db.commit()
         log.info("mcp key %s created", kid)
@@ -220,10 +239,10 @@ def build_mcp_router() -> APIRouter:
 
     @guarded.delete("/m/api/mcp-keys/{kid}", status_code=204)
     async def revoke_key(kid: str, request: Request) -> None:  # pyright: ignore[reportUnusedFunction]
-        hub: Hub = request.app.state.hub
+        hub: Hub = request.state.hub
         cur = await hub.db.execute(
-            "UPDATE mcp_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
-            (_ts(hub.now()), kid),
+            "UPDATE mcp_keys SET revoked_at = ? WHERE user_id=? AND id = ? AND revoked_at IS NULL",
+            (_ts(hub.now()), hub.db.uid, kid),
         )
         await hub.db.commit()
         if cur.rowcount != 1:

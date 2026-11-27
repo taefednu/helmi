@@ -33,14 +33,16 @@ from nod.agent.errands import (
     ErrandsAgent,
 )
 from nod.agent.inbox import SeriesItem
+from nod.agent.lang import LangCtx
 from nod.agent.runtime import AgentError
 from nod.agent.steps import step_hook
 from nod.agent.triage import VoiceRoute
-from nod.chat_policy import allowed
+from nod.db import UserDb
 from nod.executor import ExecResult
 from nod.gateway import Hub
+from nod.handoff import CALENDAR, PROMISES, HandoffBlocked
 from nod.meetings import Meetings
-from nod.promises import Promises
+from nod.promises import WHAT_MAX, Promise, Promises
 from nod.schemas import ITEM_WITH_MAX, Action, CalCreateEvent, Card, Item, ItemState
 from nod.settings import Settings
 
@@ -53,6 +55,7 @@ _T: dict[str, dict[str, str]] = {
     "en": {
         "title": "Errand: {n}",
         "was": "You asked: {g}",
+        "was_handed": "Inbox handed this over",
         "working": "Working on it…",
         "sent_line": "Wrote at {t}",
         "sent_now": "I wrote to {n} at {t}.",
@@ -71,6 +74,7 @@ _T: dict[str, dict[str, str]] = {
     "ru": {
         "title": "Поручение: {n}",
         "was": "Ты просил: {g}",
+        "was_handed": "Входящие передали это дело",
         "working": "Работаю над этим…",
         "sent_line": "Написал в {t}",
         "sent_now": "Я написал им в {t}.",
@@ -102,7 +106,7 @@ class Errand:
 
 
 class ErrandStore:
-    def __init__(self, db: aiosqlite.Connection) -> None:
+    def __init__(self, db: UserDb) -> None:
         self._db = db
 
     @staticmethod
@@ -111,58 +115,67 @@ class ErrandStore:
 
     async def add(self, e: Errand) -> None:
         await self._db.execute(
-            "INSERT OR REPLACE INTO errands (item_id, chat_id, chat_title, goal) VALUES (?,?,?,?)",
-            (e.item_id, e.chat_id, e.chat_title, e.goal),
+            "INSERT OR REPLACE INTO errands (user_id, item_id, chat_id, chat_title, goal) "
+            "VALUES (?,?,?,?,?)",
+            (self._db.uid, e.item_id, e.chat_id, e.chat_title, e.goal),
         )
         await self._db.commit()
 
     async def get(self, item_id: str) -> Errand | None:
-        async with self._db.execute("SELECT * FROM errands WHERE item_id=?", (item_id,)) as cur:
+        async with self._db.execute(
+            "SELECT * FROM errands WHERE user_id=? AND item_id=?", (self._db.uid, item_id)
+        ) as cur:
             row = await cur.fetchone()
         return None if row is None else self._e(row)
 
     async def open_for_chat(self, chat_id: str) -> Errand | None:
         marks = ",".join("?" * len(OPEN_STATES))
         sql = (
-            "SELECT e.* FROM errands e JOIN items i ON i.id=e.item_id "
-            f"WHERE e.chat_id=? AND i.state IN ({marks}) ORDER BY i.updated_at DESC LIMIT 1"
+            "SELECT e.* FROM errands e JOIN items i ON i.id=e.item_id AND i.user_id=e.user_id "
+            f"WHERE e.user_id=? AND e.chat_id=? AND i.state IN ({marks}) "
+            "ORDER BY i.updated_at DESC LIMIT 1"
         )
-        async with self._db.execute(sql, (chat_id, *OPEN_STATES)) as cur:
+        async with self._db.execute(sql, (self._db.uid, chat_id, *OPEN_STATES)) as cur:
             row = await cur.fetchone()
         return None if row is None else self._e(row)
 
     async def start_waiting(self, item_id: str, now: datetime) -> None:
         await self._db.execute(
-            "UPDATE errands SET waiting_since=?, nudged_at=NULL WHERE item_id=?",
-            (now.astimezone(UTC).isoformat(), item_id),
+            "UPDATE errands SET waiting_since=?, nudged_at=NULL WHERE user_id=? AND item_id=?",
+            (now.astimezone(UTC).isoformat(), self._db.uid, item_id),
         )
         await self._db.commit()
 
     async def mark_nudged(self, item_id: str, now: datetime) -> None:
         await self._db.execute(
-            "UPDATE errands SET nudged_at=? WHERE item_id=?",
-            (now.astimezone(UTC).isoformat(), item_id),
+            "UPDATE errands SET nudged_at=? WHERE user_id=? AND item_id=?",
+            (now.astimezone(UTC).isoformat(), self._db.uid, item_id),
         )
         await self._db.commit()
 
     async def silent_since(self, before: datetime) -> list[Errand]:
         """Waiting errands whose last message went out before ``before`` and not nudged yet."""
         sql = (
-            "SELECT e.* FROM errands e JOIN items i ON i.id=e.item_id WHERE i.state='waiting' "
+            "SELECT e.* FROM errands e JOIN items i ON i.id=e.item_id AND i.user_id=e.user_id "
+            "WHERE e.user_id=? AND i.state='waiting' "
             "AND e.waiting_since IS NOT NULL AND e.waiting_since<=? AND e.nudged_at IS NULL "
             "ORDER BY e.waiting_since"
         )
-        async with self._db.execute(sql, (before.astimezone(UTC).isoformat(),)) as cur:
+        async with self._db.execute(sql, (self._db.uid, before.astimezone(UTC).isoformat())) as cur:
             return [self._e(r) for r in await cur.fetchall()]
 
     async def nudges_on(self, day: str) -> int:
-        async with self._db.execute("SELECT n FROM nudges WHERE day=?", (day,)) as cur:
+        async with self._db.execute(
+            "SELECT n FROM nudges WHERE user_id=? AND day=?", (self._db.uid, day)
+        ) as cur:
             row = await cur.fetchone()
         return 0 if row is None else int(row["n"])
 
     async def count_nudge(self, day: str) -> None:
         await self._db.execute(
-            "INSERT INTO nudges (day, n) VALUES (?,1) ON CONFLICT(day) DO UPDATE SET n=n+1", (day,)
+            "INSERT INTO nudges (user_id, day, n) VALUES (?,?,1) "
+            "ON CONFLICT(user_id, day) DO UPDATE SET n=n+1",
+            (self._db.uid, day),
         )
         await self._db.commit()
 
@@ -245,13 +258,47 @@ class Errands:
         async with self._lock(chat_id):
             await self._propose(e, ErrandInput(chat_id, title, route.goal, "start"), "command")
 
+    async def take(self, chat_id: str, title: str, goal: str, items: list[SeriesItem]) -> bool:
+        """F23: Inbox hands over a task of several steps (under the chat lock, like ``on_reply``).
+        The item is born here with the chain; the agent reads the person's message itself, so
+        the user is not asked again. False: nothing taken (paused)."""
+        if self.hub.agent == "paused":  # INV-7
+            return False
+        name = _cut(title, WITH_MAX)
+        seed = Item.model_validate(
+            {
+                "id": str(ULID()), "agent_id": "inbox", "with": name, "state": "working",
+                "title": _cut(self._t["title"].format(n=name), TITLE_MAX),
+                "line": self._t["working"], "now": "", "was": self._t["was_handed"],
+                "updated_at": self.hub.now(),
+            }
+        )  # fmt: skip
+        item = await self.hub.handoffs.handoff(seed, "errands", "multistep", self._t["was_handed"])
+        await self.hub.item_put(item)
+        e = Errand(item.id, chat_id, title, goal)
+        await self.store.add(e)
+        await self._propose(e, ErrandInput(chat_id, title, goal, "reply", items), "incoming")
+        return True
+
+    async def _pass_on(self, item: Item, to: str, reason: str) -> Item:
+        """A step of the chain that owns no item (calendar, promises); blocked = not recorded."""
+        if item.chain_id is None:
+            return item
+        try:
+            return await self.hub.handoffs.handoff(item, to, reason)
+        except HandoffBlocked as b:
+            log.info("handoff to %s skipped: %s", to, b.code)
+            return item
+
     async def _find(self, name: str) -> list[tuple[str, str]]:
         """Dialogs by name that the chat policy lets the AI use (INV-6); an exact title wins."""
         ok: list[tuple[str, str]] = []
         for chat_id, title in await self._client.find_chats(name):
             try:
                 info = await self._client.chat_info(chat_id)
-                if await allowed(info, self._s, lambda c=chat_id: self._client.is_archived(c)):
+                if await self.hub.rules.permits(
+                    info, lambda c=chat_id: self._client.is_archived(c)
+                ):  # F27 rules
                     ok.append((chat_id, title))
             except Exception as e:  # one broken dialog must not hide the others
                 log.warning("errand chat lookup failed: %s", type(e).__name__)
@@ -310,8 +357,11 @@ class Errands:
             if self.hub.agent == "paused":  # paused mid-flight, right before the LLM call (INV-7)  # pyright: ignore[reportUnnecessaryComparison]
                 raise _Paused
             hook = step_hook(self.hub.agent_step, cid, self._s.ui_lang)
-            out = await self._agent.run(inp, hook)
-            made = await self._apply(e, item, inp, out, source, editing, cid)
+            lang = await self.hub.langs.ctx(
+                inp.chat_id, [i.text for i in inp.items if i.text], self.hub.now()
+            )  # F33: no new text in the event = the cached language of the chat
+            out = await self._agent.run(inp, hook, lang)
+            made = await self._apply(e, item, inp, out, source, editing, cid, lang)
         except BaseException as exc:  # the card must never stay thinking
             if editing and (back := await self.hub.queue.cancel_edit(editing.id, self.hub.now())):
                 await self.hub.card_update(back)
@@ -355,6 +405,7 @@ class Errands:
         source: Any,
         editing: Card | None,
         cid: str,
+        lang: LangCtx,
     ) -> bool:
         now = self.hub.now()
         f = self._fields(item, out.patch)
@@ -382,6 +433,9 @@ class Errands:
             "preview": draft.preview,
         }
         actions: list[Action] = list(draft.actions)
+        if any(isinstance(a, CalCreateEvent) for a in actions):  # F23: the calendar took part
+            item = await self._pass_on(item, CALENDAR, "calendar")
+        self.hub.card_lang(cid, lang.thread_lang, draft.translation, draft.reply_translation)
         if editing:
             card = await self.hub.queue.set_pending(editing.id, now, actions=actions, **fields)
             if card is not None:
@@ -463,6 +517,7 @@ class Errands:
         who = item.with_ or ""
         if deal:  # message and calendar event went out together: the errand is done
             upd: dict[str, Any] = {"state": "done", "line": self._t["done_line"]}
+            item = await self._promise_of_deal(item, card, res)
         else:
             read = None  # only what is known goes into the phrase (F4-5)
             rec = await self.hub.receipts.get(res.receipt_id) if res.receipt_id else None
@@ -485,6 +540,28 @@ class Errands:
         )
         if e is not None and not deal:
             await self.store.start_waiting(e.item_id, now)
+
+    async def _promise_of_deal(self, item: Item, card: Card | None, res: ExecResult) -> Item:
+        """F23: the agreed event is a promise of the user: noted with the event's time, then the
+        chain ends at Promises. Only for an item that came down a chain; ids and the agent's
+        own phrase only (INV-5)."""
+        acts = card.actions if card else []
+        ev = next((a for a in acts if isinstance(a, CalCreateEvent)), None)
+        if self.promises is None or item.chain_id is None or ev is None:
+            return item
+        e = await self.store.get(item.id)
+        rec = await self.hub.receipts.get(res.receipt_id) if res.receipt_id else None
+        if e is None:
+            return item
+        msg_id = int(rec.ref) if rec is not None and rec.ref.isdigit() else 0
+        what = display.fit(item.title, WHAT_MAX)
+        made = await self.promises.store.add(
+            Promise(str(ULID()), "mine", e.chat_id, e.chat_title, what, [], ev.start, "open",
+                    msg_id, born_at=self.hub.now())
+        )  # fmt: skip
+        if not made:  # the same message already made a promise: nothing new to hand over
+            return item
+        return await self._pass_on(item, PROMISES, "promise")
 
     async def ended(self, card: Card) -> None:
         """Skipped, expired or cleared card: nothing was sent, the item waits without a dead id."""

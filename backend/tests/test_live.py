@@ -1,6 +1,6 @@
 import logging
 import signal
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Collection, Generator
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, cast
@@ -30,9 +30,11 @@ class FakeStt:
     def __init__(self, text: str = VOICE_TEXT, fail: bool = False) -> None:
         self.text, self.fail = text, fail
         self.calls: list[tuple[int, str]] = []
+        self.langs: list[frozenset[str]] = []
 
-    async def transcribe(self, audio: bytes, filename: str) -> str:
+    async def transcribe(self, audio: bytes, filename: str, langs: Collection[str] = ()) -> str:
         self.calls.append((len(audio), filename))
+        self.langs.append(frozenset(langs))
         if self.fail:
             raise SttError("provider down")
         return self.text
@@ -77,7 +79,12 @@ class Env:
         assert self.client.portal is not None
         self.client.portal.call(
             ingest._card,  # pyright: ignore[reportPrivateUsage]
-            "incoming", "Amal Karimov", "gist", "Reply: ok?", "ok", actions,
+            "incoming",
+            "Amal Karimov",
+            "gist",
+            "Reply: ok?",
+            "ok",
+            actions,
         )
 
     def ws(self) -> Any:

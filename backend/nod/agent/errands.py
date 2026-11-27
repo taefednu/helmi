@@ -19,7 +19,9 @@ from nod.agent.inbox import (
     SeriesItem,
     build_inbox_tools,
     render_series,
+    strip_translation,
 )
+from nod.agent.lang import LangCtx, lang_rules
 from nod.agent.runtime import (
     AgentRuntime,
     Draft,
@@ -303,13 +305,17 @@ class ErrandsAgent:
         self._runtime, self._reader, self._busy = runtime, reader, busy
         self._settings, self._now, self._hint = settings, now, nudge_hint
 
-    async def run(self, inp: ErrandInput, on_step: StepHook | None = None) -> ErrandOutcome:
-        """Raises AgentError."""
+    async def run(
+        self, inp: ErrandInput, on_step: StepHook | None = None, lang: LangCtx | None = None
+    ) -> ErrandOutcome:
+        """Raises AgentError. ``lang``: F33 language context, by default ui_lang only."""
         s = self._settings
+        lang = lang or LangCtx.from_ui(s.ui_lang)
         patch: dict[str, str] = {}
         draft = await self._runtime.run(
             system=errands_system(s.ui_lang, self._hint)
-            + (await self._standing() if self._standing else ""),
+            + (await self._standing() if self._standing else "")
+            + lang_rules(lang),
             user=render_errand(inp),
             tools=[
                 *build_errand_tools(inp, self._reader, self._busy, self._now, s.timezone, patch),
@@ -329,4 +335,4 @@ class ErrandsAgent:
             on_step=on_step,
             agent="errands",
         )
-        return ErrandOutcome(draft, patch)
+        return ErrandOutcome(strip_translation(draft, lang), patch)

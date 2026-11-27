@@ -21,7 +21,7 @@ CANARY = "CANARY-9c41"
 
 
 async def _dump(e: Env) -> str:
-    db, out = e.hub.db, list[str]()
+    db, out = e.hub.db._conn, list[str]()  # pyright: ignore[reportPrivateUsage]
     async with db.execute("SELECT name FROM sqlite_master WHERE type='table'") as cur:
         names = [r["name"] for r in await cur.fetchall()]
     for n in names:
@@ -38,8 +38,8 @@ def test_texts_deleted_after_48_hours(make_env: Callable[..., Env]) -> None:
         card = await e.add()  # a finished card with the canary in every text column
         await hub.db.execute(
             "UPDATE cards SET status='done', finished_at=?, gist=?, preview=?, actions=?, "
-            "summary=? WHERE id=?",
-            (e.clock().isoformat(), CANARY, CANARY, f'["{CANARY}"]', CANARY, card.id),
+            "summary=? WHERE user_id=? AND id=?",
+            (e.clock().isoformat(), CANARY, CANARY, f'["{CANARY}"]', CANARY, hub.db.uid, card.id),
         )
         await ReceiptStore(hub.db).add(
             Receipt(id="r1", card_id=card.id, kind="tg.message", target="Amal",
@@ -50,9 +50,10 @@ def test_texts_deleted_after_48_hours(make_env: Callable[..., Env]) -> None:
                  now=CANARY, updated_at=e.clock())
         )  # fmt: skip
         await hub.db.execute(
-            "INSERT INTO promises (id, direction, chat_id, counterpart, what, keywords, due_at, "
-            "state, source_msg_id) VALUES ('p1','mine','7','Amal',?, '[]', ?, 'done', 1)",
-            (CANARY, e.clock().isoformat()),
+            "INSERT INTO promises (user_id, id, direction, chat_id, counterpart, what, keywords, "
+            "due_at, state, source_msg_id) "
+            "VALUES (?, 'p1','mine','7','Amal',?, '[]', ?, 'done', 1)",
+            (hub.db.uid, CANARY, e.clock().isoformat()),
         )
         await hub.db.commit()
 
@@ -75,8 +76,8 @@ async def _seed_open(hub: Hub, now: datetime) -> None:
              now=CANARY, updated_at=now)
     )  # fmt: skip
     await hub.db.execute(
-        "INSERT INTO errands (item_id, chat_id, chat_title, goal, waiting_since) "
-        "VALUES ('i1','7','Amal',?,?)", (CANARY, now.isoformat())
+        "INSERT INTO errands (user_id, item_id, chat_id, chat_title, goal, waiting_since) "
+        "VALUES (?, 'i1','7','Amal',?,?)", (hub.db.uid, CANARY, now.isoformat())
     )  # fmt: skip
     await PromiseStore(hub.db).add(
         Promise("p1", "mine", "7", "Amal", CANARY, [], now + timedelta(days=3), "open", 1,
@@ -133,3 +134,32 @@ def test_privacy_page_shows_the_open_count(tmp_path: Path, lang: str, word: str)
         c.get(f"/m?k={issue(c)}")
         c.portal.call(lambda: _seed_open(hub, hub.now()))  # pyright: ignore[reportOptionalMemberAccess]
         assert word in c.get("/m/privacy").text
+
+
+# tz: INV-5, F28
+async def test_group_digests_and_their_notes_live_48_hours_in_any_timezone() -> None:
+    from datetime import UTC, timedelta, timezone
+
+    from nod.db import OWNER_ID, UserDb, open_db, purge_texts
+
+    conn = await open_db(":memory:")
+    db = UserDb(conn, OWNER_ID)
+    tz = timezone(timedelta(hours=5))
+    now = datetime(2026, 11, 27, 12, tzinfo=tz)
+    for id_, age in (("old", 49), ("new", 47)):
+        at = (now - timedelta(hours=age)).astimezone(UTC).isoformat()
+        await db.execute(
+            "INSERT INTO group_digests (user_id, id, chat_id, period_start, summary, mentions) "
+            "VALUES (?, ?, '-1', ?, 's', 0)", (db.uid, id_, at),
+        )  # fmt: skip
+        await db.execute(
+            "INSERT INTO items (user_id, id, agent_id, title, line, state, was, now, updated_at) "
+            "VALUES (?, ?, 'inbox', 't', 'l', 'needs_you', '', '', ?)",
+            (db.uid, f"gd-{id_}", at),
+        )
+    await db.commit()
+    await purge_texts(db, now - timedelta(hours=48))
+    async with db.execute("SELECT id FROM group_digests WHERE user_id=?", (db.uid,)) as cur:
+        assert [r["id"] for r in await cur.fetchall()] == ["new"]
+    async with db.execute("SELECT id FROM items WHERE user_id=?", (db.uid,)) as cur:
+        assert [r["id"] for r in await cur.fetchall()] == ["gd-new"]

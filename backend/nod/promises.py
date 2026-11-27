@@ -26,6 +26,7 @@ from ulid import ULID
 from nod import display
 from nod.agent.claude import ModelClient, call_model
 from nod.agent.runtime import AgentError
+from nod.db import UserDb
 from nod.executor import ExecResult
 from nod.gateway import Hub
 from nod.schemas import (
@@ -186,7 +187,7 @@ def _dt(s: str | None) -> datetime | None:
 
 
 class PromiseStore:
-    def __init__(self, db: aiosqlite.Connection) -> None:
+    def __init__(self, db: UserDb) -> None:
         self._db = db
 
     @staticmethod
@@ -200,10 +201,11 @@ class PromiseStore:
     async def add(self, p: Promise) -> bool:
         """False: this message already made a promise (same chat and message id)."""
         cur = await self._db.execute(
-            "INSERT OR IGNORE INTO promises (id, direction, chat_id, counterpart, what, keywords, "
-            "due_at, state, source_msg_id, born_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "INSERT OR IGNORE INTO promises (user_id, id, direction, chat_id, counterpart, what, "
+            "keywords, due_at, state, source_msg_id, born_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (
-                p.id, p.direction, p.chat_id, p.counterpart, p.what, json.dumps(p.keywords),
+                self._db.uid, p.id, p.direction, p.chat_id, p.counterpart, p.what,
+                json.dumps(p.keywords),
                 _ts(p.due_at), p.state, p.source_msg_id, _ts(p.born_at or p.due_at),
             ),
         )  # fmt: skip
@@ -212,29 +214,36 @@ class PromiseStore:
 
     async def due(self, now: datetime) -> list[Promise]:
         async with self._db.execute(
-            "SELECT * FROM promises WHERE state='open' AND due_at<=? ORDER BY due_at", (_ts(now),)
+            "SELECT * FROM promises WHERE user_id=? AND state='open' AND due_at<=? ORDER BY due_at",
+            (self._db.uid, _ts(now)),
         ) as cur:
             return [self._p(r) for r in await cur.fetchall()]
 
     async def get(self, promise_id: str) -> Promise | None:
-        async with self._db.execute("SELECT * FROM promises WHERE id=?", (promise_id,)) as cur:
+        async with self._db.execute(
+            "SELECT * FROM promises WHERE user_id=? AND id=?", (self._db.uid, promise_id)
+        ) as cur:
             row = await cur.fetchone()
         return None if row is None else self._p(row)
 
     async def by_item(self, item_id: str) -> Promise | None:
-        async with self._db.execute("SELECT * FROM promises WHERE item_id=?", (item_id,)) as cur:
+        async with self._db.execute(
+            "SELECT * FROM promises WHERE user_id=? AND item_id=?", (self._db.uid, item_id)
+        ) as cur:
             row = await cur.fetchone()
         return None if row is None else self._p(row)
 
     async def save(self, p: Promise) -> None:
         await self._db.execute(
-            "UPDATE promises SET state=?, due_at=?, item_id=? WHERE id=?",
-            (p.state, _ts(p.due_at), p.item_id, p.id),
+            "UPDATE promises SET state=?, due_at=?, item_id=? WHERE user_id=? AND id=?",
+            (p.state, _ts(p.due_at), p.item_id, self._db.uid, p.id),
         )
         await self._db.commit()
 
     async def all(self) -> list[Promise]:
-        async with self._db.execute("SELECT * FROM promises ORDER BY due_at") as cur:
+        async with self._db.execute(
+            "SELECT * FROM promises WHERE user_id=? ORDER BY due_at", (self._db.uid,)
+        ) as cur:
             return [self._p(r) for r in await cur.fetchall()]
 
 

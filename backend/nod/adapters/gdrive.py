@@ -90,9 +90,7 @@ class GoogleDrive:
         )
         return [(str(f["id"]), str(f.get("name", ""))) for f in r.json().get("files", [])]
 
-    async def find(
-        self, name: str, parent: str, limit: int = 10
-    ) -> list[tuple[str, str, str]]:
+    async def find(self, name: str, parent: str, limit: int = 10) -> list[tuple[str, str, str]]:
         esc = name.replace("\\", "\\\\").replace("'", "\\'")  # the name is model output
         q = f"'{parent}' in parents and mimeType!='{FOLDER}' and trashed=false"  # our own id
         if name:
@@ -110,14 +108,14 @@ class GoogleDrive:
             if f.get("webViewLink")
         ]
 
-    async def upload_file(
-        self, name: str, mime: str, data: bytes, parent: str
-    ) -> tuple[str, str]:
+    async def upload_file(self, name: str, mime: str, data: bytes, parent: str) -> tuple[str, str]:
         b = uuid.uuid4().hex
         meta = json.dumps({"name": name, "parents": [parent]})
         head = f"--{b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{meta}\r\n"
         body = (
-            head.encode() + f"--{b}\r\nContent-Type: {mime}\r\n\r\n".encode() + data
+            head.encode()
+            + f"--{b}\r\nContent-Type: {mime}\r\n\r\n".encode()
+            + data
             + f"\r\n--{b}--".encode()
         )
         r = await self._call(
@@ -139,7 +137,11 @@ class GoogleDrive:
         # ponytail: read + rewrite, last writer wins and the Doc's formatting is flattened;
         # Docs API batchUpdate (needs the API enabled) if that matters
         cur = (await self.read_doc(doc_id)).rstrip()
-        await self._call(
+        await self.write_doc(doc_id, f"{cur}\n{text}\n")
+
+    async def write_doc(self, doc_id: str, text: str) -> None:
+        r = await self._call(
             "PATCH", f"{UPLOAD}/files/{doc_id}", params={"uploadType": "media"},
-            content=f"{cur}\n{text}\n".encode(), headers={"Content-Type": "text/plain"},
+            content=text.encode(), headers={"Content-Type": "text/plain"},
         )  # fmt: skip
+        r.raise_for_status()

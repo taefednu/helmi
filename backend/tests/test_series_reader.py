@@ -17,7 +17,7 @@ def setup(**kw: object) -> tuple[FakeTg, TelegramChatReader]:
         "7": [RecentMessage("Amal", f"m{i}", False) for i in range(40)],
         "9": [RecentMessage("Bot", "hi", False)],
     }
-    return tg, TelegramChatReader(tg, s)
+    return tg, TelegramChatReader(tg, s, None)
 
 
 @pytest.mark.anyio

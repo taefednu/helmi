@@ -37,7 +37,7 @@ class AgentCtl:
         self.builder: Builder | None = None  # None: no Anthropic key
         self._drafts = OrderedDict[str, AgentDraft]()
         self.route: Callable[[str], Awaitable[VoiceRoute]] | None = None  # live only
-        self.dialogs:Callable[[str, int], Awaitable[list[Dialog]]] | None = None  # live only
+        self.dialogs: Callable[[str, int], Awaitable[list[Dialog]]] | None = None  # live only
 
     async def resolve(self, spec: AgentSpec) -> tuple[AgentSpec, list[str]]:
         """Chat names of a ``chats`` scope -> chat ids. A GROUP by its exact, unique title; a

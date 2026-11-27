@@ -4,6 +4,8 @@
 
 import json
 import re
+from collections.abc import Generator
+from contextlib import contextmanager
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -68,15 +70,15 @@ def stub_agents(c: TestClient, agents: list[dict[str, Any]] | None = None) -> No
     c.app.router.routes[0:0] = routes  # type: ignore[attr-defined]  # before the real ones
 
 
+@contextmanager
 def phone(
     tmp_path: Path, lang: str = "en", agents: list[dict[str, Any]] | None = None
-) -> TestClient:
-    c = make(tmp_path, ui_lang=lang)
-    c.__enter__()
-    stub_agents(c, agents)
-    c.get(f"/m?k={issue(c)}")
-    c.app.state.tg_link.state = "connected"  # type: ignore[attr-defined]
-    return c
+) -> Generator[TestClient]:
+    with make(tmp_path, ui_lang=lang) as c:  # one start: a second one would build a new hub
+        stub_agents(c, agents)
+        c.get(f"/m?k={issue(c)}")
+        c.app.state.tg_link.state = "connected"  # type: ignore[attr-defined]
+        yield c
 
 
 def test_agent_pages_need_the_session(tmp_path: Path) -> None:
@@ -114,7 +116,7 @@ def test_new_agent_page_has_the_four_anketa_labels_and_the_draft_call(
     for k in ("an_where", "an_does", "an_calls", "an_never", "assumed", "edit"):
         assert x[k] in html, k
     assert x["p2_ask"] in html and json.dumps(x["skip"]) in html  # skip: a JS constant
-    assert "/m/api/agents/draft" in html and '"/m/api/agents"' in html  # draft, then create
+    assert "/m/api/agents/factory/" in html and '"create"' in html  # F30: start ... create
     assert json.dumps(x["err_taken"]) in html  # a taken name has its phrase
     assert "innerHTML" not in html  # model text goes through textContent only
 
@@ -225,3 +227,24 @@ def test_display_segments_cannot_overflow_the_card(tmp_path: Path) -> None:
         html = c.get("/m/agents/clients").text
     assert ".segs .seg{flex:1;min-width:0" in html
     assert "input[type=checkbox]:not(:checked){appearance:none" in html  # off = dark, on = green
+
+
+# tz: F31-5
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_home_and_agent_show_the_character_and_working_buttons(tmp_path: Path, lang: str) -> None:
+    x = TEXT[lang]
+    persona = {"avatar": {"kind": "hero", "key": "owl"}, "temper": "business"}
+    agents = [detail("inbox", name="Inbox", kind="base"), detail(persona=persona)]
+    with phone(tmp_path, lang, agents=agents) as c:
+        home, one, inbox = (
+            c.get("/m").text,
+            c.get("/m/agents/clients").text,
+            c.get("/m/agents/inbox").text,
+        )
+        pngs = [c.get(f"/m/characters/{k}.png").status_code for k in ("postman", "owl")]
+    assert "/m/characters/postman.png" in home and "/m/characters/seller.png" in home
+    assert 'href="/m/seen"' in home and 'href="/m/agents/new"' in home and x["home_today"] in home
+    assert "/m/characters/owl.png" in one  # the stored hero wins over the icon map
+    assert 'href="/m/share/clients"' in one and 'href="/m"' in one and 'id="other"' in one
+    assert 'id="other"' not in inbox and "/m/characters/postman.png" in inbox
+    assert pngs == [200, 200]  # the pictures the pages point at exist

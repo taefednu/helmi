@@ -4,16 +4,19 @@ Items hold only the agent's own phrases and receipts only the user's outgoing te
 of a correspondent is stored (INV-5). Time comes in as an aware ``now``.
 """
 
+import json
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 
 import aiosqlite
 
+from nod.db import UserDb
 from nod.schemas import AgentTile, IconKey, Item, Receipt
 
 _ITEM_COLS = (
-    "id, agent_id, title, with_, line, state, was, now, ask, card_id, receipt_id, updated_at"
+    "id, agent_id, title, with_, line, state, was, now, ask, card_id, receipt_id, updated_at, "
+    "chain_id, chain_step, handed_from_agent"
 )
 _OPEN = ("needs_you", "working", "waiting", "failed")
 
@@ -47,39 +50,45 @@ def _item(row: aiosqlite.Row) -> Item:
 
 
 class ItemStore:
-    def __init__(self, db: aiosqlite.Connection) -> None:
+    def __init__(self, db: UserDb) -> None:
         self._db = db
 
     async def upsert(self, item: Item) -> None:
         await self._db.execute(
-            f"INSERT OR REPLACE INTO items ({_ITEM_COLS}, born_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,"
-            "COALESCE((SELECT born_at FROM items WHERE id=?), ?))",
+            f"INSERT OR REPLACE INTO items (user_id, {_ITEM_COLS}, born_at) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+            "COALESCE((SELECT born_at FROM items WHERE user_id=? AND id=?), ?))",
             (
-                item.id, item.agent_id, item.title, item.with_, item.line, item.state, item.was,
+                self._db.uid, item.id, item.agent_id, item.title, item.with_, item.line,
+                item.state, item.was,
                 item.now, item.ask, item.card_id, item.receipt_id, _ts(item.updated_at),
-                item.id, _ts(item.updated_at),
+                item.chain_id, item.chain_step, item.handed_from_agent,
+                self._db.uid, item.id, _ts(item.updated_at),
             ),
         )  # fmt: skip
         await self._db.commit()
 
     async def get(self, item_id: str) -> Item | None:
         async with self._db.execute(
-            f"SELECT {_ITEM_COLS} FROM items WHERE id=?", (item_id,)
+            f"SELECT {_ITEM_COLS} FROM items WHERE user_id=? AND id=?", (self._db.uid, item_id)
         ) as cur:
             row = await cur.fetchone()
         return None if row is None else _item(row)
 
     async def by_card(self, card_id: str) -> Item | None:
         async with self._db.execute(
-            f"SELECT {_ITEM_COLS} FROM items WHERE card_id=? ORDER BY updated_at DESC LIMIT 1",
-            (card_id,),
+            f"SELECT {_ITEM_COLS} FROM items WHERE user_id=? AND card_id=? "
+            "ORDER BY updated_at DESC LIMIT 1",
+            (self._db.uid, card_id),
         ) as cur:
             row = await cur.fetchone()
         return None if row is None else _item(row)
 
     async def by_agent(self, agent_id: str) -> list[Item]:
         async with self._db.execute(
-            f"SELECT {_ITEM_COLS} FROM items WHERE agent_id=? ORDER BY updated_at, id", (agent_id,)
+            f"SELECT {_ITEM_COLS} FROM items WHERE user_id=? AND agent_id=? "
+            "ORDER BY updated_at, id",
+            (self._db.uid, agent_id),
         ) as cur:
             return [_item(r) for r in await cur.fetchall()]
 
@@ -88,39 +97,42 @@ class ItemStore:
         start = now.replace(hour=0, minute=0, second=0, microsecond=0)
         marks = ",".join("?" * len(_OPEN))
         sql = (
-            f"SELECT {_ITEM_COLS} FROM items WHERE state IN ({marks}) "
-            "OR (state='done' AND updated_at>=? AND updated_at<?) ORDER BY updated_at, id"
+            f"SELECT {_ITEM_COLS} FROM items WHERE user_id=? AND (state IN ({marks}) "
+            "OR (state='done' AND updated_at>=? AND updated_at<?)) ORDER BY updated_at, id"
         )
-        args = (*_OPEN, _ts(start), _ts(start + timedelta(days=1)))
+        args = (self._db.uid, *_OPEN, _ts(start), _ts(start + timedelta(days=1)))
         async with self._db.execute(sql, args) as cur:
             return [_item(r) for r in await cur.fetchall()]
 
 
 class ReceiptStore:
-    def __init__(self, db: aiosqlite.Connection) -> None:
+    def __init__(self, db: UserDb) -> None:
         self._db = db
 
     async def add(self, r: Receipt) -> None:
         await self._db.execute(
-            "INSERT INTO receipts (id, card_id, kind, target, at, text, ref, read) "
-            "VALUES (?,?,?,?,?,?,?,?)",
-            (r.id, r.card_id, r.kind, r.target, _ts(r.at), r.text, r.ref,
+            "INSERT INTO receipts (user_id, id, card_id, kind, target, at, text, ref, read) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
+            (self._db.uid, r.id, r.card_id, r.kind, r.target, _ts(r.at), r.text, r.ref,
              None if r.read is None else int(r.read)),
         )  # fmt: skip
         await self._db.commit()
 
     async def get(self, receipt_id: str) -> Receipt | None:
-        async with self._db.execute("SELECT * FROM receipts WHERE id=?", (receipt_id,)) as cur:
+        async with self._db.execute(
+            "SELECT * FROM receipts WHERE user_id=? AND id=?", (self._db.uid, receipt_id)
+        ) as cur:
             row = await cur.fetchone()
         if row is None:
             return None
         d: dict[str, Any] = dict(row)
+        d.pop("user_id")
         d["read"] = None if d["read"] is None else bool(d["read"])
         return Receipt.model_validate(d)
 
 
 class AgentStore:
-    def __init__(self, db: aiosqlite.Connection, lang: Literal["en", "ru"]) -> None:
+    def __init__(self, db: UserDb, lang: Literal["en", "ru"]) -> None:
         self._db, self._names = db, _BASE[lang]
         self._seeded = False
 
@@ -129,7 +141,8 @@ class AgentStore:
         self._names = _BASE[lang]
         for id_ in ("inbox", "errands"):
             await self._db.execute(
-                "UPDATE agents SET name=? WHERE id=? AND kind='base'", (self._names[id_], id_)
+                "UPDATE agents SET name=? WHERE user_id=? AND id=? AND kind='base'",
+                (self._names[id_], self._db.uid, id_),
             )
         await self._db.commit()
 
@@ -137,10 +150,12 @@ class AgentStore:
         """First start: the base agents ``inbox`` and ``errands``. Idempotent."""
         for i, (id_, mode) in enumerate((("inbox", "cards"), ("errands", "compact"))):
             await self._db.execute(
-                "INSERT OR IGNORE INTO agents (id, name, icon_key, kind, instruction, rules, "
+                "INSERT OR IGNORE INTO agents (user_id, id, name, icon_key, kind, instruction, "
+                "rules, "
                 "enabled, paused, display_mode, created_via, created_at) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                (id_, self._names[id_], _BASE_ICON[id_], "base", "", "[]", 1, 0, mode, "seed",
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                (self._db.uid, id_, self._names[id_], _BASE_ICON[id_], "base", "", "[]", 1, 0,
+                 mode, "seed",
                  _ts(now + timedelta(microseconds=i))),
             )  # fmt: skip
         await self._db.commit()
@@ -155,10 +170,20 @@ class AgentStore:
         if not self._seeded:  # once per start, not on every push
             await self.seed(now)
         async with self._db.execute(
-            "SELECT id, name, icon_key, paused, display_mode, kind FROM agents WHERE enabled=1 "
-            "ORDER BY created_at, id"
+            "SELECT id, name, icon_key, paused, display_mode, kind FROM agents "
+            "WHERE user_id=? AND enabled=1 ORDER BY created_at, id",
+            (self._db.uid,),
         ) as cur:
             rows = await cur.fetchall()
+        async with self._db.execute(
+            "SELECT key, value FROM prefs WHERE user_id=? AND key LIKE 'persona:%'", (self._db.uid,)
+        ) as cur:
+            heroes = {
+                p["key"].removeprefix("persona:"): a["key"]
+                for p in await cur.fetchall()
+                if (a := json.loads(p["value"]).get("avatar", {})).get("kind") == "hero"
+                and a.get("key")
+            }
         out: list[AgentTile] = []
         for r in rows:
             mine = [i for i in items if i.agent_id == r["id"] and i.state == "needs_you"]
@@ -174,6 +199,7 @@ class AgentStore:
                 AgentTile(
                     id=r["id"], name=r["name"], icon_key=r["icon_key"], line=line, needs_you=n,
                     paused=True if r["paused"] else None, display_mode=r["display_mode"],
+                    character=heroes.get(r["id"]),
                 )
             )  # fmt: skip
         return out

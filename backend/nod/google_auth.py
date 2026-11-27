@@ -21,6 +21,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from nod.adapters.ports import PortNotConnected
+from nod.gateway import Hub
 from nod.pages import page_head
 from nod.phone import redirect_uri_for, require_local_or_phone
 from nod.phone_text import TEXT
@@ -142,10 +143,10 @@ def _pkce() -> tuple[str, str]:
 _background: set[asyncio.Task[None]] = set()  # strong refs: a bare task can be collected
 
 
-async def _ensure_memory(request: Request) -> None:
+async def _ensure_memory(hub: Hub) -> None:
     """F13-1: the Helmi Memory folder right after sign-in. Never fails the sign-in; it is retried
     lazily on the first memory read."""
-    memory = getattr(request.app.state, "memory", None)
+    memory = hub.memory
     if memory is None:
         return
     try:
@@ -154,25 +155,30 @@ async def _ensure_memory(request: Request) -> None:
         log.warning("memory folder not created yet: %s", type(e).__name__)
 
 
-def build_google_router(tokens: GoogleTokens) -> APIRouter:
-    router = APIRouter(dependencies=[Depends(require_local_or_phone)])
-    pending: dict[str, tuple[str, float, str]] = {}  # state -> (PKCE verifier, expires, redirect)
+def build_google_router() -> APIRouter:
+    """The token file is the signed-in user's own (F25): the laptop page is the owner's, the phone
+    page the session's user; ``state`` carries the user through Google and back."""
+    router = APIRouter()
+    guard = [Depends(require_local_or_phone)]
+    # state -> (PKCE verifier, expires, redirect, user id)
+    pending: dict[str, tuple[str, float, str, str]] = {}
 
     def settings(request: Request) -> Settings:
         return request.app.state.settings
 
-    @router.get("/google/start")
+    @router.get("/google/start", dependencies=guard)
     async def start(request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
+        hub: Hub = request.state.hub
         s = settings(request)
         if not s.google_client_id:
             return HTMLResponse(_page(s.ui_lang, "g_off"), 503)
         now = time.monotonic()
-        for k in [k for k, (_, exp, _r) in pending.items() if exp <= now]:
+        for k in [k for k, (_, exp, _r, _u) in pending.items() if exp <= now]:
             del pending[k]
         state = secrets.token_urlsafe(32)
         verifier, challenge = _pkce()
         redirect = redirect_uri_for(request, s)  # phone via the tunnel, else localhost
-        pending[state] = (verifier, now + s.google_state_ttl_seconds, redirect)
+        pending[state] = (verifier, now + s.google_state_ttl_seconds, redirect, hub.user_id)
         query = urlencode(
             {
                 "client_id": s.google_client_id,
@@ -188,25 +194,28 @@ def build_google_router(tokens: GoogleTokens) -> APIRouter:
         )
         return RedirectResponse(f"{AUTH_URL}?{query}", 302)
 
-    @router.get("/google/callback")
+    @router.get("/google/callback", dependencies=guard)
     async def callback(  # pyright: ignore[reportUnusedFunction]
         request: Request, code: str = "", state: str = "", error: str = ""
     ) -> Response:
         entry = pending.pop(state, None)  # single use
-        if error or not code or entry is None or entry[1] <= time.monotonic():
+        hub = None if entry is None else await request.app.state.users.hub(entry[3])
+        if hub is not None and hub is not request.state.hub:  # another user's sign-in
+            hub = None
+        if error or not code or entry is None or hub is None or entry[1] <= time.monotonic():
             return HTMLResponse(_page(settings(request).ui_lang, "g_retry"), 400)
         try:
-            await tokens.exchange(code, entry[0], entry[2])
+            await hub.google.exchange(code, entry[0], entry[2])
         except (PortNotConnected, httpx.HTTPError) as e:
             log.error("google sign-in failed: %s", type(e).__name__)
             return HTMLResponse(_page(settings(request).ui_lang, "g_denied"), 502)
         log.info("google connected")
-        task = asyncio.create_task(_ensure_memory(request))
+        task = asyncio.create_task(_ensure_memory(hub))
         _background.add(task)
         task.add_done_callback(_background.discard)
         return RedirectResponse("/google/done", 302)
 
-    @router.get("/google/done")
+    @router.get("/google/done", dependencies=guard)
     async def done(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
         return HTMLResponse(done_page(settings(request).ui_lang))
 

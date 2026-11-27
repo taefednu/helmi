@@ -8,6 +8,8 @@ from telethon import types  # pyright: ignore[reportMissingTypeStubs]
 
 from nod.adapters.tg_client import TelethonClient
 from nod.chat_policy import ChatInfo
+from nod.chat_rules import ChatRules
+from nod.db import OWNER_ID, UserDb, open_db
 from nod.settings import Settings
 from nod.style import style_samples
 from tests.fake_tg import FakeTg
@@ -105,3 +107,12 @@ async def test_nothing_read_is_logged(caplog: pytest.LogCaptureFixture) -> None:
     assert caplog.records and SECRET not in caplog.text
     assert "7" in caplog.text and "1 texts" in caplog.text
 
+
+async def test_style_samples_follow_the_f27_rules_not_the_old_lists() -> None:
+    """Mode "only selected" with nothing selected: a private chat is closed, no own text goes to
+    the model (the old list projection would still let it through)."""
+    t, s = tg(), cfg()
+    rules = ChatRules(UserDb(await open_db(":memory:"), OWNER_ID), s)
+    await rules.set_privacy("only_selected", [])
+    assert await style_samples(t, "7", s, rules) == []
+    assert t.history_calls == []  # nothing was even requested

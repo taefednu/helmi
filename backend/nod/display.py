@@ -26,7 +26,8 @@ _MISSING = re.compile(
 )
 _END = r"(?=[.,;:!?)\]»\"']*(?:\s|$))"  # trailing punctuation stays outside the link
 _LINK = re.compile(
-    r"(?:https?://|www\.|t\.me/)\S+?" + _END
+    r"(?:https?://|www\.|t\.me/)\S+?"
+    + _END
     # bare domain: needs a path or a common TLD, so "Hi.There" is not a link
     + r"|\b(?:[a-z0-9-]+\.)+(?:[a-z]{2,24}/\S*?|(?:com|org|net|io|ru|uz|me|app|dev|ai|co|info)\b)"
     + _END,

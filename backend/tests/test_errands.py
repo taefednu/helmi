@@ -19,7 +19,7 @@ from nod.agent.errands import ErrandsAgent
 from nod.agent.inbox import SeriesItem
 from nod.agent.triage import VoiceRoute
 from nod.chat_policy import ChatInfo
-from nod.db import open_db
+from nod.db import OWNER_ID, UserDb, open_db
 from nod.errands import Errand, Errands
 from nod.executor import Ports
 from nod.gateway import Conn, Hub
@@ -64,7 +64,11 @@ class Env:
     async def open(self) -> "Env":
         self.db = await open_db(":memory:")
         self.hub = Hub(
-            self.db, Queue(self.db, 120), Ports(self.port, self.cal), self.settings, self.clock
+            UserDb(self.db, OWNER_ID),
+            Queue(UserDb(self.db, OWNER_ID), 120),
+            Ports(self.port, self.cal),
+            self.settings,
+            self.clock,
         )
         self.hub._clients.add(Conn(self.ws))  # type: ignore[arg-type]  # pyright: ignore
         agent = ErrandsAgent(
@@ -433,3 +437,12 @@ async def test_item_act_unknown_paused_and_item_with_card_are_refused(make: Any)
     await act(env, "i0")  # the card exists now: nothing to start
     assert len(env.client.messages.calls) == n == 1
     assert env.ws.frames[-1]["payload"]["code"] == "bad_request"
+
+
+async def test_errand_chat_lookup_follows_the_f27_rules(make: Any) -> None:
+    """Mode "only selected" with nothing selected: a private chat is not offered (the old list
+    projection would still return it)."""
+    e = await make()
+    assert await e.errands._find("Alina") == [("7", "Alina")]  # pyright: ignore[reportPrivateUsage]
+    await e.hub.rules.set_privacy("only_selected", [])
+    assert await e.errands._find("Alina") == []  # pyright: ignore[reportPrivateUsage]

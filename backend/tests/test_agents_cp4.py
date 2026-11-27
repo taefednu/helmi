@@ -11,7 +11,7 @@ from typing import Any, cast
 
 import aiosqlite
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from nod.agent.claude import ClaudeRuntime
 from nod.agent.errands import ErrandInput, ErrandsAgent
@@ -27,7 +27,7 @@ from nod.agent.spec import (
 )
 from nod.agent.triage import TriageResult, triage
 from nod.agents import AgentBook, AgentBrief
-from nod.db import open_db
+from nod.db import OWNER_ID, UserDb, open_db
 from nod.gateway import Hub
 from nod.phone import require_phone
 from nod.schemas import Item, utf16_len
@@ -36,6 +36,12 @@ from tests.test_agent_support import NOW, FakeClient, FakeReader, reply, series,
 from tests.test_live import FakeStt, frames_until, msg
 from tests.test_series import Series
 from tests.test_series import make_series as make_series  # fixture re-export
+
+
+async def _as_owner(request: Request) -> None:
+    """Stands in for the phone session: the request belongs to the owner's hub (F25)."""
+    request.state.hub = request.app.state.hub
+
 
 PHRASES = [
     "Агент для клиентов: цены и сроки, жалобы сразу мне",
@@ -267,7 +273,7 @@ async def test_a_group_binds_by_exact_title_a_private_chat_only_by_username(
 # tz: F11-5 (security review: a label is display, never a key)
 async def test_a_bound_chat_matches_by_id_only_and_a_label_never_matches() -> None:
     db = await open_db(":memory:")
-    book = AgentBook(db, "en")
+    book = AgentBook(UserDb(db, OWNER_ID), "en")
     scope = {
         "kind": "chats", "chat_ids": ["12", "-7"], "chat_names": ["Работа"],
         "chat_labels": ["Alina Petrova (@alina_p)", "Team"], "topic": "",
@@ -371,7 +377,7 @@ async def test_an_old_database_gets_the_new_columns_and_errands_become_compact(
 
 # ── integration over the app ─────────────────────────────────────────────────────────────────
 def _login(s: Series) -> None:
-    s.client.app.dependency_overrides[require_phone] = lambda: None  # type: ignore[attr-defined]
+    s.client.app.dependency_overrides[require_phone] = _as_owner  # type: ignore[attr-defined]
 
 
 def _hub(s: Series) -> Hub:
@@ -881,7 +887,7 @@ async def test_triage_gets_the_agent_descriptions_and_must_answer_the_agent() ->
 # tz: F11-5
 async def test_which_custom_agents_may_take_a_chat() -> None:
     db = await open_db(":memory:")
-    book = AgentBook(db, "en")
+    book = AgentBook(UserDb(db, OWNER_ID), "en")
     now = datetime(2026, 11, 26, 9, tzinfo=UTC)
 
     async def make(name: str, **over: Any) -> str:
@@ -1059,3 +1065,25 @@ def test_a_long_calling_condition_is_kept_on_two_lines_not_cut_at_one() -> None:
     cond = "Зову тебя: когда клиент просит скидку или новый срок сдачи"  # 58 > 46
     u = Understood(where="Все личные чаты", does="Отвечаю", calls=cond)
     assert u.calls == cond
+
+
+def test_persona_patch_changes_the_tile_character(make_series: Callable[..., Series]) -> None:
+    s = make_series()
+    _login(s)
+    c = s.client
+    _hub(s).ctl.builder = builder(draft_json())[0]
+    aid = _create(s)
+
+    def mine() -> dict[str, Any]:
+        return next(t for t in c.get("/m/api/agents").json() if t["id"] == aid)
+
+    assert mine().get("character") is None  # no hero chosen: the type decides
+    persona = {"avatar": {"kind": "hero", "key": "scout"}, "temper": "business"}
+    assert c.patch(f"/m/api/agents/{aid}", json={"persona": persona}).status_code == 200
+    assert mine()["character"] == "scout"
+    with s.ws() as ws:
+        ws.receive_json()  # hello
+        built = {"avatar": {"kind": "built", "parts": {"head": "a"}}, "temper": "business"}
+        assert c.patch(f"/m/api/agents/{aid}", json={"persona": built}).status_code == 200
+        tiles = frames_until(ws, "agents")[-1]["payload"]["agents"]
+        assert next(t for t in tiles if t["id"] == aid).get("character") is None

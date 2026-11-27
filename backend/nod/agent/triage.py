@@ -143,3 +143,28 @@ async def route_voice(
         return VoiceRoute.model_validate_json(body)
     except ValidationError:
         raise AgentError("bad_output") from None
+
+
+DIGEST_MAX_TOKENS = 200
+
+
+async def digest_group(client: ModelClient, model: str, prompt: str, timeout_seconds: float) -> str:
+    """F28: the summary of a group (``groups.build_prompt``) from the cheap model. Raises
+    AgentError (the caller then skips this digest)."""
+    try:
+        async with asyncio.timeout(timeout_seconds):
+            msg = await call_model(
+                client,
+                agent="group_digest",
+                model=model,
+                max_tokens=DIGEST_MAX_TOKENS,
+                messages=[{"role": "user", "content": prompt}],
+            )
+    except TimeoutError:
+        raise AgentError("timeout") from None
+    if msg.stop_reason == "refusal":
+        raise AgentError("refusal")
+    text = "".join(b.text for b in msg.content if b.type == "text").strip()
+    if not text:
+        raise AgentError("bad_output")
+    return text

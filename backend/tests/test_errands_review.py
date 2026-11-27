@@ -76,8 +76,9 @@ async def test_errand_line_with_emoji_is_cut_to_a_valid_item(make: Any) -> None:
 
 async def test_failed_card_error_names_fit_utf16() -> None:
     from nod.executor import _send_failed  # pyright: ignore[reportPrivateUsage]
+    from nod.settings import get_settings
 
-    err = _send_failed("x" * 22 + "👍👍👍")
+    err = _send_failed(get_settings(), "x" * 22 + "👍👍👍")
     assert utf16_len(err) <= 80 and "👍" not in err
 
 

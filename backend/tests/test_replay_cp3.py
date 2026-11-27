@@ -14,7 +14,7 @@ from nod.settings import Settings
 
 REPLAY_DIR = Path(__file__).resolve().parents[2] / "tools" / "replay"
 ASK = {"en": "Send it?", "ru": "Отправить?"}
-SENT = "Link sent to Amal"  # executor summary is English in both languages
+SENT = {"en": "Link sent to Amal", "ru": "Ссылка отправлена: Amal"}  # the user's own language
 
 
 def approve(ws: Any, card: dict[str, Any]) -> None:
@@ -58,7 +58,7 @@ def play_step_4(monkeypatch: pytest.MonkeyPatch, lang: str) -> list[Any]:
                 if m["type"] == "item.upsert" and m["payload"]["state"] == "done":
                     got["end"] = m["payload"]
             done, end = got["card.done"], got["end"]
-            assert done["summary"] == [SENT]
+            assert done["summary"] == [SENT[lang]]
             assert (end.get("card_id"), end.get("ask")) == (None, None)
             assert end["receipt_id"] == done["receipt_id"]
             seen = [card["gist"], done["summary"], end["line"], end["now"]]

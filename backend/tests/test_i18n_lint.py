@@ -16,7 +16,7 @@ ALLOW_LITERALS = {("replay.py", "invalid JSON (")}  # scenario-file error for th
 # Locale dictionaries are found by SHAPE: any dict keyed exactly {"en", "ru"} (PHRASES, TEXT, the
 # module `_T`, `_COPY`, `_SEND_*` ...). Everything below is the explicit exception list.
 # Constants skipped by name suffix: model prompts, CSS/JS code, the SQL schema.
-ALLOW_SUFFIXES = ("_PROMPT", "_SYSTEM", "_CSS", "_JS", "SCHEMA")
+ALLOW_SUFFIXES = ("_PROMPT", "_SYSTEM", "_CSS", "_JS", "_SQL", "SCHEMA")
 # Constants skipped by name, each with its reason.
 ALLOW_NAMES = {
     "FAVICON",  # data: URI

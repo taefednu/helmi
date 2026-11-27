@@ -85,6 +85,10 @@ class Card(_Model):
     parts: int = Field(default=1, ge=1)  # messages in the card's series; Split needs >= 2
     incoming: str | None = None  # raw text of the series for the glasses; memory + WS only (INV-5)
     agent_id: str | None = None  # whose draft: None = 'inbox', 'errands' or a custom agent id
+    # F33, memory + WS only like ``incoming`` (the translation is the correspondent's text)
+    translation: str | None = None  # the incoming text in ui_lang; only when need_translation
+    reply_translation: str | None = None  # the draft in ui_lang, shown, never sent (INV-8)
+    thread_lang: str | None = None  # language code of the chat, when known
 
     @field_validator("preview")
     @classmethod
@@ -119,6 +123,10 @@ class Item(_Model):
     card_id: str | None = None
     receipt_id: str | None = None
     updated_at: datetime
+    # F23: the item came down a chain of agents; step counts the agents so far (Inbox = 1)
+    chain_id: str | None = None
+    chain_step: int | None = None
+    handed_from_agent: str | None = None
 
     @field_validator("title", "line", "with_")
     @classmethod
@@ -139,6 +147,7 @@ class AgentTile(_Model):
     needs_you: int = Field(ge=0)
     paused: Literal[True] | None = None
     display_mode: Literal["cards", "compact", "prompter"] = "cards"  # F14, v2 CP4
+    character: str | None = None  # hero key from persona (characters.md §3); None = by agent type
 
 
 class Receipt(_Model):
@@ -174,7 +183,7 @@ class Integrations(_Model):
 
 
 class Status(_Model):
-    agent: Literal["live", "paused"]
+    agent: Literal["live", "paused", "resting"]  # resting: the daily spend limit (F25-3)
     mode: Literal["mock", "live", "replay"]
     waiting: int
     done_today: int
@@ -225,6 +234,15 @@ class AgentsPayload(_Model):
     agents: list[AgentTile]
 
 
+class GroupDigestPayload(_Model):
+    """F28: one line about a group; the summary is the agent's own words."""
+
+    chat_id: str
+    title: str
+    line: str
+    mentions: int = Field(ge=0)
+
+
 class CardFailedPayload(_Model):
     card_id: str
     error: str = Field(max_length=80)
@@ -265,6 +283,14 @@ class ItemActPayload(_Model):
 
 class ItemDismissPayload(_Model):
     item_id: str
+
+
+class ChatStopReadingPayload(_Model):
+    card_id: str  # F27: «stop reading this chat» from the card menu on the glasses
+
+
+class PrivacyChangedPayload(_Model):
+    mode: Literal["all", "all_except", "only_selected", "helmi_folder"]
 
 
 class AudioStartPayload(_Model):
@@ -342,6 +368,26 @@ class CardFailedEvent(_Model):
     payload: CardFailedPayload
 
 
+class GroupDigestEvent(_Model):
+    type: Literal["group.digest"]
+    payload: GroupDigestPayload
+
+
+class AgentHandoffPayload(_Model):
+    """F23: one agent handed a task to another (a toast on the glasses); ``line`` is the phrase."""
+
+    chain_id: str
+    from_: str = Field(alias="from")
+    to: str
+    item_id: str
+    line: str = Field(max_length=46)
+
+
+class AgentHandoffEvent(_Model):
+    type: Literal["agent.handoff"]
+    payload: AgentHandoffPayload
+
+
 class AgentsEvent(_Model):
     type: Literal["agents"]
     payload: AgentsPayload
@@ -380,6 +426,16 @@ class ItemActEvent(_Model):
 class ItemDismissEvent(_Model):
     type: Literal["item.dismiss"]
     payload: ItemDismissPayload
+
+
+class ChatStopReadingEvent(_Model):
+    type: Literal["chat.stop_reading"]
+    payload: ChatStopReadingPayload
+
+
+class PrivacyChangedEvent(_Model):
+    type: Literal["privacy.changed"]
+    payload: PrivacyChangedPayload
 
 
 class AudioStartEvent(_Model):
@@ -437,7 +493,10 @@ ServerEvent = Annotated[
     | CardDoneEvent
     | CardFailedEvent
     | AgentsEvent
+    | AgentHandoffEvent
+    | GroupDigestEvent
     | ItemUpsertEvent
+    | PrivacyChangedEvent
     | ErrorEvent
     | PongEvent,
     Field(discriminator="type"),
@@ -448,6 +507,7 @@ ClientEvent = Annotated[
     | CardLookEvent
     | ItemActEvent
     | ItemDismissEvent
+    | ChatStopReadingEvent
     | AudioStartEvent
     | AudioEndEvent
     | AudioCancelEvent

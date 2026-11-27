@@ -21,7 +21,10 @@ def test_items_table_holds_only_agent_phrases() -> None:
 
     got = asyncio.run(cols())
     assert got["items"] == {
-        "id", "agent_id", "title", "with_", "line", "state", "was", "now", "ask", "card_id",
-        "receipt_id", "updated_at", "born_at",
+        "user_id", "id", "agent_id", "title", "with_", "line", "state", "was", "now", "ask",
+        "card_id", "receipt_id", "updated_at", "born_at", "chain_id", "chain_step",
+        "handed_from_agent",
     }  # fmt: skip
-    assert got["receipts"] == {"id", "card_id", "kind", "target", "at", "text", "ref", "read"}
+    assert got["receipts"] == {
+        "user_id", "id", "card_id", "kind", "target", "at", "text", "ref", "read"
+    }  # fmt: skip

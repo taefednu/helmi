@@ -76,6 +76,8 @@ class Draft:
     proposal: str
     actions: list[Action] = field(default_factory=lambda: list[Action]())
     call_user: str = ""  # a custom agent hands the case to the user: a note, never an action
+    translation: str = ""  # F33: incoming text in ui_lang; only when need_translation
+    reply_translation: str = ""  # F33: the draft in ui_lang, shown to the user, never sent
 
     @property
     def preview(self) -> str:

@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001  # the back arrow in the onboarding shell
 """HTML of the phone pages (phone-ux-v2 P1, P4, P5, P7 and the exclusions list). Pure functions:
 the router in phone.py reads the state and passes it in. Server-rendered, a little plain JS."""
 
@@ -16,8 +17,9 @@ def _js(v: object) -> str:
 
 
 def _doc(
-    lang: str, title: str, body: str, script: str = "", consts: dict[str, Any] | None = None
-) -> str:
+    lang: str, title: str, body: str, script: str = "", consts: dict[str, Any] | None = None,
+    head: str | None = None,
+) -> str:  # fmt: skip
     x = TEXT[lang]
     nav = "".join(
         f'<a href="{href}">{x[k]}</a>'
@@ -27,7 +29,7 @@ def _doc(
     js = "".join(f"const {k} = {_js(v)};\n" for k, v in (consts or {}).items())
     return (
         phone_head(f"Helmi: {title}", lang)
-        + f"<h1>{title}</h1>{body}<nav>{nav}</nav>"
+        + f"{head if head is not None else f'<h1>{title}</h1>'}{body}<nav>{nav}</nav>"
         + (
             f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
             if script
@@ -62,6 +64,62 @@ def glyph(icon_key: str) -> str:
     return ICONS.get(icon_key, "●")
 
 
+_BY_ICON = {"clients": "seller", "digest": "owl", "calendar": "secretary"}
+_HEROES = ("postman", "negotiator", "seller", "scout", "secretary", "archivist", "owl", "rookie")
+
+
+def character_of(
+    agent_id: str, icon_key: str, persona: dict[str, Any] | None = None, tile: str | None = None
+) -> str:
+    """Same map as glasses/src/ui/characters.ts ``characterOf``; a stored hero wins. A built
+    avatar (F31b) has no PNG route yet: it shows the Rookie."""
+    hero = tile or (persona or {}).get("avatar", {}).get("key")
+    if hero in _HEROES:
+        return str(hero)
+    if agent_id == "inbox":
+        return "postman"
+    if agent_id == "errands":
+        return "negotiator"
+    return _BY_ICON.get(icon_key, "rookie")
+
+
+def char_img(key: str, alt: str = "", size: int = 96) -> str:
+    """The PNG of /m/characters/{key}.png, shown as is (characters.md: pixelated)."""
+    return (
+        f'<img class="ch" src="/m/characters/{key}.png?size={size}" '
+        f'width="{size}" height="{size}" alt="{alt}">'
+    )
+
+
+_HOME_CSS = """
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap");
+body{background:#0B0D0C;color:#EDEFEE;font-family:Inter,system-ui,sans-serif;max-width:390px;
+padding:20px}
+h1{font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:24px}
+.ch{image-rendering:pixelated;flex-shrink:0;display:block}
+.card{background:#151917;border-radius:14px}a{color:#3DDC6A}
+.today{background:linear-gradient(180deg,#0F2A18,#0D1F14);border:1px solid #1F5A33;
+border-radius:18px;padding:16px 18px;margin:14px 0}
+.today b{font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:28px;color:#3DDC6A;
+margin-right:8px}.today small{color:#A8C9B2;font-size:12px}
+.tile{display:flex;gap:12px;align-items:center;padding:10px 14px}
+.tile.off{opacity:.7}.tile .ch{filter:none}.tile.off .ch{filter:grayscale(1)}
+.hero{display:flex;gap:14px;align-items:center;margin:12px 0}
+.hero h1{margin:0}.hero small{display:block;color:#9AA39E;font-size:13px;margin-top:2px}
+.top{display:flex;justify-content:space-between;align-items:center}
+.top a{text-decoration:none;font-size:15px}
+.top a.share{background:#151917;border-radius:10px;padding:7px 11px;font-size:14px}
+nav{background:#121513;border-radius:18px;padding:8px;gap:4px 14px;justify-content:center}
+nav a{text-decoration:none;font-size:11.5px;color:#9AA39E}
+h2{font-size:12px;color:#9AA39E;letter-spacing:.05em;text-transform:uppercase;font-weight:500}
+"""
+
+
+def v3_look(page: str) -> str:
+    """The v3 look (Home.dc / Agent.dc tokens) on top of the plain page: one extra <style>."""
+    return page.replace("</head>", f"<style>{_HOME_CSS}</style></head>", 1)
+
+
 _PAUSE_JS = """
 document.querySelectorAll(".pause").forEach((b) => { b.onchange = async () => {
   const r = await fetch("/m/api/agents/" + encodeURIComponent(b.dataset.id), {method: "PATCH",
@@ -77,6 +135,21 @@ document.querySelectorAll("[data-lang]").forEach((b) => { b.onclick = async () =
     headers: {"Content-Type": "application/json"}, body: JSON.stringify({lang: b.dataset.lang})});
   if (r.ok) location.reload();
 }; });
+const rl = document.getElementById("rl");
+if (rl) fetch("/m/api/reader_langs").then((r) => r.json()).then((d) => {
+  rl.append(rl.dataset.label + ": ");
+  d.all.forEach((c) => {
+    const l = document.createElement("label"), b = document.createElement("input");
+    b.type = "checkbox"; b.checked = d.langs.includes(c); l.append(b, " " + d.names[c] + " ");
+    b.onchange = async () => {
+      const on = [...rl.querySelectorAll("input")].map((x, i) => x.checked ? d.all[i] : null)
+        .filter((x) => x);
+      await fetch("/m/api/reader_langs", {method: "PUT",
+        headers: {"Content-Type": "application/json"}, body: JSON.stringify({langs: on})});
+    };
+    rl.append(l);
+  });
+});
 """
 
 
@@ -86,7 +159,10 @@ def _lang_row(lang: str) -> str:
         f"<b>{n}</b>" if code == lang else f'<a href="#" data-lang="{code}">{n}</a>'
         for code, n in (("ru", "Русский"), ("en", "English"))
     )
-    return f'<p class="dim">{TEXT[lang]["lang_label"]}: {pick}</p>'
+    return (
+        f'<p class="dim">{TEXT[lang]["lang_label"]}: {pick}</p>'
+        f'<p class="dim" id="rl" data-label="{TEXT[lang]["reader_langs_label"]}"></p>'
+    )
 
 
 def main_page(
@@ -102,13 +178,20 @@ def main_page(
             f'<a class="card" href="/m/telegram">{x["step1"]}</a>'
             f'<a class="card" href="/google/start">{x["step2"]}</a>'
             f'<span class="card">{x["step3"]}</span>'
+            f'<a class="card" href="/m/onboarding"><b>{x["onb_start"]}</b></a>'
         )
-        return _doc(lang, x["agents"], status + steps + _lang_row(lang), _LANG_JS)
+        return v3_look(_doc(lang, x["agents"], status + steps + _lang_row(lang), _LANG_JS))
     rows = "".join(
-        f'<div class="card row"><a class="grow" href="/m/agents/{quote(str(t["id"]), safe="")}">'
-        f'<span class="glyph">{glyph(str(t["icon_key"]))}</span> <b>{escape(str(t["name"]))}</b>'
+        f'<div class="card row tile{" off" if t.get("paused") else ""}">'
+        f'<a class="grow row" style="justify-content:flex-start;gap:12px" '
+        f'href="/m/agents/{quote(str(t["id"]), safe="")}">'
+        + char_img(
+            character_of(str(t["id"]), str(t["icon_key"]), None, t.get("character")),
+            escape(str(t["name"])),
+        )
+        + f"<span><b>{escape(str(t['name']))}</b>"
         f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
-        f"</small></a>"
+        f"</small></span></a>"
         + (  # its runs have no per-agent pause: no switch that would flip back
             f'<small class="dim">{x["no_pause"]}</small>'
             if t["id"] == "errands"
@@ -118,8 +201,14 @@ def main_page(
         + "</div>"
         for t in tiles or []
     )
+    needs = sum(int(t.get("needs_you", 0)) for t in tiles or [])
+    today = (
+        f'<div class="today"><small>{x["home_today"]}</small><br><b>{needs}</b>'
+        f'<small>{x["home_needs"]}</small><br><a href="/m/seen">{x["seen_h"]} →</a></div>'
+    )
     body = (
         status
+        + today
         + (rows or f'<p class="dim">{x["agents_none"]}</p>')
         + f'<a class="card" href="/m/agents/new"><b>{x["new_agent"]}</b></a>'
         + _soon(lang, x["templates"], info=False)
@@ -128,7 +217,7 @@ def main_page(
         + "</a>"
         + _lang_row(lang)
     )
-    return _doc(lang, x["agents"], body, (_PAUSE_JS if rows else "") + _LANG_JS)
+    return v3_look(_doc(lang, x["agents"], body, (_PAUSE_JS if rows else "") + _LANG_JS))
 
 
 _MEM_JS = """
@@ -297,6 +386,18 @@ def memory_page(
     )  # fmt: skip
 
 
+_PAIR_JS = """
+$("pf").onsubmit = async (e) => {
+  e.preventDefault();
+  const code = $("pc").value.trim();
+  const r = await fetch("/m/api/pair/confirm", {method: "POST",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify({code})});
+  $("pm").textContent = r.status === 204 ? PAIR_OK : PAIR_BAD;
+  if (r.status === 204) $("pc").value = "";
+};
+"""
+
+
 def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
     x = TEXT[lang]
     g_state = (
@@ -313,8 +414,14 @@ def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
         f"</small></span>{g_state}</div>"
         f"<h2>{x['more_h']}</h2>"
         + "".join(_soon(lang, x[k]) for k in ("web", "gmail", "notion", "mcp"))
+        + f'<h2>{x["pair_title"]}</h2><form id="pf"><p>{x["pair_lead"]}</p>'
+        f'<input id="pc" inputmode="numeric" maxlength="6" autocomplete="off" '
+        f'placeholder="{x["pair_code"]}" required><button>{x["pair_btn"]}</button></form>'
+        '<p id="pm"></p>'
     )  # no web-search tool in nod/agent yet, so it is «soon» like the rest (F15-1)
-    return _doc(lang, x["connections"], body)
+    return _doc(
+        lang, x["connections"], body, _PAIR_JS, {"PAIR_OK": x["pair_ok"], "PAIR_BAD": x["pair_bad"]}
+    )
 
 
 _TG_JS = """
@@ -429,9 +536,464 @@ def privacy_page(lang: str, open_texts: int) -> str:
         for k in ("p_read", "p_goes", "p_not", "p_off")
     )
     body += (
-        f'<div class="card"><span id="open-n">{x["p_open"].format(n=open_texts)}</span> · '
-        f'<button class="danger" id="erase">{x["p_erase"]}</button>'
-        '<p id="erase-msg" class="dim"></p></div>'
+        f'<div class="card row"><span id="open-n">{x["p_open"].format(n=open_texts)}</span>'
+        f'<button class="danger small" id="erase" style="white-space:nowrap">{x["p_erase"]}'
+        '</button></div><p id="erase-msg" class="dim"></p>'
+        f'<a class="card" href="/m/seen"><b>{x["seen_h"]}</b></a>'
     )
     consts = {"ASK": x["p_erase_ask"], "ERR": x["p_erase_err"]}
     return _doc(lang, x["privacy"], body, _ERASE_JS, consts)
+
+
+# ── onboarding (F29, Onb1-Onb6) and "What Helmi read today" (F27, Seen) ──────────────────────
+ONB_STEPS = 6
+PRIVACY_MODES = ("all", "all_except", "only_selected", "helmi_folder")
+
+_ONB_CSS = """
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap");
+body{background:#0B0D0C;color:#EDEFEE;font-family:Inter,system-ui,sans-serif;max-width:390px;padding:0}
+.onb{box-sizing:border-box;min-height:100vh;padding:28px 24px;display:flex;flex-direction:column}
+.onb h1{font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:30px;line-height:1.15;
+margin:8px 0 0}
+.onb a{color:#3DDC6A}
+.o-bar{display:flex;gap:6px}.o-bar i{flex:1;height:4px;border-radius:2px;background:#262B28}
+.o-bar i.on{background:#3DDC6A}
+.o-top{display:flex;justify-content:space-between;align-items:center;margin:18px 0 0}
+.o-step{margin:0;font-size:13px;color:#3DDC6A;font-weight:600;letter-spacing:.06em}
+.o-lead{margin:12px 0 0;font-size:16px;line-height:1.5;color:#A8B0AB}
+.o-list{display:flex;flex-direction:column;gap:10px;margin-top:24px}
+.o-item{display:flex;gap:12px;align-items:center;background:#151917;border-radius:14px;
+padding:14px 16px;font-size:15px;color:#EDEFEE;margin:0;text-align:left;width:100%;
+box-sizing:border-box;border:1.5px solid transparent;font-weight:400}
+.o-item.no{color:#C9CFCB}
+button.o-item.sel{background:#0F2A18;border-color:#3DDC6A}
+.o-item small{display:block;color:#9AA39E;font-size:13px}
+.o-grow{flex:1}
+.o-btn{display:block;text-align:center;text-decoration:none;background:#3DDC6A;
+color:#06120A!important;font-weight:700;font-size:16px;border-radius:14px;padding:16px;
+margin-top:24px;box-shadow:0 0 32px rgba(61,220,106,.35)}
+.o-ghost{display:block;text-align:center;margin-top:12px;font-size:14px;color:#9AA39E!important;
+padding:4px}
+.o-cap{margin:22px 0 8px;font-size:13px;color:#9AA39E}
+.o-tg{width:44px;height:26px;border-radius:13px;background:#333836;position:relative;flex-shrink:0}
+.o-tg:after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;
+border-radius:50%;background:#fff}
+.o-tg.on{background:#E5484D}.o-tg.on.allow{background:#3DDC6A}.o-tg.on:after{left:auto;right:3px}
+.o-note{display:flex;gap:8px;align-items:center;margin-top:14px;font-size:13px;color:#9AA39E}
+.o-glass{background:#000;border:1px solid #1F5A33;border-radius:12px;padding:12px 14px;
+font-family:monospace;color:#3DDC6A;font-size:13px;line-height:1.5}
+.o-glass .dim{color:#9AA39E}
+.o-bubble{background:#16492A;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:14px;
+line-height:1.4;margin-top:8px}
+.o-fill{height:6px;border-radius:3px;background:#3DDC6A;margin-top:6px}
+.o-row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#151917;
+border-radius:14px;padding:12px 16px;margin:8px 0;font-size:15px}
+.o-row b{font-variant-numeric:tabular-nums}.o-row.off{color:#9AA39E}
+.o-row button{width:auto;margin:0;padding:.3rem .7rem;white-space:nowrap}
+.o-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.o-stat{background:#151917;border-radius:14px;padding:12px;font-size:12px;color:#9AA39E}
+.o-stat b{display:block;font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:26px;
+color:#EDEFEE;margin-bottom:2px}
+.o-stat.hi{background:#0F2A18;color:#A8C9B2}.o-stat.hi b{color:#3DDC6A}
+button.o-plan{display:block;text-align:left;padding:16px;border-radius:16px;background:#151917;
+font-weight:400}
+button.o-plan.sel{background:#101C14;border-color:#3DDC6A}
+.o-plan span{display:flex;justify-content:space-between;align-items:baseline}
+.o-plan b{font-size:17px}.o-plan i{font-style:normal;font-family:Manrope,Inter,sans-serif;
+font-weight:800;font-size:20px}
+.o-plan small{white-space:pre-line;margin-top:6px;line-height:1.5;font-size:13.5px}
+.o-beta{display:flex;gap:10px;align-items:center;background:#0F2A18;border-radius:12px;
+padding:11px 14px;font-size:13.5px;color:#BDEBC9;margin-top:14px}
+"""
+
+_ICON_OK = (
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3DDC6A" '
+    'stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>'
+)
+_ICON_NO = (
+    '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9AA39E" '
+    'stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/>'
+    "</svg>"
+)
+_ICON_LOCK = (
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9AA39E" stroke-width="2" '
+    'aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/>'
+    '<path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>'
+)
+
+_ICON_STAR = (
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#3DDC6A" '
+    'stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l2.6 5.4 5.9.8-4.3 '
+    '4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.8z"/></svg>'
+)
+
+_ONB_JS = """
+try { localStorage.setItem("helmi_onb_step", String(STEP)); } catch {}
+if (RESUME) {
+  let s = 1;
+  try { s = +localStorage.getItem("helmi_onb_step") || 1; } catch {}
+  if (s > 1 && s <= STEPS) location.replace("/m/onboarding/" + s);
+}
+"""
+
+_ONB1_JS = """
+async function tick() {
+  try {
+    const r = await fetch("/m/api/telegram/state");
+    if (r.ok && (await r.json()).state === "connected") { location.reload(); return; }
+  } catch {}
+  setTimeout(tick, 3000);
+}
+tick();
+"""
+
+_ONB5_JS = """
+let SEL = new Set(), S = [];
+function draw() {
+  const list = $("sugg");
+  list.replaceChildren();
+  S.forEach((s) => {
+    const on = SEL.has(s.key);
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "o-item"; b.setAttribute("aria-pressed", on);
+    const t = document.createElement("span"); t.className = "o-grow";
+    t.textContent = s.title;
+    const w = document.createElement("small"); w.textContent = s.why;
+    t.append(w);
+    const k = document.createElement("span");
+    k.className = "o-tg" + (on ? " on allow" : "");
+    b.append(t, k);
+    b.onclick = () => { on ? SEL.delete(s.key) : SEL.add(s.key); draw(); };
+    list.append(b);
+  });
+  $("go").textContent = SEL.size ? CTA_ON.replace("{n}", SEL.size) : CTA_OFF;
+}
+$("go").onclick = async () => {
+  if (SEL.size) {
+    const r = await fetch("/m/api/onboarding/first-minute/agents", {method: "POST",
+      headers: {"Content-Type": "application/json"}, body: JSON.stringify({keys: [...SEL]})});
+    if (!r.ok) { $("e").textContent = ERR; return; }
+  }
+  location.href = NEXT;
+};
+(async () => {
+  let r;
+  try { r = await fetch("/m/api/onboarding/first-minute"); } catch { r = null; }
+  if (!r || !r.ok) { $("off").hidden = false; return; }
+  const d = await r.json();
+  $("h").textContent = HEAD.replace("{n}", d.total);
+  $("n1").textContent = d.not_needed; $("n2").textContent = d.would_answer;
+  $("n3").textContent = d.promises;
+  $("body").hidden = false;
+  S = d.suggestions; SEL = new Set(S.slice(0, 2).map((s) => s.key));
+  draw();
+})();
+"""
+
+_ONB6_JS = """
+document.querySelectorAll("[data-plan]").forEach((b) => { b.onclick = () => {
+  document.querySelectorAll("[data-plan]").forEach((o) => {
+    o.classList.toggle("sel", o === b); o.setAttribute("aria-pressed", o === b);
+  });
+}; });
+"""
+
+_ONB2_JS = """
+const EFFECT = {all_except: "deny", only_selected: "allow"};
+let P = null, F = [];
+const plural = (n) => N_CHATS[new Intl.PluralRules(LANG).select(n)].replace("{n}", n);
+async function save() {
+  const r = await fetch("/m/api/privacy", {method: "POST",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify(P)});
+  $("e").textContent = r.ok ? "" : ERR;
+}
+function draw() {
+  document.querySelectorAll("[data-mode]").forEach((b) => {
+    b.classList.toggle("sel", b.dataset.mode === P.mode);
+    b.setAttribute("aria-pressed", b.dataset.mode === P.mode);
+  });
+  const eff = EFFECT[P.mode];
+  $("lt").textContent = TITLES[P.mode];
+  const list = $("folders");
+  list.replaceChildren();
+  if (!eff) return;
+  if (!F.length) { list.textContent = NONE; return; }
+  F.forEach((f) => {
+    const on = P.rules.some((r) => r.kind === "folder" && r.tg_id === f.id && r.effect === eff);
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "o-item"; b.setAttribute("aria-pressed", on);
+    const t = document.createElement("span"); t.className = "o-grow";
+    t.textContent = f.title;
+    const c = document.createElement("small"); c.textContent = plural(f.chats);
+    t.append(c);
+    const k = document.createElement("span");
+    k.className = "o-tg" + (on ? " on" : "") + (eff === "allow" ? " allow" : "");
+    b.append(t, k);
+    b.onclick = () => {
+      P.rules = P.rules.filter((r) => !(r.kind === "folder" && r.tg_id === f.id));
+      if (!on) P.rules.push({kind: "folder", tg_id: f.id, effect: eff, title: f.title});
+      save(); draw();
+    };
+    list.append(b);
+  });
+}
+document.querySelectorAll("[data-mode]").forEach((b) => { b.onclick = () => {
+  if (!P) return;
+  P.mode = b.dataset.mode;
+  // folder rules of the other mode would mean the opposite here: keep chats and this mode's own
+  P.rules = P.rules.filter((r) => r.kind !== "folder" || r.effect === EFFECT[P.mode]);
+  save(); draw();
+}; });
+(async () => {
+  let a = null, b = null;
+  try { a = await fetch("/m/api/privacy"); b = await fetch("/m/api/privacy/folders"); } catch {}
+  if (!a || !b || !a.ok || !b.ok) { $("ctl").hidden = true; $("soon").hidden = false; return; }
+  P = await a.json(); F = await b.json();
+  if (!P.rules) P.rules = [];
+  draw();
+})();
+"""
+
+_SEEN_JS = """
+const day = new Date().toLocaleDateString("sv");
+async function get(url) {
+  try { const r = await fetch(url); return r.ok ? await r.json() : null; } catch { return null; }
+}
+async function stop(c) {
+  if (!confirm(ASK.replace("{t}", c.title))) return;
+  const r = await fetch("/m/api/chats/" + encodeURIComponent(c.chat_id) + "/stop-reading",
+    {method: "POST"});
+  if (r.ok) location.reload(); else $("e").textContent = ERR;
+}
+async function setPause(paused) {
+  const r = await fetch("/m/api/pause", {method: "PUT",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify({paused})});
+  if (r.ok) location.reload(); else $("e").textContent = ERR;
+}
+function row(cls, left, right, extra) {
+  const d = document.createElement("div"); d.className = "o-row " + cls;
+  d.append(left, right);
+  if (extra) d.append(extra);
+  return d;
+}
+const span = (t, cls) => { const e = document.createElement("span"); e.textContent = t;
+  if (cls) e.className = cls; return e; };
+(async () => {
+  const [s, p, pz] = await Promise.all([get("/m/api/privacy/seen?day=" + day),
+    get("/m/api/privacy"), get("/m/api/pause")]);
+  if (p && MODES[p.mode]) {
+    const names = (p.rules || []).filter((r) => r.kind === "folder").map((r) => r.title);
+    const listed = names.length && (p.mode === "all_except" || p.mode === "only_selected");
+    $("mode").textContent = listed
+      ? MODE_LIST.replace("{mode}", MODES[p.mode]).replace("{list}", names.join(", "))
+      : MODES[p.mode];
+    $("modebox").hidden = false;
+  }
+  if (!s) $("soon").hidden = false;
+  else {
+    const read = s.chats.filter((c) => c.readable), off = s.chats.filter((c) => !c.readable);
+    const top = Math.max(1, ...read.map((c) => c.count));
+    if (!read.length) $("read").textContent = NONE;
+    read.forEach((c) => {
+      const left = span(c.title, "o-grow"), bar = document.createElement("div");
+      bar.className = "o-fill"; bar.style.width = Math.round(100 * c.count / top) + "%";
+      left.append(bar);
+      const n = document.createElement("b"); n.textContent = c.count.toLocaleString(LANG);
+      const x = document.createElement("button"); x.className = "ghost small";
+      x.textContent = STOP; x.onclick = () => stop(c);
+      $("read").append(row("", left, n, x));
+    });
+    off.forEach((c) => $("off").append(row("off", span(c.title), span("0"))));
+  }
+  if (pz) {
+    $("paused").hidden = !pz.paused;
+    const b = $("pause"); b.hidden = false; b.textContent = pz.paused ? RESUME : PAUSE;
+    b.onclick = () => setPause(!pz.paused);
+  }
+})();
+"""
+
+
+def _onb_doc(
+    lang: str, step: int, title: str, body: str, script: str = "",
+    consts: dict[str, Any] | None = None, resume: bool = False,
+) -> str:  # fmt: skip
+    """The shell of an onboarding step: 6-segment progress bar, «Step n of 6», a way back."""
+    x = TEXT[lang]
+    bar = "".join(f'<i class="{"on" if i < step else ""}"></i>' for i in range(ONB_STEPS))
+    back = f"/m/onboarding/{step - 1}" if step > 1 else "/m"
+    shell = (
+        f'<div class="onb"><div class="o-bar" role="progressbar" aria-valuemin="1" '
+        f'aria-valuemax="{ONB_STEPS}" aria-valuenow="{step}">{bar}</div>'
+        f'<div class="o-top"><p class="o-step">{x["onb_step"].format(n=step, total=ONB_STEPS)}</p>'
+        f'<a href="{back}">‹ {x["onb_back"]}</a></div><h1>{title}</h1>{body}</div>'
+    )
+    consts = {"STEP": step, "STEPS": ONB_STEPS, "RESUME": resume, **(consts or {})}
+    js = "".join(f"const {k} = {_js(v)};\n" for k, v in consts.items())
+    return (
+        phone_head(f"Helmi: {title}", lang)
+        + f"<style>{_ONB_CSS}</style>{shell}"
+        + f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{_ONB_JS}{script}"
+        + "</script></body></html>\n"
+    )
+
+
+def _onb1(x: dict[str, str], tg: bool) -> tuple[str, str]:
+    items = "".join(
+        f'<div class="o-item{" no" if k.startswith("onb1_no") else ""}">'
+        f"{_ICON_NO if k.startswith('onb1_no') else _ICON_OK}<span>{x[k]}</span></div>"
+        for k in ("onb1_do1", "onb1_do2", "onb1_no1", "onb1_no2")
+    )
+    if tg:
+        tail = (
+            f'<p class="ok">{_dot(True)} {x["onb1_done"]}</p><div class="o-grow"></div>'
+            f'<a class="o-btn" href="/m/onboarding/2">{x["onb_next"]}</a>'
+        )
+        js = ""
+    else:
+        tail = (
+            '<div class="o-grow"></div>'
+            f'<a class="o-btn" href="/m/telegram/open">{x["onb1_open"]}</a>'
+            f'<a class="o-ghost" href="/m/telegram">{x["onb1_qr"]}</a>'
+        )
+        js = _ONB1_JS  # back from the Telegram app: the page notices the sign-in itself
+    return f'<p class="o-lead">{x["onb1_lead"]}</p><div class="o-list">{items}</div>{tail}', js
+
+
+def _onb2(x: dict[str, str]) -> tuple[str, str]:
+    modes = "".join(
+        f'<button type="button" class="o-item" data-mode="{m}"><span class="o-grow">'
+        f"{x['onb_m_' + m]}<small>{x['onb_m_' + m + '_sub']}</small></span></button>"
+        for m in PRIVACY_MODES
+    )
+    body = (
+        f'<div id="ctl"><div class="o-list">{modes}</div><p class="o-cap" id="lt"></p>'
+        f'<div class="o-list" id="folders"></div>'
+        f'<a class="o-ghost" href="/m/exclusions">{x["onb2_chats"]}</a></div>'
+        f'<p class="o-lead" id="soon" hidden>{x["onb_api_soon"]}</p><p id="e" class="dim"></p>'
+        f'<div class="o-note">{_ICON_LOCK} {x["onb2_note"]}</div><div class="o-grow"></div>'
+        f'<a class="o-btn" href="/m/onboarding/3">{x["onb_next"]}</a>'
+    )
+    return body, _ONB2_JS
+
+
+def _onb3(x: dict[str, str]) -> str:
+    def card(k: str) -> str:
+        return (
+            f'<div class="o-item"><span class="o-grow"><b>{x[k]}</b>'
+            f"<small>{x[k + '_d']}</small></span></div>"
+        )
+
+    return (
+        f'<p class="o-lead">{x["onb3_lead"]}</p>'
+        f'<div class="o-list">{card("onb3_inbox")}{card("onb3_errands")}</div>'
+        f'<p class="o-cap">{x["onb3_prev"]}</p><div class="o-glass">'
+        f'<div class="dim">{x["onb3_inbox"]} · {x["onb3_count"]}</div><b>{x["onb3_who"]}</b>'
+        f"<div>{x['onb3_msg']}</div><div>{x['onb3_act']}</div>"
+        f'<div class="dim">{x["onb3_hint"]}</div></div><div class="o-grow"></div>'
+        f'<a class="o-btn" href="/m/onboarding/4">{x["onb_got"]}</a>'
+    )
+
+
+def _onb4(x: dict[str, str]) -> str:
+    return (
+        f'<p class="o-lead">{x["onb4_lead"]}</p><p class="o-cap">{x["onb4_ex_h"]}</p>'
+        f'<div class="o-bubble">{x["onb4_ex"]}</div><div class="o-grow"></div>'
+        f'<a class="o-btn" href="/m/agents/new">{x["onb4_create"]}</a>'
+        f'<a class="o-ghost" href="/m/onboarding/5">{x["skip"]}</a>'
+    )
+
+
+def _onb5(x: dict[str, str]) -> tuple[str, str]:
+    """Onb5: the numbers come from GET /m/api/onboarding/first-minute; no data, no fake numbers."""
+    stats = "".join(
+        f'<div class="o-stat{" hi" if i == 2 else ""}"><b id="n{i}">·</b>{x[f"onb5_n{i}"]}</div>'
+        for i in (1, 2, 3)
+    )
+    body = (
+        f'<p class="o-lead">{x["onb5_sub"]}</p>'
+        f'<p class="o-lead" id="off" hidden>{x["onb5_off"]}</p>'
+        f'<div id="body" hidden><div class="o-stats">{stats}</div>'
+        f'<p class="o-cap">{x["onb5_who"]}</p><div class="o-list" id="sugg"></div>'
+        f'<div class="o-note">{_ICON_LOCK} {x["onb5_note"]}</div></div>'
+        f'<p id="e" class="dim"></p><div class="o-grow"></div>'
+        f'<a class="o-btn" id="go" href="/m/onboarding/6">{x["onb_next"]}</a>'
+    )
+    return body, _ONB5_JS
+
+
+def _onb6(x: dict[str, str]) -> tuple[str, str]:
+    """Onb6: Free / Pro. No payment anywhere (F29-3): both buttons lead home, the beta is free."""
+    plans = "".join(
+        f'<button type="button" class="o-plan o-item{" sel" if p == "pro" else ""}" '
+        f'data-plan="{p}" aria-pressed="{"true" if p == "pro" else "false"}">'
+        f"<span><b>{x[f'onb6_{p}']}</b><i>{x[f'onb6_{p}_price']}</i></span>"
+        f"<small>{x[f'onb6_{p}_list']}</small></button>"
+        for p in ("free", "pro")
+    )
+    body = (
+        f'<p class="o-lead">{x["onb6_lead"]}</p><div class="o-list">{plans}</div>'
+        f'<div class="o-beta">{_ICON_STAR}{x["onb6_beta"]}</div><div class="o-grow"></div>'
+        f'<a class="o-btn" href="/m">{x["onb6_pro_cta"]}</a>'
+        f'<a class="o-ghost" href="/m">{x["onb6_free_cta"]}</a>'
+    )
+    return body, _ONB6_JS
+
+
+def onboarding_page(lang: str, step: int, tg: bool = False, resume: bool = False) -> str:
+    """Onb1-Onb6 (F29). The step is kept in localStorage; ``/m/onboarding`` resumes it."""
+    x = TEXT[lang]
+    step = min(max(step, 1), ONB_STEPS)
+    script, consts = "", None
+    if step == 1:
+        body, script = _onb1(x, tg)
+    elif step == 2:
+        body, script = _onb2(x)
+        consts = {
+            "LANG": lang, "ERR": x["onb_save_err"], "NONE": x["onb2_none"],
+            "N_CHATS": {k: x["n_chats_" + k] for k in ("one", "few", "many", "other")},
+            "TITLES": {m: x["onb_l_" + m] for m in PRIVACY_MODES},
+        }  # fmt: skip
+    elif step == 3:
+        body = _onb3(x)
+    elif step == 4:
+        body = _onb4(x)
+    elif step == 5:
+        body, script = _onb5(x)
+        consts = {
+            "HEAD": x["onb5_head"], "CTA_ON": x["onb5_cta_on"], "CTA_OFF": x["onb_next"],
+            "ERR": x["onb_save_err"], "NEXT": "/m/onboarding/6",
+        }  # fmt: skip
+    else:
+        body, script = _onb6(x)
+    return _onb_doc(lang, step, x[f"onb{step}_h"], body, script, consts, resume and step == 1)
+
+
+def seen_page(lang: str) -> str:
+    """F27 «What Helmi read today» (Seen): counts per chat from GET /m/api/privacy/seen, the
+    mode, the pause switch. A missing route (404) shows «soon», never an empty fake."""
+    x = TEXT[lang]
+    body = (
+        f'<a href="/m">‹ Helmi</a><h1>{x["seen_h"]}</h1><p class="o-lead">{x["seen_lead"]}</p>'
+        f'<p class="o-lead" id="soon" hidden>{x["seen_soon"]}</p>'
+        f'<div class="o-row" id="modebox" hidden><span><span class="dim">{x["seen_mode"]}</span> '
+        f'<span id="mode"></span></span><a href="/m/onboarding/2">{x["seen_change"]}</a></div>'
+        f'<p class="o-cap">{x["seen_read"]}</p><div id="read"></div>'
+        f'<p class="o-cap">{x["seen_not"]}</p><div id="off"></div>'
+        f'<div class="o-row off"><span>{x["seen_never"]}</span><span>{_ICON_LOCK} 0</span></div>'
+        f'<p class="o-lead" style="font-size:13px">{x["seen_note"]}</p>'
+        f'<p id="paused" class="ok" hidden>{x["seen_paused"]}</p><p id="e" class="dim"></p>'
+        f'<button id="pause" class="ghost" hidden></button>'
+    )
+    consts = {
+        "LANG": lang, "ERR": x["seen_err"], "NONE": x["seen_none"], "STOP": x["seen_stop"],
+        "ASK": x["seen_stop_ask"], "PAUSE": x["seen_pause"], "RESUME": x["seen_resume"],
+        "MODE_LIST": x["seen_list"], "MODES": {m: x["onb_m_" + m] for m in PRIVACY_MODES},
+    }  # fmt: skip
+    js = "".join(f"const {k} = {_js(v)};\n" for k, v in consts.items())
+    return (
+        phone_head(f"Helmi: {x['seen_h']}", lang)
+        + f'<style>{_ONB_CSS}</style><div class="onb">{body}</div>'
+        + f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{_SEEN_JS}</script>"
+        + "</body></html>\n"
+    )

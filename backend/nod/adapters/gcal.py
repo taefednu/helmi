@@ -122,8 +122,11 @@ class GoogleCalendar:
             who = [a.get("displayName") or a.get("email", "") for a in e.get("attendees", [])]
             out.append(
                 CalEvent(
-                    e["id"], e.get("summary", ""), datetime.fromisoformat(at),
-                    datetime.fromisoformat(until), [w for w in who if w],
+                    e["id"],
+                    e.get("summary", ""),
+                    datetime.fromisoformat(at),
+                    datetime.fromisoformat(until),
+                    [w for w in who if w],
                 )
             )
         return out

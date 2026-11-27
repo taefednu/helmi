@@ -48,7 +48,12 @@ PHRASES: dict[str, dict[str, str]] = {
         "calls_none": "I never call you",
         "calls_when": "I call you: {when}",
         "call_title": "{n} needs you",
+        "digest_title": "Group digest",
         "call_line": "The agent hands this to you",
+        "resting_bot": "Helmi is resting until tomorrow: the daily limit is used up.",
+        "bot_welcome": "Hi! Open this link on your phone to connect your Telegram: {url}",
+        "bot_welcome_off": "Hi! Helmi cannot give you a sign-in link right now. Try again later.",
+        "bot_known": "Hi! This chat is now where Helmi writes to you.",
     },
     "ru": {
         "not_approved": "Не одобрено",
@@ -91,7 +96,12 @@ PHRASES: dict[str, dict[str, str]] = {
         "calls_none": "Тебя не зову",
         "calls_when": "Зову тебя: {when}",
         "call_title": "Нужен ты: {n}",
+        "digest_title": "Сводка группы",
         "call_line": "Агент передаёт это тебе",
+        "resting_bot": "Helmi отдыхает до завтра: дневной лимит исчерпан.",
+        "bot_welcome": "Привет! Открой ссылку на телефоне, чтобы подключить свой Telegram: {url}",
+        "bot_welcome_off": "Привет! Сейчас не могу дать ссылку для входа. Попробуй позже.",
+        "bot_known": "Привет! Теперь Helmi пишет тебе сюда.",
     },
 }
 

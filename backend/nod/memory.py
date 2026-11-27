@@ -16,11 +16,11 @@ from collections.abc import Callable, Collection
 from datetime import UTC, datetime
 from typing import Any
 
-import aiosqlite
 import httpx
 
 from nod.adapters.ports import DrivePort, PortNotConnected
 from nod.agent.runtime import StepHook, Tool, ToolOutput
+from nod.db import UserDb
 from nod.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -82,7 +82,7 @@ class Memory:
 
     def __init__(
         self,
-        db: aiosqlite.Connection,
+        db: UserDb,
         drive: DrivePort,
         settings: Settings,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
@@ -92,13 +92,15 @@ class Memory:
         self._fact_lock = asyncio.Lock()  # one confirm at a time: a double tap appends once
 
     async def _ids(self) -> dict[str, str]:
-        async with self._db.execute("SELECT section, drive_id FROM memory_nodes") as cur:
+        async with self._db.execute(
+            "SELECT section, drive_id FROM memory_nodes WHERE user_id=?", (self._db.uid,)
+        ) as cur:
             return {r["section"]: r["drive_id"] for r in await cur.fetchall()}
 
     async def _save(self, section: str, drive_id: str) -> None:
         await self._db.execute(
-            "INSERT OR REPLACE INTO memory_nodes (section, drive_id) VALUES (?, ?)",
-            (section, drive_id),
+            "INSERT OR REPLACE INTO memory_nodes (user_id, section, drive_id) VALUES (?, ?, ?)",
+            (self._db.uid, section, drive_id),
         )
         await self._db.commit()
 
@@ -109,8 +111,13 @@ class Memory:
             ids = await self._ids()
             root = ids.get("root")
             if root is None or not await self._drive.is_alive(root):
-                await self._db.execute("DELETE FROM memory_nodes")  # the folder is gone: restart
-                await self._db.execute("DELETE FROM people_docs")  # they lived in it
+                uid = (self._db.uid,)
+                await self._db.execute(
+                    "DELETE FROM memory_nodes WHERE user_id=?", uid
+                )  # folder gone
+                await self._db.execute(
+                    "DELETE FROM people_docs WHERE user_id=?", uid
+                )  # lived in it
                 root = await self._drive.create_folder(self._t["root"])
                 await self._save("root", root)
                 ids = {"root": root}
@@ -128,7 +135,7 @@ class Memory:
 
     async def access(self, agent_id: str, deny: Collection[str] = ()) -> list[str]:
         async with self._db.execute(
-            "SELECT access_sections FROM agents WHERE id=?", (agent_id,)
+            "SELECT access_sections FROM agents WHERE user_id=? AND id=?", (self._db.uid, agent_id)
         ) as cur:
             row = await cur.fetchone()
         raw = row["access_sections"] if row else None
@@ -144,7 +151,7 @@ class Memory:
         binds it to the chat id when none is mapped. Names are never used for lookup: a stranger
         can rename themselves. Callers pass private chats only (a group id must not be bound)."""
         async with self._db.execute(
-            "SELECT doc_id FROM people_docs WHERE chat_id=?", (chat_id,)
+            "SELECT doc_id FROM people_docs WHERE user_id=? AND chat_id=?", (self._db.uid, chat_id)
         ) as cur:
             row = await cur.fetchone()
         if row:
@@ -152,7 +159,8 @@ class Memory:
         folder = (await self.ensure())["people"]
         doc_id = await self._drive.create_doc(name, folder, "")
         await self._db.execute(
-            "INSERT INTO people_docs (chat_id, doc_id) VALUES (?, ?)", (chat_id, doc_id)
+            "INSERT INTO people_docs (user_id, chat_id, doc_id) VALUES (?, ?, ?)",
+            (self._db.uid, chat_id, doc_id),
         )
         await self._db.commit()
         return doc_id
@@ -168,10 +176,11 @@ class Memory:
             return None
         fid = secrets.token_hex(6)
         await self._db.execute(
-            "INSERT INTO memory_facts (id, section, text, source, status, created_at, chat_id, "
-            "title) VALUES (?, ?, ?, ?, 'proposed', ?, ?, ?)",
-            (fid, section, text, source, self._now().astimezone(UTC).isoformat(),
-             chat_id if section == "people" else "", title),  # title: where it came from
+            "INSERT INTO memory_facts (user_id, id, section, text, source, status, created_at, "
+            "chat_id, "
+            "title) VALUES (?, ?, ?, ?, ?, 'proposed', ?, ?, ?)",
+            (self._db.uid, fid, section, text, source, self._now().astimezone(UTC).isoformat(),
+             chat_id, title),  # where it came from: F27 erases by chat
         )  # fmt: skip
         await self._db.commit()
         return fid
@@ -179,8 +188,9 @@ class Memory:
     async def proposed_facts(self) -> list[tuple[str, str, str, str, str]]:
         """(id, section, text, source, chat title) of the facts waiting for ✓/✗, oldest first."""
         async with self._db.execute(
-            "SELECT id, section, text, source, title FROM memory_facts WHERE status='proposed' "
-            "ORDER BY created_at, rowid"
+            "SELECT id, section, text, source, title FROM memory_facts "
+            "WHERE user_id=? AND status='proposed' ORDER BY created_at, rowid",
+            (self._db.uid,),
         ) as cur:
             return [
                 (r["id"], r["section"], r["text"], r["source"], r["title"])
@@ -189,7 +199,9 @@ class Memory:
 
     async def counts(self) -> dict[str, int | None]:
         """Notes per section known locally (people); None where only Drive knows."""
-        async with self._db.execute("SELECT COUNT(*) AS n FROM people_docs") as cur:
+        async with self._db.execute(
+            "SELECT COUNT(*) AS n FROM people_docs WHERE user_id=?", (self._db.uid,)
+        ) as cur:
             row = await cur.fetchone()
         return {s: (row["n"] if row and s == "people" else None) for s in SECTIONS}
 
@@ -210,8 +222,9 @@ class Memory:
         failure raises and leaves the fact ``proposed`` (retry is safe). False: no such fact."""
         async with self._fact_lock:
             async with self._db.execute(
-                "SELECT section, text, status, chat_id, title FROM memory_facts WHERE id=?",
-                (fact_id,),
+                "SELECT section, text, status, chat_id, title FROM memory_facts "
+                "WHERE user_id=? AND id=?",
+                (self._db.uid, fact_id),
             ) as cur:
                 row = await cur.fetchone()
             if row is None or row["status"] == "rejected":
@@ -222,16 +235,80 @@ class Memory:
                 doc = await self._fact_doc(row["section"], row["chat_id"], row["title"])
                 await self._drive.append_doc(doc, f"- {row['text']}")
                 await self._db.execute(
-                    "UPDATE memory_facts SET status='confirmed' WHERE id=?", (fact_id,)
+                    "UPDATE memory_facts SET status='confirmed' WHERE user_id=? AND id=?",
+                    (self._db.uid, fact_id),
                 )
                 await self._db.commit()
             return True
 
+    async def erase_chat(self, chat_id: str, title: str = "") -> bool:
+        """F27 «stop reading»: deletes every fact that came from this chat, and the lines of the
+        confirmed ones from their Docs on Drive. Rows from before F27 carry no chat id for the
+        sections other than people: those are matched by the chat title. A Drive failure keeps
+        the confirmed rows (so a retry finds them) and returns False; everything else is gone."""
+        async with self._fact_lock:
+            async with self._db.execute(
+                "SELECT id, section, text, status, chat_id FROM memory_facts WHERE user_id=? "
+                "AND (chat_id=? OR (chat_id='' AND title=? AND title!=''))",
+                (self._db.uid, chat_id, title),
+            ) as cur:
+                rows = list(await cur.fetchall())
+            lines: dict[str, list[str]] = {}  # section -> "- text" of confirmed facts
+            for r in rows:
+                if r["status"] == "confirmed" and r["text"]:
+                    lines.setdefault(r["section"], []).append(f"- {r['text']}")
+            failed: set[str] = set()
+            ids = await self._ids()
+            for section, want in lines.items():
+                try:
+                    for doc in await self._docs_of(section, chat_id, ids):
+                        await self._drop_lines(doc, want)
+                except (PortNotConnected, httpx.HTTPError) as e:
+                    log.error("erase facts of %s on Drive failed: %s", section, type(e).__name__)
+                    failed.add(section)
+            for r in rows:
+                if r["section"] in failed and r["status"] == "confirmed":
+                    continue
+                await self._db.execute(
+                    "DELETE FROM memory_facts WHERE user_id=? AND id=?", (self._db.uid, r["id"])
+                )
+            await self._db.commit()
+            return not failed
+
+    async def _docs_of(self, section: str, chat_id: str, ids: dict[str, str]) -> list[str]:
+        """Docs a confirmed fact of this section may sit in, found without creating anything."""
+        if section == "people":
+            async with self._db.execute(
+                "SELECT doc_id FROM people_docs WHERE user_id=? AND chat_id=?",
+                (self._db.uid, chat_id),
+            ) as cur:
+                return [r["doc_id"] for r in await cur.fetchall()]
+        node = ids.get(section)
+        if node is None:
+            return []
+        if section in _FOLDERS:
+            return [i for i, _ in await self._drive.list_docs(node)]
+        return [node]
+
+    async def _drop_lines(self, doc_id: str, want: list[str]) -> None:
+        """One line per fact (a line twin that another chat wrote stays)."""
+        text = await self._drive.read_doc(doc_id)
+        kept: list[str] = []
+        todo = list(want)
+        for line in text.split("\n"):
+            if line.strip() in todo:
+                todo.remove(line.strip())
+                continue
+            kept.append(line)
+        if len(kept) != len(text.split("\n")):
+            await self._drive.write_doc(doc_id, "\n".join(kept))
+
     async def reject_fact(self, fact_id: str) -> bool:
         """✗: nothing is written anywhere. A confirmed fact stays (it is already in the Doc)."""
         cur = await self._db.execute(
-            "UPDATE memory_facts SET status='rejected', text='' WHERE id=? AND status='proposed'",
-            (fact_id,),
+            "UPDATE memory_facts SET status='rejected', text='' "
+            "WHERE user_id=? AND id=? AND status='proposed'",
+            (self._db.uid, fact_id),
         )
         await self._db.commit()
         return cur.rowcount == 1
@@ -246,7 +323,9 @@ class Memory:
         if folder is None:
             return None
         skip = set(ids.values())
-        async with self._db.execute("SELECT doc_id FROM people_docs") as cur:
+        async with self._db.execute(
+            "SELECT doc_id FROM people_docs WHERE user_id=?", (self._db.uid,)
+        ) as cur:
             skip |= {r["doc_id"] for r in await cur.fetchall()}
         for w in words:
             for fid, name, link in await self._drive.find(w, folder):
@@ -281,7 +360,8 @@ class Memory:
             listed = await self._drive.list_docs(node)
             if section == "people":
                 async with self._db.execute(
-                    "SELECT doc_id FROM people_docs WHERE chat_id=?", (chat_id,)
+                    "SELECT doc_id FROM people_docs WHERE user_id=? AND chat_id=?",
+                    (self._db.uid, chat_id),
                 ) as cur:
                     row = await cur.fetchone()
                 listed = [(d, n) for d, n in listed if row and d == row["doc_id"]]

@@ -106,7 +106,7 @@ def test_connections_statuses_are_real_and_unready_items_are_not_clickable(
         soon = re.findall(r'<details class="card grey">(.*?)</details>', on, re.S)
         assert len(soon) == 4 and all(x["soon"] in s and "href" not in s for s in soon)
         assert all(x[k] in "".join(soon) for k in ("web", "gmail", "notion", "mcp"))
-        assert "<button" not in on
+        assert on.count("<button") == 1  # only the pairing form; no «soon» item is a button
 
 
 # tz: F15-1
@@ -142,7 +142,7 @@ def test_2fa_password_goes_to_telegram_and_never_to_a_log(
     with phone(tmp_path) as c:
         link = TelegramLink(fake)
         link.state = "password"
-        c.app.state.tg_link = link  # type: ignore[attr-defined]
+        c.app.state.hub.link = link  # type: ignore[attr-defined]
         assert c.get("/m/api/telegram/state").json() == {"state": "password"}
         bad = c.post("/m/api/telegram/password", json={"password": "s3cret-wrong"})
         assert bad.status_code == 400 and "s3cret" not in bad.text
@@ -171,8 +171,8 @@ def seed_fact(
 ) -> None:
     db = sqlite3.connect(tmp_path / "nod.sqlite")
     db.execute(
-        "INSERT INTO memory_facts (id, section, text, source, status, created_at, title) "
-        "VALUES (?, ?, ?, 'chat', 'proposed', '2026-11-26T10:00:00+00:00', ?)",
+        "INSERT INTO memory_facts (user_id, id, section, text, source, status, created_at, title) "
+        "VALUES ('u1', ?, ?, ?, 'chat', 'proposed', '2026-11-26T10:00:00+00:00', ?)",
         (fid, section, text, title),
     )
     db.commit()
@@ -252,3 +252,19 @@ def test_bottom_row_starts_with_the_knowledge_base_and_the_card_is_not_a_duplica
     assert nav is not None
     labels = re.findall(r">([^<]+)</a>", nav.group(1))
     assert labels == [x["kb"], x["connections"], x["exclusions"], x["privacy"]]
+
+
+def test_main_page_shows_the_tile_character_and_png_route_checks_key_and_size(
+    tmp_path: Path,
+) -> None:
+    from nod.phone_pages import character_of
+
+    assert character_of("x", "generic", None, "owl") == "owl"
+    assert character_of("inbox", "inbox", None, None) == "postman"
+    with phone(tmp_path) as c:
+        assert c.get("/m/characters/owl.png?size=128").status_code == 200
+        assert c.get("/m/characters/owl.png").status_code == 200
+        for bad in ("/m/characters/owl.png?size=32", "/m/characters/owl.png?size=7",
+                    "/m/characters/zzz.png", "/m/characters/rookie.png?size=../96"):  # fmt: skip
+            assert c.get(bad).status_code in (404, 422), bad
+        assert c.get("/m/characters/owl.png?size=32").status_code == 404

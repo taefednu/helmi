@@ -9,7 +9,7 @@ import pytest
 
 from nod import executor
 from nod.adapters.fake import FakeCalendar, FakeTelegram
-from nod.db import open_db
+from nod.db import OWNER_ID, UserDb, open_db
 from nod.executor import Ports, execute
 from nod.items import ReceiptStore
 from nod.schemas import Card
@@ -25,11 +25,11 @@ def _sends(tg: FakeTelegram) -> int:
 
 
 async def _store() -> ReceiptStore:
-    return ReceiptStore(await open_db(":memory:"))
+    return ReceiptStore(UserDb(await open_db(":memory:"), OWNER_ID))
 
 
 async def _all(store: ReceiptStore) -> list[str]:
-    async with store._db.execute("SELECT id FROM receipts ORDER BY rowid") as cur:  # pyright: ignore[reportPrivateUsage]
+    async with store._db._conn.execute("SELECT id FROM receipts ORDER BY rowid") as cur:  # pyright: ignore[reportPrivateUsage]
         return [r["id"] for r in await cur.fetchall()]
 
 

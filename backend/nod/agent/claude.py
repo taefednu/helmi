@@ -37,11 +37,17 @@ FINISH_SPEC: dict[str, Any] = {
         "Finish. Call it once, in the same turn as propose_reply (or alone when there is "
         "nothing to propose). gist: what the incoming message is about, short. proposal: your "
         "suggestion as a verb phrase, short (e.g. 'Reply: yes'). Both in the interface language "
-        "named in the system prompt."
+        "named in the system prompt. translation and reply_translation: only when the system "
+        "prompt says translation is needed."
     ),
     "input_schema": {
         "type": "object",
-        "properties": {"gist": {"type": "string"}, "proposal": {"type": "string"}},
+        "properties": {
+            "gist": {"type": "string"},
+            "proposal": {"type": "string"},
+            "translation": {"type": "string"},
+            "reply_translation": {"type": "string"},
+        },
         "required": ["gist", "proposal"],
     },
 }
@@ -231,7 +237,14 @@ class ClaudeRuntime:
                         )
                     )
                 else:
-                    return Draft(gist=gist, proposal=proposal, actions=actions)
+                    tr, rtr = args.get("translation"), args.get("reply_translation")
+                    return Draft(
+                        gist=gist,
+                        proposal=proposal,
+                        actions=actions,
+                        translation=tr if isinstance(tr, str) else "",
+                        reply_translation=rtr if isinstance(rtr, str) else "",
+                    )
             messages.append({"role": "user", "content": results})
         raise AgentError("iteration_limit")
 

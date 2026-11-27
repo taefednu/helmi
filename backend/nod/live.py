@@ -16,7 +16,8 @@ import logging
 import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from datetime import UTC, timedelta
 
 from ulid import ULID
 
@@ -30,14 +31,26 @@ from nod.agent.inbox import (
     InboxInput,
     SeriesItem,
 )
+from nod.agent.lang import LangCtx
 from nod.agent.runtime import AgentError, AgentRuntime, Draft, Image, StepHook
 from nod.agent.spec import prompt_extra
 from nod.agent.steps import step_hook
 from nod.agent.triage import TriageResult, VoiceRoute
 from nod.agents import AgentBrief
 from nod.chat_policy import ChatInfo, allowed
+from nod.chat_rules import ChatRules
 from nod.errands import Errands
 from nod.gateway import Hub
+from nod.groups import (
+    DigestBuffer,
+    GroupMessage,
+    Me,
+    build_prompt,
+    classify,
+    digest_line,
+    should_process_group,
+)
+from nod.handoff import HandoffBlocked
 from nod.ingest import Purpose
 from nod.meetings import Meetings
 from nod.phrases import catch_up_gist, t
@@ -61,6 +74,7 @@ FROM_MAX, GIST_MAX = 24, 90  # Card budgets
 ERROR_MAX = 80  # card.failed error budget (v2 CP2)
 Triage = Callable[[InboxInput], Awaitable[TriageResult]]
 Route = Callable[[str], Awaitable[VoiceRoute]]  # spoken command: errand or plain command
+Digest = Callable[[str], Awaitable[str]]  # F28: the prompt of a group digest -> its summary
 VOICE_LOST = "[voice message, not transcribed]"  # the agent learns a voice came in
 PHOTO_CARDS_KEEP = 50  # cards whose photo can still be looked at; the oldest are forgotten
 PHOTO_MEDIA_TYPE = "image/jpeg"  # Telegram always re-encodes photos to JPEG
@@ -82,13 +96,17 @@ class TelegramChatReader:
     """``ChatReader`` for the agent: ONE chat, only if the chat policy lets the agent read it
     (a blocklisted chat costs no request at all, as in ``style_samples``)."""
 
-    def __init__(self, client: TgClient, settings: Settings) -> None:
-        self._c, self._s = client, settings
+    def __init__(self, client: TgClient, settings: Settings, rules: ChatRules | None) -> None:
+        # ``rules`` is required on purpose: a reader built without the F27 rules would read by the
+        # old lists only (it is None only in unit tests of the reader itself)
+        self._c, self._s, self._rules = client, settings, rules
 
     async def _readable(self, chat_id: str) -> bool:
         if _norm(chat_id) in {_norm(e) for e in self._s.chat_blocklist}:
             return False
         info = await self._c.chat_info(chat_id)
+        if self._rules is not None:  # F27: the modes and folders, the same gate as live messages
+            return await self._rules.permits(info, lambda: self._c.is_archived(chat_id))
         return await allowed(info, self._s, lambda: self._c.is_archived(chat_id))
 
     async def recent_messages(self, chat_id: str, limit: int) -> list[ChatMessage]:
@@ -105,7 +123,7 @@ class TelegramChatReader:
         return await self._c.messages_between(chat_id, first_id, last_id, CATCH_UP_READ_MAX)
 
     async def my_style(self, chat_id: str) -> list[str]:
-        return await style_samples(self._c, chat_id, self._s)
+        return await style_samples(self._c, chat_id, self._s, self._rules)
 
 
 @dataclass
@@ -152,6 +170,8 @@ class LiveIngest:
         clock: Callable[[], float] = time.monotonic,
         run_loop: bool = True,
         promise_fn: Detect | None = None,
+        *,
+        digest_fn: Digest | None = None,
     ) -> None:
         """``clock`` is injected so tests never sleep; ``run_loop=False`` lets a test close
         series by hand with ``close_due``."""
@@ -162,6 +182,12 @@ class LiveIngest:
         self.promise_fn = promise_fn
         self._promises: Promises | None = None
         self._clock, self._run_loop = clock, run_loop
+        self.digest_fn = digest_fn
+        self._digest = DigestBuffer(timedelta(hours=hub.settings.group_digest_hours))
+        self._group_chats: dict[str, ChatInfo] = {}  # groups with an open digest window
+        self._me: Me | None = None
+        self._members: dict[str, int | None] = {}  # group -> number of members, asked once
+        hub.chat_stopped = self._forget_group
         self._attached: TgClient | None = None
         self._agent: InboxAgent | None = None
         self._open: dict[str, _Series] = {}
@@ -195,19 +221,19 @@ class LiveIngest:
         after a repeated sign-in event would turn one message into two cards."""
         if self._attached is client:
             return
+        self.hub.rules.folders = client.folders  # F27: folder rules need the user's folders
         client.on_message(self.on_message)
         if self.runtime is not None:
             client.on_typing(self.on_typing)
-            if self.promise_fn is not None:  # F9: the user's own messages too
-                client.on_outgoing(self.on_outgoing)
+            client.on_outgoing(self.on_outgoing)  # F33: the languages the user writes in; F9
             self._agent = InboxAgent(
                 self.runtime,
-                TelegramChatReader(client, self.hub.settings),
+                TelegramChatReader(client, self.hub.settings, self.hub.rules),
                 self.hub.settings,
                 self.hub.now,
                 self.hub.memory,
             )
-            reader = TelegramChatReader(client, self.hub.settings)
+            reader = TelegramChatReader(client, self.hub.settings, self.hub.rules)
             errands_agent = ErrandsAgent(
                 self.runtime, reader, self.hub.ports.calendar.busy, self.hub.settings,
                 self.hub.now, Errands.hint(self.hub.settings.ui_lang), self.hub.memory,
@@ -223,6 +249,19 @@ class LiveIngest:
                 lambda cid: self._locks.setdefault(cid, asyncio.Lock()), self._promises,
                 Meetings(self.hub, self.hub.settings),
             )  # fmt: skip
+        tick_errands = self.hub.tick
+
+        async def tick() -> None:  # one slot in the hub: the errands tick and the group digests
+            for part in (tick_errands, self.group_tick):
+                if part is None:
+                    continue
+                try:
+                    await part()
+                except Exception as e:
+                    log.error("tick part failed: %s", type(e).__name__)
+
+        if self.runtime is not None:
+            self.hub.tick = tick
         self._attached = client
 
     # ── cards ────────────────────────────────────────────────────────────
@@ -264,20 +303,32 @@ class LiveIngest:
         assert self.stt is not None
         async with asyncio.timeout(self.hub.settings.download_timeout_seconds):
             audio = await m.download_voice()
-        return await self.stt.transcribe(audio, "voice.ogg")
+        langs = await self.hub.langs.stt_langs(self.hub.now())
+        return await self.stt.transcribe(audio, "voice.ogg", langs)
 
     async def on_message(self, m: IncomingMessage) -> None:
         try:
-            if m.service or not await allowed(m.chat, self.hub.settings, m.is_archived):
+            # F27-2 / INV-6: the cutoff. Nothing above this line: no AI, no DB row, no log. The
+            # only thing a chat that passes leaves behind is its counter (numbers, F27-4).
+            if not await self.hub.rules.permits(m.chat, m.is_archived) or m.service:
                 return
+            now = self.hub.now()
+            await self.hub.rules.count(
+                str(m.chat.marked_id), m.chat_title, now.date().isoformat(), now.isoformat()
+            )
             if self.hub.agent == "paused":  # the AI does not see it: no series, no download, no STT
-                if self.runtime is not None and (
-                    m.voice_seconds is not None or m.photo or m.text.strip()
+                if (
+                    self.runtime is not None
+                    and m.chat.kind != "group"  # a group is never read after a pause (F28-4)
+                    and (m.voice_seconds is not None or m.photo or m.text.strip())
                 ):
                     self._miss(str(m.chat.marked_id), 1, m.msg_id, m.msg_id)
                 return
             if self.runtime is not None:
-                await self._add(m)
+                if m.chat.kind == "group":
+                    await self._group(m)
+                else:
+                    await self._add(m)
                 return
             # No AI engine: no card at all, a template card would store the raw text (INV-5)
             log.info("message %s skipped: the AI is not connected", m.msg_id)
@@ -286,22 +337,127 @@ class LiveIngest:
         except Exception as e:  # a handler error must not kill the Telethon update loop
             log.error("incoming message %s failed: %s", m.msg_id, type(e).__name__)
 
-    async def on_outgoing(self, m: IncomingMessage) -> None:
-        """F9: a promise in the user's own message. Private chats only; text only (no voice)."""
-        try:
-            if self._promises is None or self.hub.agent == "paused":
+    # ── groups (F28) ─────────────────────────────────────────────────────
+    async def _get_me(self) -> Me:
+        if self._me is None:
+            assert self._attached is not None
+            username, names = await self._attached.my_profile()
+            self._me = Me(str(await self._attached.my_id()), username, names)
+        return self._me
+
+    async def _group(self, m: IncomingMessage) -> None:
+        """A message of a group that passed the cutoff: a card of its own (the user is named,
+        asked, replied to or the topic of one of their agents), or a line of the next digest.
+        Over the member limit (or unknown) only a chat picked by hand is read (F28-4)."""
+        cfg = self.hub.settings
+        if m.voice_seconds is not None or not m.text.strip():
+            return  # groups: text only
+        chat_id = str(m.chat.marked_id)
+        if not self.hub.rules.explicit(m.chat):  # picked by hand: no need to count the members
+            if chat_id not in self._members and m.member_count is not None:
+                self._members[chat_id] = await m.member_count()  # one request per chat
+            members = self._members.get(chat_id)
+            # unknown number = over the limit
+            if not should_process_group(
+                members if members is not None else cfg.group_max_members + 1,
+                False, cfg.group_max_members,
+            ):  # fmt: skip
+                log.info("group message %s skipped: over the member limit", m.msg_id)
                 return
-            if m.service or m.voice_seconds is not None or not m.text.strip():
-                return
-            if m.chat.kind != "private" or not await allowed(
-                m.chat, self.hub.settings, m.is_archived
-            ):
-                return
-            self.hub.spawn(
-                self._promises.observe(
-                    "mine", str(m.chat.marked_id), m.chat_title, m.msg_id, m.text
+        gm = GroupMessage(
+            chat_id, m.msg_id, m.sender_id, m.sender_name, m.text, self.hub.now(), None,
+            service=m.service,
+        )  # fmt: skip
+        me, watch = await self._get_me(), await self.hub.book.watch_words()
+        kind = classify(gm, me, watch)
+        if kind == "digest" and m.reply_sender_id is not None:  # only now: a request per reply
+            if (author := await m.reply_sender_id()) is not None:
+                kind = classify(replace(gm, reply_to_sender_id=author), me, watch)
+        self._digest.add(gm, kind, m.chat_title)
+        if kind == "digest":
+            self._group_chats[chat_id] = m.chat
+        if kind != "card":
+            return
+        now = self._clock()
+        one = _Series(
+            chat_id, m.chat_title, m.sender_name, now, now,
+            [SeriesItem("text", m.text, sender=m.sender_name)], ids=[m.msg_id], chat=m.chat,
+        )  # fmt: skip
+        one.last_msg_id = one.first_msg_id = m.msg_id  # the reply goes to this very message
+        self._closing.append(one)
+        self.hub.spawn(self._process(one))
+        await self.hub.push_status()
+
+    def _forget_group(self, chat_id: str) -> None:
+        self._digest.take(chat_id)
+        self._group_chats.pop(chat_id, None)
+
+    async def group_tick(self) -> None:
+        """Every expiry check: the groups whose window is old enough get a summary from the cheap
+        model (F28-3). Paused: nothing is touched (INV-7); a chat excluded meanwhile is dropped
+        without a model call (INV-6)."""
+        if self.hub.agent == "paused" or self.digest_fn is None:
+            return
+        lang = self.hub.settings.ui_lang
+        for chat_id in self._digest.due(self.hub.now()):
+            batch = self._digest.take(chat_id)
+            chat = self._group_chats.pop(chat_id, None)
+            if batch is None or batch.count == 0 or chat is None:
+                continue  # only cards in the window: they speak for themselves
+            if not await self.hub.rules.permits(chat, _not_archived):
+                continue
+            try:
+                summary = await self.digest_fn(build_prompt(batch, lang))
+            except AgentError as e:
+                log.warning("group digest chat=%s failed: %s", chat_id, e.code)
+                continue
+            line = digest_line(batch.title, summary, batch.waiting, lang)
+            now = self.hub.now()
+            await self.hub.db.execute(
+                "INSERT INTO group_digests (user_id, id, chat_id, period_start, summary, mentions)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    self.hub.db.uid,
+                    str(ULID()),
+                    chat_id,
+                    now.astimezone(UTC).isoformat(),
+                    summary,
+                    batch.waiting,
+                ),
+            )
+            await self.hub.db.commit()
+            await self.hub.item_put(
+                Item.model_validate(
+                    {
+                        "id": f"gd-{chat_id}",
+                        "agent_id": "inbox",
+                        "with": display.fit(batch.title, ITEM_WITH_MAX),
+                        "state": "needs_you",
+                        "title": display.fit(t(lang, "digest_title"), ITEM_TITLE_MAX),
+                        "line": display.fit(line, ITEM_LINE_MAX),
+                        "was": "",
+                        "now": line,
+                        "updated_at": now,
+                    }
                 )
             )
+            await self.hub.group_digest(chat_id, batch.title, line, batch.waiting)
+
+    async def on_outgoing(self, m: IncomingMessage) -> None:
+        """The user's own text message: its language joins reader_langs (F33, the text is not
+        kept) and, in a private chat, a promise is looked for in it (F9)."""
+        try:
+            if self.hub.agent == "paused" or m.service or m.voice_seconds is not None:
+                return
+            if not m.text.strip() or not await self.hub.rules.permits(m.chat, m.is_archived):
+                return
+            await self.hub.langs.observe_own(m.text, self.hub.now())
+            if self._promises is not None and m.chat.kind == "private":
+                self.hub.spawn(
+                    self._promises.observe(
+                        "mine", str(m.chat.marked_id), m.chat_title, m.msg_id, m.text
+                    )
+                )
         except Exception as e:  # a handler error must not kill the Telethon update loop
             log.error("outgoing message %s failed: %s", m.msg_id, type(e).__name__)
 
@@ -453,7 +609,7 @@ class LiveIngest:
             lo, hi = s.first_msg_id, s.last_msg_id
             self._miss(s.chat_id, len(items), lo, hi)
             return
-        if s.chat is not None and not await allowed(s.chat, self.hub.settings, _not_archived):
+        if s.chat is not None and not await self.hub.rules.permits(s.chat, _not_archived):
             # excluded on the phone while the series was open: nothing reaches the AI (INV-6)
             log.info("series chat=%s dropped: excluded while open", s.chat_id)
             return
@@ -483,6 +639,7 @@ class LiveIngest:
             return
         inp = InboxInput(s.chat_id, s.title, s.sender, items, tuple(briefs))
         target = "inbox"
+        multistep = ""  # F23: the triage's own words for a task Inbox hands to Errands
         if self.triage_fn is not None:
             if self.hub.agent == "paused":  # paused while waiting: no triage call (INV-7)  # pyright: ignore[reportUnnecessaryComparison]
                 self._miss(s.chat_id, len(items), s.first_msg_id, s.last_msg_id)
@@ -495,6 +652,8 @@ class LiveIngest:
                     return
                 if any(b.id == verdict.agent for b in briefs):  # an unknown id means the inbox
                     target = verdict.agent
+                elif verdict.kind == "scheduling":
+                    multistep = verdict.reason
             except AgentError as e:  # better to show a card than to miss one
                 log.warning("triage chat=%s failed: %s, assuming action", s.chat_id, e.code)
         if self.hub.agent == "paused":  # paused during triage: no agent call (INV-7)  # pyright: ignore[reportUnnecessaryComparison]
@@ -505,10 +664,19 @@ class LiveIngest:
         if target == "inbox" and inbox_paused:
             log.info("series chat=%s dropped: inbox paused", s.chat_id)
             return
+        if (
+            multistep
+            and target == "inbox"
+            and self._errands is not None
+            and await self.hub.book.usable("errands") is not None
+            and await self._errands.take(s.chat_id, s.title, multistep, items)
+        ):  # F23-1: a meeting to agree is a task for the Errands, not a one-line answer
+            return
         cid = str(ULID())
         try:
             # no THINKING for an incoming series: no steps
-            draft = await self._run_agent(target, inp)
+            lang = await self._lang(inp)
+            draft = await self._run_agent(target, inp, lang=lang)
             if draft is None or not draft.actions:
                 log.info("agent chat=%s proposed nothing", s.chat_id)
                 if target != "inbox":  # F11-5: the user's agent must not go quiet: a note
@@ -526,6 +694,8 @@ class LiveIngest:
                 "preview": draft.preview,
             }
             now = self.hub.now()
+            if target != "inbox":  # a card is coming: only now is it a handoff
+                await self._hand_by_scope(target, cid, s)
             card = Card.model_validate(
                 {
                     "id": cid, "version": 1, "status": "pending", "created_at": now,
@@ -535,6 +705,7 @@ class LiveIngest:
                 }
             )  # fmt: skip
             created = await self.hub.queue.create(card, now)
+            self.hub.card_lang(cid, lang.thread_lang, draft.translation, draft.reply_translation)
             self._remember(cid, s)
             self._keep_photo(cid, s, inp)  # before the publish, so the card carries has_photo
             await self.hub.card_new(created)
@@ -550,6 +721,25 @@ class LiveIngest:
             if isinstance(e, AgentError):
                 msg = t(lang, "agent_failed", code=e.code)
             await self.hub.card_failed(cid, msg[:ERROR_MAX])
+
+    async def _hand_by_scope(self, target: str, cid: str, s: _Series) -> None:
+        """F23: the triage chose a custom agent by its scope: Inbox hands the case over (the
+        journal and the toast; the agent's card is made as before, nothing is asked or sent)."""
+        lang = self.hub.settings.ui_lang
+        who = display.fit(s.sender, ITEM_WITH_MAX)
+        try:
+            await self.hub.handoffs.handoff(
+                Item.model_validate(
+                    {
+                        "id": cid, "agent_id": "inbox", "with": who, "state": "working",
+                        "title": display.fit(t(lang, "call_title", n=who), ITEM_TITLE_MAX),
+                        "line": "", "was": "", "now": "", "updated_at": self.hub.now(),
+                    }
+                ),
+                target, "scope",
+            )  # fmt: skip
+        except HandoffBlocked as b:
+            log.info("handoff to %s skipped: %s", target, b.code)
 
     async def _call_user(self, agent_id: str, s: _Series, reason: str) -> None:
         """A custom agent hands the case to the user (``when_to_call``, or nothing to propose):
@@ -580,6 +770,7 @@ class LiveIngest:
         inp: InboxInput,
         hook: StepHook | None = None,
         images: list[Image] | None = None,
+        lang: LangCtx | None = None,
     ) -> Draft | None:
         """One engine for every agent: the inbox, or a user's own agent with its instruction and
         rules in the prompt and only its allowed propose_* tools (F11-5). AgentError "paused": the
@@ -592,14 +783,15 @@ class LiveIngest:
             assert a is not None
             return await self._agent.run(
                 inp, hook, images or (), agent_id=agent_id, extra=prompt_extra(a.spec),
-                actions=a.spec.allowed_actions, deny=("about",),
+                actions=a.spec.allowed_actions, deny=("about",), lang=lang,
             )  # fmt: skip
         extra = prompt_extra(a.spec) if a is not None else ""  # rules the user spoke for the inbox
-        if extra:
-            return await self._agent.run(inp, hook, images or (), extra=extra)
-        if hook is None and not images:
-            return await self._agent.run(inp)
-        return await self._agent.run(inp, hook, images=images or ())
+        return await self._agent.run(inp, hook, images or (), extra=extra, lang=lang)
+
+    async def _lang(self, inp: InboxInput) -> LangCtx:
+        """F33: who reads what and the language of this chat, decided here and told to the model."""
+        texts = [i.text for i in inp.items if i.text and i.text != VOICE_LOST]
+        return await self.hub.langs.ctx(inp.chat_id, texts, self.hub.now())
 
     async def _standing_orders(self) -> str:
         a = await self.hub.book.get("errands")
@@ -628,14 +820,15 @@ class LiveIngest:
                 agent_id != "inbox" and await self.hub.book.usable(agent_id) is None
             ):
                 return None
-            if s.chat is not None and not await allowed(s.chat, self.hub.settings, _not_archived):
+            if s.chat is not None and not await self.hub.rules.permits(s.chat, _not_archived):
                 return None  # excluded since the card was made: nothing reaches the AI (INV-6)
             if (begun := await self.hub.queue.begin_edit(card.id, card.version)) is None:
                 return None
             await self.hub.card_update(begun)
             try:
                 hook = step_hook(self.hub.agent_step, card.id, self.hub.settings.ui_lang)
-                draft = await self._run_agent(agent_id, inp, hook)
+                lang = await self._lang(inp)
+                draft = await self._run_agent(agent_id, inp, hook, lang=lang)
                 if draft is None or not draft.actions:
                     raise AgentError("no_draft")
                 actions: list[Action] = [
@@ -649,6 +842,9 @@ class LiveIngest:
                     gist=display.gist(draft.gist), proposal=display.proposal(draft.proposal),
                     preview=draft.preview,
                 )  # fmt: skip
+                self.hub.card_lang(
+                    card.id, lang.thread_lang, draft.translation, draft.reply_translation
+                )
             except BaseException as e:  # the card must never stay thinking
                 if back := await self.hub.queue.cancel_edit(card.id, self.hub.now()):
                     await self.hub.card_update(back)
@@ -687,7 +883,14 @@ class LiveIngest:
         for item, msg_id in pairs:
             sender = item.sender or s.sender
             one = _Series(
-                s.chat_id, s.title, sender, now, now, [item], ids=[msg_id], private=s.private,
+                s.chat_id,
+                s.title,
+                sender,
+                now,
+                now,
+                [item],
+                ids=[msg_id],
+                private=s.private,
                 chat=s.chat,
             )
             one.last_msg_id = one.first_msg_id = msg_id
@@ -735,7 +938,7 @@ class LiveIngest:
         self._missed, self._span = {}, {}
         if not go or self._agent is None or self._attached is None:
             return
-        reader = TelegramChatReader(self._attached, self.hub.settings)
+        reader = TelegramChatReader(self._attached, self.hub.settings, self.hub.rules)
         for chat_id in spans:  # a chat counted without ids has no range: nothing to read
             try:
                 got = [
@@ -787,8 +990,9 @@ class LiveIngest:
                 if self.hub.agent == "paused":  # INV-7: no LLM call; the card goes back unchanged  # pyright: ignore[reportUnnecessaryComparison]
                     raise AgentError("paused")
                 hook = step_hook(self.hub.agent_step, card_id, self.hub.settings.ui_lang)
+                lang = await self._lang(ref.inp)
                 draft = await self._run_agent(
-                    card.agent_id or "inbox", ref.inp, hook, [Image(PHOTO_MEDIA_TYPE, data)]
+                    card.agent_id or "inbox", ref.inp, hook, [Image(PHOTO_MEDIA_TYPE, data)], lang
                 )
                 del data
                 if draft is None or not draft.actions:
@@ -804,6 +1008,9 @@ class LiveIngest:
                     gist=display.gist(draft.gist), proposal=display.proposal(draft.proposal),
                     preview=draft.preview,
                 )  # fmt: skip
+                self.hub.card_lang(
+                    card_id, lang.thread_lang, draft.translation, draft.reply_translation
+                )
             except BaseException:  # incl. cancellation: the card must never stay thinking
                 if back := await self.hub.queue.cancel_edit(card_id, self.hub.now()):
                     await self.hub.card_update(back)
@@ -848,7 +1055,8 @@ class LiveIngest:
             raise SttError("STT not configured")
         if pcm_rms(pcm) < self.hub.settings.voice_min_rms:
             raise NoSpeech("silence")  # no STT call: it would invent a phrase
-        text = (await self.stt.transcribe(pcm_to_wav(pcm), "voice.wav")).strip()
+        langs = await self.hub.langs.stt_langs(self.hub.now())
+        text = (await self.stt.transcribe(pcm_to_wav(pcm), "voice.wav", langs)).strip()
         return text
 
     async def voice(self, purpose: Purpose, card_id: str | None, pcm: bytes) -> None:
@@ -868,6 +1076,7 @@ class LiveIngest:
             card_id, self.hub.now(), preview=text, actions=actions
         )
         if card is not None:
+            self.hub.drop_reply_translation(card_id)  # the draft is the user's words now (INV-8)
             await self.hub.card_update(card)
 
     async def agent_voice(self, item_id: str, pcm: bytes) -> None:

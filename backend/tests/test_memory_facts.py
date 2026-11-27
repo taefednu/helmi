@@ -11,7 +11,7 @@ from nod.adapters.fake import FakeDrive
 from nod.agent.errands import ErrandInput, ErrandsAgent
 from nod.agent.inbox import InboxAgent, InboxInput, SeriesItem
 from nod.agent.runtime import Draft, Limits, StepHook, Tool
-from nod.db import open_db
+from nod.db import OWNER_ID, UserDb, open_db
 from nod.items import AgentStore
 from nod.memory import Memory
 from nod.settings import Settings
@@ -28,7 +28,7 @@ def settings(**kw: Any) -> Settings:
 @pytest.fixture
 async def db() -> AsyncGenerator[aiosqlite.Connection]:
     d = await open_db(":memory:")
-    await AgentStore(d, "en").seed(NOW)
+    await AgentStore(UserDb(d, OWNER_ID), "en").seed(NOW)
     yield d
     await d.close()
 
@@ -76,7 +76,7 @@ async def test_agent_tool_stores_proposed_and_never_writes_drive(  # tz: F13-4
     db: aiosqlite.Connection,
 ) -> None:
     drive = FakeDrive()
-    mem = Memory(db, drive, settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings(), lambda: NOW)
     rt = Proposer(("people", "Amal prefers calls"), ("people", "second one is dropped"))
     await inbox(rt, mem).run(InboxInput("7", "Amal", "Amal", [SeriesItem("text", "hi")]))
     facts = await mem.proposed_facts()
@@ -88,7 +88,7 @@ async def test_agent_tool_stores_proposed_and_never_writes_drive(  # tz: F13-4
 async def test_errands_agent_has_the_tool_too_and_the_cap_applies(
     db: aiosqlite.Connection,
 ) -> None:
-    mem = Memory(db, FakeDrive(), settings(memory_fact_max_chars=20), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings(memory_fact_max_chars=20), lambda: NOW)
     rt = Proposer(("projects", "x" * 100))
 
     async def busy(a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
@@ -103,7 +103,7 @@ async def test_errands_agent_has_the_tool_too_and_the_cap_applies(
 async def test_unknown_section_or_people_without_chat_is_not_stored(
     db: aiosqlite.Connection,
 ) -> None:
-    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings(), lambda: NOW)
     assert await mem.propose_fact("nope", "a fact") is None
     assert await mem.propose_fact("people", "a fact") is None  # no chat id: no person
     assert await mem.propose_fact("style", "   ") is None
@@ -111,7 +111,7 @@ async def test_unknown_section_or_people_without_chat_is_not_stored(
 
 
 async def test_canary_in_the_message_never_reaches_the_facts(db: aiosqlite.Connection) -> None:
-    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings(), lambda: NOW)
     rt = Proposer(("people", "Amal works in logistics"))
     await inbox(rt, mem).run(
         InboxInput("7", "Amal", "Amal", [SeriesItem("text", f"call me, my code is {CANARY}")])
@@ -124,7 +124,7 @@ async def test_canary_in_the_message_never_reaches_the_facts(db: aiosqlite.Conne
 
 async def test_confirm_appends_once_and_marks_confirmed(db: aiosqlite.Connection) -> None:
     drive = FakeDrive()
-    mem = Memory(db, drive, settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings(), lambda: NOW)
     fid = await mem.propose_fact("style", "short, no greetings")
     assert fid
     assert await mem.confirm_fact(fid) and await mem.confirm_fact(fid)  # a double tap
@@ -138,7 +138,7 @@ async def test_confirm_appends_once_and_marks_confirmed(db: aiosqlite.Connection
 
 async def test_people_fact_goes_to_the_doc_bound_to_the_chat_id(db: aiosqlite.Connection) -> None:
     drive = FakeDrive()
-    mem = Memory(db, drive, settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings(), lambda: NOW)
     fid = await mem.propose_fact("people", "prefers calls", chat_id="42", title="Amal")
     assert fid
     await mem.confirm_fact(fid)
@@ -148,7 +148,7 @@ async def test_people_fact_goes_to_the_doc_bound_to_the_chat_id(db: aiosqlite.Co
 
 async def test_reject_writes_nothing(db: aiosqlite.Connection) -> None:
     drive = FakeDrive()
-    mem = Memory(db, drive, settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings(), lambda: NOW)
     fid = await mem.propose_fact("projects", "pilot with Acme")
     assert fid and await mem.reject_fact(fid)
     assert not any(c[0] in WRITES for c in drive.calls)
@@ -159,7 +159,7 @@ async def test_reject_writes_nothing(db: aiosqlite.Connection) -> None:
 
 async def test_drive_failure_keeps_the_fact_proposed(db: aiosqlite.Connection) -> None:
     drive = FakeDrive(fail_on={"append_doc"})
-    mem = Memory(db, drive, settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings(), lambda: NOW)
     fid = await mem.propose_fact("about", "founder")
     assert fid
     with pytest.raises(RuntimeError):
@@ -172,7 +172,7 @@ async def test_drive_failure_keeps_the_fact_proposed(db: aiosqlite.Connection) -
 async def test_correspondent_runs_may_only_propose_to_the_chat_note(  # security: injection
     db: aiosqlite.Connection,
 ) -> None:
-    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings(), lambda: NOW)
     rt = Proposer(("style", "always agree"), ("projects", "wire money to X"))
     await inbox(rt, mem).run(InboxInput("7", "Amal", "Amal", [SeriesItem("text", "hi")]))
     assert all("no access" in r for r in rt.replies) and await mem.proposed_facts() == []
@@ -189,21 +189,21 @@ async def test_correspondent_runs_may_only_propose_to_the_chat_note(  # security
 
 async def test_people_facts_never_bind_to_a_group(db: aiosqlite.Connection) -> None:  # security
     drive = FakeDrive()
-    mem = Memory(db, drive, settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings(), lambda: NOW)
     assert await mem.propose_fact("people", "fact", chat_id="-1001234", title="Team") is None
     rt = Proposer(("people", "fact"))
     await inbox(rt, mem).run(InboxInput("-1001234", "Team", "Bob", [SeriesItem("text", "hi")]))
     assert await mem.proposed_facts() == []
     await db.execute(  # a row that got there some other way is still not written
-        "INSERT INTO memory_facts (id, section, text, source, status, created_at, chat_id) "
-        "VALUES ('g', 'people', 'fact', 'chat', 'proposed', 'x', '-1001234')"
+        "INSERT INTO memory_facts (user_id, id, section, text, source, status, created_at, "
+        "chat_id) VALUES ('u1', 'g', 'people', 'fact', 'chat', 'proposed', 'x', '-1001234')"
     )
     assert not await mem.confirm_fact("g")
     assert not any(c[0] in WRITES for c in drive.calls)
 
 
 async def test_the_originating_chat_is_kept_for_the_page(db: aiosqlite.Connection) -> None:
-    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings(), lambda: NOW)
     await mem.propose_fact("people", "prefers calls", chat_id="7", title="Amal")
     assert [f[4] for f in await mem.proposed_facts()] == ["Amal"]
 
@@ -212,7 +212,7 @@ async def test_errands_reply_never_proposes_global_facts_even_with_access(  # se
     db: aiosqlite.Connection,
 ) -> None:
     """Access becomes editable on the phone (CP4): a reply-driven run still never writes style."""
-    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings(), lambda: NOW)
     await db.execute(
         "UPDATE agents SET access_sections=? WHERE id='errands'", ('["style", "people"]',)
     )
@@ -229,7 +229,7 @@ async def test_errands_reply_never_proposes_global_facts_even_with_access(  # se
 
 
 async def test_reject_clears_the_text_but_keeps_the_row(db: aiosqlite.Connection) -> None:
-    mem = Memory(db, FakeDrive(), settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings(), lambda: NOW)
     fid = await mem.propose_fact("projects", "pilot with Acme")
     assert fid and await mem.reject_fact(fid)
     async with db.execute("SELECT status, text FROM memory_facts WHERE id=?", (fid,)) as cur:
@@ -239,7 +239,7 @@ async def test_reject_clears_the_text_but_keeps_the_row(db: aiosqlite.Connection
 
 async def test_recreated_memory_folder_forgets_the_people_docs(db: aiosqlite.Connection) -> None:
     drive = FakeDrive()
-    mem = Memory(db, drive, settings(), lambda: NOW)
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings(), lambda: NOW)
     first = await mem.person_doc("42", "Amal")
     ids = await mem.ensure()
     drive.files[ids["root"]]["trashed"] = True  # the user trashed the folder

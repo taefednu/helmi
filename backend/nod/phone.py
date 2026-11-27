@@ -7,16 +7,15 @@ reach a log line (``k=`` is redacted in gateway.RedactTokenFilter).
 """
 
 import asyncio
-import hashlib
-import secrets
-from datetime import UTC, datetime, timedelta
-from typing import Any
+import re
+from typing import Annotated, Any
 from urllib.parse import quote, urlsplit
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
+from nod.db import OWNER_ID
 from nod.gateway import Hub, require_local
 from nod.pages import page_head
 from nod.phone_agents import agent_page, new_agent_page
@@ -25,22 +24,23 @@ from nod.phone_pages import (
     exclusions_page,
     main_page,
     memory_page,
+    onboarding_page,
     privacy_page,
+    seen_page,
     telegram_page,
 )
+from nod.phone_pages_c import chain_page, import_page, share_page
 from nod.phone_text import TEXT
+from nod.recipes import build_recipes_router
 from nod.settings import Settings
 from nod.tg_web import PasswordRequest, qr_svg
+from nod.users import sha256_hex
 
 COOKIE = "helmi_phone"
+_NEXT = re.compile(r"/m/import/[\w-]+")  # where a sign-in link may send on (F24 bot button)
 
 
-def _h(token: str) -> str:
-    return hashlib.sha256(token.encode()).hexdigest()
-
-
-def _ts(dt: datetime) -> str:
-    return dt.astimezone(UTC).isoformat()
+_h = sha256_hex
 
 
 # ── public address ───────────────────────────────────────────────────────────
@@ -71,50 +71,12 @@ def redirect_uri_for(request: Request, s: Settings) -> str:
     return s.google_redirect_uri
 
 
-# ── links and sessions (SQLite, hashed) ──────────────────────────────────────
-async def issue_link(hub: Hub) -> str:
-    now = hub.now()
-    await hub.db.execute("DELETE FROM phone_links WHERE expires_at <= ?", (_ts(now),))
-    token = secrets.token_urlsafe(32)
-    exp = now + timedelta(minutes=hub.settings.phone_link_ttl_minutes)
-    await hub.db.execute("INSERT INTO phone_links VALUES (?, ?)", (_h(token), _ts(exp)))
-    await hub.db.commit()
-    return token
-
-
-async def redeem_link(hub: Hub, token: str) -> str | None:
-    """Single use: the row is deleted by the same statement that checks it. Returns a session."""
-    now = hub.now()
-    cur = await hub.db.execute(
-        "DELETE FROM phone_links WHERE hash = ? AND expires_at > ?", (_h(token), _ts(now))
-    )
-    ok = cur.rowcount == 1
-    await hub.db.commit()
-    if not ok:
-        return None
-    session = secrets.token_urlsafe(32)
-    exp = now + timedelta(days=hub.settings.phone_session_days)
-    await hub.db.execute("DELETE FROM phone_sessions WHERE expires_at <= ?", (_ts(now),))
-    await hub.db.execute("INSERT INTO phone_sessions VALUES (?, ?)", (_h(session), _ts(exp)))
-    await hub.db.commit()
-    return session
-
-
-async def _session_ok(hub: Hub, token: str | None) -> bool:
-    if not token:
-        return False
-    h = _h(token)
-    async with hub.db.execute(
-        "SELECT hash FROM phone_sessions WHERE hash = ? AND expires_at > ?", (h, _ts(hub.now()))
-    ) as cur:
-        row = await cur.fetchone()
-    # lookup by the hash of a random secret; the final check is constant-time
-    return row is not None and secrets.compare_digest(row["hash"], h)
-
-
 async def require_phone(request: Request) -> None:
-    if not await _session_ok(request.app.state.hub, request.cookies.get(COOKIE)):
+    """The session cookie names the user; ``request.state.hub`` is that user's hub (F25)."""
+    hub = await request.app.state.users.hub_for_session(request.cookies.get(COOKIE))
+    if hub is None:
         raise HTTPException(status_code=401)
+    request.state.hub = hub
     origin = request.headers.get("origin")  # CSRF guard: a write from another site is refused
     if (
         request.method not in ("GET", "HEAD", "OPTIONS")
@@ -128,6 +90,7 @@ async def require_local_or_phone(request: Request) -> None:
     """The laptop, or a phone with a session (Google pages are opened from either)."""
     try:
         await require_local(request)
+        request.state.hub = await request.app.state.users.hub(OWNER_ID)  # the laptop is the owner's
     except HTTPException:
         try:
             await require_phone(request)
@@ -149,7 +112,7 @@ async def _api_get(request: Request, path: str) -> Any | None:
 
 async def _tg_url(request: Request) -> str | None:
     """Starts the QR login (idempotent) and waits briefly for its tg://login URL."""
-    link = request.app.state.tg_link
+    link = request.state.hub.link
     await link.begin_login()
     for _ in range(30):
         if link.qr_url:
@@ -165,7 +128,8 @@ def build_phone_router() -> APIRouter:
     guarded = APIRouter(dependencies=[Depends(require_phone)])
 
     def lang(request: Request) -> str:
-        return request.app.state.settings.ui_lang
+        hub: Hub | None = getattr(request.state, "hub", None)
+        return (hub.settings if hub else request.app.state.settings).ui_lang
 
     def note(request: Request, key: str, status: int) -> HTMLResponse:
         return HTMLResponse(
@@ -176,11 +140,9 @@ def build_phone_router() -> APIRouter:
         """Real statuses: Telegram signed in, Google token present. The scripted demo (replay)
         has neither (FakeDrive stands in): its pages show the agents and the knowledge base, not
         the first-run steps."""
-        demo = request.app.state.settings.mode == "replay"
-        return (
-            request.app.state.tg_link.connected or demo,
-            request.app.state.settings.google_token_path.exists() or demo,
-        )
+        hub: Hub = request.state.hub
+        demo = hub.settings.mode == "replay"
+        return (hub.link.connected or demo, hub.google_connected() or demo)
 
     @r.get("/m/link", dependencies=[Depends(require_local)])
     async def link_page(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
@@ -188,7 +150,8 @@ def build_phone_router() -> APIRouter:
         if base is None:
             return note(request, "link_off", 503)
         s = request.app.state.settings
-        url = f"{base}/m?k={await issue_link(request.app.state.hub)}"
+        # the laptop page is the owner's; another user gets their link from the bot
+        url = f"{base}/m?k={await request.app.state.users.issue_link(OWNER_ID)}"
         hint = TEXT[lang(request)]["link_hint"].format(n=s.phone_link_ttl_minutes)
         return HTMLResponse(
             page_head("Helmi", lang(request))
@@ -196,37 +159,49 @@ def build_phone_router() -> APIRouter:
             f'<p><a href="{url}">{url}</a></p></body></html>'
         )
 
+    @r.get("/m/import/{code}")
+    async def import_view(request: Request, code: str) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        """Public by the code; adding needs a session (the bot's button brings one)."""
+        hub = await request.app.state.users.hub_for_session(request.cookies.get(COOKIE))
+        request.state.hub = hub
+        recipe = await _api_get(request, f"/m/api/recipes/{quote(code, safe='')}")
+        return HTMLResponse(
+            import_page(lang(request), code, recipe, hub is not None), 200 if recipe else 404
+        )
+
     @r.get("/m")
-    async def landing(request: Request, k: str = "") -> Response:  # pyright: ignore[reportUnusedFunction]
-        hub: Hub = request.app.state.hub
+    async def landing(  # pyright: ignore[reportUnusedFunction]
+        request: Request, k: str = "", nxt: Annotated[str, Query(alias="next")] = ""
+    ) -> Response:
+        users = request.app.state.users
         if k:
-            session = await redeem_link(hub, k)
+            session = await users.redeem_link(k)
             if session is None:
                 return note(request, "bad_link", 403)
-            resp = RedirectResponse("/m", 303)  # drops k= from the address bar
+            # drops k= from the address bar; ``next`` only to an import page of ours
+            resp = RedirectResponse(nxt if _NEXT.fullmatch(nxt) else "/m", 303)
             resp.set_cookie(
                 COOKIE,
                 session,
-                max_age=hub.settings.phone_session_days * 86400,
+                max_age=request.app.state.settings.phone_session_days * 86400,
                 httponly=True,
                 secure=True,
                 samesite="lax",
             )
             return resp
-        if not await _session_ok(hub, request.cookies.get(COOKIE)):
+        hub = await users.hub_for_session(request.cookies.get(COOKIE))
+        if hub is None:
             return note(request, "no_session", 401)
-        memory = request.app.state.memory
+        request.state.hub = hub
+        memory = hub.memory
         n = len(await memory.proposed_facts()) if memory else 0
         tiles = await _api_get(request, "/m/api/agents")
         return HTMLResponse(main_page(lang(request), *state(request), n, tiles))
 
     @guarded.get("/m/api/status")
     async def status(request: Request) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
-        s: Settings = request.app.state.settings
-        return {
-            "telegram": request.app.state.tg_link.connected,
-            "google": s.google_token_path.exists(),
-        }
+        hub: Hub = request.state.hub
+        return {"telegram": hub.link.connected, "google": hub.google_connected()}
 
     @guarded.get("/m/agents/new")
     async def agent_new(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
@@ -239,15 +214,37 @@ def build_phone_router() -> APIRouter:
             return note(request, "not_found", 404)
         return HTMLResponse(agent_page(lang(request), detail, bool(new)))
 
+    @guarded.get("/m/share/{agent_id}")
+    async def share(request: Request, agent_id: str) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        detail = await _api_get(request, f"/m/api/agents/{quote(agent_id, safe='')}")
+        if detail is None:
+            return note(request, "not_found", 404)
+        return HTMLResponse(share_page(lang(request), detail))
+
+    @guarded.get("/m/chain/{chain_id}")
+    async def chain(request: Request, chain_id: str) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        hub: Hub = request.state.hub
+        got = await _api_get(request, f"/m/api/chains/{quote(chain_id, safe='')}")
+        title, texts = "", dict[str, str]()
+        if got is not None:
+            item = await hub.items.get(got["item_id"])
+            title = item.title if item else ""
+            for st in got["steps"]:
+                if rid := st.get("receipt_id"):
+                    rc = await hub.receipts.get(rid)
+                    if rc is not None:
+                        texts[rid] = rc.text
+        return HTMLResponse(chain_page(lang(request), got, title, texts), 200 if got else 404)
+
     @guarded.get("/m/connections")
     async def connections(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
-        rules = await request.app.state.hub.rules.all()
+        rules = await request.state.hub.rules.all()
         blocked = sum(1 for v in rules.values() if v == "block")
         return HTMLResponse(connections_page(lang(request), *state(request), blocked))
 
     @guarded.get("/m/memory")
     async def memory_view(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
-        memory = request.app.state.memory
+        memory = request.state.hub.memory
         google = state(request)[1]
         return HTMLResponse(
             memory_page(
@@ -270,18 +267,27 @@ def build_phone_router() -> APIRouter:
 
     @guarded.get("/m/privacy")
     async def privacy(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(privacy_page(lang(request), await request.state.hub.open_text_count()))
+
+    @guarded.get("/m/onboarding")
+    @guarded.get("/m/onboarding/{step}")
+    async def onboarding(request: Request, step: int | None = None) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
         return HTMLResponse(
-            privacy_page(lang(request), await request.app.state.hub.open_text_count())
+            onboarding_page(lang(request), step or 1, state(request)[0], resume=step is None)
         )
+
+    @guarded.get("/m/seen")
+    async def seen(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
+        return HTMLResponse(seen_page(lang(request)))
 
     @guarded.get("/m/api/telegram/state")
     async def tg_state(request: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]
-        return {"state": request.app.state.tg_link.state}
+        return {"state": request.state.hub.link.state}
 
     @guarded.post("/m/api/telegram/password")
     async def tg_password(body: PasswordRequest, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
         """2FA step of the sign-in (F1-4): the password goes to Telegram, never to a log."""
-        link = request.app.state.tg_link
+        link = request.state.hub.link
         if not await link.submit_password(body.password.get_secret_value()):
             return JSONResponse({"code": "bad_request", "message": "wrong password"}, 400)
         return Response(status_code=204)
@@ -293,12 +299,13 @@ def build_phone_router() -> APIRouter:
 
     @guarded.get("/m/telegram/open")
     async def tg_open(request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
-        if request.app.state.tg_link.connected:
+        if request.state.hub.link.connected:
             return RedirectResponse("/m", 303)
         url = await _tg_url(request)
         if url is None:
             return note(request, "no_tg", 503)
         return RedirectResponse(url, 302)  # tg://login?token=...: the phone opens Telegram
 
+    r.include_router(build_recipes_router())
     r.include_router(guarded)
     return r

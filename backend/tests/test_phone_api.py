@@ -4,6 +4,8 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import cast
 
+from fastapi import Request
+
 from nod.adapters.tg_client import Dialog
 from nod.gateway import Hub
 from nod.phone import require_phone
@@ -13,8 +15,13 @@ from tests.test_series import Series
 from tests.test_series import make_series as make_series  # fixture re-export
 
 
+async def _as_owner(request: Request) -> None:
+    """Stands in for the phone session: the request belongs to the owner's hub (F25)."""
+    request.state.hub = request.app.state.hub
+
+
 def _login(s: Series) -> None:
-    s.client.app.dependency_overrides[require_phone] = lambda: None  # type: ignore[attr-defined]
+    s.client.app.dependency_overrides[require_phone] = _as_owner  # type: ignore[attr-defined]
 
 
 def _dialogs(s: Series) -> None:
@@ -145,3 +152,16 @@ def test_agent_detail_lists_the_last_ten_errands_newest_first(
     rows = s.client.get("/m/api/agents/inbox").json()["recent_items"]
     assert [r["title"] for r in rows] == [f"Errand {n}" for n in range(11, 1, -1)]
     assert set(rows[0]) == {"title", "state", "updated_at"}  # no chat text
+
+
+# tz: F33
+def test_reader_langs_on_the_phone(make_series: Callable[..., Series]) -> None:
+    s = make_series(ui_lang="ru")
+    _login(s)
+    c = s.client
+    got = c.get("/m/api/reader_langs").json()
+    assert got["langs"] == ["ru"] and got["auto"] is True and got["all"] == ["ru", "en", "uz"]
+    assert c.post("/m/api/reader_langs", json={"langs": ["en", "uz"]}).status_code == 204
+    got = c.get("/m/api/reader_langs").json()
+    assert got["langs"] == ["en", "ru", "uz"] and got["auto"] is False  # ui_lang always counts
+    assert c.put("/m/api/reader_langs", json={"langs": ["de"]}).status_code == 422

@@ -13,6 +13,7 @@ from typing import Any, Literal
 import aiosqlite
 from pydantic import TypeAdapter
 
+from nod.db import UserDb
 from nod.schemas import Action, Card, CardStatus, RecentResult
 
 ACTIVE: tuple[CardStatus, ...] = ("thinking", "pending", "approved", "executing")
@@ -51,7 +52,7 @@ def _row_to_card(row: aiosqlite.Row, now: datetime | None = None) -> Card:
 
 
 class Queue:
-    def __init__(self, db: aiosqlite.Connection, ttl_minutes: int) -> None:
+    def __init__(self, db: UserDb, ttl_minutes: int) -> None:
         self._db = db
         self._ttl = timedelta(minutes=ttl_minutes)
         self.clock: Callable[[], datetime] | None = None  # the Hub sets it: undo_ms needs "now"
@@ -61,14 +62,19 @@ class Queue:
 
     # ── reads ────────────────────────────────────────────────────────────
     async def _raw(self, card_id: str) -> Card | None:
-        async with self._db.execute(f"SELECT {_SEL} FROM cards WHERE id=?", (card_id,)) as cur:
+        async with self._db.execute(
+            f"SELECT {_SEL} FROM cards WHERE user_id=? AND id=?", (self._db.uid, card_id)
+        ) as cur:
             row = await cur.fetchone()
         return None if row is None else self._card(row)
 
     async def _positions(self) -> tuple[list[Card], int]:
         marks = ",".join("?" * len(ACTIVE))
-        sql = f"SELECT {_SEL} FROM cards WHERE status IN ({marks}) ORDER BY created_at, id"
-        async with self._db.execute(sql, ACTIVE) as cur:
+        sql = (
+            f"SELECT {_SEL} FROM cards WHERE user_id=? AND status IN ({marks}) "
+            "ORDER BY created_at, id"
+        )
+        async with self._db.execute(sql, (self._db.uid, *ACTIVE)) as cur:
             cards = [self._card(r) for r in await cur.fetchall()]
         total = len(cards)
         for i, c in enumerate(cards, 1):
@@ -100,9 +106,10 @@ class Queue:
             }
         )
         await self._db.execute(
-            f"INSERT INTO cards ({_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            f"INSERT INTO cards (user_id, {_COLS}) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
-                card.id, card.version, card.status, _ts(card.created_at), _ts(card.pending_at),
+                self._db.uid, card.id, card.version, card.status, _ts(card.created_at),
+                _ts(card.pending_at),
                 card.source, card.from_, card.gist, card.proposal, card.preview,
                 _ACTIONS.dump_json(card.actions).decode(), card.agent_id,
             ),
@@ -128,8 +135,8 @@ class Queue:
             cols = f"{cols}, version=version+1" if cols else "version=version+1"
         marks = ",".join("?" * len(from_))
         cur = await self._db.execute(
-            f"UPDATE cards SET {cols} WHERE id=? AND status IN ({marks})",
-            (*sets.values(), card_id, *from_),
+            f"UPDATE cards SET {cols} WHERE user_id=? AND id=? AND status IN ({marks})",
+            (*sets.values(), self._db.uid, card_id, *from_),
         )
         await self._db.commit()
         return await self._need(card_id) if cur.rowcount == 1 else None
@@ -204,8 +211,8 @@ class Queue:
         if version is not None:
             cur = await self._db.execute(
                 "UPDATE cards SET status='thinking', version=version+1 "
-                "WHERE id=? AND status='pending' AND version=?",
-                (card_id, version),
+                "WHERE user_id=? AND id=? AND status='pending' AND version=?",
+                (self._db.uid, card_id, version),
             )
             await self._db.commit()
             return await self._need(card_id) if cur.rowcount == 1 else None
@@ -222,16 +229,19 @@ class Queue:
         (``run_at``), so a stale timer can never send early."""
         cur = await self._db.execute(
             "UPDATE cards SET status='executing' "
-            "WHERE id=? AND status='approved' AND (run_at IS NULL OR run_at<=?)",
-            (card_id, _ts(now)),
+            "WHERE user_id=? AND id=? AND status='approved' AND (run_at IS NULL OR run_at<=?)",
+            (self._db.uid, card_id, _ts(now)),
         )
         await self._db.commit()
         return await self._need(card_id) if cur.rowcount == 1 else None
 
     async def due(self, now: datetime) -> list[str]:
         """ids of approved cards whose undo window is over."""
-        sql = "SELECT id FROM cards WHERE status='approved' AND (run_at IS NULL OR run_at<=?)"
-        async with self._db.execute(sql, (_ts(now),)) as cur:
+        sql = (
+            "SELECT id FROM cards WHERE user_id=? AND status='approved' "
+            "AND (run_at IS NULL OR run_at<=?)"
+        )
+        async with self._db.execute(sql, (self._db.uid, _ts(now))) as cur:
             return [r["id"] for r in await cur.fetchall()]
 
     async def undo(self, card_id: str, version: int, now: datetime) -> DecideResult:
@@ -244,8 +254,8 @@ class Queue:
             return DecideResult("stale", card)
         cur = await self._db.execute(
             "UPDATE cards SET status='pending', pending_at=?, run_at=NULL, version=version+1 "
-            "WHERE id=? AND status='approved' AND version=? AND run_at>?",
-            (_ts(now), card_id, version, _ts(now)),
+            "WHERE user_id=? AND id=? AND status='approved' AND version=? AND run_at>?",
+            (_ts(now), self._db.uid, card_id, version, _ts(now)),
         )
         await self._db.commit()
         fresh = await self._need(card_id)
@@ -278,9 +288,9 @@ class Queue:
             return DecideResult("stale", card)
         cur = await self._db.execute(
             "UPDATE cards SET status='approved', run_at=?, finished_at=NULL, error=NULL, "
-            "retry=NULL, version=version+1 WHERE id=? AND status='failed' AND retry='1' "
-            "AND version=?",
-            (_ts(run_at), card_id, version),
+            "retry=NULL, version=version+1 WHERE user_id=? AND id=? AND status='failed' "
+            "AND retry='1' AND version=?",
+            (_ts(run_at), self._db.uid, card_id, version),
         )
         await self._db.commit()
         fresh = await self._need(card_id)
@@ -292,9 +302,11 @@ class Queue:
         """done/failed cards finished within ``minutes`` (for hello after a reconnect)."""
         sql = (
             "SELECT id, status, summary, error, version, retry FROM cards "
-            "WHERE status IN ('done','failed') AND finished_at >= ? ORDER BY finished_at, id"
+            "WHERE user_id=? AND status IN ('done','failed') AND finished_at >= ? "
+            "ORDER BY finished_at, id"
         )
-        async with self._db.execute(sql, (_ts(now - timedelta(minutes=minutes)),)) as cur:
+        since = _ts(now - timedelta(minutes=minutes))
+        async with self._db.execute(sql, (self._db.uid, since)) as cur:
             rows = await cur.fetchall()
         return [
             RecentResult(
@@ -313,29 +325,31 @@ class Queue:
         approved (still in the undo window, nothing was sent) -> pending; thinking with content
         (a voice edit) -> pending; empty thinking -> failed. Returns the count and the ids
         of the cards that were executing (their items need to hear it)."""
-        t, n = _ts(now), 0
-        async with self._db.execute("SELECT id FROM cards WHERE status='executing'") as cur:
+        t, n, uid = _ts(now), 0, self._db.uid
+        async with self._db.execute(
+            "SELECT id FROM cards WHERE user_id=? AND status='executing'", (self._db.uid,)
+        ) as cur:
             lost = [r["id"] for r in await cur.fetchall()]
         for sql, args in (
             (
                 "UPDATE cards SET status='failed', finished_at=?, error='Unknown result' "
-                "WHERE status='executing'",
-                (t,),
+                "WHERE user_id=? AND status='executing'",
+                (t, uid),
             ),
             (
                 "UPDATE cards SET status='pending', pending_at=?, run_at=NULL, version=version+1 "
-                "WHERE status='approved'",
-                (t,),
+                "WHERE user_id=? AND status='approved'",
+                (t, uid),
             ),
             (
                 "UPDATE cards SET status='pending', pending_at=?, version=version+1 "
-                "WHERE status='thinking' AND proposal<>''",
-                (t,),
+                "WHERE user_id=? AND status='thinking' AND proposal<>''",
+                (t, uid),
             ),
             (
                 "UPDATE cards SET status='failed', finished_at=?, error='Interrupted' "
-                "WHERE status='thinking'",
-                (t,),
+                "WHERE user_id=? AND status='thinking'",
+                (t, uid),
             ),
         ):
             n += (await self._db.execute(sql, args)).rowcount
@@ -369,8 +383,9 @@ class Queue:
             return DecideResult("expired", await self._need(card_id))
         target = "approved" if decision == "approve" else "skipped"
         cur = await self._db.execute(
-            "UPDATE cards SET status=?, run_at=? WHERE id=? AND status='pending' AND version=?",
-            (target, _ts(run_at), card_id, version),
+            "UPDATE cards SET status=?, run_at=? "
+            "WHERE user_id=? AND id=? AND status='pending' AND version=?",
+            (target, _ts(run_at), self._db.uid, card_id, version),
         )
         await self._db.commit()
         applied = cur.rowcount == 1
@@ -381,7 +396,9 @@ class Queue:
         return DecideResult("stale" if fresh.version != version else "already", fresh)
 
     async def expire_due(self, now: datetime) -> list[Card]:
-        async with self._db.execute(f"SELECT {_SEL} FROM cards WHERE status='pending'") as cur:
+        async with self._db.execute(
+            f"SELECT {_SEL} FROM cards WHERE user_id=? AND status='pending'", (self._db.uid,)
+        ) as cur:
             due = [self._card(r) for r in await cur.fetchall()]
         out: list[Card] = []
         for c in due:
@@ -391,7 +408,9 @@ class Queue:
 
     async def clear(self) -> list[Card]:
         """queue.clear: pending -> skipped. Contract is silent; other statuses are untouched."""
-        async with self._db.execute("SELECT id FROM cards WHERE status='pending'") as cur:
+        async with self._db.execute(
+            "SELECT id FROM cards WHERE user_id=? AND status='pending'", (self._db.uid,)
+        ) as cur:
             ids = [r["id"] for r in await cur.fetchall()]
         out: list[Card] = []
         for i in ids:

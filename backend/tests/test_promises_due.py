@@ -16,7 +16,7 @@ from nod.adapters.telegram import LiveTelegramPort, TelegramLink
 from nod.agent.claude import ClaudeRuntime
 from nod.agent.errands import ErrandsAgent
 from nod.chat_policy import ChatInfo
-from nod.db import open_db
+from nod.db import OWNER_ID, UserDb, open_db
 from nod.errands import Errands
 from nod.executor import Ports
 from nod.gateway import Hub
@@ -47,9 +47,13 @@ class Env:
     async def open(self) -> "Env":
         self.db = await open_db(":memory:")
         self.hub = Hub(
-            self.db, Queue(self.db, 120), Ports(self.port, self.cal), self.settings, lambda: self.t
+            UserDb(self.db, OWNER_ID),
+            Queue(UserDb(self.db, OWNER_ID), 120),
+            Ports(self.port, self.cal),
+            self.settings,
+            lambda: self.t,
         )
-        self.hub.memory = Memory(self.db, self.drive, self.settings)
+        self.hub.memory = Memory(UserDb(self.db, OWNER_ID), self.drive, self.settings)
         lock: Callable[[str], asyncio.Lock] = lambda c: self.locks.setdefault(c, asyncio.Lock())  # noqa: E731
         self.promises = Promises(self.hub, self.detect, self.settings, lock)
         agent = ErrandsAgent(

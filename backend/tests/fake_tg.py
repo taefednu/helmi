@@ -7,6 +7,7 @@ from nod.adapters.tg_client import (
     BadPhone,
     CodeExpired,
     Dialog,
+    Folder,
     IncomingMessage,
     PasswordNeeded,
     PhotoUnavailable,
@@ -54,6 +55,7 @@ class FakeTg:
         self.code_floods: list[int] = []  # FloodWait seconds for the next send_code calls
         self.sent: list[tuple[str, str, int | None]] = []
         self.floods: list[int] = []  # FloodWait seconds to raise on the next sends, in order
+        self.profile: tuple[str | None, tuple[str, ...]] = (None, ())  # username, names
         self.infos: dict[str, ChatInfo] = {}
         self.archived: set[str] = set()
         self.read_max: dict[str, int] = {}  # chat id -> read_outbox_max_id
@@ -67,12 +69,16 @@ class FakeTg:
         self.photo_calls: list[tuple[str, int, int]] = []  # (chat_id, msg_id, max_bytes)
         self.dialogs: list[tuple[str, str]] = []  # (marked chat id, title) for find_chats
         self.all_dialogs: list[Dialog] = []  # for dialogs() (the phone's chat picker)
+        self.folder_list: list[Folder] = []  # F27: the user's Telegram folders
         self.history: dict[str, list[RecentMessage]] = {}  # chat id -> messages, oldest first
         self.range_calls: list[tuple[str, int, int, int]] = []  # (chat_id, first, last, limit)
         self.typing_handlers: list[Callable[[str], Awaitable[None]]] = []
         # like Telethon: every add_event_handler call adds one more handler
         self.handlers: list[Callable[[IncomingMessage], Awaitable[None]]] = []
         self.out_handlers: list[Callable[[IncomingMessage], Awaitable[None]]] = []
+
+    async def folders(self) -> list[Folder]:
+        return list(self.folder_list)
 
     async def connect(self) -> None:
         pass
@@ -85,6 +91,9 @@ class FakeTg:
 
     async def my_id(self) -> int:
         return self.owner_id
+
+    async def my_profile(self) -> tuple[str | None, tuple[str, ...]]:
+        return self.profile
 
     async def qr_login(self) -> FakeQr:
         return self.qr

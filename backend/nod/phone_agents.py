@@ -1,11 +1,13 @@
+# ruff: noqa: RUF001  # the back arrow
 """HTML of the agent pages (phone-ux-v2 P2 «new agent» chat, P3 «agent inside»). Pure functions of
 data (AgentDetail from GET /m/api/agents/{id}); everything that comes from a model or the user is
 escaped here, and the page JS only writes it through textContent."""
 
 from html import escape
 from typing import Any
+from urllib.parse import quote
 
-from nod.phone_pages import _doc, glyph  # pyright: ignore[reportPrivateUsage]
+from nod.phone_pages import _doc, char_img, character_of, v3_look  # pyright: ignore[reportPrivateUsage]
 from nod.phone_text import TEXT
 
 SECTIONS = ("about", "style", "people", "projects", "agents")
@@ -13,9 +15,11 @@ MODES = ("compact", "cards", "prompter")
 
 _NEW_JS = """
 const J = {"Content-Type": "application/json"}, out = $("out"), chat = $("chat");
-let spec = null;
+const F = "/m/api/agents/factory/";
+let spec = null, persona = null, draft = null, answers = [];
 const ROWS = [["where", ["scope", "triggers"]], ["does", ["instruction", "allowed_actions"]],
-  ["calls", ["when_to_call"]]];
+  ["calls", ["when_to_call"]], ["rules", ["rules"]]];
+const post = (url, body) => fetch(F + url, {method: "POST", headers: J, body: JSON.stringify(body)});
 function bubble(cls, text) {
   const d = document.createElement("div"); d.className = "bubble " + cls; d.textContent = text;
   chat.append(d); return d;
@@ -52,14 +56,16 @@ function field(k) {
   el.value = spec[key];
   return [[el], () => { spec[key] = el.value.trim(); setV(k, spec[key]); }];
 }
-function anketa(d) {
+function anketa(fin) {
   const node = $("an").content.cloneNode(true);
   node.querySelectorAll("[data-k]").forEach((row) => {
     const k = row.dataset.k, keys = ROWS.find((r) => r[0] === k)[1];
-    row.querySelector(".v").textContent = d.understood[k];
-    row.querySelector(".tag").hidden = !keys.some((a) => d.assumed.includes(a));
-    const form = row.querySelector(".form");
-    row.querySelector(".ed").onclick = (e) => {
+    row.querySelector(".v").textContent = k === "rules"
+      ? (spec.rules.join("; ") || RULES_NONE) : fin.understood[k];
+    row.querySelector(".tag").hidden = !keys.some((a) => fin.assumed.includes(a));
+    const form = row.querySelector(".form"), ed = row.querySelector(".ed");
+    if (k === "rules") { ed.hidden = true; return; }
+    ed.onclick = (e) => {
       e.preventDefault();
       const [els, save] = field(k), ok = document.createElement("button");
       ok.textContent = SAVE; ok.onclick = () => { save(); form.replaceChildren(); };
@@ -68,29 +74,77 @@ function anketa(d) {
   });
   return node;
 }
-function question(q) {
-  const box = bubble("bot", q.text);
-  const done = () => box.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-  for (const o of q.options.slice(0, 3)) {
+function ask(i) {
+  const q = draft.questions[i];
+  if (!q) return finish();
+  const box = bubble("bot", QN.split("{i}").join(i + 1).split("{total}").join(draft.questions.length) + " · " + q.text);
+  const lock = () => box.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+  const next = (v) => { lock(); answers.push(v); ask(i + 1); };
+  q.options.slice(0, 3).forEach((o, n) => {
     const b = document.createElement("button"); b.className = "ghost"; b.textContent = o.label;
-    b.onclick = () => {
-      if (o.scope) { spec.scope = o.scope; setV("where", scopeText(o.scope)); }
-      if (o.display_mode) spec.display_mode = o.display_mode;
-      if (o.when_to_call) { spec.when_to_call = o.when_to_call; setV("calls", o.when_to_call); }
-      done();
-    };
-    box.append(b);
-  }
+    b.onclick = () => next(n); box.append(b);
+  });
   const skip = document.createElement("button"); skip.className = "ghost"; skip.textContent = SKIP;
-  skip.onclick = done; box.append(skip);
+  skip.onclick = () => next(null); box.append(skip);
+  const enough = document.createElement("button"); enough.className = "ghost"; enough.textContent = ENOUGH;
+  enough.onclick = () => { lock(); finish(); }; box.append(enough);
 }
-function show(d) {
-  spec = d.spec; out.replaceChildren(); out.append(anketa(d));
-  d.questions.slice(0, 2).forEach(question);
+function times(n) {
+  return TIMES[new Intl.PluralRules(document.documentElement.lang).select(n)] || TIMES.other;
+}
+async function finish() {
+  const r = await post("finish", {draft, answers});
+  if (!r.ok) { bubble("bot", E.gen); return; }
+  const fin = await r.json();
+  spec = fin.spec; out.replaceChildren(); bubble("bot", RECAP); out.append(anketa(fin));
+  await trial();
+}
+async function trial() {
+  const box = document.createElement("div"); box.className = "card";
+  const h = document.createElement("b"); h.textContent = TR.h; const v = document.createElement("p");
+  v.textContent = TR.run; const note = document.createElement("small"); note.className = "dim";
+  note.textContent = TR.note; box.append(h, v); out.append(box);
+  try {
+    const r = await post("trial", {spec});
+    if (!r.ok) throw new Error(r.status);
+    const res = await r.json();
+    v.textContent = res.count ? TR.t.split("{count}").join(res.count).split("{w}").join(times(res.count)) : TR.none;
+    for (const e of res.examples) {
+      const p = document.createElement("p"), c = document.createElement("b");
+      c.textContent = e.chat; p.append(c, " " + e.text); box.append(p);
+    }
+  } catch (e) { v.textContent = TR.err; }
+  box.append(note);
+  look(); // the trial is shown (a result or its error) before the agent can be created
+}
+function look() {
+  const box = document.createElement("div"); box.className = "card";
+  const h = document.createElement("b"); h.textContent = CH.h;
+  const who = document.createElement("p"), other = document.createElement("button");
+  const show = () => {
+    const a = persona.avatar;
+    who.textContent = (LANG === "ru" ? persona.name_ru : persona.name_en) + " · "
+      + (a.kind === "hero" ? a.key : Object.values(a.parts || {}).join(" "));
+  };
+  other.className = "ghost"; other.textContent = CH.other;
+  other.onclick = async () => {
+    const r = await post("persona", {persona});
+    if (r.ok) { persona = await r.json(); show(); }
+  };
+  const th = document.createElement("b"); th.textContent = CH.temper;
+  const segs = document.createElement("div"), marks = []; segs.className = "segs";
+  for (const [k, label] of Object.entries(CH.tempers)) {
+    const b = document.createElement("button"); b.className = "seg"; b.textContent = label;
+    const mark = () => { b.classList.toggle("on", persona.temper === k); b.setAttribute("aria-pressed", String(persona.temper === k)); };
+    b.onclick = () => { persona.temper = k; marks.forEach((f) => f()); };
+    marks.push(mark); mark(); segs.append(b);
+  }
+  const tn = document.createElement("small"); tn.className = "dim"; tn.textContent = CH.note;
+  show(); box.append(h, who, other, th, segs, tn); out.append(box);
   const go = document.createElement("button"); go.textContent = CREATE.split("{name}").join(spec.name);
   go.onclick = async () => {
     go.disabled = true;
-    const r = await fetch("/m/api/agents", {method: "POST", headers: J, body: JSON.stringify({spec})});
+    const r = await post("create", {spec, persona});
     if (r.status === 201) { location.href = "/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"; return; }
     go.disabled = false; bubble("bot", r.status === 409 ? E.taken : r.status === 422 ? E.create : E.gen);
   };
@@ -100,10 +154,11 @@ $("f").onsubmit = async (e) => {
   e.preventDefault();
   const text = $("t").value.trim(); if (!text) return;
   $("t").value = ""; bubble("me", text); const wait = bubble("bot", THINK);
-  const r = await fetch("/m/api/agents/draft", {method: "POST", headers: J, body: JSON.stringify({text})});
+  const r = await post("start", {text});
   wait.remove();
   if (!r.ok) { bubble("bot", r.status === 503 ? E.off : r.status === 502 ? E.ai : E.gen); return; }
-  show(await r.json());
+  draft = await r.json(); persona = draft.persona; answers = []; spec = draft.spec;
+  ask(0);
 };
 """  # noqa: E501
 
@@ -117,7 +172,7 @@ def new_agent_page(lang: str) -> str:
         f'<a href="#" class="ed">{x["edit"]}</a><div class="form"></div></div>'
     )
     tpl = (
-        "".join(row.format(k=k, label=x["an_" + k]) for k in ("where", "does", "calls"))
+        "".join(row.format(k=k, label=x["an_" + k]) for k in ("where", "does", "calls", "rules"))
         + f'<div class="card an"><b>{x["an_never"]}</b><br>'
         f'<span class="v dim">{x["an_never_v"]}</span></div>'
     )
@@ -133,6 +188,14 @@ def new_agent_page(lang: str) -> str:
         "E": {"off": x["err_ai_off"], "ai": x["err_ai"], "create": x["err_create"],
               "taken": x["err_taken"], "gen": x["err_gen"]},
         "SAVE": x["save"], "SKIP": x["skip"], "CREATE": x["create"], "THINK": x["p2_think"],
+        "ENOUGH": x["p2_enough"], "QN": x["p2_q_n"], "RECAP": x["p2_recap"], "LANG": lang,
+        "RULES_NONE": x["an_rules_none"],
+        "TIMES": {k: x["times_" + k] for k in ("one", "few", "many", "other")},
+        "TR": {"h": x["p2_trial_h"], "run": x["p2_trial_run"], "t": x["p2_trial_t"],
+               "none": x["p2_trial_none"], "err": x["p2_trial_err"], "note": x["p2_trial_note"]},
+        "CH": {"h": x["p2_char_h"], "other": x["p2_other"], "temper": x["p2_temper_h"],
+               "note": x["p2_temper_note"],
+               "tempers": {k: x["temper_" + k] for k in ("business", "friendly", "grumpy")}},
     }  # fmt: skip
     return _doc(lang, x["new_agent"].lstrip("+ "), body, _NEW_JS, consts)
 
@@ -173,6 +236,14 @@ if (del) {
 """  # noqa: E501
 
 
+_OTHER_JS = """
+if ($("other")) $("other").onclick = async () => {  // F30: reroll through the factory, then store
+  const r = await call("POST", "/m/api/agents/factory/persona", {persona: PERSONA});
+  if (r) patch({persona: await r.json()});
+};
+"""
+
+
 def _scope_text(x: dict[str, str], scope: dict[str, Any]) -> str:
     if scope["kind"] == "chats":
         names = [str(n) for n in [*scope.get("chat_labels", []), *scope.get("chat_names", [])]]
@@ -202,7 +273,7 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
     )
     errands = "".join(
         f'<div class="card"><b>{escape(i["title"])}</b><br><small class="dim">'
-        f"{x['st_' + str(i['state'])]} · <time datetime=\"{escape(str(i['updated_at']))}\"></time>"
+        f'{x["st_" + str(i["state"])]} · <time datetime="{escape(str(i["updated_at"]))}"></time>'
         "</small></div>"
         for i in d.get("recent_items", [])
     )
@@ -223,9 +294,7 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
     instr = escape(spec["instruction"])
     body = (
         (f'<div id="toast" class="toast">{x["toast_new"]}</div>' if new else "")
-        + f'<p><span class="glyph">{glyph(str(d["icon_key"]))}</span> '
-        f'<span class="dim">{escape(sub)}</span></p>'
-        f'<h2>{x["h_behave"]}</h2><div id="ibox" class="card"><p class="pre">'
+        + f'<h2>{x["h_behave"]}</h2><div id="ibox" class="card"><p class="pre">'
         f'{instr or x["instr_empty"]}</p><button class="ghost" id="iedit">{x["change"]}</button>'
         f'</div><div id="iform" hidden><textarea id="ita" rows="8">{instr}</textarea>'
         f'<button id="isave">{x["save"]}</button>'
@@ -257,4 +326,15 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
         )
         + '<p id="e" class="dim"></p>'
     )
-    return _doc(lang, escape(d["name"]), body, _AGENT_JS, {"ID": d["id"], "ERR": x["err_gen"]})
+    persona: dict[str, Any] | None = d.get("persona")
+    name = escape(d["name"])
+    other = f'<button class="ghost" id="other">{x["p2_other"]}</button>' if persona else ""
+    face = character_of(str(d["id"]), str(d["icon_key"]), persona)
+    head = (
+        f'<div class="top"><a href="/m">‹ {x["ag_back"]}</a>'
+        f'<a class="share" href="/m/share/{quote(str(d["id"]), safe="")}">{x["ag_share"]}</a></div>'
+        f'<div class="hero">{char_img(face, name, 128)}'
+        f"<div><h1>{name}</h1><small>{escape(sub)}</small>{other}</div></div>"
+    )
+    consts = {"ID": d["id"], "ERR": x["err_gen"], "PERSONA": persona}
+    return v3_look(_doc(lang, name, body, _AGENT_JS + _OTHER_JS, consts, head))

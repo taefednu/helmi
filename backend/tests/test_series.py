@@ -485,7 +485,9 @@ def quiet(ws: Any) -> list[str]:
 def test_agent_proposing_nothing_is_silent(make_series: Callable[..., Series]) -> None:
     env = make_series()
 
-    async def nothing(inp: InboxInput, step: StepHook | None = None) -> Draft | None:
+    async def nothing(
+        inp: InboxInput, step: StepHook | None = None, *a: Any, **kw: Any
+    ) -> Draft | None:
         return None
 
     env.ingest._agent.run = nothing  # type: ignore[method-assign, union-attr]  # pyright: ignore
@@ -673,7 +675,9 @@ def test_look_after_the_card_changed_is_refused(make_series: Callable[..., Serie
         ws.receive_json()
         card = photo_series(env, ws)
         ok = env.client.portal.call(  # pyright: ignore[reportOptionalMemberAccess]
-            env.ingest.look, card["id"], card["version"] + 1  # the card moved on meanwhile
+            env.ingest.look,
+            card["id"],
+            card["version"] + 1,  # the card moved on meanwhile
         )
     assert ok is False and env.tg.photo_calls == []
     (now,) = env.queue()
@@ -740,7 +744,7 @@ def test_bytes_stay_out_of_logs_and_db(
         frames_until(ws, "card.update")
 
     async def dump() -> str:
-        lines = [line async for line in env.ingest.hub.db.iterdump()]  # pyright: ignore
+        lines = [line async for line in env.ingest.hub.db._conn.iterdump()]  # pyright: ignore
         return "\n".join(lines)
 
     db = env.client.portal.call(dump)  # pyright: ignore[reportOptionalMemberAccess]

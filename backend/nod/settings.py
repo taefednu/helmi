@@ -35,6 +35,10 @@ class Settings(BaseSettings):
     text_retention_hours: int = Field(48, validation_alias="NOD_TEXT_RETENTION_HOURS")
     # INV-5 (27.11): an open errand or promise keeps its text at most this long, then it is closed
     open_text_max_days: int = Field(14, validation_alias="NOD_OPEN_TEXT_MAX_DAYS")
+    # F28: a digest of one group at most this often; a group over the member limit is read only
+    # when the user picked it by hand
+    group_digest_hours: float = Field(2.0, validation_alias="NOD_GROUP_DIGEST_HOURS")
+    group_max_members: int = Field(200, validation_alias="NOD_GROUP_MAX_MEMBERS")
     expiry_check_seconds: float = Field(30, validation_alias="NOD_EXPIRY_CHECK_SECONDS")
     pair_code_ttl_minutes: int = Field(10, validation_alias="NOD_PAIR_CODE_TTL_MINUTES")
     pair_max_live_codes: int = Field(5, validation_alias="NOD_PAIR_MAX_LIVE_CODES")
@@ -42,6 +46,9 @@ class Settings(BaseSettings):
     # very unlikely to hit someone else's code. Above it pair/start answers 503.
     pair_max_live_codes_total: int = Field(50, validation_alias="NOD_PAIR_MAX_LIVE_CODES_TOTAL")
     pair_max_fails: int = Field(5, validation_alias="NOD_PAIR_MAX_FAILS")
+    # F25-3: model tokens one user may spend per local day (0 = no limit);
+    # users.spend_limit_tokens_day wins
+    spend_limit_tokens_day: int = Field(2_000_000, validation_alias="NOD_SPEND_LIMIT_TOKENS_DAY")
     # Only the laptop that runs the backend may confirm a pairing code (the glasses get the
     # code from /api/pair/start over the network, so confirm must not be reachable from there).
     pair_confirm_hosts: CsvList = Field(
@@ -102,6 +109,12 @@ class Settings(BaseSettings):
     telegram_bot_token: SecretStr = Field(SecretStr(""), validation_alias="TELEGRAM_BOT_TOKEN")
     bot_timeout_seconds: float = Field(5.0, validation_alias="NOD_BOT_TIMEOUT_SECONDS")
     bot_poll_seconds: int = Field(25, validation_alias="NOD_BOT_POLL_SECONDS")
+    # F26a: HMAC key of the bot buttons. Empty: generated once and kept next to the DB file, so
+    # buttons of old messages keep working after a restart (the file is under backend/data/).
+    bot_callback_secret: SecretStr = Field(
+        SecretStr(""), validation_alias="NOD_BOT_CALLBACK_SECRET"
+    )
+    bot_receipt_wait_seconds: int = Field(90, validation_alias="NOD_BOT_RECEIPT_WAIT_SECONDS")
     notify_batch_seconds: float = Field(120.0, validation_alias="NOD_NOTIFY_BATCH_SECONDS")
 
     telegram_api_id: str = Field("", validation_alias="TELEGRAM_API_ID")

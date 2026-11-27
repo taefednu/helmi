@@ -73,7 +73,6 @@ class FakeCalendar(_Fake):
         self._rec("busy", start, end)
         return [(a, b) for a, b in self.busy_slots if a < end and b > start]
 
-
     async def upcoming(self, start: datetime, end: datetime) -> list[CalEvent]:
         self._rec("upcoming", start, end)
         return [e for e in self.events if e.end > start and e.start < end]  # as Google: by END
@@ -114,9 +113,7 @@ class FakeDrive(_Fake):
         ]  # fmt: skip
         return [(i, n) for n, i in sorted(rows)]
 
-    async def find(
-        self, name: str, parent: str, limit: int = 10
-    ) -> list[tuple[str, str, str]]:
+    async def find(self, name: str, parent: str, limit: int = 10) -> list[tuple[str, str, str]]:
         self._rec("find", name)
         return [
             (i, f["name"], f"https://drive.fake/{i}") for i, f in reversed(self.files.items())
@@ -124,9 +121,7 @@ class FakeDrive(_Fake):
             and f["parent"] == parent
         ][:limit]  # fmt: skip
 
-    async def upload_file(
-        self, name: str, mime: str, data: bytes, parent: str
-    ) -> tuple[str, str]:
+    async def upload_file(self, name: str, mime: str, data: bytes, parent: str) -> tuple[str, str]:
         self._rec("upload_file", name, len(data))  # never the bytes
         fid = self._new(name, parent, False, "")
         self.files[fid] |= {"mime": mime, "bytes": data}
@@ -139,3 +134,7 @@ class FakeDrive(_Fake):
     async def append_doc(self, doc_id: str, text: str) -> None:
         self._rec("append_doc", doc_id)
         self.files[doc_id]["text"] += "\n" + text
+
+    async def write_doc(self, doc_id: str, text: str) -> None:
+        self._rec("write_doc", doc_id)  # no text in the record
+        self.files[doc_id]["text"] = text

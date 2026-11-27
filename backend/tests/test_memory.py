@@ -17,7 +17,7 @@ from nod.agent.errands import ErrandInput, ErrandsAgent
 from nod.agent.inbox import InboxAgent, InboxInput, SeriesItem
 from nod.agent.runtime import Draft, Limits, StepHook, Tool
 from nod.app import create_app
-from nod.db import open_db
+from nod.db import OWNER_ID, UserDb, open_db
 from nod.items import AgentStore
 from nod.memory import SECTIONS, Memory
 from nod.settings import Settings
@@ -34,7 +34,7 @@ def settings(lang: Literal["en", "ru"] = "en") -> Settings:
 @pytest.fixture
 async def db() -> AsyncGenerator[aiosqlite.Connection]:
     d = await open_db(":memory:")
-    await AgentStore(d, "en").seed(NOW)
+    await AgentStore(UserDb(d, OWNER_ID), "en").seed(NOW)
     yield d
     await d.close()
 
@@ -45,7 +45,7 @@ def names(drive: FakeDrive) -> list[str]:
 
 async def test_ensure_creates_the_structure_once(db: aiosqlite.Connection) -> None:  # F13-1
     drive = FakeDrive()
-    mem = Memory(db, drive, settings("en"))
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings("en"))
     ids = await mem.ensure()
     assert set(ids) == {"root", *SECTIONS, "files"}
     assert names(drive) == sorted(
@@ -61,9 +61,10 @@ async def test_ensure_creates_the_structure_once(db: aiosqlite.Connection) -> No
 
 async def test_existing_structure_is_not_overwritten(db: aiosqlite.Connection) -> None:  # F13-1
     drive = FakeDrive()
-    ids = await Memory(db, drive, settings()).ensure()
+    ids = await Memory(UserDb(db, OWNER_ID), drive, settings()).ensure()
     drive.files[ids["about"]]["text"] = "edited by the user"
-    again = await Memory(db, drive, settings()).ensure()  # a restart: new object, same database
+    # a restart: new object, same database
+    again = await Memory(UserDb(db, OWNER_ID), drive, settings()).ensure()
     assert again == ids and len(drive.files) == 7
     assert drive.files[ids["about"]]["text"] == "edited by the user"
 
@@ -72,7 +73,7 @@ async def test_trashed_root_is_recreated_and_partial_run_resumes(
     db: aiosqlite.Connection,
 ) -> None:
     drive = FakeDrive(fail_on={"create_doc"})
-    mem = Memory(db, drive, settings())
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings())
     with pytest.raises(RuntimeError):
         await mem.ensure()  # root made, the first Doc failed
     drive.fail_on.clear()
@@ -89,7 +90,7 @@ async def _rows(db: aiosqlite.Connection) -> list[Any]:
 
 async def test_ru_names_by_ui_lang(db: aiosqlite.Connection) -> None:
     drive = FakeDrive()
-    await Memory(db, drive, settings("ru")).ensure()
+    await Memory(UserDb(db, OWNER_ID), drive, settings("ru")).ensure()
     assert "Обо мне" in names(drive) and "Проекты" in names(drive)
 
 
@@ -99,12 +100,12 @@ async def bind(
     """Map an existing Doc named ``name`` to ``chat_id`` (the fact flow does this on creation)."""
     ids = await mem.ensure()
     (doc,) = [d for d, n in await drive.list_docs(ids["people"]) if n == name]
-    await db.execute("INSERT INTO people_docs VALUES (?, ?)", (chat_id, doc))
+    await db.execute("INSERT INTO people_docs VALUES (?, ?, ?)", (OWNER_ID, chat_id, doc))
 
 
 async def test_people_bound_to_chat_id_not_name(db: aiosqlite.Connection) -> None:  # security
     drive = FakeDrive()
-    mem = Memory(db, drive, settings())
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings())
     ids = await mem.ensure()
     doc = await mem.person_doc("42", "Alina")
     assert await mem.person_doc("42", "Renamed") == doc  # stable by chat id
@@ -117,7 +118,7 @@ async def test_people_bound_to_chat_id_not_name(db: aiosqlite.Connection) -> Non
 
 
 async def test_access_defaults_and_column(db: aiosqlite.Connection) -> None:  # F13-2
-    mem = Memory(db, FakeDrive(), settings())
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings())
     assert await mem.access("inbox") == ["style", "people"]
     assert await mem.access("errands") == ["people", "projects"]
     assert await mem.access("nobody") == []
@@ -132,7 +133,7 @@ async def test_tool_reads_allowed_and_refuses_foreign_section(
     db: aiosqlite.Connection,
 ) -> None:  # F13-2
     drive = FakeDrive()
-    mem = Memory(db, drive, settings())
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings())
     ids = await mem.ensure()
     drive.files[ids["about"]]["text"] = SECRET
     await drive.create_doc("Amal", ids["people"], "Amal: investor")
@@ -150,7 +151,7 @@ async def test_tool_reads_allowed_and_refuses_foreign_section(
 
 
 async def test_access_switched_off_after_build_stops_the_tool(db: aiosqlite.Connection) -> None:
-    mem = Memory(db, FakeDrive(), settings())
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings())
     tool = await mem.tool("inbox", None)
     assert tool is not None
     await db.execute("UPDATE agents SET access_sections='[\"style\"]' WHERE id='inbox'")
@@ -166,7 +167,7 @@ async def test_read_emits_steps(db: aiosqlite.Connection) -> None:  # F13-3 back
         async def on_step(t: str, steps: list[str] = steps) -> None:
             steps.append(t)
 
-        mem = Memory(db, FakeDrive(), settings(lang))  # type: ignore[arg-type]
+        mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings(lang))  # type: ignore[arg-type]
         await mem.read("projects", on_step)
         assert steps == [step] and len(step) <= 32
 
@@ -180,8 +181,8 @@ async def test_not_connected_gives_the_model_a_plain_answer(
 
     drive = Down()
     drive.files["x"] = {}
-    mem = Memory(db, drive, settings())
-    await db.execute("INSERT INTO memory_nodes VALUES ('root', 'x')")
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings())
+    await db.execute("INSERT INTO memory_nodes VALUES (?, 'root', 'x')", (OWNER_ID,))
     tool = await mem.tool("inbox", None)
     assert tool is not None
     out = await tool.run({"section": "style"})
@@ -193,7 +194,7 @@ async def test_nothing_from_the_notes_is_logged(
 ) -> None:  # INV-5
     caplog.set_level(logging.DEBUG)
     drive = FakeDrive()
-    mem = Memory(db, drive, settings())
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings())
     ids = await mem.ensure()
     drive.files[ids["style"]]["text"] = SECRET
     tool = await mem.tool("inbox", None)
@@ -205,7 +206,7 @@ async def test_nothing_from_the_notes_is_logged(
 async def test_long_section_is_cut(db: aiosqlite.Connection) -> None:
     drive = FakeDrive()
     s = Settings(_env_file=None, db_path=":memory:", memory_read_max_chars=10)  # pyright: ignore[reportCallIssue]
-    mem = Memory(db, drive, s)
+    mem = Memory(UserDb(db, OWNER_ID), drive, s)
     ids = await mem.ensure()
     drive.files[ids["style"]]["text"] = "x" * 50
     assert await mem.read("style") == "x" * 10
@@ -243,7 +244,7 @@ class NoReader:
 async def test_inbox_and_errands_get_read_memory_only_with_memory(
     db: aiosqlite.Connection,
 ) -> None:
-    mem = Memory(db, FakeDrive(), settings())
+    mem = Memory(UserDb(db, OWNER_ID), FakeDrive(), settings())
     inp = InboxInput("1", "Amal", "Amal", [SeriesItem("text", "hi")])
     cap = Capture()
     await InboxAgent(cap, NoReader(), settings(), lambda: NOW, mem).run(inp)
@@ -282,7 +283,7 @@ async def test_people_only_the_current_correspondent_and_projects_by_trigger(
     db: aiosqlite.Connection,
 ) -> None:  # security: injected text must not pull notes about other people
     drive = FakeDrive()
-    mem = Memory(db, drive, settings())
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings())
     ids = await mem.ensure()
     await drive.create_doc("Amal", ids["people"], "amal-note")
     await drive.create_doc("Alina", ids["people"], "alina-secret")
@@ -297,6 +298,7 @@ async def test_people_only_the_current_correspondent_and_projects_by_trigger(
                 InboxInput("1", "Amal", "Amal", [SeriesItem("text", "hi")])
             )
         else:
+
             async def busy(a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
                 return []
 
@@ -323,7 +325,7 @@ async def test_file_search_looks_only_in_the_files_folder(  # security, F9
     db: aiosqlite.Connection,
 ) -> None:
     drive = FakeDrive()
-    mem = Memory(db, drive, settings())
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings())
     ids = await mem.ensure()
     for folder in (v for k, v in ids.items() if k != "files"):  # notes everywhere else
         await drive.create_doc("pitch notes", folder, "private")
@@ -341,7 +343,7 @@ async def test_an_existing_root_without_files_just_gets_the_folder(
     db: aiosqlite.Connection,
 ) -> None:
     drive = FakeDrive()
-    mem = Memory(db, drive, settings("ru"))
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings("ru"))
     ids = await mem.ensure()
     await db.execute("DELETE FROM memory_nodes WHERE section='files'")
     await db.commit()
@@ -355,7 +357,7 @@ async def test_an_existing_root_without_files_just_gets_the_folder(
 
 async def test_a_hostile_mime_never_reaches_the_port(db: aiosqlite.Connection) -> None:
     drive = FakeDrive()
-    mem = Memory(db, drive, settings())
+    mem = Memory(UserDb(db, OWNER_ID), drive, settings())
     fid, _ = await mem.add_file("a.bin", "x/y\r\nX-Evil: 1", b"abc")
     assert drive.files[fid]["mime"] == "application/octet-stream"
     assert "abc" not in repr(drive.calls)  # the record has a size, never the bytes

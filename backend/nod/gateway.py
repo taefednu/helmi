@@ -6,36 +6,36 @@ no tokens, no query strings.
 """
 
 import asyncio
-import hmac
 import json
 import logging
 import re
-import secrets
 import time
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
-from typing import Annotated, Any, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 from urllib.parse import urlsplit
 
-import aiosqlite
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 from pydantic import BaseModel, ValidationError
 from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import Receive, Scope, Send
-from ulid import ULID
 
+from nod.adapters.telegram import TelegramLink
 from nod.adapters.tg_client import PhotoUnavailable
 from nod.agent.runtime import AgentError
 from nod.agent_ctl import AgentCtl
 from nod.agents import AgentBook
-from nod.chat_rules import ChatRules
-from nod.db import purge_texts
+from nod.chat_rules import ChatRules, Mode, PrivacyRule
+from nod.db import OWNER_ID, UserDb, purge_texts
 from nod.executor import ExecResult, Ports, execute
+from nod.handoff import Handoffs
 from nod.ingest import Ingest, Purpose
 from nod.items import AgentStore, ItemStore, ReceiptStore
+from nod.langs import LangStore
 from nod.memory import Memory
 from nod.pages import fill, page_head
 from nod.phone_text import TEXT
@@ -51,6 +51,7 @@ from nod.schemas import (
     Card,
     CardDecidePayload,
     CardLookPayload,
+    ChatStopReadingPayload,
     ClientStatePayload,
     DecideRequest,
     Integrations,
@@ -65,9 +66,15 @@ from nod.schemas import (
     client_event_adapter,
 )
 from nod.settings import Settings
+from nod.spend import Spend
 from nod.stt import NoSpeech
+from nod.users import Users
+
+if TYPE_CHECKING:
+    from nod.google_auth import GoogleTokens
 
 log = logging.getLogger(__name__)
+CARD_LANG_KEEP = 200  # cards whose translation is remembered
 
 Clock = Callable[[], datetime]
 Decision = Literal["approve", "skip", "undo", "retry"]
@@ -158,15 +165,19 @@ class Conn:
 
 
 class Hub:
+    """Everything of ONE user (F25): its own queue, stores, agents, rules, clients and ingest.
+    Several Hubs share the process and the SQLite file, nothing else (INV-10)."""
+
     def __init__(
         self,
-        db: aiosqlite.Connection,
+        db: UserDb,
         queue: Queue,
         ports: Ports,
         settings: Settings,
         now: Clock,
     ) -> None:
         self.db = db
+        self.user_id = db.uid
         self.queue = queue
         self.ports = ports
         self.settings = settings
@@ -176,6 +187,11 @@ class Hub:
         self.agents = AgentStore(db, settings.ui_lang)
         self.book = AgentBook(db, settings.ui_lang)  # F11/F12: custom agents, history
         self.ctl = AgentCtl(self)
+        self.handoffs = Handoffs(self)  # F23: the journal of handoffs between agents
+        self.langs = LangStore(db, settings)  # F33: reader_langs and the language of each chat
+        # F33: card id -> translation, reply_translation, thread_lang (memory only, like the
+        # series text); filled by live/errands before the card is published
+        self._card_lang = OrderedDict[str, dict[str, str]]()
         # live: redraft(agent_id) = rebuild that agent's pending card after a spoken edit; returns
         # the card id. transcribe(pcm) = speech to text for a command with a screen context.
         self.redraft: Callable[[str], Awaitable[str | None]] | None = None
@@ -183,6 +199,11 @@ class Hub:
         self.memory: Memory | None = None  # F13: set by the app once the Drive port exists
         self.queue.clock = now  # approved cards carry the time left in the undo window
         self.ingest: Ingest | None = None
+        # this user's Telegram session and Google token (F25-1): the app builder sets them
+        self.link = TelegramLink(None)
+        self.google: GoogleTokens | None = None
+        self.spend: Spend | None = None  # F25-3: set with the Anthropic client
+        self.google_connected: Callable[[], bool] = lambda: False
         self.integrations: Callable[[], Integrations] | None = None  # live: real states
         self.incoming: Callable[[], tuple[int, str | None]] | None = None  # live: open series
         # live: "Look at photo". has_photo(card_id) marks cards; look(card_id) runs it and returns
@@ -209,6 +230,8 @@ class Hub:
         self.agent_voice: Callable[[str, bytes], Awaitable[None]] | None = None
         self.executed: Callable[[str, ExecResult], Awaitable[None]] | None = None
         self.tick: Callable[[], Awaitable[None]] | None = None
+        # live: a chat was stopped: its open digest window is dropped (F28)
+        self.chat_stopped: Callable[[str], None] | None = None
         # live: has the other side read our message? (chat id, message id) -> True/False/None
         self.read_state: Callable[[str, int], Awaitable[bool | None]] | None = None
         self._tick_task: asyncio.Task[None] | None = None
@@ -252,14 +275,18 @@ class Hub:
         )()
         n, who = self.incoming() if self.incoming else (0, None)
         hidden = await self._hidden_n(today)
+        resting = self.agent == "live" and self.spend is not None and await self.spend.exceeded()
         return Status(
-            agent=self.agent, mode=self.settings.mode, waiting=waiting, done_today=done,
+            agent="resting" if resting else self.agent, mode=self.settings.mode, waiting=waiting,
+            done_today=done,
             incoming=n, incoming_from=who, hidden_today=hidden, integrations=ok,
             lang=self.settings.ui_lang,
         )  # fmt: skip
 
     async def _hidden_n(self, today: date) -> int:
-        async with self.db.execute("SELECT value FROM prefs WHERE key='hidden'") as cur:
+        async with self.db.execute(
+            "SELECT value FROM prefs WHERE user_id=? AND key='hidden'", (self.db.uid,)
+        ) as cur:
             row = await cur.fetchone()
         day, _, n = (row["value"] if row else "").partition(":")
         return int(n) if day == today.isoformat() and n.isdigit() else 0
@@ -269,16 +296,18 @@ class Hub:
         today = self.now().date()
         n = await self._hidden_n(today) + 1
         await self.db.execute(
-            "INSERT INTO prefs(key, value) VALUES('hidden', ?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (f"{today.isoformat()}:{n}",),
+            "INSERT INTO prefs(user_id, key, value) VALUES(?, 'hidden', ?) "
+            "ON CONFLICT(user_id, key) DO UPDATE SET value=excluded.value",
+            (self.db.uid, f"{today.isoformat()}:{n}"),
         )
         await self.db.commit()
         await self.push_status()
 
     async def load_lang(self) -> None:
         """Startup: the language chosen on the phone beats ``NOD_LANG`` (F21-1)."""
-        async with self.db.execute("SELECT value FROM prefs WHERE key='lang'") as cur:
+        async with self.db.execute(
+            "SELECT value FROM prefs WHERE user_id=? AND key='lang'", (self.db.uid,)
+        ) as cur:
             row = await cur.fetchone()
         if row is not None and row["value"] in ("en", "ru"):
             await self._apply_lang(row["value"])
@@ -296,9 +325,9 @@ class Hub:
         Only the interface changes: drafts and replies keep the conversation's language.
         """
         await self.db.execute(
-            "INSERT INTO prefs (key, value) VALUES ('lang', ?) "
-            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            (lang,),
+            "INSERT INTO prefs (user_id, key, value) VALUES (?, 'lang', ?) "
+            "ON CONFLICT(user_id, key) DO UPDATE SET value=excluded.value",
+            (self.db.uid, lang),
         )
         await self.db.commit()
         await self._apply_lang(lang)
@@ -307,7 +336,9 @@ class Hub:
     async def load_pause(self) -> None:
         """Startup: the pause survives a restart (``agents.paused`` of the base ``inbox``)."""
         await self.agents.seed(self.now())
-        async with self.db.execute("SELECT paused FROM agents WHERE id='inbox'") as cur:
+        async with self.db.execute(
+            "SELECT paused FROM agents WHERE user_id=? AND id='inbox'", (self.db.uid,)
+        ) as cur:
             row = await cur.fetchone()
         self.agent = "paused" if row is not None and row["paused"] else "live"
 
@@ -315,11 +346,70 @@ class Hub:
         """Pause or resume (glasses ``agent.set`` and the phone). Resume runs the catch-up hook."""
         was, self.agent = self.agent, state
         paused = int(state == "paused")
-        await self.db.execute("UPDATE agents SET paused=? WHERE id='inbox'", (paused,))
+        await self.db.execute(
+            "UPDATE agents SET paused=? WHERE user_id=? AND id='inbox'", (paused, self.db.uid)
+        )
         await self.db.commit()
         await self.push_status()
         if was == "paused" and state == "live" and self.resumed is not None:
             await self.resumed()
+
+    # ── F27: privacy ─────────────────────────────────────────────────────
+    async def set_privacy(self, mode: Mode, rules: list[PrivacyRule]) -> None:
+        """The phone's choice of what to read; applies to the next message, told to the glasses."""
+        await self.rules.set_privacy(mode, rules)
+        await self._publish("privacy.changed", {"mode": self.rules.mode})
+
+    async def stop_reading(
+        self, chat_id: str, title: str = "", usernames: tuple[str, ...] = ()
+    ) -> bool:
+        """«Stop reading this chat» (glasses menu, phone, bot): ONE entry point. The deny rule
+        goes first (nothing more is read from the chat, whatever fails next), then what Helmi
+        learned from it is erased: memory facts in the DB and their lines in the Docs on Drive,
+        its open cards, errands and promises. False: Drive could not be reached, the confirmed
+        facts are kept for a retry (the rule stands)."""
+        await self.rules.set(chat_id, "block", title or chat_id, usernames)
+        await self.forget_group(chat_id)
+        try:
+            for c in await self.queue.active():
+                if c.status == "pending" and any(
+                    getattr(a, "chat_id", None) == chat_id for a in c.actions
+                ):
+                    await self._skip_pending(c.id)
+            await self.close_open_texts(None, erase=True, chat_id=chat_id)
+            return True if self.memory is None else await self.memory.erase_chat(chat_id, title)
+        finally:  # told last: when the glasses hear it, the erasing is done
+            await self._publish("privacy.changed", {"mode": self.rules.mode})
+
+    async def forget_group(self, chat_id: str) -> None:
+        """What Helmi kept of a chat besides facts and errands: its group digests (DB and note),
+        the cached language and the open digest window in memory (F27 «stop reading»)."""
+        await self.db.execute(
+            "DELETE FROM group_digests WHERE user_id=? AND chat_id=?", (self.db.uid, chat_id)
+        )
+        await self.db.execute(
+            "DELETE FROM items WHERE user_id=? AND id=?", (self.db.uid, f"gd-{chat_id}")
+        )
+        await self.db.commit()
+        await self.langs.forget_chat(chat_id)
+        if self.chat_stopped is not None:
+            self.chat_stopped(chat_id)
+
+    async def card_chat(self, card_id: str) -> tuple[str, str] | None:
+        """(chat id, chat title) of the chat a card answers, from its action; None: no such card
+        or no chat in it."""
+        card = await self.queue.get(card_id)
+        for a in card.actions if card else []:
+            if (cid := getattr(a, "chat_id", None)) is not None:
+                return cid, str(getattr(a, "chat_title", "") or cid)
+        return None
+
+    async def _ws_stop_reading(self, conn: Conn, p: ChatStopReadingPayload) -> None:
+        if (got := await self.card_chat(p.card_id)) is None:
+            await conn.error("unknown_card", "unknown card")
+            return
+        if not await self.stop_reading(*got):
+            log.error("stop reading %s: Drive facts kept for a retry", got[0])
 
     async def push_status(self) -> None:
         """Broadcast ``status`` if it changed since the last one sent."""
@@ -361,14 +451,39 @@ class Hub:
         await self._publish("item.upsert", dump(item))
         await self.push_agents()
 
+    def drop_reply_translation(self, card_id: str) -> None:
+        """The draft was replaced (a spoken edit): its translation no longer fits (INV-8)."""
+        if got := self._card_lang.get(card_id):
+            got.pop("reply_translation", None)
+
+    async def group_digest(self, chat_id: str, title: str, line: str, mentions: int) -> None:
+        """F28: one line about a group, to the glasses (the same line is a note in the Inbox)."""
+        await self._publish(
+            "group.digest", {"chat_id": chat_id, "title": title, "line": line, "mentions": mentions}
+        )
+
     async def card_thinking(self, card_id: str, from_: str) -> None:
         await self._publish("card.thinking", {"card_id": card_id, "from": from_})
 
     async def agent_step(self, card_id: str, text: str) -> None:
         await self._publish("agent.step", dump(AgentStep(card_id=card_id, text=text)))
 
+    def card_lang(
+        self, card_id: str, thread_lang: str | None, translation: str = "", reply: str = ""
+    ) -> None:
+        """Remember what ``view`` adds to the card: the language of the thread, and the
+        translations (empty = none: an earlier translation of a redrafted card is dropped)."""
+        got = {"thread_lang": thread_lang or "", "translation": translation}
+        got["reply_translation"] = reply
+        self._card_lang[card_id] = {k: v for k, v in got.items() if v}
+        self._card_lang.move_to_end(card_id)
+        while len(self._card_lang) > CARD_LANG_KEEP:
+            self._card_lang.popitem(last=False)
+
     def view(self, card: Card) -> dict[str, Any]:
-        """Added here: ``has_photo``, ``has_voice``, ``parts``, ``incoming``."""
+        """Added here: ``has_photo``, ``has_voice``, ``parts``, ``incoming``, F33 language."""
+        if card.status == "pending" and (extra := self._card_lang.get(card.id)):
+            card = card.model_copy(update=extra)
         if card.status == "pending" and self.has_photo is not None and self.has_photo(card.id):
             card = card.model_copy(update={"has_photo": True})
         if card.status == "pending" and self.has_voice is not None and self.has_voice(card.id):
@@ -429,29 +544,48 @@ class Hub:
             tm.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
-    async def close_open_texts(self, cutoff: datetime | None, erase: bool = False) -> int:
+    async def _skip_pending(self, card_id: str | None) -> None:
+        """A pending card whose errand or chat is gone leaves the queue (skipped, nothing sent)."""
+        card = await self.queue.get(card_id) if card_id else None
+        if card is None or card.status != "pending":
+            return
+        res = await self.queue.decide(card.id, "skip", card.version, self.now())
+        if res.card is not None and res.outcome == "applied":
+            await self.card_update(res.card)
+            await self._forget_missed(res.card)
+
+    async def close_open_texts(
+        self, cutoff: datetime | None, erase: bool = False, chat_id: str | None = None
+    ) -> int:
         """INV-5: close open errands and promises born before ``cutoff`` (None: all of them).
 
         An errand goes ``done`` (it leaves the tiles, nudges and the wait for an answer; the
         glasses get ``item.upsert``), a promise goes ``dismissed`` with ``due_at`` = now, which
         the 48 h purge counts from. ``erase``: delete the closed rows right away. A promise takes
-        its errand with it. Returns how many items and promises were closed.
+        its errand with it. A card still waiting for a tap on a closed errand is skipped too.
+        ``chat_id``: only the errands and promises of that chat (F27 «stop reading»).
+        Returns how many items and promises were closed.
         """
         now = self.now()
         c = None if cutoff is None else cutoff.astimezone(UTC).isoformat()
         async with self.db.execute(
-            "SELECT id, item_id FROM promises WHERE state IN ('open','overdue') "
-            "AND (? IS NULL OR COALESCE(born_at, due_at) < ?)", (c, c)
+            "SELECT id, item_id FROM promises WHERE user_id=? AND state IN ('open','overdue') "
+            "AND (? IS NULL OR COALESCE(born_at, due_at) < ?) AND (? IS NULL OR chat_id=?)",
+            (self.db.uid, c, c, chat_id, chat_id),
         ) as cur:  # fmt: skip
             promises = [(r["id"], r["item_id"]) for r in await cur.fetchall()]
         async with self.db.execute(
-            "SELECT id FROM items WHERE state!='done' "
-            "AND (? IS NULL OR COALESCE(born_at, updated_at) < ?)", (c, c)
+            "SELECT id FROM items WHERE user_id=? AND state!='done' "
+            "AND (? IS NULL OR COALESCE(born_at, updated_at) < ?) AND (? IS NULL OR id IN "
+            "(SELECT item_id FROM errands WHERE user_id=? AND chat_id=?))",
+            (self.db.uid, c, c, chat_id, self.db.uid, chat_id),
         ) as cur:  # fmt: skip
             item_ids = {r["id"] for r in await cur.fetchall()}
         item_ids |= {i for _, i in promises if i}
         n = 0
         for item_id in sorted(item_ids):
+            if (item := await self.items.get(item_id)) is not None:
+                await self._skip_pending(item.card_id)  # its ``ended`` hook may touch the item
             item = await self.items.get(item_id)
             if item is not None and item.state != "done":
                 n += 1
@@ -462,23 +596,32 @@ class Hub:
                 )
         for pid, _ in promises:
             await self.db.execute(
-                "UPDATE promises SET state='dismissed', due_at=? WHERE id=?", (now.isoformat(), pid)
+                "UPDATE promises SET state='dismissed', due_at=? WHERE user_id=? AND id=?",
+                (now.isoformat(), self.db.uid, pid),
             )
         if erase:
             for item_id in item_ids:
-                await self.db.execute("DELETE FROM errands WHERE item_id=?", (item_id,))
-                await self.db.execute("DELETE FROM items WHERE id=?", (item_id,))
+                await self.db.execute(
+                    "DELETE FROM errands WHERE user_id=? AND item_id=?", (self.db.uid, item_id)
+                )
+                await self.db.execute(
+                    "DELETE FROM items WHERE user_id=? AND id=?", (self.db.uid, item_id)
+                )
             for pid, _ in promises:
-                await self.db.execute("DELETE FROM promises WHERE id=?", (pid,))
+                await self.db.execute(
+                    "DELETE FROM promises WHERE user_id=? AND id=?", (self.db.uid, pid)
+                )
         await self.db.commit()
         return n + len(promises)
 
     async def open_text_count(self) -> int:
         """Open errands plus open promises that have no open errand of their own."""
         async with self.db.execute(
-            "SELECT (SELECT COUNT(*) FROM items WHERE state!='done') + (SELECT COUNT(*) FROM "
-            "promises WHERE state IN ('open','overdue') AND (item_id IS NULL OR item_id NOT IN "
-            "(SELECT id FROM items WHERE state!='done'))) AS n"
+            "SELECT (SELECT COUNT(*) FROM items WHERE user_id=? AND state!='done') + "
+            "(SELECT COUNT(*) "
+            "FROM promises WHERE user_id=? AND state IN ('open','overdue') AND (item_id IS NULL "
+            "OR item_id NOT IN (SELECT id FROM items WHERE user_id=? AND state!='done'))) AS n",
+            (self.db.uid, self.db.uid, self.db.uid),
         ) as cur:  # fmt: skip
             row = await cur.fetchone()
         return int(row["n"]) if row else 0
@@ -637,7 +780,7 @@ class Hub:
             approved = running.model_copy(update={"status": "approved"})
             t0 = time.monotonic()
             try:
-                res = await execute(approved, self.ports, self.receipts, self.now())
+                res = await execute(approved, self.ports, self.receipts, self.now(), self.settings)
             except Exception as e:
                 log.error("card %s executor crashed: %s", cid, type(e).__name__)
                 res = ExecResult(ok=False, error=t(self.settings.ui_lang, "internal"))
@@ -688,100 +831,10 @@ class Hub:
             except Exception as e:
                 log.error("card %s item not updated: %s", cid, type(e).__name__)
 
-    # ── pairing ──────────────────────────────────────────────────────────
-    async def pair_start(self, client: str) -> dict[str, str] | None:
-        """Anyone can call this, so live unpaired codes are capped per client address by evicting
-        that address's oldest (other clients' codes are never touched), and over all clients by
-        ``pair_max_live_codes_total`` (None -> 503)."""
-        await self.db.execute("DELETE FROM pairs WHERE expires_at <= ?", (_ts(self.now()),))
-        await self.db.commit()
-        mine = [r for r in await self._live_pairs() if r["client"] == client]
-        live = sorted(mine, key=lambda r: (r["expires_at"], r["id"]))
-        for r in live[: max(0, len(live) - self.settings.pair_max_live_codes + 1)]:
-            await self.db.execute("DELETE FROM pairs WHERE id=?", (r["id"],))
-        await self.db.commit()
-        if len(await self._live_pairs()) >= self.settings.pair_max_live_codes_total:
-            return None
-        async with self.db.execute("SELECT code FROM pairs WHERE token IS NULL") as cur:
-            taken = {r["code"] for r in await cur.fetchall()}
-        code = f"{secrets.randbelow(10**6):06d}"
-        while code in taken:
-            code = f"{secrets.randbelow(10**6):06d}"
-        pid = str(ULID())
-        exp = self.now() + timedelta(minutes=self.settings.pair_code_ttl_minutes)
-        await self.db.execute(
-            "INSERT INTO pairs (id, code, expires_at, client) VALUES (?,?,?,?)",
-            (pid, code, _ts(exp), client),
-        )
-        await self.db.commit()
-        return {"pair_id": pid, "code": code}
-
-    async def _live_pairs(self) -> list[aiosqlite.Row]:
-        async with self.db.execute("SELECT * FROM pairs WHERE token IS NULL") as cur:
-            rows = await cur.fetchall()
-        now = self.now()
-        return [r for r in rows if datetime.fromisoformat(r["expires_at"]) > now]
-
-    async def pair_confirm(self, code: str) -> bool:
-        """Wrong guesses count against every live code; a code dies after ``pair_max_fails``."""
-        live = await self._live_pairs()
-        hit = next(
-            (
-                r
-                for r in live
-                if r["fails"] < self.settings.pair_max_fails
-                and hmac.compare_digest(r["code"], code)
-            ),
-            None,
-        )
-        if hit is None:
-            for r in live:
-                await self.db.execute("UPDATE pairs SET fails=fails+1 WHERE id=?", (r["id"],))
-            await self.db.commit()
-            return False
-        token = secrets.token_urlsafe(32)
-        await self.db.execute("UPDATE pairs SET token=? WHERE id=?", (token, hit["id"]))
-        await self.db.execute(
-            "INSERT INTO tokens (token, created_at) VALUES (?,?)", (token, _ts(self.now()))
-        )
-        await self.db.commit()
-        return True
-
-    async def pair_status(self, pair_id: str) -> dict[str, str] | None:
-        async with self.db.execute("SELECT * FROM pairs WHERE id=?", (pair_id,)) as cur:
-            row = await cur.fetchone()
-        if row is None:
-            return None
-        spent = row["fails"] >= self.settings.pair_max_fails
-        if datetime.fromisoformat(row["expires_at"]) <= self.now() or spent:
-            return None
-        if row["token"] is None:
-            return {"status": "waiting"}
-        if row["token"] == _ISSUED:  # the token was already handed out
-            return None
-        # one-time: erase it here (it stays in `tokens`); '' keeps the row from reading as waiting
-        await self.db.execute("UPDATE pairs SET token=? WHERE id=?", (_ISSUED, pair_id))
-        await self.db.commit()
-        return {"status": "paired", "token": row["token"]}
-
-    async def token_ok(self, token: str | None) -> bool:
-        if self.settings.mode != "live":
-            return True
-        if not token:
-            return False
-        async with self.db.execute("SELECT token FROM tokens WHERE token=?", (token,)) as cur:
-            row = await cur.fetchone()
-        return row is not None and hmac.compare_digest(row["token"], token)
-
     # ── WebSocket ────────────────────────────────────────────────────────
     async def serve_ws(self, ws: WebSocket) -> None:
-        await ws.accept()
-        token = ws.query_params.get("token") or _bearer(ws.headers.get("authorization"))
+        """An accepted socket whose token belongs to THIS user (``Users.hub_for_token``)."""
         conn = Conn(ws)
-        if not await self.token_ok(token):
-            await conn.error("unauthorized", "unauthorized")
-            await ws.close(code=4401)
-            return
         async with self._lock:
             st = await self.status()
             self._last_status = dump(st)
@@ -827,6 +880,8 @@ class Hub:
             await self._ws_decide(conn, p)
         elif isinstance(p, CardLookPayload):
             await self._ws_look(conn, p)
+        elif isinstance(p, ChatStopReadingPayload):
+            await self._ws_stop_reading(conn, p)
         elif isinstance(p, ItemActPayload):
             await self._ws_item_act(conn, p)
         elif isinstance(p, ItemDismissPayload):
@@ -1041,17 +1096,27 @@ class Cors204(CORSMiddleware):
 
 
 # ── REST ─────────────────────────────────────────────────────────────────────
-def get_hub(request: Request) -> Hub:
-    return request.app.state.hub
+async def get_hub(request: Request) -> Hub:
+    """The hub of the user the token belongs to (F25); no token / unknown token: 401."""
+    token = request.query_params.get("token") or _bearer(request.headers.get("authorization"))
+    hub = await request.app.state.users.hub_for_token(token)
+    if hub is None:
+        raise _Unauthorized
+    return hub
 
 
 HubDep = Annotated[Hub, Depends(get_hub)]
 
 
-async def require_auth(request: Request, hub: HubDep) -> None:
-    token = request.query_params.get("token") or _bearer(request.headers.get("authorization"))
-    if not await hub.token_ok(token):
-        raise _Unauthorized
+def get_users(request: Request) -> Users:
+    return request.app.state.users
+
+
+UsersDep = Annotated[Users, Depends(get_users)]
+
+
+async def require_auth(hub: HubDep) -> None:  # resolving the hub is the check
+    del hub
 
 
 class _Unauthorized(Exception):
@@ -1134,21 +1199,22 @@ def build_router() -> tuple[APIRouter, APIRouter]:
 
     # open through the tunnel too: a real phone pairs over HTTPS; confirm stays laptop-only
     @public.post("/api/pair/start")
-    async def pair_start(hub: HubDep, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
-        st = await hub.pair_start(request.client.host if request.client else "")
+    async def pair_start(users: UsersDep, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
+        st = await users.pair_start(request.client.host if request.client else "")
         return _err(503, "internal", "too many pairings") if st is None else JSONResponse(st)
 
     @public.post("/api/pair/confirm", dependencies=[Depends(require_local)])
     async def pair_confirm(  # pyright: ignore[reportUnusedFunction]
-        body: PairConfirmRequest, hub: HubDep
+        body: PairConfirmRequest, users: UsersDep
     ) -> Response:
-        if not await hub.pair_confirm(body.code):
+        # the local page belongs to the owner; a user's own phone page confirms for itself
+        if not await users.pair_confirm(OWNER_ID, body.code):
             return _err(404, "bad_request", "wrong or expired code")
         return Response(status_code=204)
 
     @public.get("/api/pair/{pair_id}")
-    async def pair_poll(pair_id: str, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
-        st = await hub.pair_status(pair_id)
+    async def pair_poll(pair_id: str, users: UsersDep) -> Response:  # pyright: ignore[reportUnusedFunction]
+        st = await users.pair_status(pair_id)
         return _err(404, "bad_request", "unknown pair") if st is None else JSONResponse(st)
 
     @private.get("/api/status")
@@ -1255,4 +1321,13 @@ def register(app: FastAPI) -> None:
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket) -> None:  # pyright: ignore[reportUnusedFunction]
-        await app.state.hub.serve_ws(websocket)
+        await websocket.accept()
+        token = websocket.query_params.get("token") or _bearer(
+            websocket.headers.get("authorization")
+        )
+        hub = await app.state.users.hub_for_token(token)
+        if hub is None:  # INV-10d: not paired, not a single event
+            await Conn(websocket).error("unauthorized", "unauthorized")
+            await websocket.close(code=4401)
+            return
+        await hub.serve_ws(websocket)

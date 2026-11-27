@@ -80,6 +80,12 @@ class IncomingMessage:
     download_voice: Callable[[], Awaitable[bytes]]  # into memory, never to disk
     voice_bytes: int = 0  # size announced by Telegram, checked before downloading
     photo: bool = False  # `text` is then the caption; bytes only via TgClient.download_photo
+    # F28, a group message. ``sender_id`` comes with the update; the two callables ask Telegram
+    # and are called only after the privacy cutoff (INV-6): the number of members of the group
+    # (None: unknown) and the sender of the message this one replies to (None: no reply).
+    sender_id: str = ""
+    member_count: Callable[[], Awaitable[int | None]] | None = None
+    reply_sender_id: Callable[[], Awaitable[str | None]] | None = None
 
 
 @dataclass(frozen=True)
@@ -100,6 +106,25 @@ class Dialog:
     usernames: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class Folder:
+    """A Telegram folder (dialog filter): names and ids only. A chat is in it when its marked id
+    is listed in ``chat_ids``, or its kind is in ``kinds`` (a category folder: "Groups", "Contacts")
+    and it is not in ``excluded``."""
+
+    id: int
+    title: str
+    chat_ids: frozenset[str] = frozenset()
+    kinds: frozenset[ChatKind] = frozenset()
+    excluded: frozenset[str] = frozenset()
+
+    def has(self, chat: ChatInfo) -> bool:
+        ids = {str(chat.marked_id), str(chat.id)}
+        if ids & self.excluded:
+            return False
+        return bool(ids & self.chat_ids) or chat.kind in self.kinds
+
+
 class QrSession(Protocol):
     @property
     def url(self) -> str: ...
@@ -118,6 +143,10 @@ class TgClient(Protocol):
     async def is_authorized(self) -> bool: ...
     async def my_id(self) -> int:
         """Telegram user id of the signed-in account (the owner of this Helmi)."""
+        ...
+
+    async def my_profile(self) -> tuple[str | None, tuple[str, ...]]:
+        """The account's username (no @) and the names people call the user by (F28)."""
         ...
 
     async def qr_login(self) -> QrSession: ...
@@ -158,6 +187,10 @@ class TgClient(Protocol):
 
     async def list_dialogs(self, query: str, limit: int) -> list[Dialog]:
         """At most ``limit`` dialogs (newest first) whose title contains ``query`` (empty: all)."""
+        ...
+
+    async def folders(self) -> list[Folder]:
+        """The user's Telegram folders (F27); the archive and the default "all chats" are not."""
         ...
 
     async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int: ...
@@ -263,6 +296,11 @@ class TelethonClient:
         me: Any = await self._c.get_me()
         return int(me.id)
 
+    async def my_profile(self) -> tuple[str | None, tuple[str, ...]]:
+        me: Any = await self._c.get_me()
+        names = tuple(n for n in (me.first_name, me.last_name) if n)
+        return me.username or None, names
+
     async def qr_login(self) -> QrSession:
         return _Qr(await self._c.qr_login(), lambda: lock_session(self._path))
 
@@ -310,6 +348,20 @@ class TelethonClient:
             sender = await event.get_sender()
             msg = event.message
             peer = utils.get_peer_id(chat)
+
+            async def members() -> int | None:
+                n = getattr(chat, "participants_count", None)
+                if n is None and getattr(chat, "megagroup", False):  # an update carries no count
+                    full: Any = await self._c(functions.channels.GetFullChannelRequest(chat))
+                    n = getattr(full.full_chat, "participants_count", None)
+                return int(n) if n is not None else None
+
+            async def reply_sender() -> str | None:
+                if not msg.is_reply:
+                    return None
+                r = await msg.get_reply_message()
+                return str(r.sender_id) if r is not None and r.sender_id is not None else None
+
             await handler(
                 IncomingMessage(
                     chat=chat_info_of(chat),
@@ -323,6 +375,9 @@ class TelethonClient:
                     service=msg.action is not None,
                     is_archived=lambda: self.is_archived(str(peer)),
                     download_voice=lambda: msg.download_media(file=bytes),
+                    sender_id=str(event.sender_id or ""),
+                    member_count=members,
+                    reply_sender_id=reply_sender,
                 )
             )
 
@@ -368,6 +423,26 @@ class TelethonClient:
             if want in (d.name or "").lower():
                 i = chat_info_of(d.entity)
                 out.append(Dialog(str(i.marked_id), d.name, i.kind, i.usernames))
+        return out
+
+    async def folders(self) -> list[Folder]:
+        got = await self._c(functions.messages.GetDialogFiltersRequest())
+        out: list[Folder] = []
+        for f in getattr(got, "filters", got):
+            if not isinstance(f, types.DialogFilter | types.DialogFilterChatlist):
+                continue  # DialogFilterDefault: "all chats"
+            title = getattr(f.title, "text", f.title)
+            ids = frozenset(str(utils.get_peer_id(p)) for p in [*f.pinned_peers, *f.include_peers])
+            kinds: set[ChatKind] = set()
+            # ponytail: Telegram's contacts / non-contacts both count as "private"
+            if getattr(f, "contacts", None) or getattr(f, "non_contacts", None):
+                kinds.add("private")
+            if getattr(f, "groups", None):
+                kinds.add("group")
+            excl = frozenset(
+                str(utils.get_peer_id(p)) for p in getattr(f, "exclude_peers", None) or []
+            )
+            out.append(Folder(f.id, str(title), ids, frozenset(kinds), excl))
         return out
 
     async def send_text(self, chat_id: str, text: str, reply_to: int | None) -> int:

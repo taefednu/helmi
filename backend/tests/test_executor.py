@@ -7,6 +7,7 @@ import pytest
 from nod.adapters.fake import FakeCalendar, FakeTelegram
 from nod.executor import Ports, execute
 from nod.schemas import Card, CardStatus
+from nod.settings import Settings
 
 SECRET = "SECRET-BODY-42"
 REPLY: dict[str, Any] = {
@@ -141,3 +142,18 @@ async def test_event_key_is_stable_per_card_and_action_index() -> None:
     await execute(card, p)
     await execute(card, p)  # a retry of the same card
     assert cal.event_keys[0] == cal.event_keys[1] == f"{card.id}:1"  # type: ignore[attr-defined]
+
+
+async def test_summary_language_and_time_zone_come_from_the_given_settings() -> None:
+    """A second user reads English while the global setting is Russian, and the other way round."""
+
+    def cfg(lang: str, tz: str) -> Settings:
+        return Settings(_env_file=None, ui_lang=lang, timezone=tz)  # type: ignore[call-arg]  # pyright: ignore
+
+    for lang, word in (("en", "Sent to"), ("ru", "Отправлено")):
+        p, _, _ = ports()
+        r = await execute(make([REPLY]), p, settings=cfg(lang, "UTC"))
+        assert r.ok and r.summary[0].startswith(word)
+    p, _, _ = ports()
+    r = await execute(make([EVENT]), p, settings=cfg("en", "UTC"))
+    assert r.summary[0] == "Event: Thu 10:00"  # UTC, not the global Tashkent

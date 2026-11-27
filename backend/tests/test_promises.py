@@ -15,7 +15,7 @@ from nod.adapters.fake import FakeCalendar, FakeTelegram
 from nod.adapters.tg_client import IncomingMessage
 from nod.agent.runtime import AgentError
 from nod.chat_policy import ChatInfo
-from nod.db import open_db
+from nod.db import OWNER_ID, UserDb, open_db
 from nod.executor import Ports
 from nod.gateway import Hub
 from nod.live import LiveIngest
@@ -141,8 +141,8 @@ class Env:
     async def open(self) -> "Env":
         self.db = await open_db(":memory:")
         self.hub = Hub(
-            self.db,
-            Queue(self.db, 120),
+            UserDb(self.db, OWNER_ID),
+            Queue(UserDb(self.db, OWNER_ID), 120),
             Ports(FakeTelegram(), FakeCalendar()),
             self.settings,
             lambda: T0,

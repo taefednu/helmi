@@ -11,6 +11,7 @@ import math
 import re
 import time
 import wave
+from collections.abc import Collection
 from typing import Protocol
 
 import httpx
@@ -37,20 +38,33 @@ def pcm_rms(pcm: bytes) -> float:
     return math.sqrt(sum(x * x for x in a) / len(a)) if a else 0.0
 
 
-_LETTERS = re.compile("[a-zA-Z\u0430-\u044f\u0451\u0410-\u042f\u0401]")
+_ALPHABETS = {
+    "ru": re.compile("[\u0400-\u04ff]"),
+    "en": re.compile("[a-zA-Z]"),
+    "uz": re.compile("[a-zA-Z]"),
+}
 
 
-def is_speech(text: str, hint: str) -> bool:
-    """False for an empty or letterless transcript and, on a ru/en hint, for one with no Latin or
-    Cyrillic letter (STT on silence invents Japanese or Chinese). Other hints: any letter passes."""
+def is_speech(text: str, hint: str, langs: Collection[str] = ()) -> bool:
+    """F33: a transcript counts when it holds a digit (a bare "200" is an answer) or a letter of
+    the alphabet of any of ``langs`` (reader_langs + ui_lang; empty: ru+en on a ru/en hint).
+    STT on silence invents Japanese or Chinese: with only ru/en/uz expected, that is dropped.
+    An expected language with no alphabet entry here (e.g. ja) lets any letter through."""
+    if any(c.isdigit() for c in text):
+        return True
     if not any(c.isalpha() for c in text):
         return False
-    return hint.lower() not in ("ru", "en") or _LETTERS.search(text) is not None
+    h = hint.lower()
+    codes = {c.lower() for c in langs} or ({"ru", "en"} if h in ("ru", "en") else {h})
+    if any(c not in _ALPHABETS for c in codes):
+        return True
+    return any(_ALPHABETS[c].search(text) for c in codes)
 
 
 class Stt(Protocol):
-    async def transcribe(self, audio: bytes, filename: str) -> str:
-        """Return the transcript. ``filename`` extension tells the format (.wav, .ogg, .oga)."""
+    async def transcribe(self, audio: bytes, filename: str, langs: Collection[str] = ()) -> str:
+        """Return the transcript. ``filename`` extension tells the format (.wav, .ogg, .oga).
+        ``langs``: F33 reader_langs + ui_lang, the languages a transcript may be in."""
         ...
 
 
@@ -82,7 +96,7 @@ class _HttpStt:
         self._base, self._key, self._model = base, api_key, model
         self._language, self._timeout, self._transport = language, timeout, transport
 
-    async def transcribe(self, audio: bytes, filename: str) -> str:
+    async def transcribe(self, audio: bytes, filename: str, langs: Collection[str] = ()) -> str:
         started = time.monotonic()
         data = {"model": self._model, "response_format": "json"}
         if self._language:
@@ -113,7 +127,7 @@ class _HttpStt:
             text = str(r.json()["text"]).strip()
         except (ValueError, KeyError, TypeError):
             raise SttError(f"{self.name}: bad response") from None
-        if not is_speech(text, self._language):
+        if not is_speech(text, self._language, langs):
             raise NoSpeech(f"{self.name}: no speech in transcript")
         return text
 

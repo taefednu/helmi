@@ -1,6 +1,6 @@
 """Phone JSON API (F16, phone-ux P5): chat exclusions and pause. Names and ids only, never texts."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Literal
 
 import httpx
@@ -10,6 +10,7 @@ from starlette.datastructures import UploadFile
 
 from nod.adapters.ports import PortNotConnected
 from nod.adapters.tg_client import Dialog
+from nod.agent.factory import Persona
 from nod.agent.runtime import AgentError
 from nod.agent.spec import (
     CUSTOM_ICONS,
@@ -22,11 +23,22 @@ from nod.agent.spec import (
 )
 from nod.agents import AgentDetail
 from nod.chat_policy import _norm  # pyright: ignore[reportPrivateUsage]
-from nod.chat_rules import Rule, keys_of
+from nod.chat_rules import Effect, Mode, PrivacyRule, Rule, keys_of
+from nod.factory_api import build_factory_router
+from nod.first_minute import build_first_minute_router
 from nod.gateway import Hub
-from nod.phone import require_phone
+from nod.handoff import Chain
+from nod.phone import public_base, require_phone
 from nod.phone_text import TEXT
-from nod.schemas import AgentTile, ItemState
+from nod.recipes import (
+    ImportBody,
+    ShareOut,
+    import_into,
+    link_of,
+    payload_of,
+    recipes_of,
+)
+from nod.schemas import AgentTile, ItemState, PairConfirmRequest
 
 
 class ChatRow(BaseModel):
@@ -46,9 +58,63 @@ class LangBody(BaseModel):
     lang: Literal["en", "ru"]
 
 
+ReaderLang = Literal["ru", "en", "uz"]
+READER_LANGS = ("ru", "en", "uz")
+
+
+class ReaderLangsBody(BaseModel):
+    langs: list[ReaderLang]  # what the user reads without translation (F33); ui_lang always counts
+
+
+class ReaderLangsOut(BaseModel):
+    langs: list[str]  # the effective list now
+    all: list[str]  # what the page offers
+    names: dict[str, str]  # each language in its own tongue
+    auto: bool  # True until the user picks by hand: then it follows what they write in
+
+
 class RuleBody(BaseModel):
     rule: Rule
     title: str = ""
+
+
+class PrivacyRuleBody(BaseModel):
+    """One rule as the phone sees it: a folder by its Telegram id, a chat by id (or @username)."""
+
+    kind: Literal["folder", "chat"]
+    tg_id: int | None = None
+    chat_id: str | None = None
+    effect: Effect
+    title: str = ""
+
+    def to_rule(self) -> PrivacyRule:
+        ref = self.chat_id if self.kind == "chat" and self.chat_id else self.tg_id
+        if ref is None or ref == "":
+            raise HTTPException(422, "rule_needs_tg_id")
+        return PrivacyRule(self.kind, str(ref), self.effect, self.title or str(ref))
+
+
+class PrivacyBody(BaseModel):
+    mode: Mode
+    rules: list[PrivacyRuleBody] = Field(default_factory=lambda: [])
+
+
+class FolderRow(BaseModel):
+    id: int
+    title: str
+    chats: int
+
+
+class SeenChat(BaseModel):
+    chat_id: str
+    title: str
+    count: int
+    readable: bool
+
+
+class Seen(BaseModel):
+    chats: list[SeenChat]
+    open_texts: int
 
 
 class OpenTexts(BaseModel):
@@ -81,6 +147,7 @@ class AgentPatch(BaseModel):
         default=None, min_length=1
     )
     when_to_call: str | None = Field(default=None, max_length=120)
+    persona: Persona | None = None  # F30/F31b: "Другой" on the agent page
 
 
 def _rule_of(d: Dialog, rules: dict[str, Rule]) -> Rule | None:
@@ -108,12 +175,15 @@ def build_phone_api_router() -> APIRouter:
     r = APIRouter(prefix="/m/api", dependencies=[Depends(require_phone)])
 
     def hub_of(request: Request) -> Hub:
-        return request.app.state.hub
+        return request.state.hub
+
+    r.include_router(build_factory_router(hub_of))  # F30 before /agents/{agent_id}: no shadowing
+    r.include_router(build_first_minute_router(hub_of))  # F29-2
 
     @r.get("/chats")
     async def chats(request: Request, q: Annotated[str, Query()] = "") -> list[ChatRow]:
         hub = hub_of(request)
-        link = request.app.state.tg_link
+        link = request.state.hub.link
         if link.client is None or not link.connected:
             raise HTTPException(503, "telegram_off")
         rules = await hub.rules.all()
@@ -126,7 +196,7 @@ def build_phone_api_router() -> APIRouter:
 
     async def usernames_of(request: Request, chat_id: str) -> tuple[str, ...]:
         """The dialog's usernames (a rule may be stored under one); none when Telegram is off."""
-        link = request.app.state.tg_link
+        link = request.state.hub.link
         if link.client is None or not link.connected:
             return ()
         hub = hub_of(request)
@@ -135,9 +205,27 @@ def build_phone_api_router() -> APIRouter:
                 return d.usernames
         return ()
 
+    @r.post("/pair/confirm", status_code=204)
+    async def pair_confirm(body: PairConfirmRequest, request: Request) -> None:
+        """The glasses showing this code become THIS user's (INV-10), not the owner's."""
+        if not await request.app.state.users.pair_confirm(hub_of(request).user_id, body.code):
+            raise HTTPException(404, "bad_request")
+
     @r.put("/lang", status_code=204)
     async def set_lang(body: LangBody, request: Request) -> None:
         await hub_of(request).set_lang(body.lang)
+
+    @r.get("/reader_langs")
+    async def get_reader_langs(request: Request) -> ReaderLangsOut:
+        hub = hub_of(request)
+        got = sorted(await hub.langs.reader_langs(hub.now()))
+        auto = await hub.langs.chosen() is None
+        names = {c: TEXT[hub.settings.ui_lang]["lang_" + c] for c in READER_LANGS}
+        return ReaderLangsOut(langs=got, all=list(READER_LANGS), names=names, auto=auto)
+
+    @r.api_route("/reader_langs", methods=["POST", "PUT"], status_code=204)
+    async def set_reader_langs(body: ReaderLangsBody, request: Request) -> None:
+        await hub_of(request).langs.set_chosen(body.langs)
 
     @r.put("/chats/{chat_id}/rule", status_code=204)
     async def set_rule(chat_id: str, body: RuleBody, request: Request) -> None:
@@ -148,6 +236,61 @@ def build_phone_api_router() -> APIRouter:
     @r.delete("/chats/{chat_id}/rule", status_code=204)
     async def clear_rule(chat_id: str, request: Request) -> None:
         await hub_of(request).rules.clear(chat_id, await usernames_of(request, chat_id))
+
+    def _privacy(hub: Hub) -> PrivacyBody:
+        return PrivacyBody(
+            mode=hub.rules.mode,
+            rules=[
+                PrivacyRuleBody(
+                    kind=x.kind,
+                    tg_id=int(x.ref) if x.ref.lstrip("-").isdigit() else None,
+                    chat_id=x.ref if x.kind == "chat" else None,
+                    effect=x.effect,
+                    title=x.title,
+                )
+                for x in hub.rules.rules
+            ],
+        )
+
+    @r.get("/privacy")
+    async def get_privacy(request: Request) -> PrivacyBody:
+        return _privacy(hub_of(request))
+
+    @r.post("/privacy", status_code=204)
+    async def set_privacy(body: PrivacyBody, request: Request) -> None:
+        """F27-1: the whole choice; the next incoming message is judged by it."""
+        await hub_of(request).set_privacy(body.mode, [x.to_rule() for x in body.rules])
+
+    @r.get("/privacy/folders")
+    async def privacy_folders(request: Request) -> list[FolderRow]:
+        """The user's Telegram folders; Telegram not connected: none (the page says so)."""
+        link = hub_of(request).link
+        if link.client is None or not link.connected:
+            return []
+        return [FolderRow(id=f.id, title=f.title, chats=len(f.chat_ids))
+                for f in await link.client.folders()]  # fmt: skip
+
+    @r.get("/privacy/seen")
+    async def privacy_seen(request: Request, day: date | None = None) -> Seen:
+        """F27-4: what was read on the day, numbers only; what is switched off reads 0."""
+        hub = hub_of(request)
+        rows = await hub.rules.seen((day or hub.now().date()).isoformat())
+        return Seen(
+            chats=[SeenChat(chat_id=c, title=t, count=n, readable=ok) for c, t, n, ok in rows],
+            open_texts=await hub.open_text_count(),
+        )
+
+    @r.post("/chats/{chat_id}/stop-reading", status_code=204)
+    async def stop_reading(chat_id: str, request: Request) -> None:
+        """F27-5: deny rule, facts of the chat erased (DB and Drive), its open cards closed."""
+        hub = hub_of(request)
+        title = chat_id
+        if hub.link.client is not None and hub.link.connected:
+            for d in await hub.link.client.list_dialogs("", hub.settings.phone_dialogs_max):
+                if d.chat_id == chat_id:
+                    title = d.title
+        if not await hub.stop_reading(chat_id, title, await usernames_of(request, chat_id)):
+            raise HTTPException(502, "drive_error")
 
     @r.get("/open-texts")
     async def get_open_texts(request: Request) -> OpenTexts:
@@ -174,7 +317,7 @@ def build_phone_api_router() -> APIRouter:
     async def confirm_fact(fact_id: str, request: Request) -> None:
         """F13-4 ✓: the fact is appended to its Doc on Drive (the user's own tap, not an agent)."""
         try:
-            found = await request.app.state.memory.confirm_fact(fact_id)
+            found = await request.state.hub.memory.confirm_fact(fact_id)
         except PortNotConnected:
             raise HTTPException(409, "google_off") from None
         except httpx.HTTPError:
@@ -184,8 +327,16 @@ def build_phone_api_router() -> APIRouter:
 
     @r.post("/facts/{fact_id}/reject", status_code=204)
     async def reject_fact(fact_id: str, request: Request) -> None:
-        if not await request.app.state.memory.reject_fact(fact_id):
+        if not await request.state.hub.memory.reject_fact(fact_id):
             raise HTTPException(404, "no_such_fact")
+
+    @r.get("/chains/{chain_id}")
+    async def get_chain(chain_id: str, request: Request) -> Chain:
+        """F23 «Цепочка дела»: steps with the agent, what it did and the receipt; no texts."""
+        got = await hub_of(request).handoffs.chain(chain_id)
+        if got is None:
+            raise HTTPException(404, "unknown_chain")
+        return got
 
     @r.get("/agents")
     async def agents(request: Request) -> list[AgentTile]:
@@ -237,7 +388,7 @@ def build_phone_api_router() -> APIRouter:
             await hub.set_agent("paused" if upd.pop("paused") else "live")
         if await hub.book.patch(agent_id, upd, hub.now()) is None:
             raise HTTPException(404, "no_such_agent")
-        if upd.keys() & {"display_mode", "paused", "scope", "triggers"}:
+        if upd.keys() & {"display_mode", "paused", "scope", "triggers", "persona"}:
             await hub.push_agents()
         return await detail(hub, agent_id)
 
@@ -265,6 +416,28 @@ def build_phone_api_router() -> APIRouter:
         await hub.book.delete(agent_id)
         await hub.push_agents()
 
+    @r.post("/agents/{agent_id}/share")
+    async def share_agent(agent_id: str, request: Request) -> ShareOut:
+        """F24: the recipe of one of the user's own agents (settings only) and its link."""
+        d = await detail(hub_of(request), agent_id)
+        if d.kind == "base":
+            raise HTTPException(409, "base_agent")
+        users = request.app.state.users
+        code = await recipes_of(users).save(hub_of(request).user_id, agent_id, payload_of(d))
+        return ShareOut(
+            code=code, link=link_of(users, public_base(request.app.state.settings), code)
+        )
+
+    @r.post("/recipes/{code}/import", status_code=201)
+    async def import_recipe(code: str, body: ImportBody, request: Request) -> AgentDetail:
+        rec = recipes_of(request.app.state.users)
+        p = await rec.get(code)
+        if p is None:
+            raise HTTPException(404, "no_such_recipe")
+        made = await import_into(hub_of(request), p, body.scope)
+        await rec.imported(code)
+        return made
+
     def files_error(request: Request, status: int, key: str) -> HTTPException:
         """A human phrase in the page's language: the page shows it as it is."""
         s = hub_of(request).settings
@@ -273,7 +446,7 @@ def build_phone_api_router() -> APIRouter:
     @r.get("/files")
     async def list_files(request: Request) -> list[FileRow]:
         try:
-            rows = await request.app.state.memory.list_files()
+            rows = await request.state.hub.memory.list_files()
         except PortNotConnected:
             raise files_error(request, 409, "files_off") from None
         except httpx.HTTPError:
@@ -307,7 +480,7 @@ def build_phone_api_router() -> APIRouter:
         try:
             for filename, mime, data in parts:
                 name = (filename or "").replace("\\", "/").rsplit("/", 1)[-1][:200] or "file"
-                fid, link = await request.app.state.memory.add_file(
+                fid, link = await request.state.hub.memory.add_file(
                     name, mime or "application/octet-stream", data
                 )
                 done.append(FileRow(id=fid, name=name, link=link))

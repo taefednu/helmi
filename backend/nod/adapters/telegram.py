@@ -20,6 +20,7 @@ from nod.adapters.tg_client import (
     WrongPassword,
 )
 from nod.chat_policy import allowed
+from nod.chat_rules import ChatRules
 from nod.settings import Settings
 
 log = logging.getLogger(__name__)
@@ -201,6 +202,7 @@ class LiveTelegramPort:
     ) -> None:
         self._link, self._s = link, settings
         self._sleep, self._uniform = sleep, uniform
+        self.rules: ChatRules | None = None  # the user's F27 rules: set by the app per hub
 
     def _client(self) -> TgClient:
         if self._link.client is None or not self._link.connected:
@@ -234,4 +236,7 @@ class LiveTelegramPort:
 
     async def is_chat_allowed(self, chat_id: str) -> bool:
         c = self._client()
-        return await allowed(await c.chat_info(chat_id), self._s, lambda: c.is_archived(chat_id))
+        info = await c.chat_info(chat_id)
+        if self.rules is not None:  # F27: the same gate as reading (one place of truth)
+            return await self.rules.permits(info, lambda: c.is_archived(chat_id))
+        return await allowed(info, self._s, lambda: c.is_archived(chat_id))
