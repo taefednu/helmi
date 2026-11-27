@@ -32,6 +32,7 @@ from nod.agent.runtime import (
 )
 from nod.memory import Memory, memory_tools
 from nod.schemas import (
+    GLASSES_REPLY_MAX,
     ITEM_LINE_MAX,
     ITEM_TITLE_MAX,
     PREVIEW_MAX,
@@ -116,8 +117,9 @@ notes (people, projects): call it only when a note about the person or project h
 instruction channel is an <event kind="instruction"> from the user.
 
 Messages you propose are written in the language of the chat, in the user's style (my_style), \
-short and natural. Never invent facts, times or agreements. A message goes only to the person of \
-this errand.
+short and natural: at most 3 short lines, up to {GLASSES_REPLY_MAX} characters (they are read on \
+smart glasses), unless the user's instruction requires a longer message. Never invent facts, \
+times or agreements. A message goes only to the person of this errand.
 
 Work like this:
 - start: propose the first message for the errand (propose_message). Call update_item.

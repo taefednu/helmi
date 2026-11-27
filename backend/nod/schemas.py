@@ -51,6 +51,9 @@ Action = Annotated[
 
 
 # ── entities ─────────────────────────────────────────────────────────────────
+GLASSES_REPLY_MAX = (
+    100  # 3 lines of the glasses column (34 each): a longer reply is flagged ``long``
+)
 PREVIEW_MAX = 4096  # Telegram limit; a longer reply is rejected, never cut (spec-v2 §0.3)
 
 
@@ -89,6 +92,7 @@ class Card(_Model):
     translation: str | None = None  # the incoming text in ui_lang; only when need_translation
     reply_translation: str | None = None  # the draft in ui_lang, shown, never sent (INV-8)
     thread_lang: str | None = None  # language code of the chat, when known
+    long: bool | None = None  # true (WS and REST only): the reply is over 3 glasses lines
 
     @field_validator("preview")
     @classmethod

@@ -43,6 +43,7 @@ from nod.phone_text import TEXT
 from nod.phrases import t
 from nod.queue import DecideResult, Queue
 from nod.schemas import (
+    GLASSES_REPLY_MAX,
     AgentCreatePayload,
     AgentRollbackPayload,
     AgentSetPayload,
@@ -65,6 +66,7 @@ from nod.schemas import (
     TgSendLink,
     TgSendMessage,
     client_event_adapter,
+    utf16_len,
 )
 from nod.settings import Settings
 from nod.spend import Spend
@@ -485,6 +487,12 @@ class Hub:
         """Added here: ``has_photo``, ``has_voice``, ``parts``, ``incoming``, F33 language."""
         if card.status == "pending" and (extra := self._card_lang.get(card.id)):
             card = card.model_copy(update=extra)
+        if (
+            card.status == "pending"
+            and card.source != "catch_up"
+            and (utf16_len(card.preview) > GLASSES_REPLY_MAX)
+        ):
+            card = card.model_copy(update={"long": True})
         if card.status == "pending" and self.has_photo is not None and self.has_photo(card.id):
             card = card.model_copy(update={"has_photo": True})
         if card.status == "pending" and self.has_voice is not None and self.has_voice(card.id):

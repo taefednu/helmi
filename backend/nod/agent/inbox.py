@@ -24,7 +24,7 @@ from nod.agent.runtime import (
 )
 from nod.agents import AgentBrief
 from nod.memory import Memory, memory_tools
-from nod.schemas import PREVIEW_MAX, TgSendMessage, utf16_len
+from nod.schemas import GLASSES_REPLY_MAX, PREVIEW_MAX, TgSendMessage, utf16_len
 from nod.settings import Settings
 
 READ_CHAT_MAX = 30  # agent.md: read_chat(limit<=30)
@@ -100,8 +100,11 @@ name every key point (place, time, what to take or buy). Never retell only part 
 partial recap reads as a mistake.
 - Do not invent facts, links, times or agreements. If data is missing, propose a short clarifying \
 reply.
-- The reply text is shown to the user exactly as it will be sent and is never cut. Make it as \
-long as the conversation needs, no longer (propose_reply accepts at most {PREVIEW_MAX} characters).
+- The reply text is shown to the user exactly as it will be sent and is never cut. The user reads \
+it on smart glasses with room for 3 short lines: write at most 3 short lines, up to \
+{GLASSES_REPLY_MAX} characters, unless the user's instruction (the standing orders) clearly \
+requires a longer reply, such as a price list or the recap of many points. Then make it as long as \
+that needs, no longer (propose_reply accepts at most {PREVIEW_MAX} characters).
 - gist and proposal are for a small screen and are written in the interface language named at \
 the end of this prompt, short. gist says what the incoming message is about; proposal is a \
 verb phrase (for example "Reply: yes"). Describe emoji in words in gist. \
