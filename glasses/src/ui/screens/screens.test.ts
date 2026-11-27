@@ -152,7 +152,11 @@ function check(p: PageSpec, label: string) {
     expect(c.name.length).toBeLessThanOrEqual(16)
     expect(c.content, `${label} ${c.name}`).not.toMatch(banned)
     expect(len(c.content), `${label} ${c.name} budget`).toBeLessThanOrEqual(
-      full ? Infinity : (LIMITS[c.name] ?? 0),
+      full
+        ? Infinity
+        : c.name === 'hdr' && !label.startsWith('card')
+          ? BUDGET.header
+          : (LIMITS[c.name] ?? 0),
     )
   }
   for (const [i, a] of cs.entries())

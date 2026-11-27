@@ -43,6 +43,9 @@ const rookie = (): ImageSpec => heroImage('rookie')
 const list = (labels: string[], at: number): string =>
   join(...labels.map((l, k) => copy.newAgent.pick(k === at, l)))
 
+/** Верх меню найма (menuRow по умолчанию). */
+const MENU_Y = 244
+
 const BOX = { ...COL, padding: 1, capture: false } as const
 
 /** Шапка колонки: «Новый агент · «имя»». */
@@ -140,19 +143,28 @@ export function newAgentScreen(s: AppState): PageSpec {
   const bodyH = 27 * body.split('\n').length + 3
   const guessed = d?.assumed.length ? copy.newAgent.assumedNote : ''
   const trial = d?.trial ? copy.newAgent.trial(d.trial.count) : ''
-  return {
-    menu: false,
-    images: [heroImage(av.character, 'idle', 'bright', av.built)],
-    containers: [
-      { ...BOX, id: 3, name: 'body', y: 8, h: bodyH, content: body, brightness: 3 },
-      ...(trial !== ''
-        ? [{ ...BOX, id: 2, name: 'lead', y: 8 + bodyH, h: 57, content: trial, brightness: 4 }]
-        : []),
-      // Под картинкой имя нанимаемого агента: шапки «Новый агент · …» в колонке нет, строк не хватает на прогон.
-      heroLabel(fit(d?.spec.name ?? '', 16)),
-      // Сноска под именем, в левой колонке: в правой не остаётся строк (hdr + 6 строк + прогон + меню).
-      ...(guessed !== ''
+  // Сноска про «~» — тусклая строка под пунктами, если до меню остаётся место (пробный прогон — после неё);
+  // иначе (длинные пункты + прогон) уходит под имя персонажа в левую колонку.
+  const noteLines = wrapLines(guessed, CARD_LINE).map((l) => l.trimEnd())
+  const noteH = guessed === '' ? 0 : 27 * noteLines.length + 3
+  const trialH = trial === '' ? 0 : 57
+  const inColumn = 8 + bodyH + noteH + trialH <= MENU_Y
+  const note =
+    guessed === ''
+      ? []
+      : inColumn
         ? [
+            {
+              ...BOX,
+              id: 10,
+              name: 'guess',
+              y: 8 + bodyH,
+              h: noteH,
+              content: noteLines.join('\n'),
+              brightness: 1,
+            },
+          ]
+        : [
             {
               id: 10,
               name: 'guess',
@@ -166,7 +178,27 @@ export function newAgentScreen(s: AppState): PageSpec {
               padding: 1,
             },
           ]
+  return {
+    menu: false,
+    images: [heroImage(av.character, 'idle', 'bright', av.built)],
+    containers: [
+      { ...BOX, id: 3, name: 'body', y: 8, h: bodyH, content: body, brightness: 3 },
+      ...note,
+      ...(trial !== ''
+        ? [
+            {
+              ...BOX,
+              id: 2,
+              name: 'lead',
+              y: 8 + bodyH + (inColumn ? noteH : 0),
+              h: trialH,
+              content: trial,
+              brightness: 4,
+            },
+          ]
         : []),
+      // Под картинкой имя нанимаемого агента: шапки «Новый агент · …» в колонке нет, строк не хватает на прогон.
+      heroLabel(fit(d?.spec.name ?? '', 16)),
       ...menuRow(copy.newAgent.hire, s.interview?.cursor ?? 0),
     ],
   }

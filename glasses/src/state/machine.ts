@@ -1025,7 +1025,8 @@ function gesture(
       }
       if (g === 'tap') {
         const act = acts[itemAtOf(s)] ?? 'back'
-        if (act === 'say') return holdInAgent(s, fx, 'menu')
+        // Защита от случайного тапа при входе на экран, как у действия дела (itemAct).
+        if (act === 'say') return s.screenMs < APPROVE_GUARD_MS ? s : holdInAgent(s, fx, 'menu')
         return act === 'back' ? { ...go(s, 'agent'), itemId: null } : itemAct(s, fx)
       }
       if (g === 'long_press') return holdInAgent(s, fx)

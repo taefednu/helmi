@@ -139,6 +139,7 @@ export function seed(now: Date = clockNow()) {
     {
       ...base,
       id: 'seed-long-reply',
+      long: true, // длиннее 3 строк колонки: тап открывает «Показать целиком»
       created_at: ago(7),
       from: 'Alina',
       incoming: LONG_INCOMING,
@@ -164,6 +165,10 @@ export function seed(now: Date = clockNow()) {
       id: 'seed-uzbek',
       created_at: ago(20),
       from: 'Jasur aka',
+      // F33: переписка на узбекском — перевод входящего и перевод черновика для юзера (уходит только оригинал)
+      thread_lang: 'uz',
+      translation: pick('Завтра в 10 встретимся?', 'Shall we meet tomorrow at 10?'),
+      reply_translation: pick('Да, завтра в 10 увидимся.', 'Yes, see you tomorrow at 10.'),
       gist: "Ertaga soat 10 da uchrashamizmi, deb so'ramoqda",
       proposal: 'Reply: confirm 10:00',
       preview: "Ha, ertaga soat 10 da ko'rishamiz.",
@@ -711,6 +716,8 @@ export function seedAgentDraft(): AgentDraft & { draft_id: string } {
     },
     assumed: ['scope'],
     questions: [],
+    // пробный прогон по последним сообщениям (не «вчера»)
+    trial: { count: 4 },
   }
 }
 

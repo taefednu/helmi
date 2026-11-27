@@ -15,6 +15,7 @@ const longDraft = {
     calls: 'Ф'.repeat(90),
   },
 }
+const { trial: _trial, ...withoutTrial } = draft
 const s11 = (d: typeof draft): AppState => ({
   ...initialState('idle'),
   screen: 'newagent',
@@ -81,6 +82,22 @@ describe('S11 «Понял так»', () => {
     expect(get(page, 'sel')?.content).toBe(copy.card.pick(copy.newAgent.hire[0] ?? ''))
     expect(get(page, 'sel')?.borderWidth).toBe(1)
   })
+  it('the footnote sits in the text column under the lines when it fits; with the trial and long lines it goes under the name', () => {
+    const roomy = pageFor(
+      s11({ ...withoutTrial, understood: { where: 'a', does: 'b', calls: 'c' } }),
+    )
+    expect(get(roomy, 'guess')?.x).toBeGreaterThanOrEqual(156)
+    const tight = pageFor(s11({ ...longDraft, assumed: ['scope'], trial: { count: 3 } }))
+    expect(get(tight, 'guess')?.y).toBeGreaterThanOrEqual(140) // под картинкой
+    expect(get(tight, 'guess')?.x).toBeLessThan(156)
+    for (const p of [roomy, tight]) {
+      const sel = get(p, 'sel')
+      for (const c of p.containers.filter(
+        (x) => ['body', 'guess', 'lead'].includes(x.name) && x.x >= 156,
+      ))
+        expect(c.y + c.h, c.name).toBeLessThanOrEqual(sel?.y ?? 0)
+    }
+  })
   it('the name of the hired agent sits under the picture, the layout is the S2 one', () => {
     expect(get(page, 'cname')?.content).toBe(draft.spec.name)
     expect(page.images?.[0]).toMatchObject({ x: 12, y: 12, w: 128, h: 128 })
@@ -106,7 +123,8 @@ describe('S11 «Понял так»', () => {
     expect(
       body.replace(/\n/g, ' ').startsWith(draft.understood.where + copy.newAgent.assumed),
     ).toBe(true)
-    expect(get(page, 'guess')).toMatchObject({ content: copy.newAgent.assumedNote, brightness: 1 })
+    expect(get(page, 'guess')).toMatchObject({ brightness: 1 })
+    expect(get(page, 'guess')?.content.replace(/\n/g, ' ')).toBe(copy.newAgent.assumedNote)
     expect(get(pageFor(s11({ ...draft, assumed: [] })), 'guess')).toBeUndefined()
   })
   it('every assumed field marks its own row', () => {
@@ -121,7 +139,7 @@ describe('S11 «Понял так»', () => {
   it('trial: an accent line from draft.trial.count; without trial there is no line', () => {
     const t = pageFor(s11({ ...draft, trial: { count: 4 } }))
     expect(get(t, 'lead')).toMatchObject({ content: copy.newAgent.trial(4), brightness: 4 })
-    expect(get(page, 'lead')).toBeUndefined()
+    expect(get(pageFor(s11(withoutTrial)), 'lead')).toBeUndefined()
     expect(get(pageFor(s11({ ...draft, trial: { count: 0 } })), 'lead')?.content).toBe(
       copy.newAgent.trial(0),
     )

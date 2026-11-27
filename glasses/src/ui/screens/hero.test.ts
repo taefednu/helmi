@@ -78,7 +78,7 @@ describe.each(Object.entries(SCREENS))('%s', (_name, [state, size]) => {
         continue
       }
       expect(hits(c, img), c.name).toBe(false)
-      expect(c.x, c.name).toBeGreaterThanOrEqual(img.x + img.w)
+      expect(c.x, c.name).toBeGreaterThanOrEqual(size === 128 ? 156 : img.x + img.w) // колонка ux-v3: x=156…564
       expect(c.y + c.h, c.name).toBeLessThanOrEqual(288)
     }
   })
