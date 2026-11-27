@@ -69,7 +69,7 @@ async def test_phrase_ru_and_long_title_fit_the_budget(monkeypatch: pytest.Monke
     assert (await execute(make([REPLY]), p)).error == "Не получилось отправить Sam. Повторить?"  # noqa: RUF001
     long = {**REPLY, "chat_title": "Sam Karimova-Yusupova-Bek"}
     err = (await execute(make([long]), p)).error
-    assert len(err) <= 80 and "Sam Karimova-Yusupova-…" in err and err.endswith("…. Повторить?")
+    assert len(err) <= 80 and "Sam Karimova-Yusupova-B…" in err and err.endswith("…. Повторить?")
 
 
 async def test_policy_refusal_and_partial_are_not_retryable() -> None:

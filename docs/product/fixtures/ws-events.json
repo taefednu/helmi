@@ -21,7 +21,7 @@
           "status": "pending",
           "created_at": "2026-11-26T15:04:12+05:00",
           "source": "incoming",
-          "from": "Amal",
+          "from": "Sam",
           "gist": "Asks to meet Thursday at 4 pm to go over the pitch deck",
           "proposal": "Reply + add to calendar",
           "preview": "Yes, Thursday 16:00 works. Sent you an invite.",
@@ -29,17 +29,17 @@
             {
               "kind": "tg.send_message",
               "chat_id": "100200300",
-              "chat_title": "Amal",
+              "chat_title": "Sam",
               "text": "Yes, Thursday 16:00 works. Sent you an invite.",
               "reply_to": 4211
             },
             {
               "kind": "cal.create_event",
-              "title": "Pitch deck review with Amal",
+              "title": "Pitch deck review with Sam",
               "start": "2026-11-27T16:00:00+05:00",
               "end": "2026-11-27T17:00:00+05:00",
               "attendees": [
-                "Amal"
+                "Sam"
               ]
             }
           ],
@@ -77,7 +77,7 @@
           "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0AA",
           "ok": true,
           "summary": [
-            "Sent to Amal",
+            "Sent to Sam",
             "Added Thu 15:00"
           ],
           "error": "",
@@ -103,7 +103,7 @@
       "waiting": 2,
       "done_today": 5,
       "incoming": 1,
-      "incoming_from": "Amal K.",
+      "incoming_from": "Sam K.",
       "integrations": {
         "telegram": "ok",
         "calendar": "ok",
@@ -133,7 +133,7 @@
       "status": "pending",
       "created_at": "2026-11-26T15:04:12+05:00",
       "source": "incoming",
-      "from": "Amal",
+      "from": "Sam",
       "gist": "Asks to meet Thursday at 4 pm to go over the pitch deck",
       "proposal": "Reply + add to calendar",
       "preview": "Yes, Thursday 16:00 works. Sent you an invite.",
@@ -141,17 +141,17 @@
         {
           "kind": "tg.send_message",
           "chat_id": "100200300",
-          "chat_title": "Amal",
+          "chat_title": "Sam",
           "text": "Yes, Thursday 16:00 works. Sent you an invite.",
           "reply_to": 4211
         },
         {
           "kind": "cal.create_event",
-          "title": "Pitch deck review with Amal",
+          "title": "Pitch deck review with Sam",
           "start": "2026-11-27T16:00:00+05:00",
           "end": "2026-11-27T17:00:00+05:00",
           "attendees": [
-            "Amal"
+            "Sam"
           ]
         }
       ],
@@ -168,7 +168,7 @@
       "status": "approved",
       "created_at": "2026-11-26T15:04:12+05:00",
       "source": "incoming",
-      "from": "Amal",
+      "from": "Sam",
       "gist": "Asks to meet Thursday at 4 pm to go over the pitch deck",
       "proposal": "Reply + add to calendar",
       "preview": "Yes, Thursday 16:00 works. Sent you an invite.",
@@ -176,17 +176,17 @@
         {
           "kind": "tg.send_message",
           "chat_id": "100200300",
-          "chat_title": "Amal",
+          "chat_title": "Sam",
           "text": "Yes, Thursday 16:00 works. Sent you an invite.",
           "reply_to": 4211
         },
         {
           "kind": "cal.create_event",
-          "title": "Pitch deck review with Amal",
+          "title": "Pitch deck review with Sam",
           "start": "2026-11-27T16:00:00+05:00",
           "end": "2026-11-27T17:00:00+05:00",
           "attendees": [
-            "Amal"
+            "Sam"
           ]
         }
       ],
@@ -202,7 +202,7 @@
     "payload": {
       "card_id": "01JDQ7Z8K3M4N5P6Q7R8S9T0VW",
       "summary": [
-        "Replied to Amal",
+        "Replied to Sam",
         "Added Thu 16:00"
       ]
     }

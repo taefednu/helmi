@@ -4,6 +4,6 @@
   "waiting": 2,
   "done_today": 5,
   "incoming": 1,
-  "incoming_from": "Amal K.",
+  "incoming_from": "Sam K.",
   "integrations": { "telegram": "ok", "calendar": "ok", "stt": "down", "ai": "ok" }
 }
