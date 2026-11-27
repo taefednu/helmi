@@ -80,7 +80,16 @@ export interface Frame {
   hero?: HeroSpec
   /** Без часов (карточка Входящих: справа возраст и номер). */
   noClock?: boolean
+  /** Номер в очереди «1/7» у правого края шапки (вместо часов), уровень 1; пусто — ничего. */
+  pos?: string
 }
+
+/** Строка у правого края контейнера шириной `w` (пробелами: выравнивания в текстовом контейнере нет). */
+export const flushRight = (t: string, w: number): string =>
+  SPACE.repeat(Math.max(0, Math.floor((w - 2 * GRID.pad - textPx(t)) / textPx(SPACE)))) + t
+
+/** Ширина метки шапки, когда справа номер «1/7»: до начала правого блока минус зазор. */
+export const HEAD_WITH_POS = CLOCK.x - 8 - COLS.side.x
 
 /** Строка по центру колонки; курсор встаёт левее текста, текст остаётся на месте. */
 export function centered(text: string, inner: number, marker = ''): string {
@@ -118,7 +127,11 @@ function header(f: Frame, col: Col): { containers: ContainerSpec[]; images: Imag
   const need = f.signal ?? 0
   const sig = need > 0 ? glyphSlot(60, 'waiting', { x: SIGNAL.glyphX, y: GRID.head.y + 8 }) : null
   const countX = sig && 'image' in sig ? SIGNAL.countX : SIGNAL.glyphX
-  const labelEnd = sig ? SIGNAL.glyphX : f.noClock ? COLS.full.x + COLS.full.w : CLOCK.x - 8
+  const labelEnd = sig
+    ? SIGNAL.glyphX
+    : f.noClock && !f.pos
+      ? COLS.full.x + COLS.full.w
+      : CLOCK.x - 8
   const head = (id: number, name: string, x: number, w: number, content: string, tone: number) =>
     ({
       ...text(id, name, x, GRID.head.y, w, 1, content, tone),
@@ -129,7 +142,9 @@ function header(f: Frame, col: Col): { containers: ContainerSpec[]; images: Imag
     containers: [
       head(90, 'hdr', col.x, labelEnd - col.x, f.head, TONE.head),
       ...(f.noClock
-        ? []
+        ? f.pos
+          ? [head(91, 'pos', CLOCK.x, CLOCK.w, flushRight(f.pos, CLOCK.w), TONE.hint)]
+          : []
         : [head(91, 'time', CLOCK.x, CLOCK.w, copy.idle.clock(new Date(f.nowMs)), TONE.hint)]),
       ...(sig
         ? [
@@ -174,6 +189,32 @@ export interface Block {
   glyph?: GlyphName
   /** Сколько строк занять: число, `fill` — до конца тела; по умолчанию — по тексту. */
   rows?: number | 'fill'
+  /**
+   * Крупно-жирно картинкой (S2' карточка): текст блока рисует canvas и режет на два тайла по половине колонки
+   * (предел SDK на картинку 288). Нужны `rows`; без canvas вызывающий не ставит `big` и отдаёт обычный блок.
+   */
+  big?: { px: number; minPx: number; maxLines: number }
+}
+
+/** Широкий жирный текст колонки: два тайла по половине ширины (≤ 288), раскладка строк одна на оба. */
+function bigTiles(
+  content: string,
+  big: NonNullable<Block['big']>,
+  col: Col,
+  y: number,
+  h: number,
+): ImageSpec[] {
+  const half = col.w / 2
+  return [0, 1].map((k): ImageSpec => ({
+    id: 31 + k,
+    name: 'big' + (k + 1),
+    x: col.x + k * half,
+    y,
+    w: half,
+    h,
+    bigText: { content, ...big, wrap: { w: col.w, dx: k * half } },
+    tone: 'bright',
+  }))
 }
 
 export interface Body {
@@ -207,6 +248,12 @@ function column(f: Frame, b: Body, col: Col): PageSpec {
       ? ''
       : (b.blocks.find((x) => x.name === 'lines') ?? b.blocks[0])?.name
   for (const blk of b.blocks) {
+    if (blk.big) {
+      const n = Math.min(GRID.maxRows - k, typeof blk.rows === 'number' ? blk.rows : 1)
+      images.push(...bigTiles(blk.content, blk.big, col, rowY(k), GRID.step * n))
+      k += n
+      continue
+    }
     const g = blk.glyph ? glyphLead(40, blk.glyph, { x: col.x + GRID.pad, y: rowY(k) + 7 }) : null
     const shift = g?.shift ?? 0
     const left = GRID.maxRows - k

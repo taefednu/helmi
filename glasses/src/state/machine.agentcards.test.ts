@@ -60,7 +60,7 @@ describe('custom agent with a pending card (CP4 live fix)', () => {
     const char = (s: AppState) => pageFor(s).images?.find((i) => i.name === 'char')?.character?.name
     const own = run([hello, g('swipe_down'), g('tap')]).s
     expect(hdr(own)).toContain(tiles.find((a) => a.id === 'digest')?.name ?? '')
-    expect(hdr(own)).toMatch(/^Digest Owl · /)
+    expect(hdr(own)).toMatch(/^Digest · /) // v4: hero name only under the picture, not in the header
     expect(char(own)).toBe('owl')
     const inbox = run([hello, g('tap')]).s
     expect(hdr(inbox)).toMatch(/·/)

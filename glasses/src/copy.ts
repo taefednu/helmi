@@ -143,6 +143,9 @@ const en = {
     posShort: (pos: number, total: number): string => (total > 1 ? `${pos}/${total}` : ''),
     /** Черновик ответа акцентом; календарь и составные карточки показывают текст как есть. */
     reply: (text: string): string => `I'd reply: «${text}»`,
+    /** S2' на v4-сетке: «Отвечу:» отдельной тусклой строкой над черновиком в кавычках. */
+    replyLead: "I'd reply:",
+    replyQuote: (text: string): string => `«${text}»`,
     /** S2' (v3): меню действий. Выбранный пункт в рамке отмечен ▶, остальные тусклые. */
     act: {
       send: 'Send',
@@ -155,6 +158,8 @@ const en = {
     pick: (label: string): string => `▶ ${label}`,
     /** Зазор между тусклыми пунктами меню. */
     gap: '   ',
+    /** Зазор между пунктами меню S2', если все они помещаются в строку (эталон card.png). */
+    gapWide: '      ',
     /** Показать целиком: листание полного текста, тап на последней странице отправляет. */
     hintFull: 'Tap — send · Double tap — back',
     hintDoLast: 'Tap — do',
@@ -490,6 +495,8 @@ const ru: Copy = {
     heroHeader: en.card.heroHeader,
     posShort: en.card.posShort,
     reply: (text) => `Отвечу: «${text}»`,
+    replyLead: 'Отвечу:',
+    replyQuote: en.card.replyQuote,
     act: {
       send: 'Отправить',
       do: 'Сделать',
@@ -500,6 +507,7 @@ const ru: Copy = {
     },
     pick: en.card.pick,
     gap: en.card.gap,
+    gapWide: en.card.gapWide,
     hintFull: 'Тап — отправить · Двойной тап — назад',
     hintDoLast: 'Тап — сделать',
     hintMore: (page, total) => `Свайп — дочитать · ${page}/${total}`,

@@ -17,7 +17,21 @@ export interface BigText {
   px: number
   /** Заголовок над текстом: жирный, кегль ×1.7 (эксперимент S11 из картинок). */
   head?: string
+  /**
+   * Широкий жирный текст, разрезанный на тайлы ≤ 288 px (S2' карточка): каждый тайл переносит по всей ширине `wrap.w`
+   * и рисует свою часть (`dx` — левый край тайла в строке). Кегль идёт вниз от `px` до `minPx`, дальше строки
+   * режутся «…» по `maxLines`.
+   */
+  wrap?: { w: number; dx: number }
+  minPx?: number
+  maxLines?: number
 }
+
+/** Кегль крупного текста входящего (S2'): от `px` вниз до `minPx`, дальше «…» (reply.ts, screens/card.ts). */
+export const CARD_BIG = { px: 26, minPx: 22 } as const
+
+/** Поле слева у широкого текста: те же 4 px, что у текстовых контейнеров сетки. */
+const WRAP_PAD = 4
 
 /** Поле слева и справа внутри картинки. */
 const PAD = 6
@@ -48,6 +62,51 @@ export function wrapWords(text: string, maxW: number, width: (s: string) => numb
   return out
 }
 
+/** Режет по слову с «…», пока строка не влезет. */
+function ellipsize(text: string, maxW: number, width: (s: string) => number): string {
+  const words = text.split(' ')
+  while (words.length > 1 && width(words.join(' ') + '…') > maxW) words.pop()
+  let s = words.join(' ')
+  while (s.length > 1 && width(s + '…') > maxW) s = s.slice(0, -1)
+  return s + '…'
+}
+
+/**
+ * Жирный текст в `maxLines` строк: кегль падает от `px` до `minPx`, пока не влезет; на минимуме хвост режется «…».
+ * `cut` — текст не влез целиком (полный остаётся в «Показать целиком»). Чистая: ширину даёт измеритель.
+ */
+export function fitRows(
+  text: string,
+  maxW: number,
+  px: number,
+  minPx: number,
+  maxLines: number,
+  width: (s: string, px: number) => number,
+): { px: number; rows: string[]; cut: boolean } {
+  for (let size = px; ; size -= 2) {
+    const rows = wrapWords(text, maxW, (s) => width(s, size))
+    if (rows.length <= maxLines) return { px: size, rows, cut: false }
+    if (size - 2 < minPx) {
+      const head = rows.slice(0, maxLines - 1)
+      const tail = ellipsize(rows.slice(maxLines - 1).join(' '), maxW, (s) => width(s, size))
+      return { px: size, rows: [...head, tail], cut: true }
+    }
+  }
+}
+
+/** Ширина жирного текста для расчётов вне отрисовки (canvas есть — точно, нет — оценка по числу знаков). */
+let probe: CanvasRenderingContext2D | null | undefined
+export function boldWidth(s: string, px: number): number {
+  if (probe === undefined)
+    probe =
+      typeof document !== 'undefined' && typeof document.createElement === 'function'
+        ? document.createElement('canvas').getContext('2d')
+        : null
+  if (!probe) return s.length * px * 0.6
+  probe.font = `bold ${px}px ${FAMILY}`
+  return probe.measureText(s).width
+}
+
 /** Высота блока из n строк кегля px. */
 export const blockHeight = (n: number, px: number): number => Math.ceil(n * px * LEADING)
 
@@ -67,6 +126,27 @@ export function renderBigText(
   canvas.height = h
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
+  if (t.wrap) {
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, w, h)
+    ctx.fillStyle = '#fff'
+    ctx.textBaseline = 'top'
+    const fit = fitRows(
+      t.content,
+      t.wrap.w - 2 * WRAP_PAD,
+      t.px,
+      t.minPx ?? t.px,
+      t.maxLines ?? 3,
+      (s, size) => {
+        ctx.font = `bold ${size}px ${FAMILY}`
+        return ctx.measureText(s).width
+      },
+    )
+    ctx.font = `bold ${fit.px}px ${FAMILY}`
+    const dx = t.wrap.dx
+    fit.rows.forEach((row, k) => ctx.fillText(row, WRAP_PAD - dx, Math.round(k * fit.px * LEADING)))
+    return threshold(canvas, ctx, w, h, tone)
+  }
   ctx.fillStyle = '#000'
   ctx.fillRect(0, 0, w, h)
   ctx.fillStyle = '#fff'
@@ -87,6 +167,17 @@ export function renderBigText(
   }
   ctx.font = px + 'px ' + FAMILY
   rows.forEach((row, k) => ctx.fillText(row, PAD, headH + Math.round(k * px * LEADING)))
+  return threshold(canvas, ctx, w, h, tone)
+}
+
+/** Порог яркости без серого: каждый пиксель — 0 или уровень тона. Возвращает base64 PNG без префикса. */
+function threshold(
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  tone: keyof typeof BIG_LEVEL,
+): string {
   const img = ctx.getImageData(0, 0, w, h)
   const level = BIG_LEVEL[tone]
   for (let i = 0; i < img.data.length; i += 4) {

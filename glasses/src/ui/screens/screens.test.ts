@@ -221,7 +221,7 @@ describe('screens', () => {
   it('composite card: one reply line per action, position in the header', () => {
     const p = cardScreen(stateOf('card', [composite], false), NOW)
     expect(by(p, 'reply')).toBe('reply: Yes, Thursday works\nevent: Pitch review')
-    expect(by(p, 'hdr')).toBe('Postman · Inbox · just now')
+    expect(by(p, 'hdr')).toBe('Inbox · just now')
     expect(p.containers.some((c) => c.name === 'prop')).toBe(false)
   })
 
@@ -235,11 +235,13 @@ describe('screens', () => {
     expect(by(p, 'hint')).toContain('Sending…')
   })
 
-  it('the header reads «CHARACTER · agent · age» and the position only with several cards', () => {
+  it('the header reads «agent · age»; the position sits apart at the right edge, only with several cards', () => {
     const one = cardScreen(stateOf('card', [mk(1)], false), NOW)
-    expect(by(one, 'hdr')).toBe('Postman · Inbox · 1 minute ago')
+    expect(by(one, 'hdr')).toBe('Inbox · 1 minute ago')
     const two = cardScreen(stateOf('card', [mk(1), mk(2)], false), NOW)
-    expect(by(two, 'hdr')).toBe('Postman · Inbox · 1 minute ago · 1/2')
+    expect(by(two, 'hdr')).toBe('Inbox · 1 minute ago')
+    expect(by(one, 'pos')).toBeUndefined()
+    expect(by(two, 'pos')?.trim()).toBe('1/2')
     expect(by(one, 'cname')?.trim()).toBe('Postman')
   })
 
