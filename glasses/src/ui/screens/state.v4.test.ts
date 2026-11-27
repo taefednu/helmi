@@ -168,7 +168,9 @@ describe('bigLead height', () => {
     ]
     for (const [px, lines] of cases) {
       const b = bigLead('x', px, { maxLines: lines })
-      expect((b?.rows ?? 0) * GRID.step).toBeGreaterThanOrEqual(lines * px * 1.15)
+      expect((typeof b?.rows === 'number' ? b.rows : 0) * GRID.step).toBeGreaterThanOrEqual(
+        lines * px * 1.15,
+      )
     }
   })
 })
