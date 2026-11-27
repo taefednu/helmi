@@ -10,6 +10,8 @@ Output:  assets/characters/out/<key>.<frame>.<bright|dim>.<32|64|96|128>.png   (
 Glasses format: 8-bit greyscale PNG (mode L, level n -> n*17), exactly the container size, black = off.
   The host converts it to 4-bit grey itself (sdk-reference / glasses-ui: "SDK converts common formats internally",
   ImageRawDataUpdate.imageData accepts number[] | base64 | Uint8Array | ArrayBuffer); same format as glasses/src/assets/icons.
+Glyphs:  assets/characters/glyphs/<name>.<20|32>.txt - own N x N grid, drawn per size (no resampling).
+         -> glasses/src/assets/glyphs/<name>-<20|32>-<bright|dim>.png, mode L, same naming as glasses/src/assets/icons.
 Nearest-neighbour only. Usage: python3 tools/sprites/render.py [--seed N]
 """
 import argparse, json, pathlib, random, sys
@@ -21,14 +23,14 @@ DIM = 0.45             # dim variant = level * DIM
 GREEN = (61, 255, 106) # preview tint only; the glasses get greyscale levels
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
-def parse(path, transparent=False):
+def parse(path, transparent=False, n=32):
     rows = [r.rstrip('\n') for r in path.read_text().splitlines() if r.strip() and not r.startswith('#')]
-    if len(rows) != 32 or any(len(r) != 32 for r in rows):
-        sys.exit(f"{path}: need 32x32, got {len(rows)} rows / widths {sorted({len(r) for r in rows})}")
+    if len(rows) != n or any(len(r) != n for r in rows):
+        sys.exit(f"{path}: need {n}x{n}, got {len(rows)} rows / widths {sorted({len(r) for r in rows})}")
     return [[(None if transparent else 0) if c == '.' else int(c, 16) for c in r] for r in rows]
 
 def to_img(grid, k=1.0):
-    im = Image.new('L', (32, 32))
+    im = Image.new('L', (len(grid), len(grid)))
     im.putdata([round(min(15, (v or 0) * k) * 17) for row in grid for v in row])
     return im
 
@@ -96,6 +98,17 @@ def main():
     flat = []
     for r in rows: flat += r + [('', Image.new('RGB', (1, 1)))] * (cols - len(r))
     sheet(flat, cols, (106, 118)).save(out / 'contact-sheet.png')
+
+    glyph_dir, glyph_out = ROOT / 'assets/characters/glyphs', ROOT / 'glasses/src/assets/glyphs'
+    if glyph_dir.exists():
+        glyph_out.mkdir(parents=True, exist_ok=True); tiles = []
+        for f in sorted(glyph_dir.glob('*.txt')):
+            name, n = f.stem.rsplit('.', 1); g = parse(f, n=int(n))
+            for variant, k in (('bright', 1.0), ('dim', DIM)):
+                to_img(g, k).save(glyph_out / f'{name}-{n}-{variant}.png')
+            for k in (1.0, DIM):
+                tiles.append((f'{name} {n}' + (' dim' if k < 1 else ''), tint(up(to_img(g, k), int(n) * 4))))
+        if tiles: sheet(tiles, 4, (140, 150)).save(out / 'glyphs-sheet.png')
 
     pj = ROOT / 'assets/characters/parts.json'
     if pj.exists():
