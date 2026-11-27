@@ -137,11 +137,40 @@ class AgentCtl:
                 }
             )
         d = d.model_copy(update={"spec": spec})
+        res, err = await self.try_out(spec)
+        return d, res, err
+
+    async def try_out(self, spec: AgentSpec) -> tuple[dict[str, Any] | None, str | None]:
+        """The trial run of a spec: the result, or ``None`` and why (see ``factory_draft``)."""
         try:
-            res = (await trial_for(self.hub, spec)).model_dump(mode="json")
+            return (await trial_for(self.hub, spec)).model_dump(mode="json"), None
         except AgentError as e:
-            return d, None, e.code if e.code in ("telegram_off", "empty") else "model"
-        return d, res, None
+            return None, e.code if e.code in ("telegram_off", "empty") else "model"
+
+    async def offer(
+        self,
+        draft: FactoryDraft,
+        res: dict[str, Any] | None,
+        trial_error: str | None,
+        origin: Literal["import"] | None = None,
+    ) -> str:
+        """Keep the draft and show it on the glasses (``agent.draft``); a hire is possible only
+        with a trial run. Returns the draft id."""
+        draft_id = str(ULID())
+        self._drafts[draft_id] = draft
+        if res:
+            self.trialed.add(draft_id)
+        while len(self._drafts) > DRAFTS_KEEP:
+            self.trialed.discard(self._drafts.popitem(last=False)[0])
+        body = draft.model_dump(mode="json", exclude_none=True)  # optional means absent on the wire
+        trial = (
+            {"trial": {"count": res["count"]}}  # the count only (INV-5)
+            if res
+            else {"trial_error": trial_error}
+        )
+        extra = {"origin": origin} if origin else {}
+        await self.hub.publish("agent.draft", {"draft_id": draft_id, **body, **trial, **extra})
+        return draft_id
 
     async def _not_an_agent(self, text: str) -> bool:
         """The hold on the home screen: «make an agent that…» is a draft; an errand («agree with
@@ -162,21 +191,7 @@ class AgentCtl:
                 await self.hub.ingest.command(text)
                 return
             draft, res, trial_error = await self.factory_draft(text)
-            draft_id = str(ULID())
-            self._drafts[draft_id] = draft
-            if res:
-                self.trialed.add(draft_id)
-            while len(self._drafts) > DRAFTS_KEEP:
-                self.trialed.discard(self._drafts.popitem(last=False)[0])
-            body = draft.model_dump(
-                mode="json", exclude_none=True
-            )  # optional means absent on the wire
-            trial = (
-                {"trial": {"count": res["count"]}}  # the count only (INV-5)
-                if res
-                else {"trial_error": trial_error}
-            )
-            await self.hub.publish("agent.draft", {"draft_id": draft_id, **body, **trial})
+            await self.offer(draft, res, trial_error)
         else:
             await self.edit(context, text, "glasses")
 

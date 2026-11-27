@@ -32,6 +32,7 @@ from nod.phone import public_base, require_phone
 from nod.phone_text import TEXT
 from nod.recipes import (
     ImportBody,
+    ImportDraft,
     ShareOut,
     import_into,
     link_of,
@@ -442,7 +443,7 @@ def build_phone_api_router() -> APIRouter:
         )
 
     @r.post("/recipes/{code}/import", status_code=201)
-    async def import_recipe(code: str, body: ImportBody, request: Request) -> AgentDetail:
+    async def import_recipe(code: str, body: ImportBody, request: Request) -> ImportDraft:
         rec = recipes_of(request.app.state.users)
         p = await rec.get(code)
         if p is None:
