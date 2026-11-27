@@ -11,7 +11,7 @@ from tests.old_schema import OLD_SCHEMA
 # one row per table of the old database; every cell is a placeholder the tables accept
 OLD_ROWS = [
     "INSERT INTO cards (id, version, status, created_at, source, from_, gist, proposal, preview,"
-    " actions) VALUES ('c1', 1, 'pending', '2026-11-26T10:00:00+00:00', 'incoming', 'Amal', 'g',"
+    " actions) VALUES ('c1', 1, 'pending', '2026-11-26T10:00:00+00:00', 'incoming', 'Sam', 'g',"
     " 'p', 'v', '[]')",
     "INSERT INTO pairs (id, code, expires_at, token) VALUES ('p-paired', '111111', 'x', 'tok-1')",
     "INSERT INTO pairs (id, code, expires_at) VALUES ('p-waiting', '222222', 'x')",
@@ -31,10 +31,10 @@ OLD_ROWS = [
     "INSERT INTO memory_facts (id, section, text, source, status, created_at) VALUES"
     " ('f1', 'style', 'short', 'chat', 'proposed', 'x')",
     "INSERT INTO receipts (id, card_id, kind, target, at, text, ref) VALUES"
-    " ('r1', 'c1', 'tg.message', 'Amal', 'x', 't', '1')",
-    "INSERT INTO errands (item_id, chat_id, chat_title, goal) VALUES ('i1', '5', 'Amal', 'g')",
+    " ('r1', 'c1', 'tg.message', 'Sam', 'x', 't', '1')",
+    "INSERT INTO errands (item_id, chat_id, chat_title, goal) VALUES ('i1', '5', 'Sam', 'g')",
     "INSERT INTO promises (id, direction, chat_id, counterpart, what, keywords, due_at, state,"
-    " source_msg_id) VALUES ('pr1', 'mine', '5', 'Amal', 'w', '[]', 'x', 'open', 9)",
+    " source_msg_id) VALUES ('pr1', 'mine', '5', 'Sam', 'w', '[]', 'x', 'open', 9)",
     "INSERT INTO chat_rules (chat_id, rule, title) VALUES ('77', 'block', 'Spam')",
     "INSERT INTO agent_history (id, agent_id, at, source, summary, before, after) VALUES"
     " ('h1', 'inbox', 'x', 'phone', 's', '{}', '{}')",
@@ -97,7 +97,7 @@ async def test_old_database_everything_goes_to_the_owner_and_the_start_is_repeat
         assert await count(db, "prefs", "user_id='u1' AND key='rules_seeded'") == 1
         # and the stores of u1 read the old rows
         card = await Queue(UserDb(db, OWNER_ID), 120).get("c1")
-        assert card is not None and card.from_ == "Amal"
+        assert card is not None and card.from_ == "Sam"
         await db.close()
     assert (tmp_path / "old.sqlite.pre-f25").exists()  # the copy taken before the rebuild
 

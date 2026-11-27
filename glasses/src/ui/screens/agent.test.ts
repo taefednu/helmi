@@ -293,7 +293,7 @@ describe('S4: Inbox by people', () => {
   const s = base({
     screen: 'people',
     agentId: 'inbox',
-    queue: ['Amal', 'Client X', 'Alina'].map((from, i) => ({
+    queue: ['Sam', 'Client X', 'Alina'].map((from, i) => ({
       id: String(i),
       version: 1,
       status: 'pending' as const,
@@ -313,7 +313,7 @@ describe('S4: Inbox by people', () => {
     expect(p.menu).toBe(true)
     const get = (n: string) => p.containers.find((c) => c.name === n)?.content
     expect(get('hdr')).toBe(copy.people.title)
-    expect(get('who1')).toBe('   Amal — gist of Amal')
+    expect(get('who1')).toBe('   Sam — gist of Sam')
     expect(get('who2')).toBe('▶ Client X — gist of Client X')
     expect(get('hint')).toBe(copy.people.hint)
   })

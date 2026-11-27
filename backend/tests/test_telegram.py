@@ -157,7 +157,7 @@ def test_telethon_entities_map_to_chat_kinds() -> None:
     def user(**kw: Any) -> ChatInfo:
         return chat_info_of(types.User(id=kw.pop("id", 5), **kw))
 
-    assert user(username="amal").kind == "private" and user(username="amal").usernames == ("amal",)
+    assert user(username="sam").kind == "private" and user(username="sam").usernames == ("sam",)
     assert user(bot=True).kind == "bot"
     assert user(id=777000).kind == "service"
     assert user(is_self=True).is_self

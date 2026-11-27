@@ -125,7 +125,7 @@ class Env:
         self.calls: list[tuple[Direction, str]] = []
         self.tg = FakeTg(authorized=True)
         self.tg.infos = {
-            "7": ChatInfo("private", 7, 7, ("amal",)),
+            "7": ChatInfo("private", 7, 7, ("sam",)),
             "9": ChatInfo("group", 9, -9),
             "5": ChatInfo("private", 5, 5, ("boss",)),
         }
@@ -193,7 +193,7 @@ async def _audio() -> bytes:
 
 def msg(**kw: Any) -> IncomingMessage:
     base = IncomingMessage(
-        chat=ChatInfo("private", 7, 7, ("amal",)), chat_title="Amal", sender_name="Amal",
+        chat=ChatInfo("private", 7, 7, ("sam",)), chat_title="Sam", sender_name="Sam",
         msg_id=42, text=CANARY, voice_seconds=None, service=False, is_archived=_no,
         download_voice=_audio,
     )  # fmt: skip
@@ -221,7 +221,7 @@ async def test_f9_1_outgoing_promise_is_mine_due_tomorrow_ten(make: Callable[...
     e.verdicts = [found()]
     (p,) = await e.out(text="скину презу завтра")
     assert (p.direction, p.counterpart, p.chat_id, p.what, p.state) == (
-        "mine", "Amal", "7", "send the deck", "open",
+        "mine", "Sam", "7", "send the deck", "open",
     )  # fmt: skip
     assert p.due_at == datetime(2026, 11, 27, 5, 0, tzinfo=UTC) and p.keywords == ["deck"]
     assert e.calls == [("mine", "скину презу завтра")]
@@ -234,7 +234,7 @@ async def test_f9_2_incoming_promise_is_theirs_due_friday_eighteen(
     e: Env = await make()
     e.verdicts = [found(what="send the acts", day="weekday", weekday=4)]
     (p,) = await e.incoming("акты будут в пятницу")
-    assert (p.direction, p.counterpart, p.what) == ("theirs", "Amal", "send the acts")
+    assert (p.direction, p.counterpart, p.what) == ("theirs", "Sam", "send the acts")
     assert p.due_at == datetime(2026, 11, 27, 13, 0, tzinfo=UTC)  # 18:00 Tashkent
     assert e.calls == [("theirs", "акты будут в пятницу")]
 
@@ -339,7 +339,7 @@ async def test_inv7_paused_right_before_the_call(make: Callable[..., Any]) -> No
     e.verdicts = [found()]
     assert e.ingest._promises is not None  # pyright: ignore[reportPrivateUsage]
     e.hub.agent = "paused"  # after the handler's own check, before observe runs
-    await e.ingest._promises.observe("mine", "7", "Amal", 1, "x")  # pyright: ignore[reportPrivateUsage]
+    await e.ingest._promises.observe("mine", "7", "Sam", 1, "x")  # pyright: ignore[reportPrivateUsage]
     assert e.calls == []
 
 

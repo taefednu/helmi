@@ -67,7 +67,7 @@ class Env:
         self.n += 1
         d: dict[str, Any] = {
             "id": f"p{self.n}", "direction": "mine",
-            "chat_id": "7", "counterpart": "Amal", "what": what, "keywords": ["pitch"],
+            "chat_id": "7", "counterpart": "Sam", "what": what, "keywords": ["pitch"],
             "due_at": DUE, "state": "open", "source_msg_id": self.n,
         }  # fmt: skip
         p = Promise(**(d | kw))

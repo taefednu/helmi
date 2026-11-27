@@ -23,7 +23,7 @@ def test_rule_added_at_runtime_stops_the_next_message_before_the_llm(
     env.close()
     assert len(env.triaged) == 1  # the chat is read until the rule exists
 
-    call(env, rules.set, "7", "block", "Amal")
+    call(env, rules.set, "7", "block", "Sam")
     env.deliver(msg(msg_id=2, text="after"))
     env.clock.t = 100
     env.close()
@@ -37,12 +37,12 @@ def test_rule_added_at_runtime_stops_the_next_message_before_the_llm(
 
 
 def test_env_lists_seed_the_table_once(make_series: Callable[..., Series]) -> None:
-    env = make_series(chat_blocklist=["amal"], group_allowlist=["team"])
+    env = make_series(chat_blocklist=["sam"], group_allowlist=["team"])
     rules: ChatRules = env.ingest.hub.rules  # pyright: ignore[reportAttributeAccessIssue]
-    assert call(env, rules.all) == {"amal": "block", "team": "allow"}
+    assert call(env, rules.all) == {"sam": "block", "team": "allow"}
     call(env, rules.clear, "team")
     call(env, rules.seed)  # a restart: the cleared allow rule is not brought back
-    assert call(env, rules.all) == {"amal": "block"}
+    assert call(env, rules.all) == {"sam": "block"}
 
 
 # tz: INV-6
@@ -68,7 +68,7 @@ def test_rule_set_while_the_series_is_open_keeps_it_from_the_llm(
     env = make_series()
     rules = env.ingest.hub.rules  # pyright: ignore[reportAttributeAccessIssue]
     env.deliver(msg(msg_id=1, text="secret"))  # the series is open
-    call(env, rules.set, "7", "block", "Amal")
+    call(env, rules.set, "7", "block", "Sam")
     env.clock.t = 30
     env.close()
     assert env.triaged == [] and env.rt.users == []

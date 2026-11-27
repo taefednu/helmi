@@ -61,9 +61,9 @@ def test_cp1_series_counter_follows_writing(monkeypatch: pytest.MonkeyPatch) -> 
                     sts.append(m["payload"])
                 if m["type"] == "card.new":
                     break
-        assert (sts[0]["incoming"], sts[0]["incoming_from"]) == (1, "Amal")
+        assert (sts[0]["incoming"], sts[0]["incoming_from"]) == (1, "Sam")
         assert c.get("/api/status").json()["incoming"] == 0
-        assert c.get("/api/queue").json()[0]["from"] == "Amal"
+        assert c.get("/api/queue").json()[0]["from"] == "Sam"
 
 
 def test_bad_line_reports_line_number(tmp_path: Path) -> None:

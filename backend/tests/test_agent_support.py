@@ -72,7 +72,7 @@ class FakeReader:
 def series(*texts: str, chat_id: str = "42") -> InboxInput:
     return InboxInput(
         chat_id=chat_id,
-        chat_title="Amal",
-        sender_name="Amal",
+        chat_title="Sam",
+        sender_name="Sam",
         items=[SeriesItem("text", t) for t in texts],
     )

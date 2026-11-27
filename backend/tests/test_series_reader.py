@@ -12,9 +12,9 @@ from tests.fake_tg import FakeTg
 def setup(**kw: object) -> tuple[FakeTg, TelegramChatReader]:
     s = Settings(_env_file=None, mode="live", **kw)  # pyright: ignore[reportCallIssue,reportArgumentType]
     tg = FakeTg(authorized=True)
-    tg.infos = {"7": ChatInfo("private", 7, 7, ("amal",)), "9": ChatInfo("bot", 9, 9, ())}
+    tg.infos = {"7": ChatInfo("private", 7, 7, ("sam",)), "9": ChatInfo("bot", 9, 9, ())}
     tg.history = {
-        "7": [RecentMessage("Amal", f"m{i}", False) for i in range(40)],
+        "7": [RecentMessage("Sam", f"m{i}", False) for i in range(40)],
         "9": [RecentMessage("Bot", "hi", False)],
     }
     return tg, TelegramChatReader(tg, s, None)
@@ -29,8 +29,8 @@ async def test_reads_the_last_messages_capped() -> None:
 
 @pytest.mark.anyio
 async def test_blocklisted_chat_costs_no_request() -> None:
-    tg, r = setup(chat_blocklist=["@Amal"])
-    assert await r.recent_messages("amal", 10) == []
+    tg, r = setup(chat_blocklist=["@Sam"])
+    assert await r.recent_messages("sam", 10) == []
     assert tg.lookups == []
 
 

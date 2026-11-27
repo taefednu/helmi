@@ -33,7 +33,7 @@ async def make() -> AsyncIterator[Callable[..., Any]]:
 
 
 def meet(
-    e: Env, minutes: float, who: str = "amal@example.com", eid: str = "ev1", title: str = "Sync"
+    e: Env, minutes: float, who: str = "sam@example.com", eid: str = "ev1", title: str = "Sync"
 ) -> None:
     start = e.t + timedelta(minutes=minutes)
     e.cal.events.append(CalEvent(eid, title, start, start + timedelta(minutes=30), [who]))
@@ -101,7 +101,7 @@ async def test_no_promises_or_stranger_gives_no_card(make: Callable[..., Any]) -
     assert await cards(e) == []
     await e.add("intro", direction="theirs", counterpart="Bek", due_at=DUE + timedelta(days=1))
     await e.add("done one", direction="mine", state="done")
-    await e.errands.tick()  # Amal is at the meeting, but his only promise is finished
+    await e.errands.tick()  # Sam is at the meeting, but his only promise is finished
     assert await cards(e) == []
 
 
@@ -183,8 +183,8 @@ async def test_a_meeting_already_under_way_gets_no_card(make: Callable[..., Any]
         ("Ali", "Ali Karimov", "Sync", True),
         ("Dan", "x@example.com", "Dance class", False),
         ("Dan", "x@example.com", "Lunch with Dan", True),
-        ("Amal Karim", "x@example.com", "Call Amal", False),  # the title wants the full name
-        ("Amal Karim", "amal@example.com", "Sync", True),
+        ("Sam Karim", "x@example.com", "Call Sam", False),  # the title wants the full name
+        ("Sam Karim", "sam@example.com", "Sync", True),
         ("Амал Каримов", "Амал", "Sync", True),
     ],
 )

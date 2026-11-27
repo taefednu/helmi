@@ -48,8 +48,8 @@ def live(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[Callable[
             tg_send_delay_min_ms=0, tg_send_delay_max_ms=0,
         )  # fmt: skip
         tg = FakeTg(authorized=True)
-        tg.dialogs = [("7", "Amal")]
-        tg.infos = {"7": ChatInfo("private", 7, 7, ("amal",))}
+        tg.dialogs = [("7", "Sam")]
+        tg.infos = {"7": ChatInfo("private", 7, 7, ("sam",))}
         rt, triaged = ErrandRuntime(), list[str]()
 
         async def triage_fn(inp: InboxInput) -> TriageResult:
@@ -57,7 +57,7 @@ def live(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[Callable[
             return TriageResult(needs_action=True, reason="r", kind="question")
 
         async def route_fn(text: str) -> VoiceRoute:
-            return VoiceRoute(kind=kind, counterpart="Amal", goal="agree")  # type: ignore[arg-type]
+            return VoiceRoute(kind=kind, counterpart="Sam", goal="agree")  # type: ignore[arg-type]
 
         app = create_app(
             s,
@@ -78,7 +78,7 @@ def live(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[Callable[
 
 def test_f7_1_spoken_errand_becomes_item_with_first_message_card(live: Callable[..., Any]) -> None:
     c, ingest, _, rt, _ = live("errand")
-    c.portal.call(ingest.command, "agree with Amal on Saturday")  # pyright: ignore[reportOptionalMemberAccess]
+    c.portal.call(ingest.command, "agree with Sam on Saturday")  # pyright: ignore[reportOptionalMemberAccess]
     hub = c.app.state.hub  # type: ignore[attr-defined]
     (item,) = c.portal.call(hub.items.by_agent, "errands")  # pyright: ignore[reportOptionalMemberAccess]
     assert item.state == "needs_you" and item.card_id and len(rt.users) == 1
@@ -97,7 +97,7 @@ def test_plain_command_stays_a_command_card(live: Callable[..., Any]) -> None:
 def test_f7_2_reply_in_the_errand_chat_goes_to_errands_not_triage(live: Callable[..., Any]) -> None:
     c, ingest, tg, rt, triaged = live("errand")
     hub = c.app.state.hub  # type: ignore[attr-defined]
-    c.portal.call(ingest.command, "agree with Amal")  # pyright: ignore[reportOptionalMemberAccess]
+    c.portal.call(ingest.command, "agree with Sam")  # pyright: ignore[reportOptionalMemberAccess]
     for h in tg.handlers:
         c.portal.call(h, msg(msg_id=50, text="ok"))  # pyright: ignore[reportOptionalMemberAccess]
     c.portal.call(ingest.close_due)  # pyright: ignore[reportOptionalMemberAccess]
@@ -114,9 +114,9 @@ def test_paused_command_makes_no_route_call(live: Callable[..., Any]) -> None:
 
     async def spy(text: str) -> VoiceRoute:
         routed.append(text)
-        return VoiceRoute(kind="errand", counterpart="Amal", goal="agree")
+        return VoiceRoute(kind="errand", counterpart="Sam", goal="agree")
 
     ingest.route_fn = spy
     ingest.hub.agent = "paused"
-    c.portal.call(ingest.command, "agree with Amal on Saturday")  # type: ignore[union-attr]
+    c.portal.call(ingest.command, "agree with Sam on Saturday")  # type: ignore[union-attr]
     assert routed == [] and rt.users == [] and triaged == []

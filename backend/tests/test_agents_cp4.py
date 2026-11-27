@@ -583,7 +583,7 @@ def test_an_agent_that_hands_the_case_over_leaves_a_note_for_the_user_and_no_car
         tiles = frames_until(ws, "agents")[-1]["payload"]["agents"]
         tile = next(t for t in tiles if t["id"] == aid)
     assert (
-        item["agent_id"] == aid and item["state"] == "needs_you" and item["with"] == "Amal Karimov"
+        item["agent_id"] == aid and item["state"] == "needs_you" and item["with"] == "Sam Karimov"
     )
     assert item["line"].startswith("Просят скидку") and len(item["line"]) <= 46
     assert "дайте скидку" not in json.dumps(item, ensure_ascii=False)  # INV-5
@@ -658,7 +658,7 @@ def test_a_scope_that_does_not_fit_leaves_the_message_to_the_inbox(
 def test_an_excluded_chat_costs_no_call_and_a_paused_agent_is_not_called(
     make_series: Callable[..., Series],
 ) -> None:
-    s = make_series(chat_blocklist=["amal"])  # INV-6: the exclusion comes first
+    s = make_series(chat_blocklist=["sam"])  # INV-6: the exclusion comes first
     _login(s)
     aid = ""
     _use(s, builder()[0], lambda: aid)
@@ -946,8 +946,8 @@ async def test_which_custom_agents_may_take_a_chat() -> None:
     named = await make("Работа", scope=chats)
     topic = await make("Темы", scope={"kind": "topic", "topic": "цены"})
     cmd = await make("Голос", triggers=["command"])
-    assert await ids("7", "Amal", True) == [priv, topic]  # a private chat
-    about = {b.id: b.about for b in await book.routable("7", "Amal", True)}
+    assert await ids("7", "Sam", True) == [priv, topic]  # a private chat
+    about = {b.id: b.about for b in await book.routable("7", "Sam", True)}
     assert "цены и сроки" in about[priv]  # what the agent DOES, not only when it calls the user
     assert about[priv].endswith("Жалобы и спорное")  # when_to_call stays as an extra hint
     assert about[topic] == "цены. Жалобы и спорное"
@@ -955,9 +955,9 @@ async def test_which_custom_agents_may_take_a_chat() -> None:
     assert await ids("-9", "team", False) == [named, topic]  # by name, any case
     assert await ids("-9", "News", False) == [topic]  # a group that is not listed
     assert await ids("8", "team", True) == [priv, topic]  # a private chat never by name alone
-    assert cmd not in await ids("7", "Amal", True)  # no `message` trigger
+    assert cmd not in await ids("7", "Sam", True)  # no `message` trigger
     await book.patch(topic, {"paused": True}, now)
-    assert topic not in await ids("7", "Amal", True)
+    assert topic not in await ids("7", "Sam", True)
     await db.close()
 
 

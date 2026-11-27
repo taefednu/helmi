@@ -149,8 +149,16 @@ export function recipientOf(c: Card): string | null {
 }
 
 /** Строка `who`: отправитель, получатель (если другой) и пометка фото/голоса. */
-export const whoOf = (c: Card): string =>
-  copy.card.who(c.from, recipientOf(c), c.has_photo === true, c.has_voice === true)
+export const whoOf = (c: Card, noFrom = false): string =>
+  copy.card.who(c.from, recipientOf(c), c.has_photo === true, c.has_voice === true, noFrom)
+
+/** Суть бэкенда («Sam спрашивает…») сама начинается с имени отправителя, дальше граница слова. */
+const gistNamesSender = (c: Card): boolean =>
+  !c.incoming &&
+  c.translation === undefined &&
+  c.from !== '' &&
+  c.gist.startsWith(c.from) &&
+  !/[\p{L}\p{N}_]/u.test(c.gist.charAt(c.from.length))
 
 /** Строк колонки S2' между шапкой и меню: 7 × ≈ 27 px. Делятся между входящим, сноской, ответом и переводом. */
 export const COLUMN_LINES = 7
@@ -184,7 +192,10 @@ export function cardView(c: Card): CardView {
   const tr = c.reply_translation ? renderable(c.reply_translation).replace(/\s+/g, ' ') : ''
   const note = c.translation ? copy.card.translated.note(c.thread_lang ?? '') : ''
   const incoming = renderable(c.translation ?? (c.incoming || c.gist))
-  const msgAll = lines(`${whoOf(c)}: ${incoming}`)
+  // Суть уже называет отправителя: «Имя:» не повторяем, получатель и пометки фото/голоса остаются.
+  const named = gistNamesSender(c)
+  const who = whoOf(c, named)
+  const msgAll = lines(who ? `${who}: ${incoming}` : incoming)
   // Перевод черновика не режем многоточием: 1–2 тусклые строки, а не влезает — он в «Показать целиком».
   let trn = tr ? lines(copy.card.translated.draft(tr)) : []
   const room = COLUMN_LINES - (note ? 1 : 0) - replyLines.length

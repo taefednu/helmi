@@ -131,6 +131,22 @@ def test_twenty_messages_make_eight_cards_and_one_digest(
     assert len(g.prompts) == 1  # the window is closed: not twice
 
 
+# tz: F28-3 (product rule: a group summary is never a card of a personal agent)
+def test_group_digest_is_an_inbox_item_not_a_card_of_any_agent(
+    make_series: Callable[..., Series],
+) -> None:
+    g = _setup(make_series)
+    hub = g.env.ingest.hub
+    g.feed()
+    g.wait_cards(8)
+    queue_before = g.env.queue()
+    g.clock.t = NOW0 + timedelta(hours=3)
+    g.call(g.env.ingest.group_tick)
+    items = g.call(hub.items.list_for_hello, hub.now())
+    assert [(i.id, i.agent_id) for i in items] == [("gd--1001", "inbox")]
+    assert g.env.queue() == queue_before  # the summary adds no card at all
+
+
 # tz: F27-2, INV-6
 def test_group_the_rules_do_not_allow_costs_nothing(make_series: Callable[..., Series]) -> None:
     g = _setup(make_series, group_allowlist=[])

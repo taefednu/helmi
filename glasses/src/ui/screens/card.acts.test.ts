@@ -43,7 +43,7 @@ const longCard = (i = 1) =>
   mk(i, {
     long: true,
     preview: LONG,
-    actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'Amal', text: LONG }],
+    actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'Sam', text: LONG }],
   })
 
 describe("S2': gestures", () => {
@@ -105,7 +105,7 @@ describe("S2': gestures", () => {
   })
 
   it('a card from the people list: «Back» is the last menu item (double tap no longer goes back)', () => {
-    const s = open([mk(1)], { person: 'Amal' })
+    const s = open([mk(1)], { person: 'Sam' })
     let m = run(s, g('double_tap')).s
     expect(m.screen).toBe('card')
     expect(menuOpen(m)).toBe(true)
@@ -149,7 +149,7 @@ describe("S2': a long draft is never sent unseen (spec-v2 §0.3)", () => {
   it('a draft over 3 lines counts as long even if the backend did not say so', () => {
     const c = mk(1, {
       preview: LONG,
-      actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'Amal', text: LONG }],
+      actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: 'Sam', text: LONG }],
     })
     const r = run(open([c]), g('tap'))
     expect(decides(r.fx)).toEqual([])
@@ -210,7 +210,7 @@ describe("S2': character and layout (ux-v3 §1)", () => {
       preview: '«Ha, albatta!»',
       reply_translation: 'Yes, of course!',
       actions: [
-        { kind: 'tg.send_message', chat_id: '1', chat_title: 'Amal', text: '«Ha, albatta!»' },
+        { kind: 'tg.send_message', chat_id: '1', chat_title: 'Sam', text: '«Ha, albatta!»' },
       ],
     }),
   }
@@ -250,7 +250,7 @@ describe("S2': character and layout (ux-v3 §1)", () => {
 
   it('F33: the translated incoming + dim «translated from Uzbek»; the draft bright, its translation dim «= …»', () => {
     const p = by(open([SHAPES.translated]))
-    expect(p.msg?.content.replace('\n', ' ')).toBe('Amal: Shall we meet this evening?')
+    expect(p.msg?.content.replace('\n', ' ')).toBe('Sam: Shall we meet this evening?')
     expect(p.note).toMatchObject({ content: copy.card.translated.note('uz'), brightness: 1 })
     expect(p.reply).toMatchObject({ content: copy.card.reply('«Ha, albatta!»'), brightness: 4 })
     expect(p.trn).toMatchObject({

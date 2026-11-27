@@ -140,7 +140,7 @@ describe('S4 hint and pseudo-locale', () => {
     const xx = dictOf('xx')
     expect(xx.pairing.ask).toBe(pseudo(dictOf('en').pairing.ask))
     expect(xx.idle.clock(new Date(0))).toBe(dictOf('en').idle.clock(new Date(0)))
-    expect(xx.card.meta(1, 2, 'Amal', '1m')).toBe(dictOf('en').card.meta(1, 2, 'Amal', '1m'))
+    expect(xx.card.meta(1, 2, 'Sam', '1m')).toBe(dictOf('en').card.meta(1, 2, 'Sam', '1m'))
     setLang('xx')
     expect(copy.idle.moreTitle).toMatch(/^\[!!.*!!\]$/)
     setLang('en')

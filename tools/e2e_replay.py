@@ -5,7 +5,7 @@ the scenario and checks GET /api/queue and /api/status after every step. Frames:
 Scenario: `--scenario cp-1|demo|<path>` or env NOD_REPLAY_SCENARIO (default demo = spec.md §7;
 cp-1 = roadmap CP1: series -> card -> send -> undo -> send, photo card, counter in IDLE;
 cp-2 = demo steps 1-3 of spec-v2 §4, file cp-2.<--lang>.jsonl, default en;
-cp-3 = cp-2 plus step 4, the Amal deck promise; cp-4 = cp-3 plus step 5, agent by voice + edit;
+cp-3 = cp-2 plus step 4, the Sam deck promise; cp-4 = cp-3 plus step 5, agent by voice + edit;
 cp-5 = cp-4 plus step 6, the phone: P1 -> "Clients" -> P3 -> P6 in Playwright (tools/phone_e2e.cjs;
 node_modules with playwright: env NOD_E2E_NODE_MODULES, default ~/projects/bobr/node_modules;
 none -> "SKIP step 6 ... NOT RUN", only real failures exit non-zero)).
@@ -148,15 +148,15 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     f.frame("idle_start")
     r.until("idle, 0 waiting", lambda st, q: st["waiting"] == 0 and st["done_today"] == 0)
 
-    r.inject("100200300", text="встретимся в четверг в 3?")  # Amal
+    r.inject("100200300", text="встретимся в четверг в 3?")  # Sam
     f.wait_change(10)
-    f.frame("thinking_amal")
+    f.frame("thinking_sam")
     r.inject_done()
-    r.until("Amal card pending", lambda st, q: st["waiting"] == 1)
-    r.screen_after("card_amal")
-    r.approve("amal", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
-    r.screen_after("done_amal", settle=False)  # DONE, before it goes back to IDLE
-    r.screen_after("idle_after_amal", timeout=8)
+    r.until("Sam card pending", lambda st, q: st["waiting"] == 1)
+    r.screen_after("card_sam")
+    r.approve("sam", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
+    r.screen_after("done_sam", settle=False)  # DONE, before it goes back to IDLE
+    r.screen_after("idle_after_sam", timeout=8)
 
     r.inject("200100", voice_fixture="rustam-voice")
     f.wait_change(10)
@@ -214,13 +214,13 @@ def walk_cp2(r: Run, lang: str, left: int = 0) -> None:
     r.inject("100200300", text=text)  # step 1: the bot message is recorded, not sent
     r.inject_done()
     r.until(
-        "Amal card pending",
-        lambda st, q: any(c["from"] == "Amal" and c["status"] == "pending" for c in q),
+        "Sam card pending",
+        lambda st, q: any(c["from"] == "Sam" and c["status"] == "pending" for c in q),
     )
-    f.send("click")  # step 2: Inbox tile -> Amal card
-    r.screen_after("inbox_card_amal")
-    r.approve("amal", lambda st, q: st["done_today"] == 1)
-    r.screen_after("receipt_amal", settle=False)
+    f.send("click")  # step 2: Inbox tile -> Sam card
+    r.screen_after("inbox_card_sam")
+    r.approve("sam", lambda st, q: st["done_today"] == 1)
+    r.screen_after("receipt_sam", settle=False)
     f.settle(quiet_s=1.0)  # after the receipt Inbox shows its empty list (S6)
     f.send("double_click")  # back to the tiles
     f.settle(quiet_s=1.0)
@@ -238,7 +238,7 @@ def walk_cp2(r: Run, lang: str, left: int = 0) -> None:
 
 
 def walk_cp3(r: Run, lang: str) -> None:
-    """Steps 1-3 as cp-2, then step 4: the promise item (Errands -> Amal deck -> card -> send)."""
+    """Steps 1-3 as cp-2, then step 4: the promise item (Errands -> Sam deck -> card -> send)."""
     walk_cp2(r, lang, left=1)  # cp-3 seeds the deck card: it waits through steps 1-3
     f = r.f
     f.settle(quiet_s=2.0)  # DONE leaves by itself (TIMERS.doneMs) to the Errands list
@@ -364,37 +364,37 @@ def walk_cp1(r: Run) -> None:
     f.frame("idle_start")
     r.until("idle, 0 waiting", lambda st, q: st["waiting"] == 0 and st["done_today"] == 0)
 
-    r.inject("100200300", text="series: pitch deck on Thursday")  # Amal: 2-3 texts + a voice note
+    r.inject("100200300", text="series: pitch deck on Thursday")  # Sam: 2-3 texts + a voice note
     r.screen_after("idle_writing", timeout=10, settle=False)
     r.until(
-        "status: Amal is writing",
-        lambda st, q: st["incoming"] == 1 and st.get("incoming_from") == "Amal",
+        "status: Sam is writing",
+        lambda st, q: st["incoming"] == 1 and st.get("incoming_from") == "Sam",
     )
     f.wait_change(10)
-    f.frame("thinking_amal")
+    f.frame("thinking_sam")
     r.inject_done()
     r.until(
-        "Amal card pending, counter cleared",
+        "Sam card pending, counter cleared",
         lambda st, q: st["waiting"] == 1 and st["incoming"] == 0,
     )
-    r.screen_after("card_amal")
+    r.screen_after("card_sam")
 
     f.send("click")  # SENDING "Sending in 5…"
-    f.frame("sending_amal")
+    f.frame("sending_sam")
     r.until(
-        "api: Amal approved with undo_ms",
+        "api: Sam approved with undo_ms",
         lambda st, q: any(c["status"] == "approved" and c["undo_ms"] > 0 for c in q),
     )
     f.send("click")  # tap on SENDING = undo
-    r.screen_after("card_amal_after_undo")
+    r.screen_after("card_sam_after_undo")
     f.settle(quiet_s=2.0)  # the «Undone» toast eats taps until it is gone; let the card come back
     r.until(
         "undo: card pending again, nothing sent",
         lambda st, q: st["waiting"] == 1 and st["done_today"] == 0,
     )
-    r.approve("amal", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
-    r.screen_after("done_amal", settle=False)
-    r.screen_after("idle_after_amal", timeout=8)
+    r.approve("sam", lambda st, q: st["done_today"] == 1 and st["waiting"] == 0)
+    r.screen_after("done_sam", settle=False)
+    r.screen_after("idle_after_sam", timeout=8)
 
     r.inject("200100", text="[photo] see you at the venue at 6")  # Rustam: photo + caption
     f.wait_change(10)
@@ -461,10 +461,10 @@ def walk_restart(r: Run) -> None:
     f = r.f
     time.sleep(2)
     idle0 = f.shot()[1]  # IDLE, 0 waiting
-    r.inject("100200300", text="встретимся в четверг в 3?")  # Amal
+    r.inject("100200300", text="встретимся в четверг в 3?")  # Sam
     f.wait_change(10)
     r.inject_done()
-    r.until("Amal card pending", lambda st, q: st["waiting"] == 1)
+    r.until("Sam card pending", lambda st, q: st["waiting"] == 1)
     f.settle(quiet_s=1.0)  # the new card opens by itself
     before = save_shot(f, "F2-10-before.png")
     f.report("page reloaded", reload_plugin(f))

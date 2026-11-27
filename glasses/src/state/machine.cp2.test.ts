@@ -204,7 +204,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
 
 describe('F4-5 receipt (S8)', () => {
   const receipt: Receipt = seedReceipts(NOW)[0] as Receipt
-  const onDone = (): AppState => run([hello(), down, tap, down, down, tap]).s // дело «Счёт от Amal»
+  const onDone = (): AppState => run([hello(), down, tap, down, down, tap]).s // дело «Счёт от Sam»
 
   it('tap on a done item fetches the receipt: loading, then who, when, read and the full text', () => {
     const a = run([tap], onDone())
@@ -213,9 +213,9 @@ describe('F4-5 receipt (S8)', () => {
     expect(hc(a.s, 'text')?.content).toBe(copy.receipt.loading)
     const b = run([{ kind: 'receipt', receipt }], a.s).s
     expect(hc(b, 'who')?.content).toBe(
-      copy.receipt.who('Amal', copy.idle.clock(new Date(receipt.at)), true),
+      copy.receipt.who('Sam', copy.idle.clock(new Date(receipt.at)), true),
     )
-    expect(hc(b, 'who')?.content).toMatch(/Amal · \d\d:\d\d · read$/)
+    expect(hc(b, 'who')?.content).toMatch(/Sam · \d\d:\d\d · read$/)
     expect(hc(b, 'text')?.content.replace(/\n/g, ' ')).toContain('If something does not add up')
     expect(hc(b, 'hdr')?.content).toBe(copy.receipt.header('Errands'))
   })

@@ -25,10 +25,10 @@ async def boom() -> bool:
 
 
 async def test_private_allowed_unless_blocked_or_archived() -> None:
-    c = chat("private", 7, None, "Amal")
+    c = chat("private", 7, None, "Sam")
     assert await allowed(c, cfg(), no)
     assert not await allowed(c, cfg(), yes)  # archived
-    for entry in ("@amal", "AMAL", "7"):
+    for entry in ("@sam", "SAM", "7"):
         assert not await allowed(c, cfg(chat_blocklist=[entry]), no)
 
 

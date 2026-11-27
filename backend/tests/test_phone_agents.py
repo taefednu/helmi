@@ -33,7 +33,7 @@ def detail(id_: str = "clients", **kw: Any) -> dict[str, Any]:
         "enabled": True, "paused": False,
         "spec": {
             "name": "Clients", "icon_key": "clients", "triggers": ["message"],
-            "scope": {"kind": "chats", "chat_ids": [], "chat_names": ["Amal", "Omar"], "topic": ""},
+            "scope": {"kind": "chats", "chat_ids": [], "chat_names": ["Sam", "Omar"], "topic": ""},
             "instruction": "Answer prices briefly.", "rules": ["no discounts", "say hi"],
             "allowed_actions": ["reply"], "when_to_call": "when asked for a discount",
             "display_mode": "compact", "access": ["style", "projects"],
@@ -165,7 +165,7 @@ def test_agent_page_shows_history_with_rollback_and_the_editable_parts(tmp_path:
     assert re.search(r'data-mode="cards" aria-pressed="false"', html)
     assert x["pv_compact"] in html and x["pv_cards"].split("\n")[0] not in html
     assert re.search(r'data-sec="style" checked', html) and re.search(r'data-sec="people">', html)
-    assert "Amal, Omar" in html and x["trg_message"] in html  # where / when, read-only
+    assert "Sam, Omar" in html and x["trg_message"] in html  # where / when, read-only
     assert 'id="del"' in html and x["delete"] in html  # custom agent can be deleted
 
 

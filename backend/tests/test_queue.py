@@ -17,14 +17,14 @@ def mk(cid: str, status: str = "pending", minutes: int = 0) -> Card:
         {
             "id": cid, "version": 7, "status": status,
             "created_at": T0 + timedelta(minutes=minutes),
-            "source": "incoming", "from": "Amal", "gist": "g", "proposal": "p", "preview": "v",
+            "source": "incoming", "from": "Sam", "gist": "g", "proposal": "p", "preview": "v",
             "actions": [],
         }
     )  # fmt: skip
 
 
 def act(text: str) -> TgSendMessage:
-    return TgSendMessage(kind="tg.send_message", chat_id="1", chat_title="Amal", text=text)
+    return TgSendMessage(kind="tg.send_message", chat_id="1", chat_title="Sam", text=text)
 
 
 @pytest.fixture
@@ -171,12 +171,12 @@ async def test_recent_window_and_payload(q: Queue) -> None:
         await q.create(mk(cid), T0)
         await q.decide(cid, "approve", 1, T0)
         await q.mark_executing(cid, T0)
-    await q.mark_done("a", T0, ["Sent to Amal"])
+    await q.mark_done("a", T0, ["Sent to Sam"])
     await q.mark_failed("b", T0 + timedelta(minutes=5), "Send failed")
     await q.mark_done("c", T0 - timedelta(minutes=30), ["old"])  # outside the window
     got = await q.recent(T0 + timedelta(minutes=9), 10)
     assert [(r.card_id, r.ok, r.summary, r.error) for r in got] == [
-        ("a", True, ["Sent to Amal"], ""),
+        ("a", True, ["Sent to Sam"], ""),
         ("b", False, [], "Send failed"),
     ]
     assert [r.card_id for r in await q.recent(T0 + timedelta(minutes=11), 10)] == ["b"]

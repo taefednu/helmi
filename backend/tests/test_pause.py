@@ -106,11 +106,11 @@ def test_tap_reads_the_missed_messages_and_runs_them_as_series(
     monkeypatch.setattr("nod.gateway.execute", boom)
     env = make_series()
     env.tg.history["7"] = [
-        RecentMessage("Amal", "older", False, 10),
-        RecentMessage("Amal", "first", False, 11),
+        RecentMessage("Sam", "older", False, 10),
+        RecentMessage("Sam", "first", False, 11),
         RecentMessage("Me", "mine", True, 12),
-        RecentMessage("Amal", "second", False, 13),
-        RecentMessage("Amal", "after resume", False, 14),  # not missed: came after Resume
+        RecentMessage("Sam", "second", False, 13),
+        RecentMessage("Sam", "after resume", False, 14),  # not missed: came after Resume
     ]
     with env.ws() as ws:
         ws.receive_json()
@@ -135,7 +135,7 @@ def test_tap_reads_the_missed_messages_and_runs_them_as_series(
 
 def test_double_tap_reads_nothing(make_series: Callable[..., Series]) -> None:
     env = make_series()
-    env.tg.history["7"] = [RecentMessage("Amal", "x", False)]
+    env.tg.history["7"] = [RecentMessage("Sam", "x", False)]
     with env.ws() as ws:
         ws.receive_json()
         set_agent(ws, "paused")
@@ -150,7 +150,7 @@ def test_double_tap_reads_nothing(make_series: Callable[..., Series]) -> None:
 
 def test_tap_while_paused_again_reads_nothing(make_series: Callable[..., Series]) -> None:
     env = make_series()
-    env.tg.history["7"] = [RecentMessage("Amal", "x", False, 1)]
+    env.tg.history["7"] = [RecentMessage("Sam", "x", False, 1)]
     with env.ws() as ws:
         ws.receive_json()
         set_agent(ws, "paused")
@@ -193,7 +193,7 @@ def test_expired_catch_up_card_forgets_what_was_missed(make_series: Callable[...
 # tz: INV-6, INV-7
 def test_blocked_chat_is_not_read_on_catch_up(make_series: Callable[..., Series]) -> None:
     env = make_series(chat_blocklist=["7"])
-    env.tg.history["7"] = [RecentMessage("Amal", "x", False, 1)]
+    env.tg.history["7"] = [RecentMessage("Sam", "x", False, 1)]
     env.ingest._missed = {"7": 1}  # pyright: ignore[reportPrivateUsage]
     env.ingest._span = {"7": (1, 1)}  # pyright: ignore[reportPrivateUsage]
     with env.ws() as ws:

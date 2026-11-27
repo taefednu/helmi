@@ -42,7 +42,7 @@ def test_texts_deleted_after_48_hours(make_env: Callable[..., Env]) -> None:
             (e.clock().isoformat(), CANARY, CANARY, f'["{CANARY}"]', CANARY, hub.db.uid, card.id),
         )
         await ReceiptStore(hub.db).add(
-            Receipt(id="r1", card_id=card.id, kind="tg.message", target="Amal",
+            Receipt(id="r1", card_id=card.id, kind="tg.message", target="Sam",
                     at=e.clock(), text=CANARY, ref="1")
         )  # fmt: skip
         await ItemStore(hub.db).upsert(
@@ -52,7 +52,7 @@ def test_texts_deleted_after_48_hours(make_env: Callable[..., Env]) -> None:
         await hub.db.execute(
             "INSERT INTO promises (user_id, id, direction, chat_id, counterpart, what, keywords, "
             "due_at, state, source_msg_id) "
-            "VALUES (?, 'p1','mine','7','Amal',?, '[]', ?, 'done', 1)",
+            "VALUES (?, 'p1','mine','7','Sam',?, '[]', ?, 'done', 1)",
             (hub.db.uid, CANARY, e.clock().isoformat()),
         )
         await hub.db.commit()
@@ -77,10 +77,10 @@ async def _seed_open(hub: Hub, now: datetime) -> None:
     )  # fmt: skip
     await hub.db.execute(
         "INSERT INTO errands (user_id, item_id, chat_id, chat_title, goal, waiting_since) "
-        "VALUES (?, 'i1','7','Amal',?,?)", (hub.db.uid, CANARY, now.isoformat())
+        "VALUES (?, 'i1','7','Sam',?,?)", (hub.db.uid, CANARY, now.isoformat())
     )  # fmt: skip
     await PromiseStore(hub.db).add(
-        Promise("p1", "mine", "7", "Amal", CANARY, [], now + timedelta(days=3), "open", 1,
+        Promise("p1", "mine", "7", "Sam", CANARY, [], now + timedelta(days=3), "open", 1,
                 born_at=now)
     )  # fmt: skip
     await hub.db.commit()

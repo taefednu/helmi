@@ -31,7 +31,7 @@ def card(n: int = 1, source: str = "incoming", status: str = "pending", gist: st
     return Card.model_validate(
         {
             "id": f"01J{n:023d}", "version": 1, "status": status, "created_at": T0,
-            "source": source, "from": "Amal", "gist": gist, "proposal": "Reply", "preview": "p",
+            "source": source, "from": "Sam", "gist": gist, "proposal": "Reply", "preview": "p",
             "actions": [{"kind": "tg.send_message", "chat_id": "c", "chat_title": "A",
                          "text": "x"}],
         }
@@ -112,8 +112,8 @@ async def test_f3_5_text_has_who_gist_ready_within_80_chars_in_both_languages() 
         n, box, _, _ = make(lang)
         await n.card_new(card(gist="Хочет встретиться завтра вечером " * 2))
         text = box.sent[0]
-        assert text.startswith("Amal: ") and text.endswith(tail) and len(text) <= TEXT_MAX
-    assert len(notice("ru", "Amal", "я" * 90, more=12)) <= TEXT_MAX
+        assert text.startswith("Sam: ") and text.endswith(tail) and len(text) <= TEXT_MAX
+    assert len(notice("ru", "Sam", "я" * 90, more=12)) <= TEXT_MAX
 
 
 async def test_f3_5_no_message_text_in_logs(caplog: Any) -> None:
@@ -122,10 +122,10 @@ async def test_f3_5_no_message_text_in_logs(caplog: Any) -> None:
     assert "secret-gist" not in caplog.text
 
 
-def errand(state: str = "needs_you", with_: str | None = "Amal") -> Item:
+def errand(state: str = "needs_you", with_: str | None = "Sam") -> Item:
     return Item.model_validate(
         {
-            "id": f"01K{1:023d}", "agent_id": "errands", "title": "Meet Amal", "with": with_,
+            "id": f"01K{1:023d}", "agent_id": "errands", "title": "Meet Sam", "with": with_,
             "line": "Friday 18:00 ok?", "state": state, "was": "", "now": "", "updated_at": T0,
         }
     )  # fmt: skip
@@ -135,7 +135,7 @@ async def test_f3_errands_item_needs_you_notifies_in_both_languages() -> None:
     for lang, tail in (("en", "needs your ok"), ("ru", "нужно твоё ок")):
         n, box, _, _ = make(lang)
         await n.item_needs_you(errand())
-        assert box.sent == [f"Amal: Friday 18:00 ok? — {tail}"] and len(box.sent[0]) <= TEXT_MAX
+        assert box.sent == [f"Sam: Friday 18:00 ok? — {tail}"] and len(box.sent[0]) <= TEXT_MAX
 
 
 async def test_f3_errands_card_does_not_notify_twice() -> None:

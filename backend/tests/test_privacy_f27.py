@@ -88,7 +88,7 @@ def test_four_modes_and_a_change_applies_to_the_next_message(
 def test_deny_beats_every_mode_and_groups_need_an_allow(make_series: Callable[..., Series]) -> None:
     s = make_series()
     _login(s)
-    deny7 = {"kind": "chat", "tg_id": 7, "effect": "deny", "title": "Amal"}
+    deny7 = {"kind": "chat", "tg_id": 7, "effect": "deny", "title": "Sam"}
     _mode(s, "all", [deny7])
     assert not _read(s, 7) and _read(s, 8)
     group = ChatInfo("group", 500, -500, ())
@@ -166,8 +166,8 @@ async def _facts(hub: Hub) -> tuple[Memory, str, str, str]:
     mem = Memory(hub.db, FakeDrive(), hub.settings, lambda: NOW)
     hub.memory = mem
     ids = [
-        await mem.propose_fact("about", "Amal likes tea", "7", "Chat7"),
-        await mem.propose_fact("people", "Amal is a doctor", "7", "Chat7"),
+        await mem.propose_fact("about", "Sam likes tea", "7", "Chat7"),
+        await mem.propose_fact("people", "Sam is a doctor", "7", "Chat7"),
         await mem.propose_fact("about", "Rustam is late", "8", "Chat8"),
     ]
     for i in ids:
@@ -194,16 +194,16 @@ def test_stop_reading_rest_erases_facts_in_db_and_on_drive(
     s = make_series()
     run = _login(s)
     hub = s.ingest.hub
-    s.tg.all_dialogs = [Dialog("7", "Chat7", "private", ("amal",))]
+    s.tg.all_dialogs = [Dialog("7", "Chat7", "private", ("sam",))]
     mem, *_ = run(_facts, hub)
     s.seed_card("7")
     s.seed_card("8")
-    assert "Amal likes tea" in run(_drive_text, mem) and run(_fact_rows, hub) == ["7", "7", "8"]
+    assert "Sam likes tea" in run(_drive_text, mem) and run(_fact_rows, hub) == ["7", "7", "8"]
 
     assert s.client.post("/m/api/chats/7/stop-reading").status_code == 204
 
     text = run(_drive_text, mem)
-    assert "Amal likes tea" not in text and "Amal is a doctor" not in text
+    assert "Sam likes tea" not in text and "Sam is a doctor" not in text
     assert "Rustam is late" in text  # another chat's fact stays
     assert run(_fact_rows, hub) == ["8"]
     assert [c["actions"][0]["chat_id"] for c in s.queue()] == ["8"]  # the open card is gone
@@ -211,7 +211,7 @@ def test_stop_reading_rest_erases_facts_in_db_and_on_drive(
     assert {"kind": "chat", "tg_id": 7, "chat_id": "7", "effect": "deny", "title": "Chat7"} in (
         priv["rules"]
     )
-    s.tg.infos["7"] = ChatInfo("private", 7, 7, ("amal",))
+    s.tg.infos["7"] = ChatInfo("private", 7, 7, ("sam",))
     assert not _read(s, 7)  # at once
 
 
@@ -229,7 +229,7 @@ def test_stop_reading_from_the_glasses_over_ws(make_series: Callable[..., Series
         got = frames_until(ws, "privacy.changed")
         assert got[-1]["payload"] == {"mode": "all_except"}
     assert s.queue() == []
-    assert "Amal likes tea" not in run(_drive_text, mem) and run(_fact_rows, hub) == ["8"]
+    assert "Sam likes tea" not in run(_drive_text, mem) and run(_fact_rows, hub) == ["8"]
     assert not _read(s, 7)
     rules = s.client.get("/m/api/privacy").json()["rules"]
     assert [(r["chat_id"], r["effect"]) for r in rules] == [("7", "deny")]
@@ -261,7 +261,7 @@ def test_erase_open_texts_also_drops_the_pending_card(make_series: Callable[...,
     s.seed_card("7")
     (card,) = s.queue()
     item = Item.model_validate({
-        "id": "I1", "agent_id": "errands", "title": "Ask Amal", "line": "waiting", "was": "",
+        "id": "I1", "agent_id": "errands", "title": "Ask Sam", "line": "waiting", "was": "",
         "now": "", "state": "needs_you", "card_id": card["id"], "updated_at": NOW,
     })  # fmt: skip
     run(hub.item_put, item)
@@ -285,11 +285,11 @@ async def test_rules_and_counters_are_per_user() -> None:
         return False
 
     await a.set_privacy("only_selected", [PrivacyRule("chat", "9", "allow", "x")])
-    await a.count("7", "Amal", "2026-11-27", "t")
+    await a.count("7", "Sam", "2026-11-27", "t")
     assert not await a.permits(chat, not_archived) and await b.permits(chat, not_archived)
     assert b.mode == "all_except" and await b.seen("2026-11-27") == []
-    await a.set("7", "block", "Amal")
-    assert await a.seen("2026-11-27") == [("7", "Amal", 0, False)]
+    await a.set("7", "block", "Sam")
+    assert await a.seen("2026-11-27") == [("7", "Sam", 0, False)]
     await conn.close()
 
 

@@ -53,7 +53,7 @@ async def _audio() -> bytes:
 
 def msg(**kw: Any) -> IncomingMessage:
     base = IncomingMessage(
-        chat=ChatInfo("private", 7, 7, ("amal",)), chat_title="Amal", sender_name="Amal Karimov",
+        chat=ChatInfo("private", 7, 7, ("sam",)), chat_title="Sam", sender_name="Sam Karimov",
         msg_id=42, text=SECRET, voice_seconds=None, service=False, is_archived=_no,
         download_voice=_audio, voice_bytes=len(OGG),
     )  # fmt: skip
@@ -69,7 +69,7 @@ class Env:
         for h in self.tg.handlers:  # every registered handler sees the update, as in Telethon
             self.client.portal.call(h, m)  # pyright: ignore[reportOptionalMemberAccess]
 
-    def seed_card(self, chat_id: str = "7", title: str = "Amal") -> None:
+    def seed_card(self, chat_id: str = "7", title: str = "Sam") -> None:
         """A pending card with a send action (the live path makes it only with the AI engine)."""
         ingest = cast("LiveIngest", cast("FastAPI", self.client.app).state.hub.ingest)
         send = TgSendMessage(
@@ -80,7 +80,7 @@ class Env:
         self.client.portal.call(
             ingest._card,  # pyright: ignore[reportPrivateUsage]
             "incoming",
-            "Amal Karimov",
+            "Sam Karimov",
             "gist",
             "Reply: ok?",
             "ok",
@@ -128,7 +128,7 @@ def make_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Generator[Calla
             tg_send_delay_min_ms=0, tg_send_delay_max_ms=0, **kw,
         )  # fmt: skip
         tg = FakeTg(authorized=authorized)
-        tg.infos = {"7": ChatInfo("private", 7, 7, ("amal",))}
+        tg.infos = {"7": ChatInfo("private", 7, 7, ("sam",))}
         app = create_app(s, ingest_factory=lambda hub: LiveIngest(hub, stt), tg_client=tg)
         c = TestClient(app, base_url="http://localhost:8787", client=("127.0.0.1", 50000))
         c.__enter__()
@@ -152,7 +152,7 @@ def test_card_approve_sends(make_env: Callable[..., Env]) -> None:
         assert [m["type"] for m in got] == ["card.thinking", "card.new"]
         card = got[1]["payload"]
         assert card["actions"] == [
-            {"kind": "tg.send_message", "chat_id": "7", "chat_title": "Amal", "text": "ok",
+            {"kind": "tg.send_message", "chat_id": "7", "chat_title": "Sam", "text": "ok",
              "reply_to": 42}
         ]  # fmt: skip
         r = env.client.post(
@@ -171,7 +171,7 @@ def test_no_engine_no_card_and_ai_is_down(
     env = make_env(FakeStt(f"voice {CANARY}"), db_path=str(tmp_path / "nod.db"))
     env.deliver(msg(text=f"text {CANARY}"))
     env.deliver(msg(msg_id=43, text="", voice_seconds=3))
-    env.client.post(f"/api/dev/inject?token={env.token}", json={"chat": "amal", "text": CANARY})
+    env.client.post(f"/api/dev/inject?token={env.token}", json={"chat": "sam", "text": CANARY})
     assert env.queue() == []
     assert env.client.get(f"/api/status?token={env.token}").json()["integrations"]["ai"] == "down"
     assert CANARY not in caplog.text
@@ -204,7 +204,7 @@ async def _yes() -> bool:
 
 # tz: INV-6
 def test_blocklisted_private_chat_makes_no_card(make_env: Callable[..., Env]) -> None:
-    env = make_env(chat_blocklist=["amal"])
+    env = make_env(chat_blocklist=["sam"])
     env.deliver(msg())
     assert env.queue() == []
 
@@ -234,7 +234,7 @@ def test_no_message_text_in_logs(
         frames_until(ws, "card.new")
     env.deliver(msg(text="", voice_seconds=3, download_voice=_boom))  # error path
     assert SECRET not in caplog.text and VOICE_TEXT not in caplog.text
-    assert "Amal" not in caplog.text
+    assert "Sam" not in caplog.text
 
 
 async def _boom() -> bytes:
@@ -242,7 +242,7 @@ async def _boom() -> bytes:
 
 
 def test_glasses_voice_command_and_edit(make_env: Callable[..., Env]) -> None:
-    stt = FakeStt("call Amal tomorrow")
+    stt = FakeStt("call Sam tomorrow")
     env = make_env(stt)
     with env.ws() as ws:
         ws.receive_json()
@@ -253,7 +253,7 @@ def test_glasses_voice_command_and_edit(make_env: Callable[..., Env]) -> None:
         ws.send_json({"type": "audio.end", "payload": {}})
         card = frames_until(ws, "card.new")[-1]["payload"]
         assert card["source"] == "command" and card["actions"] == []
-        assert (card["gist"], card["proposal"]) == ("You asked: call Amal tomorrow", "Noted")
+        assert (card["gist"], card["proposal"]) == ("You asked: call Sam tomorrow", "Noted")
         assert stt.calls[0][1] == "voice.wav" and stt.calls[0][0] > 640  # WAV header added
 
         env.seed_card()  # a card with a send action to edit
@@ -313,7 +313,7 @@ def test_voice_failure_reports_error_and_restores_the_edited_card(
 def test_inject_in_live_without_engine_makes_no_card(make_env: Callable[..., Env]) -> None:
     env = make_env(authorized=False)  # no Telegram needed
     r = env.client.post(
-        f"/api/dev/inject?token={env.token}", json={"chat": "amal", "text": "hello there"}
+        f"/api/dev/inject?token={env.token}", json={"chat": "sam", "text": "hello there"}
     )
     assert r.status_code == 202 and env.queue() == []
 

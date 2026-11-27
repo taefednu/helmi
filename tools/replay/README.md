@@ -18,7 +18,7 @@ Card extras: `incoming` (series text for the glasses, memory only), `agent_id` (
 puts those files into «Files» of Helmi Memory (FakeDrive) before the first client, so P6 lists the deck
 that step 4 sends; the phone pages in replay show the agents and the base, not the first-run steps.
 `cp-4.en.jsonl` / `cp-4.ru.jsonl` = cp-3 plus step 5 (the agent "Clients" by voice, then "no apologies").
-`cp-3.en.jsonl` / `cp-3.ru.jsonl` = cp-2 plus step 4 (the promise item `item-amal-deck`, card sends the Drive link).
+`cp-3.en.jsonl` / `cp-3.ru.jsonl` = cp-2 plus step 4 (the promise item `item-sam-deck`, card sends the Drive link).
 `cp-2.en.jsonl` / `cp-2.ru.jsonl` are demo steps 1-3 (`spec-v2.md` §4); the bot message goes to a recorded
 outbox, never to Telegram.
 

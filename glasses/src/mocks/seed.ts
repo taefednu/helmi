@@ -46,9 +46,9 @@ export function seed(now: Date = clockNow()) {
   /** S1 демо-пути: приходит по сценарию через ~3 с после connect. */
   const incoming: Card = {
     ...base,
-    id: 'seed-amal-meeting',
+    id: 'seed-sam-meeting',
     created_at: ago(0),
-    from: 'Amal',
+    from: 'Sam',
     incoming: 'Давай в четверг созвонимся по пилоту?\nУдобно в 15:00.',
     gist: pick(
       'Просит встретиться в четверг в 15:00 и разобрать питч-дек',
@@ -63,7 +63,7 @@ export function seed(now: Date = clockNow()) {
       {
         kind: 'tg.send_message',
         chat_id: '100200300',
-        chat_title: 'Amal',
+        chat_title: 'Sam',
         text: pick(
           'Да, в четверг в 15:00 удобно. Отправил тебе приглашение.',
           'Yes, Thursday 15:00 works. Sent you an invite.',
@@ -72,10 +72,10 @@ export function seed(now: Date = clockNow()) {
       },
       {
         kind: 'cal.create_event',
-        title: pick('Разбор питч-дека с Amal', 'Pitch deck review with Amal'),
+        title: pick('Разбор питч-дека с Sam', 'Pitch deck review with Sam'),
         start: ahead(7 * 24 * 60),
         end: ahead(7 * 24 * 60 + 60),
-        attendees: ['Amal'],
+        attendees: ['Sam'],
       },
     ],
   }
@@ -242,6 +242,23 @@ export function seed(now: Date = clockNow()) {
         },
       ],
     },
+    {
+      ...base,
+      id: 'seed-card-sam-question',
+      created_at: ago(20),
+      from: 'Sam',
+      gist: pick('Sam спрашивает про счёт за ноябрь', 'Sam asks about the November invoice'),
+      proposal: pick('Ответить сегодня', 'Reply today'),
+      preview: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '100100',
+          chat_title: 'Sam',
+          text: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+        },
+      ],
+    },
   ]
 
   /** Голосовая команда демо-пути (S4): две карточки двум людям. */
@@ -249,17 +266,17 @@ export function seed(now: Date = clockNow()) {
     {
       ...base,
       source: 'command',
-      id: 'seed-cmd-amal',
+      id: 'seed-cmd-sam',
       created_at: ago(0),
-      from: 'Amal',
-      gist: 'You asked: send Amal the repo link',
-      proposal: 'Send repo link to Amal',
+      from: 'Sam',
+      gist: 'You asked: send Sam the repo link',
+      proposal: 'Send repo link to Sam',
       preview: 'Here is the repo\nhttps://example.com/nod',
       actions: [
         {
           kind: 'tg.send_link',
           chat_id: '100200300',
-          chat_title: 'Amal',
+          chat_title: 'Sam',
           url: 'https://example.com/nod',
           text: 'Here is the repo',
         },
@@ -413,13 +430,13 @@ export function seedItems(now: Date = clockNow()): Item[] {
     {
       id: 'seed-item-errands-invoice',
       agent_id: 'errands',
-      title: pick('Счёт от Amal', 'Invoice for Amal'),
-      with: 'Amal',
-      line: pick('Отправлено в 10:01, Amal прочитал', 'Sent at 10:01, Amal read it'),
+      title: pick('Счёт от Sam', 'Invoice for Sam'),
+      with: 'Sam',
+      line: pick('Отправлено в 10:01, Sam прочитал', 'Sent at 10:01, Sam read it'),
       state: 'done',
-      was: pick('Ты просил отправить Amal счёт.', 'You asked me to send Amal the invoice.'),
-      now: pick('Отправлено в 10:01. Amal прочитал.', 'Sent at 10:01. Amal read it.'),
-      receipt_id: 'seed-receipt-amal',
+      was: pick('Ты просил отправить Sam счёт.', 'You asked me to send Sam the invoice.'),
+      now: pick('Отправлено в 10:01. Sam прочитал.', 'Sent at 10:01. Sam read it.'),
+      receipt_id: 'seed-receipt-sam',
       updated_at: ago(300),
     },
     {
@@ -598,16 +615,19 @@ export function seedAgentCards(now: Date = clockNow()): Card[] {
       id: 'seed-card-digest',
       agent_id: 'digest',
       created_at: ago(20),
-      from: 'Amal',
-      gist: pick('Amal спрашивает про счёт за ноябрь', 'Amal asks about the November invoice'),
-      proposal: pick('Ответить сегодня', 'Reply today'),
-      preview: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+      from: pick('Команда проекта', 'Project team'),
+      gist: pick(
+        'Команда проекта: решили сдвинуть релиз на пятницу. Тебя ждут: 1',
+        'Project team: release moved to Friday. Waiting for you: 1',
+      ),
+      proposal: pick('Ответить в группе', 'Reply in the group'),
+      preview: pick('Пятница подходит.', 'Friday works for me.'),
       actions: [
         {
           kind: 'tg.send_message',
-          chat_id: '100100',
-          chat_title: 'Amal',
-          text: pick('Счёт пришлю сегодня до вечера.', 'I will send the invoice by tonight.'),
+          chat_id: '-100500',
+          chat_title: pick('Команда проекта', 'Project team'),
+          text: pick('Пятница подходит.', 'Friday works for me.'),
         },
       ],
     },
@@ -628,7 +648,7 @@ export function seedAgents(now: Date = clockNow()): AgentTile[] {
       id: 'inbox',
       name: pick('Входящие', 'Inbox'),
       icon_key: 'inbox',
-      line: pick('Amal ждёт ответа', 'Amal is waiting for a reply'),
+      line: pick('Sam ждёт ответа', 'Sam is waiting for a reply'),
       needs_you: seed(now).queue.length,
     },
     {
@@ -657,7 +677,7 @@ export function seedAgents(now: Date = clockNow()): AgentTile[] {
       id: 'digest',
       name: pick('Дайджест', 'Digest'),
       icon_key: 'digest',
-      line: pick('Amal ждёт счёт', 'Amal waits for the invoice'),
+      line: pick('Sam ждёт счёт', 'Sam waits for the invoice'),
       needs_you: 1,
       paused: true,
       display_mode: 'compact',
@@ -669,14 +689,14 @@ export function seedAgents(now: Date = clockNow()): AgentTile[] {
 export function seedReceipts(now: Date = clockNow()): Receipt[] {
   return [
     {
-      id: 'seed-receipt-amal',
-      card_id: 'seed-card-amal-invoice',
+      id: 'seed-receipt-sam',
+      card_id: 'seed-card-sam-invoice',
       kind: 'tg.message',
-      target: 'Amal',
+      target: 'Sam',
       at: new Date(now.getTime() - 300 * MIN).toISOString(),
       text: pick(
-        'Amal, счёт за ноябрь отправил на почту. Если что-то не сходится, напиши, поправлю сегодня.',
-        'Amal, I sent the November invoice to your email. If something does not add up, tell me and I will fix it today.',
+        'Sam, счёт за ноябрь отправил на почту. Если что-то не сходится, напиши, поправлю сегодня.',
+        'Sam, I sent the November invoice to your email. If something does not add up, tell me and I will fix it today.',
       ),
       ref: '48213',
       read: true,

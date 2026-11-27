@@ -11,11 +11,12 @@ import {
   readAt,
   readPages,
   MSG_LINES,
+  cardView,
   REPLY_LINE,
   REPLY_LINES,
 } from './reply'
 
-const text600 = 'Привет, Amal! Да, в четверг в 15:00 удобно — Latin words too. '
+const text600 = 'Привет, Sam! Да, в четверг в 15:00 удобно — Latin words too. '
   .repeat(10)
   .slice(0, 600)
 
@@ -105,5 +106,43 @@ describe('msgPages / readAt', () => {
     expect(readAt(c, 0)).toEqual({ msg: 0, reply: 0 })
     expect(readAt(c, m - 1)).toEqual({ msg: m - 1, reply: 0 })
     expect(readAt(c, m)).toEqual({ msg: m - 1, reply: 1 })
+  })
+})
+
+describe('cardView: sender name', () => {
+  const card = (from: string, gist: string, over: Partial<Card> = {}, to = from): Card =>
+    ({
+      id: 'a',
+      version: 1,
+      status: 'pending',
+      created_at: 'x',
+      source: 'incoming',
+      from,
+      gist,
+      proposal: 'p',
+      preview: 'Sure',
+      actions: [{ kind: 'tg.send_message', chat_id: '1', chat_title: to, text: 'Sure' }],
+      ...over,
+    }) as Card
+  it('the gist starts with the sender: no second «Sam: »', () => {
+    expect(cardView(card('Sam', 'Sam asks about the invoice')).msg).toBe(
+      'Sam asks about the invoice',
+    )
+    expect(cardView(card('Sam', 'Sam')).msg).toBe('Sam')
+  })
+  it('a longer name is not the sender: Samuel keeps the prefix', () => {
+    expect(cardView(card('Sam', 'Samuel asks')).msg).toBe('Sam: Samuel asks')
+  })
+  it('raw incoming or translation starting with the name keeps the prefix', () => {
+    expect(cardView(card('Sam', 'g', { incoming: 'Sam: hi' })).msg).toBe('Sam: Sam: hi')
+    expect(cardView(card('Sam', 'Sam asks', { translation: 'Sam asks' })).msg).toBe('Sam: Sam asks')
+  })
+  it('the gist with another recipient: the recipient stays visible', () => {
+    expect(cardView(card('Sam', 'Sam asks', {}, 'Dev chat')).msg).toBe('To: Dev chat: Sam asks')
+  })
+  it('photo and voice marks stay visible', () => {
+    expect(cardView(card('Sam', 'Sam asks', { has_photo: true, has_voice: true })).msg).toBe(
+      'voice · photo: Sam asks',
+    )
   })
 })
