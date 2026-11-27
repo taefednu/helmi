@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen --directory backend
+      - run: uv run --directory backend python ../tools/sprites/render.py # git-ignored sprites that the phone page tests read
       - run: uv run --directory backend ruff check .
       - run: uv run --directory backend pyright
       - run: uv run --directory backend pytest -q
