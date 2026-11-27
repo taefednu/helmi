@@ -2,15 +2,16 @@ import type { AgentDraft } from '../../api/types'
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import { config } from '../../config'
-import { bigTextSupported, type BigText } from '../../lib/bigtext'
+import { bigTextSupported } from '../../lib/bigtext'
+import { FRAME, FRAME_CHAR, type FrameModel } from '../../lib/frame'
 import { fit, fitWords, graphemes } from '../../lib/budget'
 import { avatarOf, heroCharacter } from '../characters'
 import { CARD_LINE, wrapLines } from '../reply'
 import {
   TONE,
-  CANVAS,
   COL,
   bigText,
+  caps,
   heroImage,
   heroLabel,
   join,
@@ -143,42 +144,56 @@ function restScreen(s: AppState): PageSpec {
 }
 
 /**
- * ЭКСПЕРИМЕНТ (`?s11=img`): «Понял так» целиком из 4 картинок 2×2 по 288×122 (в SDK картинка ≤ 288×144), под ними
- * меню найма на всю ширину. Персонажа нет: 4 картинки — предел страницы. Текстовая версия остаётся по умолчанию.
+ * ЭКСПЕРИМЕНТ (`?s11=img`): «Понял так» одним кадром 576×288 (персонаж, шапка, пункты, прогон), который режется
+ * на 4 тайла 288×144 (предел SDK). Меню найма — обычные текстовые контейнеры поверх нижних тайлов: низ кадра
+ * (y ≥ 224) чёрный. Порядок чтения сверху вниз; тексты и «~» те же, что в текстовой версии.
  */
 export function hireImageScreen(s: AppState): PageSpec {
   const d = s.draft
-  const u = d?.understood
-  const tiles: [string, BigText][] = [
-    ['where', { head: copy.newAgent.gotIt, content: u?.where ?? '', px: 22 }],
-    ['does', { content: u?.does ?? '', px: 24 }],
-    ['calls', { content: u?.calls ?? '', px: 24 }],
-    d?.trial
-      ? [
-          'trial',
-          { head: String(d.trial.count), content: copy.newAgent.trial(d.trial.count), px: 20 },
-        ]
-      : [
-          'trial',
-          {
-            content: d?.trial_error ? copy.newAgent.noTrial[d.trial_error] : (d?.spec.name ?? ''),
-            px: 24,
-          },
-        ],
+  const av = avatarOf(d?.persona)
+  const frame: FrameModel = {
+    head: caps(copy.newAgent.header(d?.spec.name ?? '')),
+    title: copy.newAgent.gotIt,
+    bullet: copy.newAgent.bullet,
+    bullets: (['where', 'does', 'calls'] as const).map(
+      (k) =>
+        (d?.understood[k] ?? '') +
+        (BEHIND[k].some((a) => d?.assumed.includes(a) === true) ? copy.newAgent.assumed : ''),
+    ),
+    ...(d?.trial && {
+      trial: {
+        n: String(d.trial.count),
+        unit: copy.newAgent.trialUnit(d.trial.count),
+        sub: copy.newAgent.trialSub,
+      },
+    }),
+    ...(d?.trial_error && { reason: copy.newAgent.noTrial[d.trial_error] }),
+    name: fit(d?.spec.name ?? '', 16),
+    ...(d?.assumed.length && { note: copy.newAgent.assumedNote }),
+    char: {
+      ref: { name: av.character, frame: 'idle', size: FRAME_CHAR.size },
+      ...(av.built && { built: av.built }),
+    },
+  }
+  const tiles = [
+    { x: 0, y: 0 },
+    { x: FRAME.tile.w, y: 0 },
+    { x: 0, y: FRAME.tile.h },
+    { x: FRAME.tile.w, y: FRAME.tile.h },
   ]
   return {
     menu: false,
-    images: tiles.map(([name, bigText], k) => ({
+    images: tiles.map((tile, k) => ({
       id: 1 + k,
-      name,
-      x: (k % 2) * 288,
-      y: Math.floor(k / 2) * 122,
-      w: 288,
-      h: 122,
-      bigText,
+      name: `frame${k}`,
+      ...tile,
+      w: FRAME.tile.w,
+      h: FRAME.tile.h,
+      frame,
+      tile,
       tone: 'bright' as const,
     })),
-    containers: menuRow(hireLabels(d), s.interview?.cursor ?? 0, MENU_Y, 12, CANVAS.w - 12),
+    containers: menuRow(hireLabels(d), s.interview?.cursor ?? 0, MENU_Y),
   }
 }
 
