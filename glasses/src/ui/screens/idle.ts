@@ -23,7 +23,11 @@ export function idleScreen(s: AppState): PageSpec {
       return {
         character: { name: characterOf(row.tile), frame: 'idle', size: 96 },
         tone: hot ? 'bright' : 'dim',
-        lines: [copy.idle.name(row.tile.name), copy.idle.status(row.tile.line)],
+        lines: [
+          copy.idle.name(row.tile.name),
+          selected ? copy.idle.statusFull(row.tile.line) : copy.idle.status(row.tile.line),
+        ],
+        runMs: selected ? s.marqueeMs : undefined,
         selected,
         hot,
       }

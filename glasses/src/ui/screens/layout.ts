@@ -1,5 +1,6 @@
 import { copy } from '../../copy'
 import { fitPx, textPx } from '../../lib/budget'
+import { marqueeWindow } from '../../lib/marquee'
 import { wrapLines } from '../reply'
 import {
   HERO,
@@ -321,6 +322,8 @@ export interface TileCol {
   /** Строки подписи: первая — имя (с курсором), остальные — статус и «скрыто N». */
   lines: string[]
   selected: boolean
+  /** Выбранная колонка: статус (lines[1]) бежит, если не влезает; значение — мс с начала бега. */
+  runMs?: number
   /** Нужен ты: текст плитки ярче (3), иначе 2. */
   hot: boolean
 }
@@ -353,7 +356,9 @@ export function tilesPage(f: TilesFrame): PageSpec {
         tone: c.tone ?? 'dim',
       })
     const lines = c.lines.map((l, i) =>
-      centered(l, inner, i === 0 && c.selected ? copy.idle.cursor : ''),
+      i === 1 && c.selected && c.runMs !== undefined && textPx(l) > inner
+        ? marqueeWindow(l, inner, c.runMs)
+        : centered(l, inner, i === 0 && c.selected ? copy.idle.cursor : ''),
     )
     return text(
       7 + k,

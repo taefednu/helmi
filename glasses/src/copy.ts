@@ -70,6 +70,8 @@ const en = {
     /** S1' (glasses-ux-v3): подпись колонки — курсор ▶, имя агента (≤ 9 знаков), строка статуса (≤ 22), «скрыл N» у Входящих. */
     name: (name: string): string => fit(name, 9),
     status: (line: string): string => fitWords(line, 22).replace(/\s*[—–-]…$/, '…'),
+    /** Статус выбранной колонки целиком: он бежит строкой, если не влезает. */
+    statusFull: (line: string): string => fit(line, 120),
     hidden: (n: number): string => `${n} hidden`,
     /** 4-я колонка S1': текстом, не картинкой. */
     newAgent: '+',
@@ -441,6 +443,7 @@ const ru: Copy = {
     moreTitle: 'Ещё агенты',
     name: en.idle.name,
     status: en.idle.status,
+    statusFull: en.idle.statusFull,
     hidden: (n) => `${n} скрыто`,
     newAgent: '+',
     newAgentLabel: 'Новый агент',

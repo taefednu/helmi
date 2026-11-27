@@ -66,6 +66,9 @@ export const TIMERS = {
   createdMs: 3_500,
   /** Только mock: окно отмены после тапа. Настоящее держит сервер (NOD_UNDO_SECONDS) и присылает остаток в undo_ms. */
   mockUndoMs: 5_000,
+  /** Бегущая строка статуса выбранной колонки S1': пауза на краях и шаг в один символ. Каждый шаг — пересылка текста по BLE. */
+  marqueePauseMs: 1_500,
+  marqueeStepMs: 250,
 } as const
 /** Сеть live-клиента (мс). */
 export const NET = {

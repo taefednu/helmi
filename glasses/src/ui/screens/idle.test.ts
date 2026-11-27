@@ -261,6 +261,26 @@ describe('S1 redraw', () => {
     expect(f.calls).toContain('upgrade')
   })
 
+  it('marquee: tick moves the selected status only, text upgrades only; swipe resets it', async () => {
+    const f = fake()
+    const r = createRenderer(f.bridge)
+    const long = 'Alina ответила — нужно твоё ок'
+    const three = tiles.slice(0, 3).map((t) => ({ ...t, line: long }))
+    let s = home(three)
+    await r.render(s)
+    f.calls.length = 0
+    const before = pageFor(s).containers.map((c) => c.content)
+    s = reduce(s, { kind: 'tick', elapsedMs: 1500 + 250 * 3 }).state
+    await r.render(s)
+    const after = pageFor(s).containers.map((c) => c.content)
+    expect(after).not.toEqual(before)
+    expect(by(s).t1?.content.split('\n')[1]).not.toBe(by(home(three)).t1?.content.split('\n')[1])
+    expect(by(s).t2?.content).toBe(by(home(three)).t2?.content)
+    expect(f.calls).toEqual(['upgrade'])
+    s = reduce(s, { kind: 'gesture', gesture: 'swipe_down' }).state
+    expect(s.marqueeMs).toBe(0)
+  })
+
   it('F5-5: needs_you flipping to 0 repaints the tile (rebuild + new icons) — the only case', async () => {
     const f = fake()
     const r = createRenderer(f.bridge)

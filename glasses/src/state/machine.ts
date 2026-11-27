@@ -175,6 +175,8 @@ export interface AppState {
   personIndex: number
   /** Курсор S1 по строкам tileRows(state). */
   tileIndex: number
+  /** Мс бегущей строки статуса выбранной колонки S1' (tick на idle); свайп и уход с экрана сбрасывают в 0. */
+  marqueeMs: number
   /** Курсор списка «Ещё N» среди agents.slice(MAX_TILES - 1). */
   moreIndex: number
   /** Открытое на S7 дело (по id: upsert не должен подменить дело под тапом). */
@@ -256,6 +258,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     acted: false,
     agents: [],
     tileIndex: 0,
+    marqueeMs: 0,
     person: null,
     personIndex: 0,
     moreIndex: 0,
@@ -905,6 +908,7 @@ function gesture(
       if (g === 'swipe_up' || g === 'swipe_down')
         return {
           ...s,
+          marqueeMs: 0,
           tileIndex: Math.max(
             0,
             Math.min(rows.length - 1, s.tileIndex + (g === 'swipe_up' ? -1 : 1)),
@@ -1521,6 +1525,7 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
     guardMs: Math.min(APPROVE_GUARD_MS, s.guardMs + Math.max(0, dt)),
     exitGuardMs: Math.min(EXIT_GUARD_MS, s.exitGuardMs + Math.max(0, dt)),
     menuMs: Math.min(MENU_BACKGROUND_GRACE_MS, s.menuMs + Math.max(0, dt)),
+    marqueeMs: s.screen === 'idle' ? s.marqueeMs + Math.max(0, dt) : 0,
   }
   switch (s.screen) {
     case 'listening':
