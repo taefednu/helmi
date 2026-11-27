@@ -101,7 +101,7 @@ describe('F14 prompter (S14)', () => {
       base({ screen: 'item', agentId: 'errands', itemId: 'seed-item-errands-alina' }),
     )
     expect(p.containers.map((c) => c.name).sort()).toEqual(
-      ['hdr', 'time', 'chain', 'was', 'now', 'cname', 'sel'].sort(),
-    ) // F23: the seed item came down a chain; the other menu items do not fit beside «sel»
+      ['hdr', 'time', 'chain', 'was', 'now', 'cname', 'sel', 'rest'].sort(),
+    ) // F23: the seed item came down a chain; the gist picture needs canvas, none here
   })
 })
