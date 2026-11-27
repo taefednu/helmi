@@ -1,0 +1,31 @@
+# No secrets and no outside network for the tests: replay and fakes only.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen --directory backend
+      - run: uv run --directory backend ruff check .
+      - run: uv run --directory backend pyright
+      - run: uv run --directory backend pytest -q
+
+  glasses:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4 # version from "packageManager" in package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C glasses typecheck
+      - run: pnpm -C glasses lint
+      - run: pnpm -C glasses test
