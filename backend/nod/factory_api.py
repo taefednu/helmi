@@ -42,6 +42,7 @@ class CreateBody(BaseModel):
 
 def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
     r = APIRouter(prefix="/agents/factory")
+
     def ai(hub: "Hub") -> "Hub":
         if hub.ctl.builder is None:
             raise HTTPException(503, "ai_off")
@@ -72,6 +73,8 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
         except AgentError as e:
             if e.code in ("ai_off", "telegram_off"):
                 raise HTTPException(503, e.code) from None
+            if e.code == "empty":
+                raise HTTPException(409, "empty") from None
             raise HTTPException(502, "ai_error") from None
         hub.ctl.trialed.add(body.spec.model_dump_json())
         return res

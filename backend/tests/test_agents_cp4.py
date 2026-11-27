@@ -5,7 +5,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -804,7 +804,7 @@ def test_voice_at_home_gives_a_draft_and_a_tap_creates_the_agent(
         assert set(d["understood"]) == {"where", "does", "calls"}
         assert "scope" not in d["questions"][0]["options"][1]  # optional means absent, not null
         assert d["persona"]["avatar"]["key"] == "seller"  # F30-3: the persona comes with the draft
-        assert d["trial"] == {"count": 2}  # F30-4: only the number goes to the glasses (INV-5)
+        assert d["trial"] == {"count": 2, "scanned": 2}  # F30-4: numbers only, no texts (INV-5)
         before = len(s.client.get("/m/api/agents").json())  # nothing is created by a draft
         assert before == 2
         ws.send_json(
@@ -1144,7 +1144,7 @@ def test_persona_patch_changes_the_tile_character(make_series: Callable[..., Ser
 
 # tz: F30-4 (gatekeeper gate C: the glasses path swallowed a failed trial and hired anyway)
 @pytest.mark.parametrize(
-    ("telegram", "reason"), [(False, "telegram_off"), (True, "model")]
+    ("telegram", "reason"), [(False, "telegram_off"), (True, "model"), (True, "empty")]
 )
 def test_the_glasses_cannot_hire_a_draft_without_a_trial_run(
     make_series: Callable[..., Series], telegram: bool, reason: str
@@ -1160,7 +1160,8 @@ def test_the_glasses_cannot_hire_a_draft_without_a_trial_run(
     if telegram:
         s.tg.infos["1"] = ChatInfo("private", 1, 1, ())
         s.tg.all_dialogs.append(Dialog("1", "Alina", "private"))
-        s.tg.history["1"] = [RecentMessage("A", "Сколько стоит?", False, 1)] * 2
+        at = hub.now() - timedelta(hours=49 if reason == "empty" else 1)  # 48 h window
+        s.tg.history["1"] = [RecentMessage("A", "Сколько стоит?", False, 1, at)] * 2
         hub.link.client, hub.link.state = s.tg, "connected"  # pyright: ignore[reportAttributeAccessIssue]
         hub.ctl.dialogs = s.tg.list_dialogs
     before = len(s.client.get("/m/api/agents").json())

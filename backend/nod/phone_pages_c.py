@@ -19,25 +19,44 @@ _T = {
         "recipe": "Agent recipe",
         "gives": "SHARED",
         "keeps": "NOT SHARED",
-        "g1": "Name and icon", "g2": "Instruction", "g3": "Rules", "g4": "Glasses view",
-        "k1": "Your chats", "k2": "Memory", "k3": "Exceptions", "k4": "History",
-        "copy": "Copy", "copied": "Copied", "send": "Send to a friend in Telegram",
-        "soon": "Agent catalog — coming soon", "err": "Could not make the link. Try again.",
+        "g1": "Name and icon",
+        "g2": "Instruction",
+        "g3": "Rules",
+        "g4": "Glasses view",
+        "k1": "Your chats",
+        "k2": "Memory",
+        "k3": "Exceptions",
+        "k4": "History",
+        "copy": "Copy",
+        "copied": "Copied",
+        "send": "Send to a friend in Telegram",
+        "soon": "Agent catalog — coming soon",
+        "err": "Could not make the link. Try again.",
         "back": "Back",
         "imp_from": "Someone shared an agent with you",
         "imp_full": "FULL INSTRUCTION",
         "imp_safe": "The agent sends nothing without your tap",
         "imp_where": "WHERE IT WORKS FOR YOU",
-        "imp_all": "All personal chats", "imp_pick": "Pick chats",
-        "imp_add": "Add to Helmi", "imp_not": "Not now",
+        "imp_all": "All personal chats",
+        "imp_pick": "Pick chats",
+        "imp_add": "Add to Helmi",
+        "imp_not": "Not now",
         "imp_login": "Open this page from the link the Helmi bot sent you to add the agent.",
         "imp_nochats": "Chats appear here once Telegram is connected.",
         "imp_err": "Could not add the agent. Try again.",
+        "imp_glasses": "Opened on the glasses: confirm there.",
+        "imp_trial": "Trial run, last 48 h: {n}",
+        "imp_empty": "No trial run: no messages in your allowed chats in the last 48 hours.",
+        "imp_noruns": "The trial run did not work. Is Telegram connected?",
+        "imp_create": "Create",
         "imp_taken": "You already have an agent with this name.",
         "gone": "This agent link no longer works.",
-        "chain_for": "Errand chain", "chain_n": "{n} agents passed the errand on",
-        "chain_one": "One agent handled it", "chain_gone": "This chain is not found.",
-        "chain_check": "Receipt", "chain_glasses": "How the chain looks on the glasses",
+        "chain_for": "Errand chain",
+        "chain_n": "{n} agents passed the errand on",
+        "chain_one": "One agent handled it",
+        "chain_gone": "This chain is not found.",
+        "chain_check": "Receipt",
+        "chain_glasses": "How the chain looks on the glasses",
         "chain_back": "Home",
     },
     "ru": {
@@ -46,25 +65,44 @@ _T = {
         "recipe": "Рецепт агента",
         "gives": "ПЕРЕДАЁТСЯ",
         "keeps": "НЕ ПЕРЕДАЁТСЯ",
-        "g1": "Имя и иконка", "g2": "Инструкция", "g3": "Правила", "g4": "Вид в очках",
-        "k1": "Твои чаты", "k2": "Память", "k3": "Исключения", "k4": "История",
-        "copy": "Копировать", "copied": "Скопировано", "send": "Отправить другу в Telegram",
-        "soon": "Каталог агентов — скоро", "err": "Не получилось сделать ссылку. Повтори.",
+        "g1": "Имя и иконка",
+        "g2": "Инструкция",
+        "g3": "Правила",
+        "g4": "Вид в очках",
+        "k1": "Твои чаты",
+        "k2": "Память",
+        "k3": "Исключения",
+        "k4": "История",
+        "copy": "Копировать",
+        "copied": "Скопировано",
+        "send": "Отправить другу в Telegram",
+        "soon": "Каталог агентов — скоро",
+        "err": "Не получилось сделать ссылку. Повтори.",
         "back": "Назад",
         "imp_from": "Тебе поделились агентом",
         "imp_full": "ИНСТРУКЦИЯ ЦЕЛИКОМ",
         "imp_safe": "Без твоего тапа агент ничего не отправит",
         "imp_where": "ГДЕ ЕМУ РАБОТАТЬ У ТЕБЯ",
-        "imp_all": "Все личные чаты", "imp_pick": "Выбрать отдельные чаты",
-        "imp_add": "Добавить в Helmi", "imp_not": "Не сейчас",
+        "imp_all": "Все личные чаты",
+        "imp_pick": "Выбрать отдельные чаты",
+        "imp_add": "Добавить в Helmi",
+        "imp_not": "Не сейчас",
         "imp_login": "Открой эту страницу по ссылке от бота Helmi, чтобы добавить агента.",
         "imp_nochats": "Чаты появятся здесь, когда подключён Telegram.",
         "imp_err": "Не получилось добавить агента. Повтори.",
+        "imp_glasses": "Открыл на очках: подтверди там.",
+        "imp_trial": "Пробный прогон за 48 ч: {n}",
+        "imp_empty": "Прогона нет: за 48 часов в разрешённых чатах нет сообщений.",
+        "imp_noruns": "Пробный прогон не получился. Telegram подключён?",
+        "imp_create": "Создать",
         "imp_taken": "У тебя уже есть агент с таким именем.",
         "gone": "Эта ссылка на агента больше не работает.",
-        "chain_for": "Цепочка дела", "chain_n": "Агентов, передавших дело: {n}",
-        "chain_one": "Дело вёл один агент", "chain_gone": "Такой цепочки нет.",
-        "chain_check": "Чек", "chain_glasses": "Так цепочка видна в очках",
+        "chain_for": "Цепочка дела",
+        "chain_n": "Агентов, передавших дело: {n}",
+        "chain_one": "Дело вёл один агент",
+        "chain_gone": "Такой цепочки нет.",
+        "chain_check": "Чек",
+        "chain_glasses": "Так цепочка видна в очках",
         "chain_back": "Главная",
     },
 }
@@ -117,8 +155,11 @@ def _doc(lang: str, title: str, body: str, consts: dict[str, Any], script: str =
     return (
         phone_head(f"Helmi: {escape(title)}", lang)  # title may be another user's recipe name
         + f'<style>{_ONB_CSS}{_CSS}</style><div class="onb">{body}</div>'
-        + (f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
-           if script else "")
+        + (
+            f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
+            if script
+            else ""
+        )
         + "</body></html>\n"
     )
 
@@ -174,7 +215,7 @@ def share_page(lang: str, agent: dict[str, Any]) -> str:
         f'<span><span class="t">{name}</span><br><span class="s">{x["recipe"]}</span>'
         f'</span></div><div class="a-txt">{escape(spec["instruction"])}</div></div>'
         f'<div class="a-grid"><div><b>{x["gives"]}</b>{gives}</div>'
-        f'<div><b>{x["keeps"]}</b>{keeps}</div></div>'
+        f"<div><b>{x['keeps']}</b>{keeps}</div></div>"
         f'<div class="a-link"><span id="link">…</span>'
         f'<button id="copy" type="button">{x["copy"]}</button></div>'
         '<p id="e" class="a-err"></p><div class="o-grow"></div>'
@@ -213,8 +254,22 @@ if ($("add")) $("add").onclick = async () => {
   const r = await fetch("/m/api/recipes/" + encodeURIComponent(CODE) + "/import", {
     method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({scope}),
   });
-  if (r.ok) { location.href = "/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"; }
-  else $("e").textContent = r.status === 409 ? X.imp_taken : X.imp_err;
+  if (!r.ok) { $("e").textContent = r.status === 409 ? X.imp_taken : X.imp_err; return; }
+  const j = await r.json();
+  $("add").hidden = true; $("e").textContent = "";
+  const t = j.trial ? X.imp_trial.replace("{n}", j.trial.count)
+    : j.trial_error === "empty" ? X.imp_empty : X.imp_noruns;
+  $("res").textContent = (j.glasses ? X.imp_glasses + " " : "") + t;
+  if (!j.trial || j.glasses) return;
+  $("mk").hidden = false;
+  $("mk").onclick = async () => {  // the glasses are off: the same create, which checks the trial
+    const c = await fetch("/m/api/agents/factory/create", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({spec: j.spec, persona: j.persona}),
+    });
+    if (c.ok) { location.href = "/m/agents/" + encodeURIComponent((await c.json()).id) + "?new=1"; }
+    else $("e").textContent = c.status === 409 ? X.imp_taken : X.imp_err;
+  };
 };
 """
 
@@ -224,7 +279,7 @@ def import_page(lang: str, code: str, recipe: dict[str, Any] | None, signed_in: 
     a phone session the recipe can be read but not added: the way in is the bot's link."""
     x = _T[lang]
     if recipe is None:
-        return _doc(lang, x["imp_from"], f'<h1>{x["gone"]}</h1>', {})
+        return _doc(lang, x["imp_from"], f"<h1>{x['gone']}</h1>", {})
     act = (
         f'<button id="add" class="o-btn" type="button" style="border:0;cursor:pointer">'
         f'{x["imp_add"]}</button><a class="o-ghost" href="/m">{x["imp_not"]}</a>'
@@ -234,15 +289,17 @@ def import_page(lang: str, code: str, recipe: dict[str, Any] | None, signed_in: 
     body = (
         f'<p class="o-lead" style="margin:0;font-size:13px">{x["imp_from"]}</p>'
         f'<div class="a-head">{_ava(recipe.get("persona"), recipe["icon_key"])}'
-        f'<h1>{escape(recipe["name"])}</h1></div>'
+        f"<h1>{escape(recipe['name'])}</h1></div>"
         f'<p class="o-cap">{x["imp_full"]}</p>'
         f'<div class="a-txt">{escape(recipe["instruction"])}</div>'
         f'<div class="o-note">{_ICON_OK}{x["imp_safe"]}</div>'
         f'<p class="o-cap">{x["imp_where"]}</p><div class="o-list" style="margin-top:0;gap:8px">'
         f'<button id="m_all" type="button" class="o-item sel">{x["imp_all"]}</button>'
         f'<button id="m_pick" type="button" class="o-item">{x["imp_pick"]}</button></div>'
-        '<div id="chats" class="a-chats" hidden></div><p id="e" class="a-err"></p>'
-        f'<div class="o-grow"></div>{act}'
+        '<div id="chats" class="a-chats" hidden></div>'
+        '<p id="res" class="o-lead"></p><p id="e" class="a-err"></p>'
+        f'<button id="mk" class="o-btn" type="button" hidden style="border:0;cursor:pointer">'
+        f'{x["imp_create"]}</button><div class="o-grow"></div>{act}'
     )
     return _doc(lang, recipe["name"], body, {"CODE": code, "X": x}, _IMPORT_JS)
 
@@ -264,20 +321,21 @@ def chain_page(
     for i, st in enumerate(steps):
         chip = ""
         if (rid := st.get("receipt_id")) and rid in texts:
-            chip = f'<em>{x["chain_check"]}: {escape(texts[rid])}</em>'
+            chip = f"<em>{x['chain_check']}: {escape(texts[rid])}</em>"
         line = "" if i == last else "<i></i>"
         rail = f'<span class="c-rail"><span class="c-n">{st["n"]}</span>{line}</span>'
         rows += (
             f'<li>{rail}<span class="c-b"><b>{escape(st["name"])}</b>'
-            f'<span>{escape(st["did"])}</span><small>{_hm(st["at"])}</small>{chip}</span></li>'
+            f"<span>{escape(st['did'])}</span><small>{_hm(st['at'])}</small>{chip}</span></li>"
         )
     names = " → ".join(escape(s["name"]) for s in steps)
     sub = x["chain_n"].format(n=len(steps)) if len(steps) > 1 else x["chain_one"]
     glass = (
         f'<p class="o-cap">{x["chain_glasses"]}</p><div class="o-glass">'
         f'<div>{escape(steps[last]["name"])}</div><div class="dim">{names}</div>'
-        f'<div>{escape(steps[last]["did"])}</div></div>'
-        if steps else ""
+        f"<div>{escape(steps[last]['did'])}</div></div>"
+        if steps
+        else ""
     )
     body = (
         f'<a href="/m">‹ {x["chain_back"]}</a>'

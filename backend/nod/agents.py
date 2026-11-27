@@ -267,6 +267,12 @@ class AgentBook:
         return a if a and a.enabled and not a.paused else None
 
     # ── writes ───────────────────────────────────────────────────────────
+    async def name_taken(self, name: str) -> bool:
+        async with self._db.execute(
+            "SELECT 1 FROM agents WHERE user_id=? AND lower(name)=lower(?)", (self._db.uid, name)
+        ) as cur:
+            return await cur.fetchone() is not None
+
     async def create(
         self,
         spec: AgentSpec,

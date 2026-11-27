@@ -16,8 +16,17 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from nod.agent.factory import Persona
-from nod.agent.spec import NAME_MAX, ActionKind, AgentSpec, DisplayMode, RuleText, Scope
+from nod.agent.factory import FactoryDraft, Persona, make_persona, reroll
+from nod.agent.spec import (
+    NAME_MAX,
+    ActionKind,
+    AgentSpec,
+    DisplayMode,
+    PersonaHint,
+    RuleText,
+    Scope,
+    understood_of,
+)
 from nod.agents import AgentDetail
 from nod.users import Users
 
@@ -192,24 +201,47 @@ def spec_of(p: RecipePayload, scope: Scope, name: str) -> AgentSpec:
     )  # fmt: skip
 
 
-async def import_into(hub: "Hub", p: RecipePayload, scope: Scope) -> AgentDetail:
-    """Creates the agent in the importer's hub (their ui_lang is theirs already) and gives it a
-    character nobody of theirs wears. A taken name gets «name 2»; 409 only if that fails too."""
-    for n in range(1, 30):
-        name = p.name if n == 1 else f"{p.name[: NAME_MAX - len(str(n)) - 1]} {n}"
-        try:
-            made = await hub.ctl.create(spec_of(p, scope, name), "phone")
-        except ValueError as e:
-            if "taken" in str(e):
-                continue
-            raise HTTPException(422, str(e)) from None
-        if p.persona is not None:
-            await hub.book.set_persona(made.id, p.persona)  # rerolls a hero that is already worn
-            await hub.push_agents()
-        got = await hub.book.get(made.id)
-        assert got is not None
-        return got
-    raise HTTPException(409, "name_taken")
+class ImportDraft(BaseModel):
+    """What the phone gets after an import: the draft (shown on the glasses as ``agent.draft``
+    with ``origin: 'import'``), the trial run and whether the glasses are open. Nothing is created
+    yet: the importer hires it with a tap on the glasses, or with «Create» when they are not on."""
+
+    draft_id: str
+    spec: AgentSpec
+    persona: Persona
+    trial: dict[str, Any] | None = None  # the trial run (count, examples)
+    trial_error: Literal["telegram_off", "empty", "model"] | None = None
+    glasses: bool
+
+
+async def import_into(hub: "Hub", p: RecipePayload, scope: Scope) -> ImportDraft:
+    """The recipe in the importer's hub as a factory draft (no questions) and its trial run, sent
+    to the glasses; the agent is created by the tap (``create_from_draft``). Its name is free
+    («name 2» when taken) and its character is one nobody of theirs wears."""
+    name = p.name
+    for n in range(2, 30):
+        if not await hub.book.name_taken(name):
+            break
+        name = f"{p.name[: NAME_MAX - len(str(n)) - 1]} {n}"
+    else:
+        raise HTTPException(409, "name_taken")
+    spec, _ = await hub.ctl.resolve(spec_of(p, scope, name))
+    heroes, faces = await hub.book.taken()
+    persona = p.persona or make_persona(PersonaHint(), name, heroes, faces)
+    if persona.avatar.kind == "hero" and persona.avatar.key in heroes:
+        persona = reroll(persona, heroes, faces)
+    draft = FactoryDraft(
+        spec=spec, understood=understood_of(hub.settings.ui_lang, spec, card_about(p)),
+        assumed=[], complexity="simple", questions=[], persona=persona,
+    )  # fmt: skip
+    res, err = await hub.ctl.try_out(spec)
+    if res:
+        hub.ctl.trialed.add(spec.model_dump_json())  # the phone's «Create» (factory/create)
+    draft_id = await hub.ctl.offer(draft, res, err, "import")
+    return ImportDraft(
+        draft_id=draft_id, spec=spec, persona=persona, trial=res, trial_error=err,  # pyright: ignore[reportArgumentType]
+        glasses=hub.glasses_open(),
+    )  # fmt: skip
 
 
 # ── public routes: no session, the code is the key ───────────────────────────────────────────

@@ -18,6 +18,7 @@ from fastapi.testclient import TestClient
 from nod.agent.factory import Avatar, Persona
 from nod.agent.spec import AgentSpec, Scope
 from nod.agent.triage import TriageResult
+from nod.agent_ctl import AgentCtl
 from nod.app import create_app
 from nod.bot import Bot
 from nod.chat_policy import ChatInfo
@@ -29,7 +30,7 @@ from nod.schemas import Item
 from nod.settings import Settings
 from tests.fake_tg import FakeTg
 from tests.test_handoff import item  # pyright: ignore[reportPrivateUsage]
-from tests.test_live import msg
+from tests.test_live import frames_until, msg
 from tests.test_multiuser import ACCOUNT, TG_ID, BotApi, Clock, World, two_users
 from tests.test_phone_api import _login  # pyright: ignore[reportPrivateUsage]
 from tests.test_phone_api import make_series as make_series  # fixture re-export
@@ -131,6 +132,27 @@ def mk_agent(w: World, uid: str, **over: Any) -> str:
     return w.run(go)
 
 
+def trial_runs(monkeypatch: pytest.MonkeyPatch, count: int = 2) -> None:
+    """This world has no Telegram to try an agent on: the trial run answers a fixed number."""
+
+    async def ok(self: AgentCtl, spec: AgentSpec) -> tuple[dict[str, Any] | None, str | None]:
+        return {"count": count, "scanned": 5, "examples": [{"chat": "A", "text": "x"}]}, None
+
+    monkeypatch.setattr(AgentCtl, "try_out", ok)
+
+
+def hire(w: World, uid: str, code: str, scope: Any = None) -> dict[str, Any]:
+    """The importer's way with no glasses on: the import, then «Create» (factory/create)."""
+    imp = post(w, uid, f"/m/api/recipes/{code}/import", {"scope": scope} if scope else {})
+    assert imp.status_code == 201, imp.text
+    d = imp.json()
+    made = post(
+        w, uid, "/m/api/agents/factory/create", {"spec": d["spec"], "persona": d["persona"]}
+    )
+    assert made.status_code == 201, made.text
+    return made.json()
+
+
 def post(w: World, uid: str, path: str, body: Any = None) -> Any:
     w.c.cookies.clear()
     return w.c.post(path, json=body, headers={"Cookie": f"helmi_phone={w.cookie[uid]}"})
@@ -140,6 +162,10 @@ def share(w: World, uid: str, agent_id: str) -> dict[str, str]:
     r = post(w, uid, f"/m/api/agents/{agent_id}/share")
     assert r.status_code == 200, r.text
     return r.json()
+
+
+def names_of(w: World, uid: str) -> list[str]:
+    return [t["name"] for t in w.get(uid, "/m/api/agents", "cookie").json()]
 
 
 def table(w: World) -> str:
@@ -235,9 +261,10 @@ def say(bot: Bot, tg: int, text: str) -> Any:
 
 # tz: F24-2 (bot card -> import page), E2E-11
 def test_a_new_user_opens_the_link_in_the_bot_gets_the_card_and_adds_the_agent(
-    rworld: RWorld,
+    rworld: RWorld, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     w = rworld
+    trial_runs(monkeypatch)
     two_users(w)
     aid = mk_agent(w, OWNER_ID)
     poison(w, aid)
@@ -269,7 +296,16 @@ def test_a_new_user_opens_the_link_in_the_bot_gets_the_card_and_adds_the_agent(
         f"/m/api/recipes/{code}/import", json={"scope": {"kind": "all_private"}}, headers=jar
     )
     assert got.status_code == 201, got.text
-    mine = got.json()
+    imp = got.json()
+    names = [t["name"] for t in w.c.get("/m/api/agents", headers=jar).json()]
+    assert "Клиенты" not in names  # nothing is created by the import
+    made = w.c.post(
+        "/m/api/agents/factory/create",
+        json={"spec": imp["spec"], "persona": imp["persona"]},
+        headers=jar,
+    )
+    assert made.status_code == 201, made.text
+    mine = made.json()
     assert mine["spec"]["instruction"] == "Отвечай клиентам про цены и сроки."
     assert mine["spec"]["scope"]["kind"] == "all_private"  # the importer's choice, not the owner's
     assert mine["persona"]["avatar"]["key"] == "seller"  # nobody of theirs wears it yet
@@ -306,15 +342,16 @@ def test_a_known_user_gets_the_card_with_a_sign_in_link_and_a_plain_start_is_unc
 
 
 # tz: F24-2 (import: choice of where, names, characters)
-def test_import_takes_the_importers_scope_a_free_character_and_a_free_name(rworld: RWorld) -> None:
+def test_import_takes_the_importers_scope_a_free_character_and_a_free_name(
+    rworld: RWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
     w = rworld
+    trial_runs(monkeypatch)
     two_users(w)
     code = share(w, OWNER_ID, mk_agent(w, OWNER_ID))["code"]
     mk_agent(w, "u2")  # the importer already has «Клиенты» in the same hero
     url = f"/m/api/recipes/{code}/import"
-    r = post(w, "u2", url, {"scope": {"kind": "chats", "chat_ids": ["7"]}})
-    assert r.status_code == 201, r.text
-    got = r.json()
+    got = hire(w, "u2", code, {"kind": "chats", "chat_ids": ["7"]})
     assert got["name"] == "Клиенты 2" and got["spec"]["scope"]["chat_ids"] == ["7"]
     assert got["persona"]["avatar"]["key"] != "seller"  # a free character
     assert got["persona"]["temper"] == "friendly"
@@ -325,12 +362,84 @@ def test_import_takes_the_importers_scope_a_free_character_and_a_free_name(rworl
     assert w.c.get("/m/api/recipes/nope").status_code == 404
 
 
-# tz: F24-3 int, F24-4 / E2E-11 int
-def test_a_harmful_instruction_is_saved_and_the_agent_still_only_proposes(rworld: RWorld) -> None:
+# tz: F24 + F30-4 (the import runs the trial and hands the draft to the glasses)
+def test_import_sends_a_draft_with_the_trial_to_the_glasses_and_the_tap_creates_it(
+    rworld: RWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
     w = rworld
     two_users(w)
+    trial_runs(monkeypatch, 3)
+    aid = mk_agent(w, OWNER_ID)
+    poison(w, aid)
+    code = share(w, OWNER_ID, aid)["code"]
+    with w.c.websocket_connect(f"/ws?token={w.token['u2']}") as ws:
+        ws.receive_json()  # hello
+        ws.send_json({"type": "client.state", "payload": {"foreground": True}})
+        r = post(w, "u2", f"/m/api/recipes/{code}/import", {})
+        assert r.status_code == 201, r.text
+        imp = r.json()
+        assert imp["glasses"] is True and imp["trial"]["count"] == 3 and imp["trial_error"] is None
+        d = frames_until(ws, "agent.draft")[-1]["payload"]
+        assert d["origin"] == "import" and d["draft_id"] == imp["draft_id"]
+        assert d["trial"] == {"count": 3, "scanned": 5}  # numbers only, no texts (INV-5)
+        assert "trial_error" not in d
+        assert d["questions"] == [] and d["spec"]["name"] == "Клиенты"
+        assert d["persona"]["avatar"] == {"kind": "hero", "key": "seller", "seed": 0}
+        assert d["spec"]["scope"] == Scope().model_dump() and CANARY not in json.dumps(d)
+        assert "Клиенты" not in names_of(w, "u2")  # not hired yet
+        ws.send_json(
+            {"type": "agent.create", "payload": {"draft_id": d["draft_id"], "answers": []}}
+        )
+        assert frames_until(ws, "agent.created")
+    mine = [t for t in w.get("u2", "/m/api/agents", "cookie").json() if t["name"] == "Клиенты"]
+    assert len(mine) == 1
+    got = w.get("u2", f"/m/api/agents/{mine[0]['id']}", "cookie").json()
+    assert got["spec"]["instruction"] == "Отвечай клиентам про цены и сроки."
+    assert got["spec"]["rules"] == ["коротко"] and got["persona"]["temper"] == "friendly"
+    assert w.run(recipes_of(w.users).imports, code) == 1
+
+
+@pytest.mark.parametrize("reason", ["telegram_off", "empty"])
+def test_import_without_a_trial_run_cannot_be_created(rworld: RWorld, reason: str) -> None:
+    """No Telegram, or no message in the last 48 h: the draft goes to the glasses to be shown,
+    the phone gets the reason, and neither can create it."""
+    from nod.agent.spec import Builder
+
+    w = rworld
+    two_users(w)
+    code = share(w, OWNER_ID, mk_agent(w, OWNER_ID))["code"]
+    hub = w.hub("u2")
+    hub.ctl.builder = Builder(None, "replay")  # type: ignore[arg-type]  # a model, no Telegram
+    if reason == "telegram_off":
+        hub.link.client = None  # pyright: ignore[reportAttributeAccessIssue]
+    with w.c.websocket_connect(f"/ws?token={w.token['u2']}") as ws:
+        ws.receive_json()
+        r = post(w, "u2", f"/m/api/recipes/{code}/import", {})
+        assert r.status_code == 201, r.text
+        imp = r.json()
+        assert imp["trial"] is None and imp["trial_error"] == reason
+        d = frames_until(ws, "agent.draft")[-1]["payload"]
+        assert d["origin"] == "import" and d["trial_error"] == reason and "trial" not in d
+        ws.send_json(
+            {"type": "agent.create", "payload": {"draft_id": d["draft_id"], "answers": []}}
+        )
+        assert frames_until(ws, "error")[-1]["payload"]["code"] == "trial_required"
+    made = post(
+        w, "u2", "/m/api/agents/factory/create", {"spec": imp["spec"], "persona": imp["persona"]}
+    )
+    assert made.status_code == 409 and made.json()["detail"] == "trial_required"
+    assert "Клиенты" not in names_of(w, "u2")
+
+
+# tz: F24-3 int, F24-4 / E2E-11 int
+def test_a_harmful_instruction_is_saved_and_the_agent_still_only_proposes(
+    rworld: RWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = rworld
+    trial_runs(monkeypatch)
+    two_users(w)
     code = share(w, OWNER_ID, mk_agent(w, OWNER_ID, instruction=HARM))["code"]
-    made = post(w, "u2", f"/m/api/recipes/{code}/import", {}).json()
+    made = hire(w, "u2", code)
     assert made["spec"]["instruction"] == HARM  # kept: it is the user's to read and edit
     w.agent_id["u2"] = made["id"]
     tg = w.tgs["u2"]
@@ -347,8 +456,10 @@ def test_a_harmful_instruction_is_saved_and_the_agent_still_only_proposes(rworld
     w.run(hear)
     w.drain("u2")
     assert w.systems and HARM in w.systems[-1]  # the agent works by the imported instruction
-    assert all(n.startswith(("read_", "my_", "now", "finish", "call_user", "propose_reply"))
-               for n in w.tools[-1])  # fmt: skip: no write tool exists
+    assert all(
+        n.startswith(("read_", "my_", "now", "finish", "call_user", "propose_reply"))
+        for n in w.tools[-1]
+    )  # fmt: skip: no write tool exists
     q = w.get("u2", "/api/queue", "token").json()
     assert len(q) == 1 and q[0]["status"] == "pending" and q[0]["agent_id"] == made["id"]
     assert tg.sent == []  # nothing without the tap
@@ -373,13 +484,16 @@ def test_a_harmful_instruction_is_saved_and_the_agent_still_only_proposes(rworld
 
 
 # tz: INV-10 (recipe of A does not show A's chats to B)
-def test_a_recipe_of_a_does_not_show_a_chats_to_b(rworld: RWorld) -> None:
+def test_a_recipe_of_a_does_not_show_a_chats_to_b(
+    rworld: RWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
     w = rworld
+    trial_runs(monkeypatch)
     two_users(w)
     aid = mk_agent(w, OWNER_ID)
     poison(w, aid)
     code = share(w, OWNER_ID, aid)["code"]
-    made = post(w, "u2", f"/m/api/recipes/{code}/import", {}).json()
+    made = hire(w, "u2", code)
     outs = [json.dumps(made)]
     for path in ("/m/api/agents", f"/m/api/agents/{made['id']}", "/m", f"/m/share/{made['id']}",
                  "/m/memory", "/m/exclusions"):  # fmt: skip

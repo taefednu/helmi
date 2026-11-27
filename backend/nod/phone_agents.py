@@ -106,6 +106,7 @@ async function trial() {
   note.textContent = TR.note; box.append(h, v); out.append(box);
   try {
     const r = await post("trial", {spec});
+    if (r.status === 409) { v.textContent = TR.empty; box.append(note); look(); return; }
     if (!r.ok) throw new Error(r.status);
     const res = await r.json();
     v.textContent = res.count ? TR.t.split("{count}").join(res.count).split("{w}").join(times(res.count)) : TR.none;
@@ -192,7 +193,8 @@ def new_agent_page(lang: str) -> str:
         "RULES_NONE": x["an_rules_none"],
         "TIMES": {k: x["times_" + k] for k in ("one", "few", "many", "other")},
         "TR": {"h": x["p2_trial_h"], "run": x["p2_trial_run"], "t": x["p2_trial_t"],
-               "none": x["p2_trial_none"], "err": x["p2_trial_err"], "note": x["p2_trial_note"]},
+               "none": x["p2_trial_none"], "empty": x["p2_trial_empty"],
+               "err": x["p2_trial_err"], "note": x["p2_trial_note"]},
         "CH": {"h": x["p2_char_h"], "other": x["p2_other"], "temper": x["p2_temper_h"],
                "note": x["p2_temper_note"],
                "tempers": {k: x["temper_" + k] for k in ("business", "friendly", "grumpy")}},

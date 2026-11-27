@@ -9,6 +9,7 @@ log (INV-5), and nothing is sent anywhere (INV-1).
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
@@ -23,8 +24,7 @@ if TYPE_CHECKING:
     from nod.gateway import Hub
 
 CHATS_MAX = 20  # dialogs looked at
-# ponytail: ChatReader has no dates, so the latest messages are what is counted (the UI says
-# «recent»); add a TgClient.messages_since(chat_id, since) and a ``since`` here to count a day
+WINDOW = timedelta(hours=48)  # only messages not older than this are counted (F30-4)
 PER_CHAT = 20  # latest incoming messages of one chat
 JUDGE_MAX = 60  # texts to the model in one call
 TEXT_MAX = 200  # one text to the model
@@ -64,9 +64,16 @@ def _fits(spec: AgentSpec, d: Dialog) -> bool:
     return True  # a topic fits any chat: the model decides
 
 
-async def trial(spec: AgentSpec, dialogs: Dialogs, reader: ChatReader, judge: Judge) -> TrialResult:
+async def trial(
+    spec: AgentSpec,
+    dialogs: Dialogs,
+    reader: ChatReader,
+    judge: Judge,
+    since: datetime | None = None,
+) -> TrialResult:
     """The number of messages the agent would have taken up and up to three examples.
-    ``reader`` enforces the privacy rules; its empty answer is an excluded chat."""
+    ``reader`` enforces the privacy rules; its empty answer is an excluded chat. ``since``: older
+    messages are not counted (a message with no date is)."""
     seen: list[_Seen] = []
     for d in await dialogs("", CHATS_MAX):
         if len(seen) >= JUDGE_MAX:
@@ -74,9 +81,11 @@ async def trial(spec: AgentSpec, dialogs: Dialogs, reader: ChatReader, judge: Ju
         if not _fits(spec, d):
             continue
         got = await reader.recent_messages(d.chat_id, PER_CHAT)
-        seen += [_Seen(d.title, m.text) for m in got if not m.from_me and m.text.strip()][
-            -PER_CHAT:
-        ]
+        seen += [
+            _Seen(d.title, m.text)
+            for m in got
+            if not m.from_me and m.text.strip() and (since is None or m.at is None or m.at >= since)
+        ][-PER_CHAT:]
     seen = seen[:JUDGE_MAX]
     if not seen:
         return TrialResult(count=0, scanned=0, examples=[])
@@ -93,7 +102,9 @@ async def trial(spec: AgentSpec, dialogs: Dialogs, reader: ChatReader, judge: Ju
 
 async def trial_for(hub: "Hub | Any", spec: AgentSpec) -> TrialResult:
     """The trial on the user's own Telegram, with the live reader (it enforces the F27 rules).
-    AgentError ``ai_off`` / ``telegram_off`` when it cannot run; the model's errors go up as is."""
+    AgentError ``ai_off`` / ``telegram_off`` when it cannot run, ``empty`` when there is not one
+    incoming message of the last 48 hours to look at (no run, not «0 times»); the model's errors go
+    up as is."""
     from nod.live import TelegramChatReader  # lazy: live imports the whole hub
 
     if hub.ctl.builder is None:
@@ -101,7 +112,10 @@ async def trial_for(hub: "Hub | Any", spec: AgentSpec) -> TrialResult:
     link = hub.link
     if link.client is None or not link.connected or hub.ctl.dialogs is None:
         raise AgentError("telegram_off")
-    return await trial(
+    res = await trial(
         spec, hub.ctl.dialogs, TelegramChatReader(link.client, hub.settings, hub.rules),
-        hub.ctl.builder.judge,
+        hub.ctl.builder.judge, hub.now() - WINDOW,
     )  # fmt: skip
+    if res.scanned == 0:
+        raise AgentError("empty")
+    return res
