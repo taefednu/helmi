@@ -15,6 +15,7 @@ import type { AppState } from '../state/machine'
 import { characterData } from './characters'
 import { renderBigText, type BigText } from '../lib/bigtext'
 import { frameTile, renderFrame } from '../lib/frame'
+import { renderRow } from '../lib/rowframe'
 import { glyphData } from './glyphs'
 import { iconData } from './icons'
 import { fitPage } from './fit'
@@ -116,13 +117,29 @@ export function createRenderer(
         const full = await job
         tile = full ? frameTile(full, i.tile.x, i.tile.y, i.w, i.h) : null
       }
-      const own = i.frame
-        ? tile
-        : i.bigText
-          ? bigCached(i.bigText, i.w, i.h, i.tone)
-          : i.glyph
-            ? glyphData(i.glyph, i.w === 32 ? 32 : 20, i.tone)
-            : undefined
+      if (i.row && i.tile) {
+        const r = i.row
+        const job =
+          frames.get(r) ??
+          renderRow(r, (c) => {
+            try {
+              return characterData(c.char, c.tone)
+            } catch {
+              return null
+            }
+          }).catch(() => null)
+        frames.set(r, job)
+        const full = await job
+        tile = full ? frameTile(full, i.tile.x, i.tile.y, i.w, i.h) : null
+      }
+      const own =
+        i.frame || i.row
+          ? tile
+          : i.bigText
+            ? bigCached(i.bigText, i.w, i.h, i.tone)
+            : i.glyph
+              ? glyphData(i.glyph, i.w === 32 ? 32 : 20, i.tone)
+              : undefined
       if (own === null) continue
       const r = await bridge.updateImageRawData(
         new ImageRawDataUpdate({
