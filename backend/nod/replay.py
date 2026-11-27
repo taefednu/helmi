@@ -328,7 +328,6 @@ class ReplayIngest:
         made = hub.ctl.create_from_draft
 
         async def create(draft_id: str, answers: list[DraftAnswer]) -> AgentDetail | None:
-            hub.ctl.trialed.add(draft_id)  # the scenario stands for the trial (no Telegram)
             agent = await made(draft_id, answers)
             if agent is not None:
                 await self._populate(agent)
