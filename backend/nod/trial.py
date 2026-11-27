@@ -9,13 +9,18 @@ log (INV-5), and nothing is sent anywhere (INV-1).
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
 from nod.adapters.tg_client import Dialog
 from nod.agent.inbox import ChatReader
+from nod.agent.runtime import AgentError
 from nod.agent.spec import AgentSpec
 from nod.display import fit
+
+if TYPE_CHECKING:
+    from nod.gateway import Hub
 
 CHATS_MAX = 20  # dialogs looked at
 # ponytail: ChatReader has no dates, so the latest messages are what is counted (the UI says
@@ -84,3 +89,19 @@ async def trial(spec: AgentSpec, dialogs: Dialogs, reader: ChatReader, judge: Ju
             TrialExample(chat=s.chat, text=fit(s.text, EXAMPLE_MAX)) for s in picked[:EXAMPLES_MAX]
         ],
     )
+
+
+async def trial_for(hub: "Hub | Any", spec: AgentSpec) -> TrialResult:
+    """The trial on the user's own Telegram, with the live reader (it enforces the F27 rules).
+    AgentError ``ai_off`` / ``telegram_off`` when it cannot run; the model's errors go up as is."""
+    from nod.live import TelegramChatReader  # lazy: live imports the whole hub
+
+    if hub.ctl.builder is None:
+        raise AgentError("ai_off")
+    link = hub.link
+    if link.client is None or not link.connected or hub.ctl.dialogs is None:
+        raise AgentError("telegram_off")
+    return await trial(
+        spec, hub.ctl.dialogs, TelegramChatReader(link.client, hub.settings, hub.rules),
+        hub.ctl.builder.judge,
+    )  # fmt: skip

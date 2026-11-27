@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any, cast
 
 import aiosqlite
@@ -84,6 +85,26 @@ def draft_json(
             "understood": {"does": "Отвечаю про цены"},
             "assumed": ["scope"],
             "questions": [q] * questions,
+        }
+    )
+
+
+def factory_json(name: str = "Клиенты", questions: int = 0) -> str:
+    """The factory's answer (F30): ``questions`` of five slots, a hero for a seller."""
+    slots = ["where", "allowed", "when", "never", "other"]
+    qs = [
+        {"slot": slots[i], "text": f"Вопрос {i}?",
+         "options": [{"label": "Да", "display_mode": "compact"}, {"label": "Нет"}]}
+        for i in range(questions)
+    ]  # fmt: skip
+    return json.dumps(
+        {
+            "spec": spec_json(name),
+            "understood": {"does": "Отвечаю про цены"},
+            "assumed": ["scope", "allowed_actions", "when_to_call", "rules"],
+            "complexity": "complex" if questions > 1 else "simple",
+            "questions": qs,
+            "persona": {"temper": "friendly", "role": "seller"},
         }
     )
 
@@ -172,6 +193,13 @@ class _StubHub:
     def __init__(self) -> None:
         self.ingest = _StubIngest()
         self.published: list[str] = []
+        self.settings = SimpleNamespace(ui_lang="ru")
+        self.link = SimpleNamespace(client=None, connected=False)  # no Telegram: no trial
+
+        async def taken() -> tuple[set[str], list[Any]]:
+            return set(), []
+
+        self.book = SimpleNamespace(taken=taken)
 
     async def publish(self, type_: str, payload: dict[str, Any]) -> None:
         self.published.append(type_)
@@ -187,7 +215,8 @@ async def test_a_hold_on_home_is_told_apart_by_meaning(kind: str, draft_made: bo
 
     hub = _StubHub()
     ctl = AgentCtl(cast("Hub", hub))
-    ctl.builder = builder(draft_json())[0]
+    hub.ctl = ctl
+    ctl.builder = builder(factory_json())[0]
 
     async def route(text: str) -> VoiceRoute:
         return VoiceRoute(kind=kind, counterpart="Alina", goal="g")  # type: ignore[arg-type]
@@ -204,7 +233,8 @@ async def test_a_hold_on_home_that_cannot_be_told_is_a_draft() -> None:
 
     hub = _StubHub()
     ctl = AgentCtl(cast("Hub", hub))
-    ctl.builder = builder(draft_json())[0]
+    hub.ctl = ctl
+    ctl.builder = builder(factory_json())[0]
 
     async def broken(text: str) -> Any:
         raise AgentError("timeout")
@@ -737,13 +767,22 @@ def test_voice_edit_is_refused_while_paused_or_without_ai_or_for_an_unknown_agen
         assert frames_until(ws, "error")[-1]["payload"]["message"] == "paused"
 
 
-# tz: F11-1, F11-2
+# tz: F11-1, F11-2, F30-1 (glasses path = the F30 factory), F30-3, F30-4
 def test_voice_at_home_gives_a_draft_and_a_tap_creates_the_agent(
     make_series: Callable[..., Series],
 ) -> None:
+    from nod.adapters.tg_client import Dialog, RecentMessage
+    from nod.chat_policy import ChatInfo
+
     s = make_series(stt=FakeStt("агент для клиентов про цены"))
     _login(s)
-    _hub(s).ctl.builder = builder(draft_json(questions=2))[0]
+    hub = _hub(s)
+    hub.ctl.builder = builder(factory_json(questions=4), json.dumps({"hits": [0, 1]}))[0]
+    s.tg.infos["1"] = ChatInfo("private", 1, 1, ())
+    s.tg.all_dialogs.append(Dialog("1", "Alina", "private"))
+    s.tg.history["1"] = [RecentMessage("A", "Сколько стоит?", False, 1)] * 2
+    hub.link.client, hub.link.state = s.tg, "connected"  # pyright: ignore[reportAttributeAccessIssue]
+    hub.ctl.dialogs = s.tg.list_dialogs
     with s.ws() as ws:
         ws.receive_json()
         ws.send_json(
@@ -753,14 +792,17 @@ def test_voice_at_home_gives_a_draft_and_a_tap_creates_the_agent(
         ws.send_bytes(b"\x00\x20" * 320)  # loud: silence is dropped
         ws.send_json({"type": "audio.end", "payload": {}})
         d = frames_until(ws, "agent.draft")[-1]["payload"]
-        assert d["spec"]["name"] == "Клиенты" and d["assumed"] == ["scope"]
-        assert len(d["questions"]) == 2 and set(d["understood"]) == {"where", "does", "calls"}
+        assert d["spec"]["name"] == "Клиенты" and "scope" in d["assumed"]
+        assert [q["slot"] for q in d["questions"]] == ["where", "allowed", "when", "never"]
+        assert set(d["understood"]) == {"where", "does", "calls"}
         assert "scope" not in d["questions"][0]["options"][1]  # optional means absent, not null
+        assert d["persona"]["avatar"]["key"] == "seller"  # F30-3: the persona comes with the draft
+        assert d["trial"] == {"count": 2}  # F30-4: only the number goes to the glasses (INV-5)
         before = len(s.client.get("/m/api/agents").json())  # nothing is created by a draft
         assert before == 2
         ws.send_json(
             {"type": "agent.create",
-             "payload": {"draft_id": d["draft_id"], "answers": [{"question": 1, "option": 1}]}}
+             "payload": {"draft_id": d["draft_id"], "answers": [{"question": 1, "option": 0}]}}
         )  # fmt: skip
         frames = frames_until(ws, "agents")
         created = next(f for f in frames if f["type"] == "agent.created")["payload"]
@@ -774,6 +816,7 @@ def test_voice_at_home_gives_a_draft_and_a_tap_creates_the_agent(
         assert frames_until(ws, "error")[-1]["payload"]["code"] == "unknown_draft"
     got = s.client.get(f"/m/api/agents/{created['agent_id']}").json()
     assert got["kind"] == "custom" and got["created_via"] == "voice" and got["enabled"]
+    assert got["persona"]["avatar"]["key"] == "seller"  # the agent wears the persona of the draft
 
 
 # tz: F11-3, F12-3
@@ -965,7 +1008,7 @@ async def test_the_errands_agent_gets_the_users_standing_orders() -> None:
 def test_a_taken_name_keeps_the_draft_for_a_retry(make_series: Callable[..., Series]) -> None:
     s = make_series(stt=FakeStt("агент для клиентов"))
     _login(s)
-    _hub(s).ctl.builder = builder(draft_json())[0]
+    _hub(s).ctl.builder = builder(factory_json())[0]
     _create(s)  # «Клиенты» is taken
     with s.ws() as ws:
         ws.receive_json()

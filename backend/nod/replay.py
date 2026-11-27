@@ -16,8 +16,19 @@ from typing import Annotated, Any, Literal, Self
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, model_validator
 from ulid import ULID
 
+from nod.agent.factory import SLOT_ORDER
 from nod.agent.runtime import AgentError
-from nod.agent.spec import AgentDraft, Builder, EditOut
+from nod.agent.spec import (
+    SLOT_FIELDS,
+    AgentDraft,
+    Builder,
+    EditOut,
+    FactoryOption,
+    FactoryQuestion,
+    FactoryRaw,
+    PersonaHint,
+    _DoesOut,  # pyright: ignore[reportPrivateUsage]
+)
 from nod.agents import AgentDetail
 from nod.executor import ExecResult
 from nod.gateway import Clock, Hub
@@ -260,6 +271,23 @@ class _ReplayBuilder(Builder):
         rec = self._ing.take_say(AgentDraftRec, text)
         self._ing.made[rec.draft.spec.name] = rec
         return rec.draft
+
+    async def factory(self, text: str, part_keys: dict[str, list[str]]) -> FactoryRaw:
+        """The recorded (pre-F30) draft as the factory's raw answer: its i-th question takes the
+        i-th slot, every slot open, the persona is left to the code."""
+        d = await self.draft(text)
+        qs = [
+            FactoryQuestion(
+                slot=SLOT_ORDER[i], text=q.text,
+                options=[FactoryOption(**o.model_dump(exclude_none=True)) for o in q.options],
+            )
+            for i, q in enumerate(d.questions)
+        ]  # fmt: skip
+        return FactoryRaw(
+            spec=d.spec, understood=_DoesOut(does=d.understood.does),
+            assumed=[a for f in SLOT_FIELDS.values() for a in f],
+            complexity="complex" if len(qs) > 1 else "simple", questions=qs, persona=PersonaHint(),
+        )  # fmt: skip
 
     async def edit(self, instruction: str, rules: list[str], utterance: str) -> EditOut:
         rec = self._ing.take_say(AgentEditRec, utterance)

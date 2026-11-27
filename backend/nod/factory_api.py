@@ -12,7 +12,7 @@ from nod.agent.factory import FactoryDraft, Finished, Persona, finish, reroll, s
 from nod.agent.runtime import AgentError
 from nod.agent.spec import CUSTOM_ICONS, AgentSpec
 from nod.agents import AgentDetail
-from nod.trial import TrialResult, trial
+from nod.trial import TrialResult, trial_for
 
 if TYPE_CHECKING:
     from nod.gateway import Hub
@@ -42,6 +42,9 @@ class CreateBody(BaseModel):
 
 def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
     r = APIRouter(prefix="/agents/factory")
+    # (hub, spec) pairs whose trial ran: /create refuses a spec nobody tried (F30-4 is not only a
+    # button of the page). ponytail: memory only, a restart asks for the trial again
+    trialed = set[tuple[int, str]]()
 
     def ai(hub: "Hub") -> "Hub":
         if hub.ctl.builder is None:
@@ -65,22 +68,15 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
 
     @r.post("/trial")
     async def try_out(body: TrialBody, request: Request) -> TrialResult:
-        from nod.live import TelegramChatReader  # the live reader: it enforces the F27 rules
-
-        hub = ai(hub_of(request))
-        assert hub.ctl.builder is not None
-        link = hub.link
-        if link.client is None or not link.connected or hub.ctl.dialogs is None:
-            raise HTTPException(503, "telegram_off")
+        hub = hub_of(request)
         try:
-            return await trial(
-                body.spec,
-                hub.ctl.dialogs,
-                TelegramChatReader(link.client, hub.settings, hub.rules),
-                hub.ctl.builder.judge,
-            )
-        except AgentError:
+            res = await trial_for(hub, body.spec)
+        except AgentError as e:
+            if e.code in ("ai_off", "telegram_off"):
+                raise HTTPException(503, e.code) from None
             raise HTTPException(502, "ai_error") from None
+        trialed.add((id(hub), body.spec.model_dump_json()))
+        return res
 
     @r.post("/persona")
     async def another(body: PersonaBody, request: Request) -> Persona:
@@ -93,6 +89,8 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
         hub = hub_of(request)
         if body.spec.icon_key not in CUSTOM_ICONS:
             raise HTTPException(422, "bad_icon")
+        if (id(hub), body.spec.model_dump_json()) not in trialed:
+            raise HTTPException(409, "trial_required")
         try:
             made = await hub.ctl.create(body.spec, "phone")
         except ValueError as e:

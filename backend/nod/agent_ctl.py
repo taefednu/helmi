@@ -6,24 +6,25 @@ card is redrafted), roll back. The model only writes the spec text; nothing here
 
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from ulid import ULID
 
 from nod.adapters.tg_client import Dialog
+from nod.agent.factory import FactoryDraft, finish, start
 from nod.agent.runtime import AgentError
 from nod.agent.spec import (
     UNDERSTOOD_MAX,
     AgentDraft,
     AgentSpec,
     Builder,
-    apply_answers,
     scope_line,
 )
 from nod.agent.triage import VoiceRoute
 from nod.agents import AgentDetail, Source
 from nod.display import fit
 from nod.schemas import DraftAnswer
+from nod.trial import trial_for
 
 if TYPE_CHECKING:
     from nod.gateway import Hub
@@ -35,7 +36,7 @@ class AgentCtl:
     def __init__(self, hub: "Hub") -> None:
         self.hub = hub
         self.builder: Builder | None = None  # None: no Anthropic key
-        self._drafts = OrderedDict[str, AgentDraft]()
+        self._drafts = OrderedDict[str, FactoryDraft]()
         self.route: Callable[[str], Awaitable[VoiceRoute]] | None = None  # live only
         self.dialogs: Callable[[str, int], Awaitable[list[Dialog]]] | None = None  # live only
 
@@ -102,6 +103,35 @@ class AgentCtl:
             }
         )
 
+    async def factory_draft(self, text: str) -> tuple[FactoryDraft, dict[str, Any] | None]:
+        """F30 on the glasses: the planned questions (up to 5), the persona, and the trial run on
+        the recent messages (None when Telegram or the model cannot do it: the draft still goes).
+        AgentError: no model, or a bad answer."""
+        if self.builder is None:
+            raise AgentError("ai_off")
+        heroes, faces = await self.hub.book.taken()
+        lang = self.hub.settings.ui_lang
+        d = await start(self.builder, text, heroes, faces, lang)
+        spec, unresolved = await self.resolve(d.spec)
+        if spec.scope.kind == "chats":
+            where = scope_line(lang, spec.scope, unresolved)
+            d = d.model_copy(
+                update={
+                    "understood": d.understood.model_copy(
+                        update={"where": fit(where, UNDERSTOOD_MAX)}
+                    ),
+                    "assumed": list(
+                        dict.fromkeys([*d.assumed, *(["scope"] if unresolved else [])])
+                    ),
+                }
+            )
+        d = d.model_copy(update={"spec": spec})
+        try:
+            res = (await trial_for(self.hub, spec)).model_dump(mode="json")
+        except AgentError:
+            res = None
+        return d, res
+
     async def _not_an_agent(self, text: str) -> bool:
         """The hold on the home screen: «make an agent that…» is a draft; an errand («agree with
         Alina on Saturday») and any other command go the ordinary way. No router, or it cannot
@@ -120,7 +150,7 @@ class AgentCtl:
                 assert self.hub.ingest is not None
                 await self.hub.ingest.command(text)
                 return
-            draft = await self.draft(text)
+            draft, res = await self.factory_draft(text)
             draft_id = str(ULID())
             self._drafts[draft_id] = draft
             while len(self._drafts) > DRAFTS_KEEP:
@@ -128,7 +158,8 @@ class AgentCtl:
             body = draft.model_dump(
                 mode="json", exclude_none=True
             )  # optional means absent on the wire
-            await self.hub.publish("agent.draft", {"draft_id": draft_id, **body})
+            trial = {"trial": {"count": res["count"]}} if res else {}  # the count only (INV-5)
+            await self.hub.publish("agent.draft", {"draft_id": draft_id, **body, **trial})
         else:
             await self.edit(context, text, "glasses")
 
@@ -146,11 +177,13 @@ class AgentCtl:
         draft = self._drafts.get(draft_id)
         if draft is None:
             return None
-        spec, _ = await self.resolve(
-            apply_answers(draft, [(a.question, a.option) for a in answers])
-        )
+        picked: list[int | None] = [None] * len(draft.questions)
+        for a in answers:
+            if 0 <= a.question < len(picked):
+                picked[a.question] = a.option
+        spec, _ = await self.resolve(finish(self.hub.settings.ui_lang, draft, picked).spec)
         # ValueError (name taken): the draft stays for a retry
-        agent = await self.hub.book.create(spec, "voice", self.hub.now())
+        agent = await self.hub.book.create(spec, "voice", self.hub.now(), draft.persona)
         del self._drafts[draft_id]
         await self.hub.publish("agent.created", {"agent_id": agent.id})
         await self.hub.push_agents()  # the new tile right after

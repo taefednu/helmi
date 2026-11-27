@@ -138,3 +138,18 @@ def test_the_new_agent_page_has_the_factory_steps_in_both_languages() -> None:
             assert f'post("{step}"' in html, step
         assert "innerHTML" not in html  # chat text and examples go through textContent only
         assert html.index('post("trial"') < html.index('post("create"')  # trial before create
+
+
+# tz: F30-4 (gatekeeper: the trial was enforced by the page only)
+async def test_create_is_refused_until_the_spec_was_tried() -> None:
+    c, hub = await world()
+    hub.ctl.builder = builder(*[json.dumps({"hits": [0]})] * 2)
+    spec = json.loads(raw_json())["spec"]
+    persona = {"avatar": {"kind": "hero", "key": "owl"}, "temper": "business"}
+    refused = await c.post(U + "create", json={"spec": spec, "persona": persona})
+    assert refused.status_code == 409 and refused.json()["detail"] == "trial_required"
+    assert (await c.post(U + "trial", json={"spec": spec | {"name": "Other"}})).status_code == 200
+    again = await c.post(U + "create", json={"spec": spec, "persona": persona})
+    assert again.status_code == 409 and again.json()["detail"] == "trial_required"  # another spec
+    assert (await c.post(U + "trial", json={"spec": spec})).status_code == 200
+    assert (await c.post(U + "create", json={"spec": spec, "persona": persona})).status_code == 201
