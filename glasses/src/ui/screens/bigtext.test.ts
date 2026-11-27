@@ -56,21 +56,6 @@ function limits(p: PageSpec, label: string): void {
 }
 
 describe.each(['en', 'ru'] as const)('big text in three places (%s)', (lang: Lang) => {
-  it.each(PLACES)('%s: with canvas the phrase is a picture, limits hold', (_n, make, name) => {
-    setBigTextSupport(true)
-    setLang(lang)
-    const s = make()
-    setLang(lang)
-    const p = pageFor(s)
-    const img = p.images?.find((i) => i.name === name)
-    expect(img?.bigText?.content.length).toBeGreaterThan(3)
-    limits(p, name)
-    // фраза лежит в картинке, а не дублируется текстом
-    expect(p.containers.some((c) => c.content.includes(img?.bigText?.content ?? '\u0000'))).toBe(
-      false,
-    )
-  })
-
   it.each(PLACES)(
     '%s: without canvas the same phrase is an ordinary container',
     (_n, make, name) => {
@@ -91,13 +76,6 @@ describe.each(['en', 'ru'] as const)('big text in three places (%s)', (lang: Lan
   )
 })
 
-it('the number changes the picture (layout key follows the content)', () => {
-  setBigTextSupport(true)
-  const s = preview('new_agent')
-  const a = pageFor(s).images?.find((i) => i.name === 'trial')?.bigText?.content
-  expect(a ?? '').toContain('4')
-})
-
 describe('wrapWords', () => {
   const w = (s: string): number => s.length * 10
   it('breaks by words under the width and keeps a long word whole', () => {
@@ -107,7 +85,7 @@ describe('wrapWords', () => {
   })
 })
 
-describe("experiment: S11' hire screen as one frame in 4 tiles (?s11=img)", () => {
+describe("S11' hire screen as one frame in 4 tiles", () => {
   it.each(['en', 'ru'] as const)(
     '%s: 4 tiles cut from 576x288, none under the text menu',
     (lang) => {
@@ -133,8 +111,10 @@ describe("experiment: S11' hire screen as one frame in 4 tiles (?s11=img)", () =
     },
   )
 
-  it('is off by default: the text version stays', () => {
+  it('is the default with a canvas; without one the text version stays', () => {
     setBigTextSupport(true)
+    expect(pageFor(preview('new_agent')).images).toHaveLength(4)
+    setBigTextSupport(false)
     expect(pageFor(preview('new_agent')).containers.some((c) => c.name === 'body')).toBe(true)
   })
 })

@@ -42,9 +42,8 @@ CODES = {
     "pitch_prompter_next": "S14", "new_agent": "S11'", "new_agent_no_trial": "S11'",
     "remembered": "S12", "lang_en": "S1'", "lang_ru": "S1'",
 }  # fmt: skip
-# extra frames: (name, query) on top of the previews; S11' as 4 images
-EXTRA = {"new_agent_img": ("new_agent", "&s11=img")}
-CODES["new_agent_img"] = "S11'"
+# extra frames: (name, query) on top of the previews
+EXTRA: dict[str, tuple[str, str]] = {}
 # reference: (name, lang) -> file in docs/product/refs ; hire-image-mode.png appears later
 # references are not shown next to the frames (owner 27.11: the sheet shows only how it looks now)
 REF_FOR: dict[tuple[str, str], str] = {}

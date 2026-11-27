@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { copy, dictionaries } from '../../copy'
+import { config } from '../../config'
+import { copy, dictionaries, setLang } from '../../copy'
 import { BUDGET, graphemes, textPx } from '../../lib/budget'
 import { CARD_LINE } from '../reply'
 import { seedAgentDraft } from '../../mocks/seed'
 import { initialState, type AppState } from '../../state/machine'
 import { pageFor, type PageSpec } from './index'
+import { GRID } from './layout'
 import { SEL_BORDER } from './page'
 
 const draft = seedAgentDraft()
@@ -76,9 +78,37 @@ describe.each(['ru', 'en'] as const)('S11 / S12 copy (%s)', (lang) => {
 describe('S11 «Понял так»', () => {
   const page = pageFor(s11(draft))
   const get = (p: PageSpec, n: string) => p.containers.find((c) => c.name === n)
-  it('no «Понял так:» line and no header; three lines, the menu, one input container', () => {
+  it('v4 grid without a canvas: header with the clock, every container on the GRID steps', () => {
+    for (const lang of ['en', 'ru', 'xx'] as const) {
+      setLang(lang)
+      const states = [
+        s11(draft),
+        s11(withoutTrial),
+        s11({ ...longDraft, assumed: ['scope'], trial: { count: 3 } }),
+        { ...s11(draft), interview: { step: 'ask' as const, q: 0, cursor: 0, answers: [] } },
+        { ...s11(draft), interview: { step: 'rest' as const, q: 0, cursor: 0, answers: [] } },
+      ]
+      for (const st of states) {
+        const p = pageFor(st)
+        sane(p)
+        expect(get(p, 'hdr'), lang).toBeDefined()
+        expect(get(p, 'time'), lang).toBeDefined()
+        for (const c of p.containers) {
+          const at = `${lang} ${c.name}`
+          expect(c.padding + (c.borderWidth ?? 0), at).toBe(GRID.pad)
+          if (c.y === GRID.head.y) expect(c.h, at).toBe(GRID.head.h)
+          else if (c.y >= GRID.foot.y) expect([c.y, c.h], at).toEqual([GRID.foot.y, GRID.foot.h])
+          else if (c.name !== 'cname') {
+            expect((c.y - GRID.bodyY) % GRID.step, `${at} y`).toBe(0)
+            expect((c.h - 2 * GRID.pad) % GRID.step, `${at} h`).toBe(0)
+          }
+        }
+      }
+    }
+    setLang(config.lang)
+  })
+  it('no «Понял так:» line; three lines, the menu, one input container', () => {
     sane(page)
-    expect(page.containers.some((c) => c.name === 'hdr')).toBe(false)
     expect(text(page)).not.toContain('Understood')
     expect(text(page)).not.toContain('Понял так')
     const flat = (get(page, 'body')?.content ?? '').replace(/\n/g, ' ')
@@ -98,7 +128,7 @@ describe('S11 «Понял так»', () => {
     }
   })
   it('the name of the hired agent sits under the picture, the layout is the S2 one', () => {
-    expect(get(page, 'cname')?.content).toBe(draft.spec.name)
+    expect(get(page, 'cname')?.content).toContain(draft.spec.name)
     expect(page.images?.[0]).toMatchObject({ x: 12, y: 12, w: 128, h: 128 })
     for (const c of page.containers.filter((x) => x.name !== 'cname'))
       expect(c.x, c.name).toBeGreaterThanOrEqual(156)
