@@ -16,7 +16,7 @@ import { CARD_BIG, bigTextSupported, boldWidth, fitRows } from '../../lib/bigtex
 import { fitPx } from '../../lib/budget'
 import { CARD_LINE, wrapLines } from '../reply'
 import { COLS, GRID, foot, heroPage, type Block } from './layout'
-import { TONE, heroImage, menuRow, type ContainerSpec, type PageSpec } from './page'
+import { SPACE, TONE, heroImage, menuRow, type ContainerSpec, type PageSpec } from './page'
 
 /** Меньше этой ширины правее выбранного пункта «остальные» не показываем. */
 const REST_MIN = 60
@@ -153,9 +153,16 @@ export function itemScreen(s: AppState): PageSpec {
     const tail = src.slice(comma.index + comma[0].length)
     detail = (tail[0] ?? '').toUpperCase() + tail.slice(1)
     gist = gist.slice(0, comma.index)
+  } else if (!whole(gist)) {
+    // Нет запятой, где можно разрезать: картинка покажет начало с «…», деталь продолжает с того же слова.
+    const seen = fitRows(gist, CARD_LINE, CARD_BIG.px, CARD_BIG.minPx, 1, boldWidth).rows[0] ?? ''
+    const rest = src
+      .split(/\s+/)
+      .join(SPACE)
+      .slice(seen.length - 1)
+      .trim()
+    detail = rest === '' ? detail : (rest[0] ?? '').toUpperCase() + rest.slice(1)
   }
-  // Суть не влезла в одну строку и на минимальном кегле: картинка режет «…», а полный текст уходит в деталь.
-  const detailFull = whole(gist) ? detail : src
   const blocks: Block[] = bigTextSupported()
     ? [
         ...chainBlock,
@@ -170,11 +177,11 @@ export function itemScreen(s: AppState): PageSpec {
               },
             ]
           : []),
-        ...(detailFull !== ''
+        ...(detail !== ''
           ? [
               {
                 name: 'detail',
-                content: detailText(detailFull),
+                content: detailText(detail),
                 tone: done ? TONE.dim : TONE.draft,
               },
             ]

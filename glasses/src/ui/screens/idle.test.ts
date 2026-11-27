@@ -200,7 +200,7 @@ describe('S1 tiles', () => {
     expect(by(s).t3?.content.trim()).toBe(`${copy.idle.cursor.trim()} ${copy.idle.more(3)}`)
     s = reduce(s, { kind: 'gesture', gesture: 'tap' }).state
     expect(s.screen).toBe('more')
-    const list = by(s).list?.content.split('\n')
+    const list = by(s).lines?.content.split('\n')
     expect(list).toHaveLength(3)
     expect(list?.[0]).toContain('Clients')
     expect(list?.[2]).toContain('Digest')
