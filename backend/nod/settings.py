@@ -65,8 +65,13 @@ class Settings(BaseSettings):
         Path("../tools/replay/demo.jsonl"), validation_alias="NOD_REPLAY_SCENARIO"
     )
     replay_time_scale: float = Field(1.0, validation_alias="NOD_REPLAY_TIME_SCALE")  # 0 = no delays
-    cors_origins: CsvList = Field(
-        default_factory=lambda: ["*"], validation_alias="NOD_CORS_ORIGINS"
+    # empty = the origin of NOD_PUBLIC_URL when one is set, else "*" (local dev); see app.py
+    cors_origins: CsvList = Field(default_factory=list, validation_alias="NOD_CORS_ORIGINS")
+    # T14: new users the bot's /start may create per local day, and the model tokens all users
+    # together may spend per local day (0 = no limit)
+    new_users_per_day: int = Field(50, validation_alias="NOD_NEW_USERS_PER_DAY")
+    spend_limit_tokens_day_total: int = Field(
+        50_000_000, validation_alias="NOD_SPEND_LIMIT_TOKENS_DAY_TOTAL"
     )
 
     anthropic_api_key: SecretStr = Field(SecretStr(""), validation_alias="ANTHROPIC_API_KEY")

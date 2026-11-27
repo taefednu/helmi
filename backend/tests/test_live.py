@@ -310,12 +310,12 @@ def test_voice_failure_reports_error_and_restores_the_edited_card(
     assert env.queue()[0]["status"] == "pending" and env.queue()[0]["preview"] == "ok"
 
 
-def test_inject_in_live_without_engine_makes_no_card(make_env: Callable[..., Env]) -> None:
+def test_inject_is_closed_in_live(make_env: Callable[..., Env]) -> None:  # T14
     env = make_env(authorized=False)  # no Telegram needed
     r = env.client.post(
         f"/api/dev/inject?token={env.token}", json={"chat": "sam", "text": "hello there"}
     )
-    assert r.status_code == 202 and env.queue() == []
+    assert r.status_code == 404 and env.queue() == []
 
 
 def test_status_reports_real_integrations(make_env: Callable[..., Env]) -> None:

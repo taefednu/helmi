@@ -32,7 +32,7 @@ from nod.live import Digest, LiveIngest, Route, Triage
 from nod.mcp import build_mcp_router
 from nod.memory import Memory
 from nod.notify import Notifier
-from nod.phone import build_phone_router
+from nod.phone import build_phone_router, public_base
 from nod.phone_api import build_phone_api_router
 from nod.phrases import t
 from nod.promises import Detect, Direction, PromiseFound, detect_promise
@@ -243,8 +243,9 @@ def create_app(
                         await bot_ref[0].for_user(uid).send(t(hub.settings.ui_lang, "resting_bot"))
 
                 hub.spend = Spend(
-                    udb, clock, await users.spend_limit(uid) or s.spend_limit_tokens_day, rest
-                )
+                    udb, clock, await users.spend_limit(uid) or s.spend_limit_tokens_day, rest,
+                    users.spent_today, s.spend_limit_tokens_day_total,
+                )  # fmt: skip
             if live and (key := s.anthropic_api_key.get_secret_value()):  # F11/F12: Sonnet
                 raw = make_client(key)
                 hub.ctl.builder = Builder(
@@ -336,11 +337,17 @@ def create_app(
         loops.clear()
         await conn.close()
 
-    app = FastAPI(title="Helmi", lifespan=lifespan)
+    app = FastAPI(
+        title="Helmi",
+        lifespan=lifespan,
+        docs_url=None if live else "/docs",  # T14: no API map in live
+        redoc_url=None if live else "/redoc",
+        openapi_url=None if live else "/openapi.json",
+    )
     app.state.settings = settings
     app.add_middleware(
         Cors204,
-        allow_origins=settings.cors_origins,
+        allow_origins=_cors_origins(settings),
         allow_methods=["*"],
         allow_headers=["*"],
     )
@@ -351,6 +358,14 @@ def create_app(
     app.include_router(build_phone_api_router())
     app.include_router(build_mcp_router())
     return app
+
+
+def _cors_origins(s: Settings) -> list[str]:
+    """Explicit NOD_CORS_ORIGINS, else the public tunnel's origin (T14), else "*" (local dev)."""
+    if s.cors_origins:
+        return s.cors_origins
+    base = public_base(s)
+    return [base] if base else ["*"]
 
 
 async def _own_account(users: Users, hub: Hub, client: TgClient) -> bool:

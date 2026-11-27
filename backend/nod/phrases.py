@@ -54,6 +54,7 @@ PHRASES: dict[str, dict[str, str]] = {
         "bot_welcome": "Hi! Open this link on your phone to connect your Telegram: {url}",
         "bot_welcome_off": "Hi! Helmi cannot give you a sign-in link right now. Try again later.",
         "bot_known": "Hi! This chat is now where Helmi writes to you.",
+        "bot_full": "Hi! We are not taking new people today. Please come back tomorrow.",
     },
     "ru": {
         "not_approved": "Не одобрено",
@@ -102,6 +103,7 @@ PHRASES: dict[str, dict[str, str]] = {
         "bot_welcome": "Привет! Открой ссылку на телефоне, чтобы подключить свой Telegram: {url}",
         "bot_welcome_off": "Привет! Сейчас не могу дать ссылку для входа. Попробуй позже.",
         "bot_known": "Привет! Теперь Helmi пишет тебе сюда.",
+        "bot_full": "Привет! Сегодня новых участников больше не берём. Загляни завтра.",
     },
 }
 

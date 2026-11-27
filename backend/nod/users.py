@@ -130,6 +130,24 @@ class Users:
         await self._conn.commit()
         return uid
 
+    async def new_today(self) -> int:
+        """Users created on today's local date (the bot's daily signup limit)."""
+        async with self._conn.execute(
+            "SELECT COUNT(*) FROM users WHERE created_at >= ? AND id != ?",
+            (_ts(self._now().replace(hour=0, minute=0, second=0, microsecond=0)), OWNER_ID),
+        ) as cur:
+            row = await cur.fetchone()
+        return int(row[0]) if row else 0
+
+    async def spent_today(self) -> int:
+        """Model tokens all users together spent today (the shared daily ceiling)."""
+        async with self._conn.execute(
+            "SELECT COALESCE(SUM(tokens), 0) FROM spend WHERE day=?",
+            (self._now().date().isoformat(),),
+        ) as cur:
+            row = await cur.fetchone()
+        return int(row[0]) if row else 0
+
     async def spend_limit(self, user_id: str) -> int | None:
         """The user's own daily token limit, None = the default of the settings."""
         async with self._conn.execute(

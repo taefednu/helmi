@@ -1326,7 +1326,7 @@ def build_router() -> tuple[APIRouter, APIRouter]:
 
     @private.post("/api/dev/inject")
     async def inject(body: InjectRequest, hub: HubDep) -> Response:  # pyright: ignore[reportUnusedFunction]
-        if hub.settings.mode == "mock":
+        if hub.settings.mode in ("mock", "live"):  # a dev door: replay only (T14)
             return _err(404, "bad_request", "not found")
         if (body.text is None) == (body.voice_fixture is None):
             return _err(400, "bad_request", "give exactly one of text, voice_fixture")

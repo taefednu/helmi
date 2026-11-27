@@ -21,8 +21,11 @@ class Spend:
         now: Callable[[], datetime],
         limit: int,
         on_rest: Callable[[], Awaitable[None]],
+        total: Callable[[], Awaitable[int]] | None = None,
+        total_limit: int = 0,
     ) -> None:
         self._db, self._now, self.limit, self._on_rest = db, now, limit, on_rest
+        self._total, self._total_limit = total, total_limit  # all users together, per day
         self._told: date | None = None  # the day the user was told "resting" (once a day)
 
     def _day(self) -> str:
@@ -36,6 +39,9 @@ class Spend:
         return 0 if row is None else int(row["tokens"])
 
     async def exceeded(self) -> bool:
+        if self._total is not None and self._total_limit > 0:
+            if await self._total() >= self._total_limit:
+                return True
         return self.limit > 0 and await self.used() >= self.limit
 
     async def add(self, tokens: int) -> None:
