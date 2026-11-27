@@ -315,6 +315,8 @@ async def _ask[T: BaseModel](
     out: type[T],
     prep: Callable[[Any], Any] | None = None,
 ) -> T:
+    if client is None:  # pyright: ignore[reportUnnecessaryComparison]
+        raise AgentError("ai_off")  # a builder without a client (replay) has no model
     try:
         async with asyncio.timeout(limit):
             msg = await call_model(

@@ -153,3 +153,16 @@ async def test_create_is_refused_until_the_spec_was_tried() -> None:
     assert again.status_code == 409 and again.json()["detail"] == "trial_required"  # another spec
     assert (await c.post(U + "trial", json={"spec": spec})).status_code == 200
     assert (await c.post(U + "create", json={"spec": spec, "persona": persona})).status_code == 201
+
+
+async def test_a_builder_without_a_client_is_ai_off_on_start_and_trial() -> None:
+    """Replay has a Builder with no model behind it: 503 ai_off, not a 500 from `None.messages`."""
+    from nod.agent.spec import Builder
+
+    c, hub = await world()
+    hub.ctl.builder = Builder(None, "replay")  # type: ignore[arg-type]
+    r = await c.post(U + "start", json={"text": "x"})
+    assert (r.status_code, r.json()["detail"]) == (503, "ai_off")
+    spec = AgentSpec.model_validate(json.loads(raw_json())["spec"]).model_dump()
+    r = await c.post(U + "trial", json={"spec": spec})
+    assert (r.status_code, r.json()["detail"]) == (503, "ai_off")

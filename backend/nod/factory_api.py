@@ -58,8 +58,10 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
         heroes, faces = await hub.book.taken()
         try:
             return await start(hub.ctl.builder, body.text, heroes, faces, hub.settings.ui_lang)
-        except AgentError:
-            raise HTTPException(502, "ai_error") from None
+        except AgentError as e:
+            raise HTTPException(
+                503 if e.code == "ai_off" else 502, e.code if e.code == "ai_off" else "ai_error"
+            ) from None
 
     @r.post("/finish", response_model_exclude_none=True)
     async def done(body: FinishBody, request: Request) -> Finished:
