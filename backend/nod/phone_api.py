@@ -382,8 +382,11 @@ def build_phone_api_router() -> APIRouter:
     async def create_agent(body: AgentBody, request: Request) -> AgentDetail:
         if body.spec.icon_key not in CUSTOM_ICONS:
             raise HTTPException(422, "bad_icon")
+        hub = hub_of(request)
+        if not hub.ctl.was_tried(body.spec):  # F30-4: the same policy as /agents/factory/create
+            raise HTTPException(409, "trial_required")
         try:
-            return await hub_of(request).ctl.create(body.spec, "phone")
+            return await hub.ctl.create(body.spec, "phone")
         except ValueError as e:
             raise HTTPException(409 if str(e) == "name is taken" else 422, str(e)) from None
 

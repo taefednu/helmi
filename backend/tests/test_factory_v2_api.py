@@ -12,6 +12,7 @@ from fastapi import FastAPI
 
 from nod.adapters.tg_client import Dialog, RecentMessage
 from nod.agent.spec import AgentSpec
+from nod.agent_ctl import AgentCtl
 from nod.agents import AgentBook
 from nod.chat_policy import ChatInfo
 from nod.chat_rules import ChatRules
@@ -46,8 +47,9 @@ async def world(ai: bool = True) -> tuple[httpx.AsyncClient, Any]:
     hub = SimpleNamespace(
         book=book, settings=s, rules=rules, push_agents=push, pushed=pushed, tg=tg,
         link=SimpleNamespace(client=tg, connected=True),
-        ctl=SimpleNamespace(builder=None, dialogs=tg.list_dialogs, create=create),
+        ctl=AgentCtl(None),  # type: ignore[arg-type]  # the trial policy is the real one
     )  # fmt: skip
+    hub.ctl.dialogs, hub.ctl.create = tg.list_dialogs, create  # type: ignore[method-assign]
     app = FastAPI()
     app.state.hub = hub
     app.include_router(build_factory_router(lambda r: r.app.state.hub), prefix="/m/api")

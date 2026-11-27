@@ -42,10 +42,6 @@ class CreateBody(BaseModel):
 
 def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
     r = APIRouter(prefix="/agents/factory")
-    # (hub, spec) pairs whose trial ran: /create refuses a spec nobody tried (F30-4 is not only a
-    # button of the page). ponytail: memory only, a restart asks for the trial again
-    trialed = set[tuple[int, str]]()
-
     def ai(hub: "Hub") -> "Hub":
         if hub.ctl.builder is None:
             raise HTTPException(503, "ai_off")
@@ -77,7 +73,7 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
             if e.code in ("ai_off", "telegram_off"):
                 raise HTTPException(503, e.code) from None
             raise HTTPException(502, "ai_error") from None
-        trialed.add((id(hub), body.spec.model_dump_json()))
+        hub.ctl.trialed.add(body.spec.model_dump_json())
         return res
 
     @r.post("/persona")
@@ -91,7 +87,7 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
         hub = hub_of(request)
         if body.spec.icon_key not in CUSTOM_ICONS:
             raise HTTPException(422, "bad_icon")
-        if (id(hub), body.spec.model_dump_json()) not in trialed:
+        if not hub.ctl.was_tried(body.spec):
             raise HTTPException(409, "trial_required")
         try:
             made = await hub.ctl.create(body.spec, "phone")

@@ -286,11 +286,11 @@ interface AgentDetail {                                  // P3
 
 | Сервер → клиент | payload | когда |
 |---|---|---|
-| `agent.draft` | `{ draft_id: string } & AgentDraft` | после `context:'home'`; черновик живёт в памяти сервера (8 последних). Повторная диктовка на главном — новый `draft_id` |
+| `agent.draft` | `{ draft_id: string, trial?: { count }, trial_error?: 'telegram_off' \| 'model' } & AgentDraft` | после `context:'home'`; ровно одно из `trial` / `trial_error` (F30-4): нет пробного прогона (Telegram выключен / сбой модели) — `trial_error`, такой черновик можно показать, но нельзя нанять; черновик живёт в памяти сервера (8 последних). Повторная диктовка на главном — новый `draft_id` |
 | `agent.created` | `{ agent_id }` | после `agent.create`; сразу вслед — `agents` с новой плиткой |
 | `agent.edited` | `{ agent_id, history_id, toast: string }` | правка применена и записана; приходит сразу, не дожидаясь пересборки карточки; `toast` ≤ 46 («Писать сухо, без извинений») — вторая строка S12, первая — клиентская «Запомнил для «{name}»». Карточка агента пересобирается в фоне: `card.update` thinking → pending с тем же `id` (INV-8). Поля `card_id` нет |
 | `agents` | `{ agents: AgentTile[] }` | после создания, удаления, паузы, правки вида |
-| `error` | `code` += `unknown_agent`, `unknown_draft` | |
+| `error` | `code` += `unknown_agent`, `unknown_draft`, `trial_required` | |
 
 | Клиент → сервер | payload |
 |---|---|
@@ -304,7 +304,7 @@ interface AgentDetail {                                  // P3
 | GET | `/m/api/agents` | `AgentTile[]` (все, включая выключенные и на паузе) |
 | GET | `/m/api/agents/{id}` | `AgentDetail` + `recent_items: {title, state, updated_at}[]` (≤ 10 последних дел агента, новые первыми, без текстов переписки; для P3 «История дел»); нет такого — 404 `no_such_agent`. Остальные ответы с `AgentDetail` поля не несут |
 | POST | `/m/api/agents/draft` | `{ text }` → `AgentDraft` (чат P2). Нет ключа ИИ — 503 `ai_off`; сбой модели — 502 `ai_error` |
-| POST | `/m/api/agents` | `{ spec: AgentSpec }` → 201 `AgentDetail` (`created_via='phone'`); имя занято — 409 (`name is taken`); не проходит схему — 422. Названия чатов бэкенд привязывает к `chat_ids` сам (см. «Честность черновика») |
+| POST | `/m/api/agents` | `{ spec: AgentSpec }` → 201 `AgentDetail` (`created_via='phone'`); имя занято — 409 (`name is taken`); спеку не пробовали (`POST /m/api/agents/factory/trial`) — 409 `trial_required` (F30-4); не проходит схему — 422. Названия чатов бэкенд привязывает к `chat_ids` сам (см. «Честность черновика») |
 | PATCH | `/m/api/agents/{id}` | любое из `{ instruction, rules, display_mode, access, paused, scope, triggers, when_to_call }` → `AgentDetail`. Смена `instruction`/`rules` пишет `HistoryEntry` (`source:'phone'`, `summary` собирает бэкенд из изменённых полей). `access` реально меняет, что агент может прочитать (`read_memory`). Базовым нельзя менять `scope`/`triggers`; `about` базовому `inbox` по-прежнему недоступен всегда (приватность) |
 | POST | `/m/api/agents/{id}/rollback/{history_id}` | → `AgentDetail`: вернулось состояние `before`, добавлена новая запись истории; нет записи — 404 `no_such_history` |
 | DELETE | `/m/api/agents/{id}` | 204; только `custom`, базовому — 409 `base_agent`; открытые карточки агента получают `skipped` |
@@ -315,7 +315,7 @@ interface AgentDetail {                                  // P3
 
 - `Understood.where` и `calls` бэкенд строит сам из `spec` (`where` — из `scope`, `calls` — «Зову тебя: {when_to_call}» или «Тебя не зову»); от модели только `does` (первое лицо, ≤ 46, сокращается по границе слова). Любое поле анкеты с лимитом длины (имя, подписи вариантов, текст вопроса, `topic`, `when_to_call`, `rules`) бэкенд подгоняет под лимит (UTF-16), а не отклоняет черновик.
 - Привязка `chat_names` → `chat_ids` при черновике и при создании: ГРУППА — по точному уникальному названию; ЛИЧНЫЙ чат — только по точному `@username` (отображаемое имя выбирает кто угодно). Привязанный чат совпадает только по id; его название уходит из `chat_names` и показывается в `chat_labels`. Не нашлось — остаётся в `chat_names`, строка `where` = «Не нашёл чат: …», в `assumed` добавляется `scope`; выбрать чаты точно можно на телефоне (P3).
-- Ошибки `agent.create`: нет такого черновика — `unknown_draft`; имя занято или пустая инструкция — `bad_request` (`message` = `name is taken` / `instruction is empty`), черновик остаётся и тап можно повторить.
+- Ошибки `agent.create`: нет такого черновика — `unknown_draft`; у черновика нет пробного прогона (`trial_error`) — `trial_required` (агент не создаётся, черновик остаётся); имя занято или пустая инструкция — `bad_request` (`message` = `name is taken` / `instruction is empty`), черновик остаётся и тап можно повторить.
 - Плитка кастомного агента с делом `needs_you`: `line` — короткая фраза («Ждёт тебя: 1» / «1 needs you»), а не текст заметки агента; заметка видна в списке дел.
 - `item.dismiss` не закрывает дело поручений (`agent_id='errands'`): `bad_request`, поручение живёт дальше.
 

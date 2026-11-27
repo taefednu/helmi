@@ -928,6 +928,9 @@ class Hub:
         except ValueError as e:
             await conn.error("bad_request", str(e))
             return
+        except AgentError as e:  # trial_required (F30-4)
+            await conn.error("trial_required", e.code)
+            return
         if made is None:
             await conn.error("unknown_draft", "no such draft")
 

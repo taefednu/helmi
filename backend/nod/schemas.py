@@ -259,6 +259,7 @@ ErrorCode = Literal[
     "unknown_item",
     "unknown_agent",
     "unknown_draft",
+    "trial_required",
     "bad_request",
     "unauthorized",
     "internal",

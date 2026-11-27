@@ -39,6 +39,10 @@ class AgentCtl:
         self._drafts = OrderedDict[str, FactoryDraft]()
         self.route: Callable[[str], Awaitable[VoiceRoute]] | None = None  # live only
         self.dialogs: Callable[[str, int], Awaitable[list[Dialog]]] | None = None  # live only
+        # F30-4: nobody is hired without a trial run. What was tried: a spec's JSON (the phone
+        # asks per spec) and a draft id (the glasses ask per draft). ponytail: memory only, a
+        # restart asks for the trial again
+        self.trialed = set[str]()
 
     async def resolve(self, spec: AgentSpec) -> tuple[AgentSpec, list[str]]:
         """Chat names of a ``chats`` scope -> chat ids. A GROUP by its exact, unique title; a
@@ -103,9 +107,15 @@ class AgentCtl:
             }
         )
 
-    async def factory_draft(self, text: str) -> tuple[FactoryDraft, dict[str, Any] | None]:
+    def was_tried(self, spec: AgentSpec) -> bool:
+        return spec.model_dump_json() in self.trialed
+
+    async def factory_draft(
+        self, text: str
+    ) -> tuple[FactoryDraft, dict[str, Any] | None, str | None]:
         """F30 on the glasses: the planned questions (up to 5), the persona, and the trial run on
-        the recent messages (None when Telegram or the model cannot do it: the draft still goes).
+        the recent messages. No trial (Telegram off or the model failed): ``None`` and the reason
+        ``telegram_off`` / ``model``; the draft still goes to be shown, but cannot be hired.
         AgentError: no model, or a bad answer."""
         if self.builder is None:
             raise AgentError("ai_off")
@@ -128,9 +138,9 @@ class AgentCtl:
         d = d.model_copy(update={"spec": spec})
         try:
             res = (await trial_for(self.hub, spec)).model_dump(mode="json")
-        except AgentError:
-            res = None
-        return d, res
+        except AgentError as e:
+            return d, None, "telegram_off" if e.code == "telegram_off" else "model"
+        return d, res, None
 
     async def _not_an_agent(self, text: str) -> bool:
         """The hold on the home screen: «make an agent that…» is a draft; an errand («agree with
@@ -150,15 +160,21 @@ class AgentCtl:
                 assert self.hub.ingest is not None
                 await self.hub.ingest.command(text)
                 return
-            draft, res = await self.factory_draft(text)
+            draft, res, trial_error = await self.factory_draft(text)
             draft_id = str(ULID())
             self._drafts[draft_id] = draft
+            if res:
+                self.trialed.add(draft_id)
             while len(self._drafts) > DRAFTS_KEEP:
-                self._drafts.popitem(last=False)
+                self.trialed.discard(self._drafts.popitem(last=False)[0])
             body = draft.model_dump(
                 mode="json", exclude_none=True
             )  # optional means absent on the wire
-            trial = {"trial": {"count": res["count"]}} if res else {}  # the count only (INV-5)
+            trial = (
+                {"trial": {"count": res["count"]}}  # the count only (INV-5)
+                if res
+                else {"trial_error": trial_error}
+            )
             await self.hub.publish("agent.draft", {"draft_id": draft_id, **body, **trial})
         else:
             await self.edit(context, text, "glasses")
@@ -173,10 +189,13 @@ class AgentCtl:
     async def create_from_draft(
         self, draft_id: str, answers: list[DraftAnswer]
     ) -> AgentDetail | None:
-        """None: no such draft (forgotten after a restart or by newer ones)."""
+        """None: no such draft (forgotten after a restart or by newer ones). AgentError
+        ``trial_required``: the draft came without a trial run (F30-4); it stays, shown only."""
         draft = self._drafts.get(draft_id)
         if draft is None:
             return None
+        if draft_id not in self.trialed:
+            raise AgentError("trial_required")
         picked: list[int | None] = [None] * len(draft.questions)
         for a in answers:
             if 0 <= a.question < len(picked):
@@ -185,6 +204,7 @@ class AgentCtl:
         # ValueError (name taken): the draft stays for a retry
         agent = await self.hub.book.create(spec, "voice", self.hub.now(), draft.persona)
         del self._drafts[draft_id]
+        self.trialed.discard(draft_id)
         await self.hub.publish("agent.created", {"agent_id": agent.id})
         await self.hub.push_agents()  # the new tile right after
         return agent
