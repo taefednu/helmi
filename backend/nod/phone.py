@@ -17,9 +17,10 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 
 from nod.db import OWNER_ID
 from nod.gateway import Hub, require_local
-from nod.pages import page_head
+from nod.pages import phone_head
 from nod.phone_agents import agent_page, new_agent_page
 from nod.phone_pages import (
+    back_link,
     connections_page,
     exclusions_page,
     main_page,
@@ -133,7 +134,10 @@ def build_phone_router() -> APIRouter:
 
     def note(request: Request, key: str, status: int) -> HTMLResponse:
         return HTMLResponse(
-            page_head("Helmi", lang(request)) + f"<p>{TEXT[lang(request)][key]}</p>", status
+            phone_head("Helmi", lang(request))
+            + back_link(lang(request), "/m", "home_link")
+            + f"<p>{TEXT[lang(request)][key]}</p></body></html>",
+            status,
         )
 
     def state(request: Request) -> tuple[bool, bool]:
@@ -154,7 +158,8 @@ def build_phone_router() -> APIRouter:
         url = f"{base}/m?k={await request.app.state.users.issue_link(OWNER_ID)}"
         hint = TEXT[lang(request)]["link_hint"].format(n=s.phone_link_ttl_minutes)
         return HTMLResponse(
-            page_head("Helmi", lang(request))
+            phone_head("Helmi", lang(request))
+            + back_link(lang(request), "/m", "home_link")
             + f'<div id="qr">{qr_svg(url)}</div><p class="dim">{hint}</p>'
             f'<p><a href="{url}">{url}</a></p></body></html>'
         )

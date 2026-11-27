@@ -7,7 +7,7 @@ from html import escape
 from typing import Any
 from urllib.parse import quote
 
-from nod.phone_pages import _doc, char_img, character_of, v3_look  # pyright: ignore[reportPrivateUsage]
+from nod.phone_pages import _doc, char_img, character_of  # pyright: ignore[reportPrivateUsage]
 from nod.phone_text import TEXT
 
 SECTIONS = ("about", "style", "people", "projects", "agents")
@@ -350,4 +350,4 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
         f"<div><h1>{name}</h1><small>{escape(sub)}</small>{other}</div></div>"
     )
     consts = {"ID": d["id"], "ERR": x["err_gen"], "PERSONA": persona}
-    return v3_look(_doc(lang, name, body, _AGENT_JS + _OTHER_JS, consts, head))
+    return _doc(lang, name, body, _AGENT_JS + _OTHER_JS, consts, head, back=None)

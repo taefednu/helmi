@@ -10,7 +10,14 @@ from typing import Any
 from urllib.parse import quote
 
 from nod.pages import phone_head
-from nod.phone_pages import _ICON_OK, _ONB_CSS, _js, glyph  # pyright: ignore[reportPrivateUsage]
+from nod.phone_pages import (
+    _ICON_OK,  # pyright: ignore[reportPrivateUsage]
+    _ONB_CSS,  # pyright: ignore[reportPrivateUsage]
+    _js,  # pyright: ignore[reportPrivateUsage]
+    back_link,
+    glyph,
+    nav_html,
+)
 
 _T = {
     "en": {
@@ -62,7 +69,6 @@ _T = {
         "chain_gone": "This chain is not found.",
         "chain_check": "Receipt",
         "chain_glasses": "How the chain looks on the glasses",
-        "chain_back": "Home",
     },
     "ru": {
         "share_h": "Поделиться агентом",
@@ -113,7 +119,6 @@ _T = {
         "chain_gone": "Такой цепочки нет.",
         "chain_check": "Чек",
         "chain_glasses": "Так цепочка видна в очках",
-        "chain_back": "Главная",
     },
 }
 
@@ -164,7 +169,7 @@ def _doc(lang: str, title: str, body: str, consts: dict[str, Any], script: str =
     js = "".join(f"const {k} = {_js(v)};\n" for k, v in consts.items())
     return (
         phone_head(f"Helmi: {escape(title)}", lang)  # title may be another user's recipe name
-        + f'<style>{_ONB_CSS}{_CSS}</style><div class="onb">{body}</div>'
+        + f'<style>{_ONB_CSS}{_CSS}</style><div class="onb">{body}{nav_html(lang)}</div>'
         + (
             f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
             if script
@@ -219,7 +224,7 @@ def share_page(lang: str, agent: dict[str, Any]) -> str:
     ava = _ava(agent.get("persona"), agent["icon_key"])
     name = escape(spec["name"])
     body = (
-        f'<a href="/m/agents/{quote(str(agent["id"]), safe="")}">‹ {name}</a>'
+        f"{back_link(lang, '/m/agents/' + quote(str(agent['id']), safe=''))}"
         f'<h1>{x["share_h"]}</h1><p class="o-lead">{x["share_lead"]}</p>'
         f'<div class="a-card"><div class="a-head" style="margin:0">{ava}'
         f'<span><span class="t">{name}</span><br><span class="s">{x["recipe"]}</span>'
@@ -298,7 +303,9 @@ def import_page(lang: str, code: str, recipe: dict[str, Any] | None, signed_in: 
     a phone session the recipe can be read but not added: the way in is the bot's link."""
     x = _T[lang]
     if recipe is None:
-        return _doc(lang, x["imp_from"], f"<h1>{x['gone']}</h1>", {})
+        return _doc(
+            lang, x["imp_from"], f"{back_link(lang, '/m', 'home_link')}<h1>{x['gone']}</h1>", {}
+        )
     act = (
         f'<button id="add" class="o-btn" type="button" style="border:0;cursor:pointer">'
         f'{x["imp_add"]}</button><a class="o-ghost" href="/m">{x["imp_not"]}</a>'
@@ -306,6 +313,7 @@ def import_page(lang: str, code: str, recipe: dict[str, Any] | None, signed_in: 
         else f'<p class="o-lead">{x["imp_login"]}</p>'
     )
     body = (
+        f"{back_link(lang, '/m', 'home_link')}"
         f'<p class="o-lead" style="margin:0;font-size:13px">{x["imp_from"]}</p>'
         f'<div class="a-head">{_ava(recipe.get("persona"), recipe["icon_key"])}'
         f"<h1>{escape(recipe['name'])}</h1></div>"
@@ -331,7 +339,7 @@ def chain_page(
     receipt (text from the receipt store, passed in by id). None = unknown chain."""
     x = _T[lang]
     if chain is None:
-        gone = f'<a href="/m">‹ {x["chain_back"]}</a><h1>{x["chain_gone"]}</h1>'
+        gone = f"{back_link(lang, '/m', 'home_link')}<h1>{x['chain_gone']}</h1>"
         return _doc(lang, x["chain_for"], gone, {})
     steps: list[dict[str, Any]] = chain["steps"]
     texts = receipts or {}
@@ -357,7 +365,7 @@ def chain_page(
         else ""
     )
     body = (
-        f'<a href="/m">‹ {x["chain_back"]}</a>'
+        f"{back_link(lang, '/m', 'home_link')}"
         f'<h1 style="font-size:24px">{escape(title) or x["chain_for"]}</h1>'
         f'<p class="o-lead" style="margin-top:6px;font-size:14px">{sub}</p>'
         f'<ol class="c-ol">{rows}</ol>{glass}'

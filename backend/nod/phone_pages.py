@@ -16,20 +16,31 @@ def _js(v: object) -> str:
     return json.dumps(v).replace("<", "\\u003c")
 
 
+def nav_html(lang: str, here: str = "") -> str:
+    """The bottom menu of Home.dc: Agents, Privacy, Memory, Connections; ``here`` is lit."""
+    x = TEXT[lang]
+    items = "".join(
+        f'<a href="{href}"{" class=on" if href == here else ""}>{x[k]}</a>'
+        for k, href in (("nav_agents", "/m"), ("nav_privacy", "/m/privacy"),
+                        ("nav_memory", "/m/memory"), ("nav_connections", "/m/connections"))
+    )  # fmt: skip
+    return f'<nav aria-label="{x["nav_label"]}">{items}</nav>'
+
+
+def back_link(lang: str, href: str = "/m", key: str = "back") -> str:
+    """ "Back" with an arrow; ``key`` "home_link" says «To the home page» (error pages)."""
+    return f'<a class="back" href="{href}">‹ {TEXT[lang][key]}</a>'
+
+
 def _doc(
     lang: str, title: str, body: str, script: str = "", consts: dict[str, Any] | None = None,
-    head: str | None = None,
+    head: str | None = None, back: str | None = "/m", here: str = "",
 ) -> str:  # fmt: skip
-    x = TEXT[lang]
-    nav = "".join(
-        f'<a href="{href}">{x[k]}</a>'
-        for k, href in (("kb", "/m/memory"), ("connections", "/m/connections"),
-                        ("exclusions", "/m/exclusions"), ("privacy", "/m/privacy"))
-    )  # fmt: skip
     js = "".join(f"const {k} = {_js(v)};\n" for k, v in (consts or {}).items())
+    top = back_link(lang, back) if back else ""
     return (
         phone_head(f"Helmi: {title}", lang)
-        + f"{head if head is not None else f'<h1>{title}</h1>'}{body}<nav>{nav}</nav>"
+        + f"{top}{head if head is not None else f'<h1>{title}</h1>'}{body}{nav_html(lang, here)}"
         + (
             f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
             if script
@@ -89,35 +100,6 @@ def char_img(key: str, alt: str = "", size: int = 96) -> str:
         f'<img class="ch" src="/m/characters/{key}.png?size={size}" '
         f'width="{size}" height="{size}" alt="{alt}">'
     )
-
-
-_HOME_CSS = """
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap");
-body{background:#0B0D0C;color:#EDEFEE;font-family:Inter,system-ui,sans-serif;max-width:390px;
-padding:20px}
-h1{font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:24px}
-.ch{image-rendering:pixelated;flex-shrink:0;display:block}
-.card{background:#151917;border-radius:14px}a{color:#3DDC6A}
-.today{background:linear-gradient(180deg,#0F2A18,#0D1F14);border:1px solid #1F5A33;
-border-radius:18px;padding:16px 18px;margin:14px 0}
-.today b{font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:28px;color:#3DDC6A;
-margin-right:8px}.today small{color:#A8C9B2;font-size:12px}
-.tile{display:flex;gap:12px;align-items:center;padding:10px 14px}
-.tile.off{opacity:.7}.tile .ch{filter:none}.tile.off .ch{filter:grayscale(1)}
-.hero{display:flex;gap:14px;align-items:center;margin:12px 0}
-.hero h1{margin:0}.hero small{display:block;color:#9AA39E;font-size:13px;margin-top:2px}
-.top{display:flex;justify-content:space-between;align-items:center}
-.top a{text-decoration:none;font-size:15px}
-.top a.share{background:#151917;border-radius:10px;padding:7px 11px;font-size:14px}
-nav{background:#121513;border-radius:18px;padding:8px;gap:4px 14px;justify-content:center}
-nav a{text-decoration:none;font-size:11.5px;color:#9AA39E}
-h2{font-size:12px;color:#9AA39E;letter-spacing:.05em;text-transform:uppercase;font-weight:500}
-"""
-
-
-def v3_look(page: str) -> str:
-    """The v3 look (Home.dc / Agent.dc tokens) on top of the plain page: one extra <style>."""
-    return page.replace("</head>", f"<style>{_HOME_CSS}</style></head>", 1)
 
 
 _PAUSE_JS = """
@@ -180,7 +162,9 @@ def main_page(
             f'<span class="card">{x["step3"]}</span>'
             f'<a class="card" href="/m/onboarding"><b>{x["onb_start"]}</b></a>'
         )
-        return v3_look(_doc(lang, x["agents"], status + steps + _lang_row(lang), _LANG_JS))
+        return _doc(
+            lang, x["agents"], status + steps + _lang_row(lang), _LANG_JS, back=None, here="/m"
+        )
     rows = "".join(
         f'<div class="card row tile{" off" if t.get("paused") else ""}">'
         f'<a class="grow row" style="justify-content:flex-start;gap:12px" '
@@ -217,7 +201,9 @@ def main_page(
         + "</a>"
         + _lang_row(lang)
     )
-    return v3_look(_doc(lang, x["agents"], body, (_PAUSE_JS if rows else "") + _LANG_JS))
+    return _doc(
+        lang, x["agents"], body, (_PAUSE_JS if rows else "") + _LANG_JS, back=None, here="/m"
+    )
 
 
 _MEM_JS = """
@@ -383,6 +369,7 @@ def memory_page(
         (_MEM_JS if facts else "") + (_FILES_JS if google else "") + _KEYS_JS,
         {"ERR": x["mem_err"], "NONE": x["files_none"], "KEYS_NONE": x["ai_none"],
          "REVOKE": x["ai_revoke"], "LANG": lang, "USED": x["ai_used"], "UNUSED": x["ai_unused"]},
+        here="/m/memory",
     )  # fmt: skip
 
 
@@ -420,7 +407,12 @@ def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
         '<p id="pm"></p>'
     )  # no web-search tool in nod/agent yet, so it is «soon» like the rest (F15-1)
     return _doc(
-        lang, x["connections"], body, _PAIR_JS, {"PAIR_OK": x["pair_ok"], "PAIR_BAD": x["pair_bad"]}
+        lang,
+        x["connections"],
+        body,
+        _PAIR_JS,
+        {"PAIR_OK": x["pair_ok"], "PAIR_BAD": x["pair_bad"]},
+        here="/m/connections",
     )
 
 
@@ -542,7 +534,7 @@ def privacy_page(lang: str, open_texts: int) -> str:
         f'<a class="card" href="/m/seen"><b>{x["seen_h"]}</b></a>'
     )
     consts = {"ASK": x["p_erase_ask"], "ERR": x["p_erase_err"]}
-    return _doc(lang, x["privacy"], body, _ERASE_JS, consts)
+    return _doc(lang, x["privacy"], body, _ERASE_JS, consts, here="/m/privacy")
 
 
 # ── onboarding (F29, Onb1-Onb6) and "What Helmi read today" (F27, Seen) ──────────────────────
@@ -550,10 +542,9 @@ ONB_STEPS = 6
 PRIVACY_MODES = ("all", "all_except", "only_selected", "helmi_folder")
 
 _ONB_CSS = """
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap");
-body{background:#0B0D0C;color:#EDEFEE;font-family:Inter,system-ui,sans-serif;max-width:390px;padding:0}
+body{background:#0B0D0C;color:#EDEFEE;font-family:system-ui,sans-serif;max-width:390px;padding:0}
 .onb{box-sizing:border-box;min-height:100vh;padding:28px 24px;display:flex;flex-direction:column}
-.onb h1{font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:30px;line-height:1.15;
+.onb h1{font-family:system-ui,sans-serif;font-weight:800;font-size:30px;line-height:1.15;
 margin:8px 0 0}
 .onb a{color:#3DDC6A}
 .o-bar{display:flex;gap:6px}.o-bar i{flex:1;height:4px;border-radius:2px;background:#262B28}
@@ -592,14 +583,14 @@ border-radius:14px;padding:12px 16px;margin:8px 0;font-size:15px}
 .o-row button{width:auto;margin:0;padding:.3rem .7rem;white-space:nowrap}
 .o-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
 .o-stat{background:#151917;border-radius:14px;padding:12px;font-size:12px;color:#9AA39E}
-.o-stat b{display:block;font-family:Manrope,Inter,sans-serif;font-weight:800;font-size:26px;
+.o-stat b{display:block;font-family:system-ui,sans-serif;font-weight:800;font-size:26px;
 color:#EDEFEE;margin-bottom:2px}
 .o-stat.hi{background:#0F2A18;color:#A8C9B2}.o-stat.hi b{color:#3DDC6A}
 button.o-plan{display:block;text-align:left;padding:16px;border-radius:16px;background:#151917;
 font-weight:400}
 button.o-plan.sel{background:#101C14;border-color:#3DDC6A}
 .o-plan span{display:flex;justify-content:space-between;align-items:baseline}
-.o-plan b{font-size:17px}.o-plan i{font-style:normal;font-family:Manrope,Inter,sans-serif;
+.o-plan b{font-size:17px}.o-plan i{font-style:normal;font-family:system-ui,sans-serif;
 font-weight:800;font-size:20px}
 .o-plan small{white-space:pre-line;margin-top:6px;line-height:1.5;font-size:13.5px}
 .o-beta{display:flex;gap:10px;align-items:center;background:#0F2A18;border-radius:12px;
@@ -1002,7 +993,8 @@ def seen_page(lang: str) -> str:
     mode, the pause switch. A missing route (404) shows «soon», never an empty fake."""
     x = TEXT[lang]
     body = (
-        f'<a href="/m">‹ Helmi</a><h1>{x["seen_h"]}</h1><p class="o-lead">{x["seen_lead"]}</p>'
+        f"{back_link(lang, '/m/privacy')}<h1>{x['seen_h']}</h1>"
+        f'<p class="o-lead">{x["seen_lead"]}</p>'
         f'<p class="o-lead" id="soon" hidden>{x["seen_soon"]}</p>'
         f'<div class="o-row" id="modebox" hidden><span><span class="dim">{x["seen_mode"]}</span> '
         f'<span id="mode"></span></span><a href="/m/onboarding/2">{x["seen_change"]}</a></div>'
@@ -1021,7 +1013,7 @@ def seen_page(lang: str) -> str:
     js = "".join(f"const {k} = {_js(v)};\n" for k, v in consts.items())
     return (
         phone_head(f"Helmi: {x['seen_h']}", lang)
-        + f'<style>{_ONB_CSS}</style><div class="onb">{body}</div>'
+        + f'<style>{_ONB_CSS}</style><div class="onb">{body}{nav_html(lang, "/m/privacy")}</div>'
         + f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{_SEEN_JS}</script>"
         + "</body></html>\n"
     )
