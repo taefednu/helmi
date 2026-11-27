@@ -24,6 +24,7 @@ from starlette.datastructures import Headers
 from starlette.middleware.cors import CORSMiddleware
 from starlette.types import Receive, Scope, Send
 
+from nod import sprites
 from nod.adapters.telegram import TelegramLink
 from nod.adapters.tg_client import PhotoUnavailable
 from nod.agent.runtime import AgentError
@@ -1220,6 +1221,16 @@ def build_router() -> tuple[APIRouter, APIRouter]:
     @private.get("/api/status")
     async def status(hub: HubDep) -> dict[str, Any]:  # pyright: ignore[reportUnusedFunction]
         return dump(await hub.status())
+
+    @private.get("/api/characters/built.png")
+    async def built_character(  # pyright: ignore[reportUnusedFunction]
+        parts: str, size: int = 96, brightness: str = "bright"
+    ) -> Response:
+        """A built persona face for the glasses; the keys are checked against parts.json."""
+        keys = sprites.parse_parts(parts)
+        if keys is None or size not in sprites.SIZES or brightness not in ("bright", "dim"):
+            return _err(400, "bad_request", "bad parts, size or brightness")
+        return Response(sprites.render(keys, size, brightness == "bright"), media_type="image/png")
 
     @private.get("/api/queue")
     async def queue(hub: HubDep) -> list[dict[str, Any]]:  # pyright: ignore[reportUnusedFunction]
