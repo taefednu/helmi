@@ -1,6 +1,7 @@
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import { characterOf } from '../characters'
+import { bigPhrase, brand, messagePage } from './layout'
 import { TONE, glyphSlot } from './page'
 import type { ImageSpec, PageSpec } from './page'
 
@@ -33,6 +34,15 @@ function handoffImages(s: AppState, from: string, to: string): ImageSpec[] {
 /** S12: тост по центру в рамке — ««имя» запомнил» (2) и фраза агента (4). Строка ≈ 27 px: при padding 8 в 40-px контейнере симулятор рисует полосу прокрутки. */
 export function rememberedScreen(s: AppState): PageSpec {
   const r = s.remembered
+  if (!r?.handoff) {
+    // Тост «запомнил» на сетке v4: «Запомнил для «имя»» крупно, фраза агента текстом (ловит ввод).
+    const title = copy.remembered.title(r?.name ?? '')
+    const lead = bigPhrase(title)
+    return messagePage(
+      { head: brand(), nowMs: s.nowMs },
+      { ...(lead ? { lead } : { title }), lines: copy.remembered.what(r?.text ?? '') },
+    )
+  }
   const box = { w: 448, capture: false, padding: 1 } as const
   const h = r?.handoff
   // С персонажами текст сдвигается правее них (x=228); без них (тост «запомнил») — как раньше.

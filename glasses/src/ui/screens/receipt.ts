@@ -2,7 +2,7 @@ import { copy } from '../../copy'
 import { receiptPages, type AppState } from '../../state/machine'
 import { nameOf } from './agent'
 import { showPage } from '../reply'
-import { messagePage } from './layout'
+import { bigPhrase, messagePage } from './layout'
 import type { PageSpec } from './page'
 
 /** S8: чек «что ушло» — кому, когда, прочитано ли и полный текст (листается свайпом). */
@@ -20,14 +20,21 @@ export function receiptScreen(s: AppState): PageSpec {
       : r?.status === 'missing'
         ? copy.receipt.missing
         : copy.receipt.loading
+  // «Чека нет» — главная фраза, не меняется: крупно. С данными главное — кому/когда/прочитано: длинное, с глифом — текстом.
+  const lead =
+    r?.status === 'missing' && data === null ? bigPhrase(copy.receipt.missing) : undefined
   return messagePage(
     { head: copy.receipt.header(copyNames[s.agentId ?? ''] ?? nameOf(s)), nowMs: s.nowMs },
     {
-      title: data
-        ? copy.receipt.who(data.target, copy.idle.clock(new Date(data.at)), data.read)
-        : '',
-      glyph: data ? 'check' : undefined,
-      lines: body,
+      ...(lead
+        ? { lead }
+        : {
+            title: data
+              ? copy.receipt.who(data.target, copy.idle.clock(new Date(data.at)), data.read)
+              : '',
+            glyph: data ? ('check' as const) : undefined,
+            lines: body,
+          }),
       hint: copy.receipt.hint(pages.length > 1),
     },
   )

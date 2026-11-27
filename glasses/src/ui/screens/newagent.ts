@@ -7,6 +7,7 @@ import { FRAME, FRAME_BOTTOM, FRAME_CHAR, type FrameModel } from '../../lib/fram
 import { fit, fitWords, graphemes } from '../../lib/budget'
 import { avatarOf, heroCharacter } from '../characters'
 import { CARD_LINE, wrapLines } from '../reply'
+import { bigPhrase, brand, heroPage } from './layout'
 import {
   TONE,
   COL,
@@ -255,22 +256,22 @@ export function newAgentScreen(s: AppState): PageSpec {
 export function createdScreen(s: AppState): PageSpec {
   const name = heroCharacter(s.hired?.hero ?? null)
   const built = s.hired?.built
-  return {
-    menu: false,
-    images: [heroImage(name, name === 'rookie' ? 'idle' : 'happy', 'bright', built)],
-    containers: [
-      {
-        id: 1,
-        name: 'main',
-        ...COL,
-        y: 60,
-        h: 88,
-        content: join(copy.newAgent.hired(s.hired?.name ?? ''), copy.newAgent.createdHint),
-        capture: true,
-        brightness: TONE.body,
-        padding: 4,
+  const phrase = copy.newAgent.hired(s.hired?.name ?? '')
+  const lead = bigPhrase(phrase)
+  return heroPage(
+    {
+      head: brand(),
+      nowMs: s.nowMs,
+      hero: {
+        image: heroImage(name, name === 'rookie' ? 'idle' : 'happy', 'bright', built),
+        label: built ? (s.hired?.name ?? '') : copy.characters[name],
       },
-      heroLabel(built ? (s.hired?.name ?? '') : copy.characters[name]),
-    ],
-  }
+    },
+    {
+      blocks: [
+        lead ?? { name: 'title', content: phrase, tone: TONE.body, rows: 1 },
+        { name: 'lines', content: copy.newAgent.createdHint, tone: TONE.hint, rows: 'fill' },
+      ],
+    },
+  )
 }

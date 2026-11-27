@@ -7,7 +7,7 @@ import { idleScreen } from './idle'
 import { itemScreen } from './item'
 import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
-import { brand, messagePage } from './layout'
+import { bigPhrase, brand, messagePage } from './layout'
 import type { PageSpec } from './page'
 import { copy } from '../../copy'
 import { peopleScreen } from './people'
@@ -21,6 +21,15 @@ import { sendingScreen } from './sending'
 import { thinkingScreen } from './thinking'
 
 export type { ContainerSpec, ImageSpec, PageSpec } from './page'
+
+/** Тост из одной фразы (S5 «отменил», «не читаю чат»): крупно картинкой; пустой `lines` — контейнер, что ловит ввод. */
+function toast(s: AppState, phrase: string): PageSpec {
+  const lead = bigPhrase(phrase)
+  return messagePage(
+    { head: brand(), nowMs: s.nowMs },
+    lead ? { lead, lines: '' } : { title: phrase },
+  )
+}
 
 /** Экран по состоянию: единственная точка входа для render.ts. */
 function build(s: AppState): PageSpec {
@@ -54,9 +63,9 @@ function build(s: AppState): PageSpec {
     case 'receipt':
       return receiptScreen(s)
     case 'undone':
-      return messagePage({ head: brand(), nowMs: s.nowMs }, { title: copy.sending.undone })
+      return toast(s, copy.sending.undone)
     case 'stopped':
-      return messagePage({ head: brand(), nowMs: s.nowMs }, { title: copy.stopped })
+      return toast(s, copy.stopped)
     case 'created':
       return createdScreen(s)
     case 'newagent':

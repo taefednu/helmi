@@ -1,4 +1,5 @@
 import { copy } from '../../copy'
+import { bigTextSupported } from '../../lib/bigtext'
 import { fitPx, textPx } from '../../lib/budget'
 import { marqueeWindow } from '../../lib/marquee'
 import { ROW, type RowCol, type RowModel } from '../../lib/rowframe'
@@ -238,6 +239,21 @@ function bigTiles(
     tone: 'bright',
   }))
 }
+
+/**
+ * Главная фраза экрана-сообщения (S5, S8, S12, S16) крупно-жирно картинкой, одна строка (кегль 40 → 26, дальше «…»).
+ * Только для фраз, что не меняются на свайп и не по секундам. Без canvas — undefined: экран ставит обычный `title`.
+ */
+export const bigPhrase = (content: string): Block | undefined =>
+  bigTextSupported()
+    ? {
+        name: 'title',
+        content,
+        tone: TONE.body,
+        rows: 2,
+        big: { px: 40, minPx: 26, maxLines: 1 },
+      }
+    : undefined
 
 export interface Body {
   blocks: Block[]

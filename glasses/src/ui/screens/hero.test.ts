@@ -133,6 +133,6 @@ describe('S17 handoff toast: two small characters', () => {
     const r = pageFor(
       base({ screen: 'remembered', remembered: { name: 'Клиенты', text: 'Писать сухо' } }),
     )
-    expect(r.images).toBeUndefined()
+    expect(r.images ?? []).toEqual([])
   })
 })

@@ -195,15 +195,13 @@ describe('S12 «Запомнил»', () => {
     remembered: { name: 'Клиенты', text: 'Писать сухо, без извинений' },
   }
   const page = pageFor(s)
-  it('is a centered frame with the name line and the backend phrase', () => {
+  it('is the v4 message grid: the name line as the title, the backend phrase as the text', () => {
     sane(page)
-    const frame = page.containers.find((c) => c.name === 'frame')
-    expect(frame?.borderWidth).toBe(2)
-    expect(frame && frame.x * 2 + frame.w).toBe(576) // по центру
-    expect(page.containers.find((c) => c.name === 'what')?.content).toBe(
+    expect(page.containers.find((c) => c.name === 'frame')).toBeUndefined()
+    expect(page.containers.find((c) => c.name === 'title')?.content).toBe(
       copy.remembered.title('Клиенты'),
     )
-    expect(page.containers.find((c) => c.name === 'phrase')?.content).toBe(
+    expect(page.containers.find((c) => c.name === 'lines')?.content).toBe(
       'Писать сухо, без извинений',
     )
     expect(len(text(page))).toBeLessThanOrEqual(BUDGET.screen)
