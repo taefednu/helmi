@@ -15,7 +15,13 @@ export interface BigText {
   content: string
   /** Кегль, px. */
   px: number
+  /** Заголовок над текстом: жирный, кегль ×1.7 (эксперимент S11 из картинок). */
+  head?: string
 }
+
+/** Поле слева и справа внутри картинки. */
+const PAD = 6
+const headPx = (px: number): number => Math.round(px * 1.7)
 
 let override: boolean | undefined
 /** Тест подменяет наличие canvas; `undefined` — по окружению. */
@@ -68,12 +74,19 @@ export function renderBigText(
   // Кегль уменьшаем, пока текст не войдёт в высоту: обрезанная фраза хуже мелкой.
   let px = t.px
   let rows: string[] = []
+  let headH = 0
   for (; px >= 12; px -= 2) {
     ctx.font = px + 'px ' + FAMILY
-    rows = wrapWords(t.content, w - 4, (s) => ctx.measureText(s).width)
-    if (blockHeight(rows.length, px) <= h) break
+    rows = wrapWords(t.content, w - 2 * PAD, (s) => ctx.measureText(s).width)
+    headH = t.head ? blockHeight(1, headPx(px)) : 0
+    if (headH + blockHeight(rows.length, px) <= h) break
   }
-  rows.forEach((row, k) => ctx.fillText(row, 2, Math.round(k * px * LEADING)))
+  if (t.head) {
+    ctx.font = 'bold ' + headPx(px) + 'px ' + FAMILY
+    ctx.fillText(t.head, PAD, 0)
+  }
+  ctx.font = px + 'px ' + FAMILY
+  rows.forEach((row, k) => ctx.fillText(row, PAD, headH + Math.round(k * px * LEADING)))
   const img = ctx.getImageData(0, 0, w, h)
   const level = BIG_LEVEL[tone]
   for (let i = 0; i < img.data.length; i += 4) {

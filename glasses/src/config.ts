@@ -105,6 +105,9 @@ const preview = z
   .catch(undefined)
   .parse(new URLSearchParams(query).get('preview') ?? undefined)
 
+/** Эксперимент: S11' «Понял так» целиком из 4 картинок 288×122 (`?s11=img`); по умолчанию текстовая версия. */
+const s11Img = new URLSearchParams(query).get('s11') === 'img'
+
 /** Единственное место, где читаются import.meta.env и query плагина. */
 export const config = {
   lang: parsed.VITE_NOD_LANG,
@@ -112,5 +115,6 @@ export const config = {
   apiUrl: parsed.VITE_NOD_API_URL,
   wsUrl: parsed.VITE_NOD_WS_URL,
   demoNow: new Date(parsed.VITE_NOD_DEMO_NOW),
+  s11Img,
   preview: parsed.VITE_NOD_MODE === 'mock' ? preview : undefined,
 } as const

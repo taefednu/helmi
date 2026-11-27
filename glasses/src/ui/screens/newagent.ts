@@ -1,12 +1,14 @@
 import type { AgentDraft } from '../../api/types'
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
-import { bigTextSupported } from '../../lib/bigtext'
+import { config } from '../../config'
+import { bigTextSupported, type BigText } from '../../lib/bigtext'
 import { fit, fitWords, graphemes } from '../../lib/budget'
 import { avatarOf, heroCharacter } from '../characters'
 import { CARD_LINE, wrapLines } from '../reply'
 import {
   TONE,
+  CANVAS,
   COL,
   bigText,
   heroImage,
@@ -130,6 +132,40 @@ function restScreen(s: AppState): PageSpec {
 }
 
 /**
+ * ЭКСПЕРИМЕНТ (`?s11=img`): «Понял так» целиком из 4 картинок 2×2 по 288×122 (в SDK картинка ≤ 288×144), под ними
+ * меню найма на всю ширину. Персонажа нет: 4 картинки — предел страницы. Текстовая версия остаётся по умолчанию.
+ */
+export function hireImageScreen(s: AppState): PageSpec {
+  const d = s.draft
+  const u = d?.understood
+  const tiles: [string, BigText][] = [
+    ['where', { head: copy.newAgent.gotIt, content: u?.where ?? '', px: 22 }],
+    ['does', { content: u?.does ?? '', px: 24 }],
+    ['calls', { content: u?.calls ?? '', px: 24 }],
+    d?.trial
+      ? [
+          'trial',
+          { head: String(d.trial.count), content: copy.newAgent.trial(d.trial.count), px: 20 },
+        ]
+      : ['trial', { content: d?.spec.name ?? '', px: 24 }],
+  ]
+  return {
+    menu: false,
+    images: tiles.map(([name, bigText], k) => ({
+      id: 1 + k,
+      name,
+      x: (k % 2) * 288,
+      y: Math.floor(k / 2) * 122,
+      w: 288,
+      h: 122,
+      bigText,
+      tone: 'bright' as const,
+    })),
+    containers: menuRow(copy.newAgent.hire, s.interview?.cursor ?? 0, MENU_Y, 12, CANVAS.w - 12),
+  }
+}
+
+/**
  * S11': «Понял так» без заголовка и без шапки. Слева персонаж агента (герой или собранный аватар) и под ним тусклая
  * сноска про «~»; справа три строки (додуманное с «~» в конце), акцентом — пробный прогон по последним
  * сообщениям (если бэкенд его посчитал), внизу меню найма.
@@ -137,6 +173,7 @@ function restScreen(s: AppState): PageSpec {
 export function newAgentScreen(s: AppState): PageSpec {
   if (s.interview?.step === 'ask') return askScreen(s)
   if (s.interview?.step === 'rest') return restScreen(s)
+  if (config.s11Img && bigTextSupported()) return hireImageScreen(s)
   const d = s.draft
   const av = avatarOf(d?.persona)
   const rows = (['where', 'does', 'calls'] as const).map((k) =>

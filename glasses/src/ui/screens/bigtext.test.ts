@@ -5,6 +5,7 @@ import { setBigTextSupport, wrapWords } from '../../lib/bigtext'
 import { previewEvents, previewStart } from '../../mocks/preview'
 import { initialState, reduce, type AppState } from '../../state/machine'
 import { pageFor } from './index'
+import { hireImageScreen } from './newagent'
 import { BIG_MAX, type PageSpec } from './page'
 
 const now = new Date('2026-11-26T10:05:00Z')
@@ -106,5 +107,25 @@ describe('wrapWords', () => {
     expect(wrapWords('aa bb cc dd', 50, w)).toEqual(['aa bb', 'cc dd'])
     expect(wrapWords('abcdefghij kk', 50, w)).toEqual(['abcdefghij', 'kk'])
     expect(wrapWords('', 50, w)).toEqual([])
+  })
+})
+
+describe('experiment: S11 hire screen from four pictures (?s11=img)', () => {
+  it.each(['en', 'ru'] as const)('%s: 4 pictures 288x122, menu below, limits hold', (lang) => {
+    setBigTextSupport(true)
+    setLang(lang)
+    const s = preview('new_agent')
+    setLang(lang)
+    const p = hireImageScreen(s)
+    expect(p.images).toHaveLength(4)
+    expect(p.images?.every((i) => i.w === 288 && i.h === 122 && i.bigText)).toBe(true)
+    expect(p.images?.find((i) => i.name === 'trial')?.bigText?.head).toBe('4')
+    expect(p.containers.map((c) => c.name)).toEqual(['sel', 'rest'])
+    limits(p, 's11img')
+  })
+
+  it('is off by default: the text version stays', () => {
+    setBigTextSupport(true)
+    expect(pageFor(preview('new_agent')).containers.some((c) => c.name === 'body')).toBe(true)
   })
 })
