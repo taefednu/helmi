@@ -49,6 +49,7 @@ CODES["new_agent_img"] = "S11'"
 REF_FOR = {
     ("agent_card", "ru"): "glasses-v3-mock.png",  # reference of S2' (Postman); the closest preview is the Digest card
     ("new_agent_img", "ru"): "hire-image-mode.png",  # reference of S11'
+    ("new_agent", "ru"): "hire-image-mode.png",
 }
 
 
@@ -94,6 +95,16 @@ def shoot(exe: str, lang: str, names: list[tuple[str, str, str]]) -> list[str]:
     return bad
 
 
+def ref_path(ref: str) -> Path:
+    """hire-image-mode.png is two halves: the reference is the left 576x288, the right one (the
+    288x144 tile scheme) is stale. The crop goes to img/ so the html can point at it."""
+    if ref != "hire-image-mode.png":
+        return REFS / ref
+    out = OUT / "img" / f"ref-{ref}"
+    Image.open(REFS / ref).crop((0, 0, 576, 288)).save(out)
+    return out
+
+
 def caption(key: str, preview: str) -> str:
     code = CODES.get(key, "")
     return f"{code} · {key}" if code else key
@@ -106,7 +117,9 @@ def write_html(keys: list[str]) -> None:
         for lang in LANGS:
             cells.append(f'<img src="img/{lang}-{k}.png" alt="{lang} {k}">')
         ref = REF_FOR.get((k, "ru"))
-        cells.append(f'<img src="../product/refs/{ref}">' if ref and (REFS / ref).exists() else "")
+        cells.append(
+            f'<img src="img/{ref_path(ref).name}">' if ref and (REFS / ref).exists() else ""
+        )
         tds = "".join(
             f"<td>{c}<div>{html.escape(n)}</div></td>"
             for c, n in zip(cells, [*LANGS, "ref"], strict=True)
@@ -138,7 +151,7 @@ def write_sheet(keys: list[str]) -> None:
             path = OUT / "img" / f"{col}-{k}.png"
             if col == "ref":
                 ref = REF_FOR.get((k, "ru"))
-                path = REFS / ref if ref else path
+                path = ref_path(ref) if ref and (REFS / ref).exists() else path
             if path.exists():
                 d.text((x, y), f"{caption(k, k)} · {col}", fill=(200, 200, 200), font=font)
                 im = Image.open(path).convert("RGB").resize((w, h), Image.Resampling.LANCZOS)
