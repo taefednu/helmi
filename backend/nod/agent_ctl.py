@@ -115,7 +115,8 @@ class AgentCtl:
     ) -> tuple[FactoryDraft, dict[str, Any] | None, str | None]:
         """F30 on the glasses: the planned questions (up to 5), the persona, and the trial run on
         the recent messages. No trial (Telegram off or the model failed): ``None`` and the reason
-        ``telegram_off`` / ``model``; the draft still goes to be shown, but cannot be hired.
+        ``telegram_off`` / ``empty`` (no message in 48 h) / ``model``; the draft is still shown
+        but cannot be hired.
         AgentError: no model, or a bad answer."""
         if self.builder is None:
             raise AgentError("ai_off")
@@ -139,7 +140,7 @@ class AgentCtl:
         try:
             res = (await trial_for(self.hub, spec)).model_dump(mode="json")
         except AgentError as e:
-            return d, None, "telegram_off" if e.code == "telegram_off" else "model"
+            return d, None, e.code if e.code in ("telegram_off", "empty") else "model"
         return d, res, None
 
     async def _not_an_agent(self, text: str) -> bool:

@@ -5,7 +5,7 @@ import asyncio
 import json
 from collections.abc import Callable
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
@@ -1144,7 +1144,7 @@ def test_persona_patch_changes_the_tile_character(make_series: Callable[..., Ser
 
 # tz: F30-4 (gatekeeper gate C: the glasses path swallowed a failed trial and hired anyway)
 @pytest.mark.parametrize(
-    ("telegram", "reason"), [(False, "telegram_off"), (True, "model")]
+    ("telegram", "reason"), [(False, "telegram_off"), (True, "model"), (True, "empty")]
 )
 def test_the_glasses_cannot_hire_a_draft_without_a_trial_run(
     make_series: Callable[..., Series], telegram: bool, reason: str
@@ -1160,7 +1160,8 @@ def test_the_glasses_cannot_hire_a_draft_without_a_trial_run(
     if telegram:
         s.tg.infos["1"] = ChatInfo("private", 1, 1, ())
         s.tg.all_dialogs.append(Dialog("1", "Alina", "private"))
-        s.tg.history["1"] = [RecentMessage("A", "Сколько стоит?", False, 1)] * 2
+        at = hub.now() - timedelta(hours=49 if reason == "empty" else 1)  # 48 h window
+        s.tg.history["1"] = [RecentMessage("A", "Сколько стоит?", False, 1, at)] * 2
         hub.link.client, hub.link.state = s.tg, "connected"  # pyright: ignore[reportAttributeAccessIssue]
         hub.ctl.dialogs = s.tg.list_dialogs
     before = len(s.client.get("/m/api/agents").json())

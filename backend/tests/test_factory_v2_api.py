@@ -3,7 +3,7 @@
 character -> create, on a scripted model and the in-memory Telegram."""
 
 import json
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from typing import Any
 
@@ -46,7 +46,7 @@ async def world(ai: bool = True) -> tuple[httpx.AsyncClient, Any]:
 
     hub = SimpleNamespace(
         book=book, settings=s, rules=rules, push_agents=push, pushed=pushed, tg=tg,
-        link=SimpleNamespace(client=tg, connected=True),
+        link=SimpleNamespace(client=tg, connected=True), now=lambda: NOW,
         ctl=AgentCtl(None),  # type: ignore[arg-type]  # the trial policy is the real one
     )  # fmt: skip
     hub.ctl.dialogs, hub.ctl.create = tg.list_dialogs, create  # type: ignore[method-assign]
@@ -168,3 +168,24 @@ async def test_a_builder_without_a_client_is_ai_off_on_start_and_trial() -> None
     spec = AgentSpec.model_validate(json.loads(raw_json())["spec"]).model_dump()
     r = await c.post(U + "trial", json={"spec": spec})
     assert (r.status_code, r.json()["detail"]) == (503, "ai_off")
+
+
+async def test_the_trial_counts_only_the_last_48_hours_and_no_message_is_no_run() -> None:
+    """F30-4: an old message is not looked at; nothing fresh at all is ``empty``, not «0 times»,
+    and a spec with no run cannot be created."""
+    c, hub = await world()
+    hub.ctl.builder = builder(*[json.dumps({"hits": [0, 1]})] * 2)
+    hub.tg.history["1"] = [
+        RecentMessage("A", "old", False, 1, NOW - timedelta(hours=49)),
+        RecentMessage("A", "fresh", False, 2, NOW - timedelta(hours=47)),
+    ]
+    spec = json.loads(raw_json())["spec"]
+    res = (await c.post(U + "trial", json={"spec": spec})).json()
+    assert res["scanned"] == 1 and res["examples"] == [{"chat": "Alina", "text": "fresh"}]
+    hub.tg.history["1"] = [RecentMessage("A", "old", False, 1, NOW - timedelta(hours=49))]
+    other = spec | {"name": "Other"}
+    r = await c.post(U + "trial", json={"spec": other})
+    assert (r.status_code, r.json()["detail"]) == (409, "empty")
+    persona = {"avatar": {"kind": "hero", "key": "owl"}, "temper": "business"}
+    made = await c.post(U + "create", json={"spec": other, "persona": persona})
+    assert made.json()["detail"] == "trial_required"  # empty is not a run
