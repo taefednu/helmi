@@ -1,0 +1,27 @@
+{
+  "me": {"user_id": "100", "username": "ilian_t", "names": ["Илиан", "Ilian"]},
+  "agent_watch": ["invoice", "счёт", "дедлайн"],
+  "chat": {"chat_id": "-1001", "title": "Команда"},
+  "messages": [
+    {"msg_id": 1, "sender_id": "201", "sender_name": "Аня", "text": "Всем привет, стендап через 10 минут", "date": "2026-11-27T09:00:00", "expect": "digest"},
+    {"msg_id": 2, "sender_id": "202", "sender_name": "Max", "text": "morning! pushing the fix for the login bug now", "date": "2026-11-27T09:01:00", "expect": "digest"},
+    {"msg_id": 3, "sender_id": "203", "sender_name": "Олег", "text": "@ilian_t глянь пожалуйста PR по онбордингу", "mentions": ["ilian_t"], "date": "2026-11-27T09:03:00", "expect": "card"},
+    {"msg_id": 4, "sender_id": "201", "sender_name": "Аня", "text": "Я пока доделаю макеты", "date": "2026-11-27T09:04:00", "expect": "digest"},
+    {"msg_id": 5, "sender_id": "204", "sender_name": "Sara", "text": "lunch at 1? the new place on Main street", "date": "2026-11-27T09:10:00", "expect": "digest"},
+    {"msg_id": 6, "sender_id": "205", "sender_name": "Дима", "text": "Илиан, ты успеешь до пятницы?", "date": "2026-11-27T09:12:00", "expect": "card"},
+    {"msg_id": 7, "sender_id": "202", "sender_name": "Max", "text": "👍", "date": "2026-11-27T09:13:00", "expect": "drop"},
+    {"msg_id": 8, "sender_id": "206", "sender_name": "Лена", "text": "Илиан вчера всё сдал, молодец", "date": "2026-11-27T09:15:00", "expect": "digest"},
+    {"msg_id": 9, "sender_id": "203", "sender_name": "Олег", "text": "Прислали invoice от подрядчика, надо оплатить", "date": "2026-11-27T09:20:00", "expect": "card"},
+    {"msg_id": 10, "sender_id": "204", "sender_name": "Sara", "text": "Can someone share the deck from yesterday?", "date": "2026-11-27T09:22:00", "expect": "digest"},
+    {"msg_id": 11, "sender_id": "207", "sender_name": "Кирилл", "text": "Согласен, так и сделаем", "reply_to_sender_id": "201", "date": "2026-11-27T09:25:00", "expect": "digest"},
+    {"msg_id": 12, "sender_id": "208", "sender_name": "Nina", "text": "Ilian, did you get my email about the contract?", "date": "2026-11-27T09:30:00", "expect": "card"},
+    {"msg_id": 13, "sender_id": "209", "sender_name": "Паша", "text": "Дедлайн по релизу сдвинули на понедельник", "date": "2026-11-27T09:33:00", "expect": "card"},
+    {"msg_id": 14, "sender_id": "202", "sender_name": "Max", "text": "ok", "date": "2026-11-27T09:35:00", "expect": "digest"},
+    {"msg_id": 15, "sender_id": "206", "sender_name": "Лена", "text": "Счёт за заказ пришёл, 4 200", "date": "2026-11-27T09:40:00", "expect": "card"},
+    {"msg_id": 16, "sender_id": "210", "sender_name": "Tom", "text": "", "date": "2026-11-27T09:41:00", "expect": "drop"},
+    {"msg_id": 17, "sender_id": "205", "sender_name": "Дима", "text": "Ок, беру на себя", "reply_to_sender_id": "100", "date": "2026-11-27T09:45:00", "expect": "card"},
+    {"msg_id": 18, "sender_id": "204", "sender_name": "Sara", "text": "Thanks everyone, see you tomorrow", "date": "2026-11-27T09:50:00", "expect": "digest"},
+    {"msg_id": 19, "sender_id": "201", "sender_name": "Аня", "text": "Скинула ссылку на макеты выше", "date": "2026-11-27T09:55:00", "expect": "digest"},
+    {"msg_id": 20, "sender_id": "211", "sender_name": "Юра", "text": "Илиан, кто идёт завтра в офис?", "date": "2026-11-27T10:00:00", "expect": "card"}
+  ]
+}
