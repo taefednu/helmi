@@ -42,6 +42,7 @@ class CreateBody(BaseModel):
 
 def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
     r = APIRouter(prefix="/agents/factory")
+
     def ai(hub: "Hub") -> "Hub":
         if hub.ctl.builder is None:
             raise HTTPException(503, "ai_off")
