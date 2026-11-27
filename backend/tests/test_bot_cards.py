@@ -1,3 +1,4 @@
+# ruff: noqa: RUF001  # Cyrillic strings of the bot
 """F26a: bot card rendering, callback signing (INV-10c), message splitting (INV-8)."""
 
 from datetime import UTC, datetime
