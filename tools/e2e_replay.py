@@ -520,6 +520,10 @@ def run(args: argparse.Namespace) -> int:
         "VITE_NOD_API_URL": API,
         "VITE_NOD_WS_URL": f"ws://localhost:{API_PORT}/ws",
     }
+    if not args.restart:
+        # A source edit (another agent, a merge) makes vite reload the page mid-run: the simulator
+        # then keeps a dead page, every frame stays frozen and `create 1` repeats (flake 27.11).
+        vite_env["NOD_VITE_NO_WATCH"] = "1"  # --restart needs the watcher: it reloads by touch
     procs: dict[str, subprocess.Popen[bytes]] = {}
 
     def start_backend() -> None:
