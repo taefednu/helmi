@@ -45,7 +45,7 @@ describe('renderer', () => {
     await createRenderer(f.bridge).render(idle())
     expect(f.calls).toEqual(['create'])
     const page = f.args[0] as { containerTotalNum: number; menuObject?: { menuItems: unknown[] } }
-    expect(page.containerTotalNum).toBe(5) // hdr, time, одна плитка, ftr + её иконка
+    expect(page.containerTotalNum).toBe(6) // hdr, time, одна колонка, «+ Новый агент», ftr + персонаж
     expect(page.menuObject?.menuItems.length).toBe(4)
   })
 

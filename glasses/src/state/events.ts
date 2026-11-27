@@ -1,4 +1,4 @@
-import type { Card, Item, Receipt, ServerEvent } from '../api/types'
+import type { Card, DraftAnswer, Item, Receipt, ServerEvent } from '../api/types'
 
 /** Пункты контекстного меню (glasses-ux.md §Контекстное меню). ID для SDK — в описании меню в ui/. */
 export type MenuAction =
@@ -62,7 +62,7 @@ export type Effect =
       itemId?: string
       context?: string // purpose 'command': 'home' → создать агента, id агента → править
     }
-  | { kind: 'agent_create'; draftId: string } // тап на S11: agent.create
+  | { kind: 'agent_create'; draftId: string; answers?: DraftAnswer[] } // тап на S11: agent.create
   | { kind: 'mic_cancel' }
   | { kind: 'shutdown' } // shutDownPageContainer(1), только на IDLE
   | { kind: 'persist' }

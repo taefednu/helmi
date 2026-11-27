@@ -57,13 +57,13 @@ describe('custom agent with a pending card (CP4 live fix)', () => {
 
   it('S2 header shows the agent icon and name; the inbox keeps its header', () => {
     const hdr = (s: AppState) => pageFor(s).containers.find((c) => c.name === 'hdr')?.content
-    const icon = (s: AppState) => pageFor(s).images?.find((i) => i.name === 'icon')?.icon
+    const char = (s: AppState) => pageFor(s).images?.find((i) => i.name === 'char')?.character?.name
     const own = run([hello, g('swipe_down'), g('tap')]).s
     expect(hdr(own)).toBe(tiles.find((a) => a.id === 'digest')?.name)
-    expect(icon(own)).toBe('digest')
+    expect(char(own)).toBe('owl')
     const inbox = run([hello, g('tap')]).s
     expect(hdr(inbox)).toMatch(/·/)
-    expect(icon(inbox)).toBe('inbox')
+    expect(char(inbox)).toBe('postman')
     // glasses-ux-v2 S2: шапка яркости 2 и у карточки своего агента, и у Входящих
     const hdrB = (s: AppState) => pageFor(s).containers.find((c) => c.name === 'hdr')?.brightness
     expect([hdrB(own), hdrB(inbox)]).toEqual([2, 2])

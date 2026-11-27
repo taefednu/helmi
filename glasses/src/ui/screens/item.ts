@@ -6,7 +6,7 @@ import {
   promptChunks,
   type AppState,
 } from '../../state/machine'
-import { iconOf, nameOf } from './agent'
+import { iconOf, nameFor, nameOf } from './agent'
 import { wrapLines } from '../reply'
 import type { PageSpec } from './page'
 
@@ -95,6 +95,11 @@ export function itemScreen(s: AppState): PageSpec {
       : item && isNote(item)
         ? copy.agent.hint.note
         : copy.agent.hint.back
+  // F23: у дела по цепочке над «сейчас» строка «Входящие → Поручения» (ярк. 1); «было» сжимается до строки.
+  const chain =
+    item?.handed_from_agent !== undefined
+      ? copy.agent.chain(nameFor(s, item.handed_from_agent), nameOf(s), item.chain_step ?? 2)
+      : ''
   return {
     menu: false,
     images: [{ id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s), tone: 'dim' }],
@@ -110,12 +115,26 @@ export function itemScreen(s: AppState): PageSpec {
         content: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
         brightness: 2,
       },
+      ...(chain !== ''
+        ? [
+            {
+              ...box,
+              id: 7,
+              name: 'chain',
+              y: 76,
+              h: 32,
+              padding: 1,
+              content: chain,
+              brightness: 1,
+            },
+          ]
+        : []),
       {
         ...box,
         id: 3,
         name: 'was',
         y: 40,
-        h: 56,
+        h: chain !== '' ? 36 : 56,
         content: wrap(item?.was ?? ''),
         // Заметка агента лежит в `was` и это единственный текст экрана: яркость `now` (3), а не «было» (2).
         brightness: item && isNote(item) ? 3 : 2,
@@ -124,8 +143,8 @@ export function itemScreen(s: AppState): PageSpec {
         ...box,
         id: 4,
         name: 'now',
-        y: 96,
-        h: 76,
+        y: chain !== '' ? 108 : 96,
+        h: chain !== '' ? 64 : 76,
         content: item ? wrap(done ? copy.agent.nowDone(item.now) : item.now) : '',
         brightness: done ? 2 : 3,
       },

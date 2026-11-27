@@ -15,5 +15,7 @@ export const levelBar = (level: number): string => {
 
 export function listeningScreen(s: AppState): PageSpec {
   const release = s.listening?.via === 'menu' ? copy.listening.tapToSend : copy.listening.release
-  return mainPage(join(copy.listening.title, release, '', levelBar(s.level)))
+  // Голос с главного = «какой агент нужен» (S11'), подсказка вместо общего заголовка.
+  const title = s.listening?.context === 'home' ? copy.listening.newAgent : copy.listening.title
+  return mainPage(join(title, release, '', levelBar(s.level)))
 }

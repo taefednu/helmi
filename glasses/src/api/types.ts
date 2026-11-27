@@ -56,6 +56,10 @@ export const Card = z.object({
   has_voice: z.literal(true).optional(), // в серии было голосовое (метка в строке who)
   parts: z.number().int().min(1).optional(), // сообщений в серии; нет = 1; Split при ≥ 2
   incoming: z.string().optional(), // сырой текст входящей серии (только память бэкенда); нет → очки показывают gist
+  // F33: перевод входящего на ui_lang (только при need_translation) и перевод черновика для юзера; уходит только оригинал
+  translation: z.string().optional(),
+  reply_translation: z.string().optional(),
+  thread_lang: z.string().optional(), // код языка переписки (ru/en/uz/…): подпись «Перевод с …»
 })
 
 export const ItemState = z.enum(['needs_you', 'working', 'waiting', 'done', 'failed'])
@@ -74,6 +78,10 @@ export const Item = z.object({
   card_id: z.string().optional(),
   receipt_id: z.string().optional(),
   updated_at: z.string(),
+  // F23: дело пришло по цепочке агентов; chain_step — сколько агентов уже участвовало (Входящие = 1)
+  chain_id: z.string().optional(),
+  chain_step: z.number().int().optional(),
+  handed_from_agent: z.string().optional(),
 })
 
 export const IconKey = z.enum([
@@ -100,6 +108,8 @@ export const AgentTile = z.object({
   paused: z.literal(true).optional(),
   /** Вид дел агента (F14); нет поля = cards. */
   display_mode: DisplayMode.optional(),
+  /** Ключ героя из persona (characters.md §3); нет = по типу агента. */
+  character: z.string().optional(),
 })
 
 const Scope = z.object({
@@ -140,6 +150,11 @@ export const DraftAssumed = z.enum([
   'display_mode',
 ])
 
+export const DraftAnswer = z.object({
+  question: z.number().int(),
+  option: z.number().int().nullable(),
+})
+
 export const AgentDraft = z.object({
   spec: AgentSpec,
   understood: Understood,
@@ -150,6 +165,16 @@ export const AgentDraft = z.object({
       options: z.array(z.object({ label: z.string().max(20) }).passthrough()),
     }),
   ),
+  // F30/F31b: персонаж агента (аватар-герой `avatar.key` из набора очков; `built` — сборный, картинки на очках нет)
+  persona: z
+    .object({
+      avatar: z
+        .object({ kind: z.enum(['hero', 'built']), key: z.string().nullish() })
+        .passthrough(),
+      temper: z.string().optional(),
+    })
+    .passthrough()
+    .optional(),
 })
 
 /** Чек «что ушло» (S8): собственный исходящий текст юзера. */
@@ -233,6 +258,17 @@ export const ServerEvent = z.discriminatedUnion('type', [
   envelope('card.update', Card),
   envelope('agents', z.object({ agents: z.array(AgentTile) })),
   envelope('item.upsert', Item),
+  // F23: передача дела между агентами — тост; line — готовая фраза бэкенда
+  envelope(
+    'agent.handoff',
+    z.object({
+      chain_id: z.string(),
+      from: z.string(),
+      to: z.string(),
+      item_id: z.string(),
+      line: z.string().max(46),
+    }),
+  ),
   // CP4: создание и правка агента голосом
   envelope('agent.draft', AgentDraft.extend({ draft_id: z.string() })),
   envelope('agent.created', z.object({ agent_id: z.string() })),
@@ -294,7 +330,14 @@ export const ClientEvent = z.discriminatedUnion('type', [
   envelope('chat.stop_reading', z.object({ card_id: z.string() })), // F27: «Больше не читать этот чат»
   envelope('item.act', z.object({ item_id: z.string() })),
   envelope('item.dismiss', z.object({ item_id: z.string() })),
-  envelope('agent.create', z.object({ draft_id: z.string() })), // тап на S11
+  envelope(
+    'agent.create',
+    z.object({
+      draft_id: z.string(),
+      // F30: ответы на вопросы анкеты (S11'); option null = «пропустить». Нет = только значения по умолчанию.
+      answers: z.array(DraftAnswer).optional(),
+    }),
+  ), // тап на S11
   envelope('client.state', z.object({ foreground: z.boolean() })),
   envelope('audio.end', empty),
   envelope('audio.cancel', empty),
@@ -324,6 +367,7 @@ export type ItemState = z.infer<typeof ItemState>
 export type Item = z.infer<typeof Item>
 export type DisplayMode = z.infer<typeof DisplayMode>
 export type AgentDraft = z.infer<typeof AgentDraft>
+export type DraftAnswer = z.infer<typeof DraftAnswer>
 export type AgentTile = z.infer<typeof AgentTile>
 export type Receipt = z.infer<typeof Receipt>
 export type AgentStep = z.infer<typeof AgentStep>

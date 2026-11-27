@@ -16,13 +16,17 @@ export const iconOf = (s: AppState): IconName =>
   'generic'
 
 /** Имя агента для шапки: плитка с сервера (на языке пользователя), иначе словарь. */
-export function nameOf(s: AppState): string {
+export function nameFor(s: AppState, id: string | null): string {
   const names: Record<string, string> = copy.agent.names
   return (
-    s.agents.find((a) => a.id === s.agentId)?.name ??
-    (s.agentId !== null ? names[s.agentId] : undefined) ??
+    s.agents.find((a) => a.id === id)?.name ??
+    (id !== null ? names[id] : undefined) ??
     copy.agent.names.generic
   )
+}
+
+export function nameOf(s: AppState): string {
+  return nameFor(s, s.agentId)
 }
 
 /** Яркость строки дела: 4 — нужен ты, 3 — в работе/ждём, 2 — сделано (glasses-ux-v2 §2.6). */

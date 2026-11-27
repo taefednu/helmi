@@ -1,4 +1,4 @@
-import { BUDGET, fit, graphemes } from './lib/budget'
+import { BUDGET, fit, fitWords, graphemes } from './lib/budget'
 import { config } from './config'
 
 /** Русская форма по числу: 1 минута, 2 минуты, 5 минут. */
@@ -29,6 +29,10 @@ const metaLine = (pos: number, total: number, prefix: string, who: string, age: 
  * фразами, без сокращений, подсказок не больше двух. Бюджеты — lib/budget.ts.
  * Знаки ✓ ✕ ʻ в шрифте очков не рисуются. Русский — основной, английский — перевод.
  */
+/** F33: названия языков переписки по коду; «другого языка» — для остальных. */
+const LANG_EN = { ru: 'Russian', en: 'English', uz: 'Uzbek' }
+const LANG_RU = { ru: 'русского', en: 'английского', uz: 'узбекского' }
+
 const en = {
   common: {
     /** Сообщение из одних эмодзи: в шрифте очков их нет. */
@@ -63,6 +67,13 @@ const en = {
     /** Строка «Ещё N» на S1: открывает список остальных агентов. */
     more: (selected: boolean, n: number): string => `${selected ? '▶ ' : '   '}${n} more`,
     moreTitle: 'More agents',
+    /** S1' (glasses-ux-v3): подпись колонки — курсор ▶, имя агента (≤ 9 знаков), строка статуса (≤ 22), «скрыл N» у Входящих. */
+    name: (selected: boolean, name: string): string => `${selected ? '▶ ' : '   '}${fit(name, 9)}`,
+    status: (line: string): string => fitWords(line, 22).replace(/\s*[—–-]…$/, '…'),
+    hidden: (n: number): string => `${n} hidden`,
+    /** 4-я колонка S1': текстом, не картинкой. */
+    newAgent: (selected: boolean): string => `${selected ? '▶ ' : '   '}+`,
+    newAgentLabel: 'New agent',
     /** Подсказки S1: главное действие слева, второе справа (не больше двух). */
     hint: 'Tap — open · Hold — tell the agent',
     moreHint: 'Tap — open · Double tap — back',
@@ -90,9 +101,24 @@ const en = {
         .concat(voice ? ['voice'] : [])
         .concat(photo ? ['photo'] : [])
         .join(' · '),
+    /** F33: подписи переводов под оригиналом (перевод в очки приходит с бэкенда). */
+    translated: {
+      from: (lang: string): string =>
+        `Translated from ${(LANG_EN as Record<string, string>)[lang] ?? 'another language'}:`,
+      forYou: 'Translation for you:',
+    },
     /** Последняя видимая строка длинного входящего. */
     moreLines: (n: number): string => `… ${n} more ${n === 1 ? 'line' : 'lines'}`,
     hint: 'Tap — send · Swipe — next',
+    /** Последняя карточка очереди: свайпать некуда. */
+    hintLast: 'Tap — send',
+    /** S2': меню действий под текстом; выбранный пункт отмечен ▶, «Send» — «Do it» у карточки без отправки (календарь). */
+    actRow: (at: number | null, send: boolean): string =>
+      [send ? 'Send' : 'Do it', 'Say it differently', 'Later']
+        .map((l, k) => (k === at ? `▶ ${l}` : l))
+        .join('   '),
+    hintAct: 'Swipe — choose · Tap — do it',
+    hintDoLast: 'Tap — do',
     /** Подсказки длинного ответа и карточки без отправки (календарь). */
     hintMore: (page: number, total: number): string => `Swipe — read on · ${page}/${total}`,
     hintDo: 'Tap — do · Swipe — next',
@@ -127,6 +153,8 @@ const en = {
     title: '● Listening…',
     release: 'Release — send',
     tapToSend: 'Tap — send',
+    /** S11' (glasses-ux-v3): тап на «+ Новый агент». */
+    newAgent: 'Say which agent you need',
     level: ['▁', '▂', '▃', '▅', '▆'],
   },
   thinking: {
@@ -226,6 +254,17 @@ const en = {
     /** Шапка S7: агент и, если есть, с кем дело; влезает в BUDGET.header. */
     itemHeader: (agent: string, who?: string): string =>
       fit(who ? `${agent} · ${who}` : agent, BUDGET.header),
+    /** F23: строка цепочки дела над «сейчас»: «Входящие ▷ Поручения ▷ Календарь» (→ нет в шрифте очков, ▷ есть); step — сколько агентов уже участвовало. */
+    chain: (from: string, to: string, step: number): string =>
+      fit(
+        [
+          from,
+          to,
+          ...(step >= 3 ? [en.handoff.calendar] : []),
+          ...(step >= 4 ? [en.handoff.promises] : []),
+        ].join(' ▷ '),
+        BUDGET.line,
+      ),
     /** Действие дела, которое ждёт тапа. */
     act: (ask: string): string => `▶ ${fit(ask, BUDGET.gist)}`,
     /** «Сейчас» у сделанного дела. */
@@ -255,9 +294,26 @@ const en = {
     understood: 'Understood it like this:',
     /** Пометка у строки, которую бэкенд додумал сам. */
     assumed: ' (assumed)',
-    hint: 'Tap — create · Hold — adjust',
-    created: 'Agent created',
     createdHint: 'Set it up in detail on the phone',
+    /** S11': вопросы анкеты — варианты списком, затем «пропустить» и «хватит, делай». */
+    pick: (selected: boolean, label: string): string => `${selected ? '▶ ' : '   '}${label}`,
+    skip: 'Skip',
+    enough: 'Enough, do it',
+    askHint: 'Swipe — choose · Tap — answer',
+    /** После 3-го вопроса (F30-3): остальное бэкенд додумывает, уточнять — на телефоне. */
+    rest: ['I will fill in the rest', 'Want to refine it? Use the phone'],
+    restHint: 'Tap — go on',
+    /** Меню найма под «Понял так». */
+    hireRow: (at: number): string =>
+      ['Hire', 'Adjust', 'Cancel'].map((l, k) => (k === at ? `▶ ${l}` : l)).join('   '),
+    /** Тост после найма: персонаж и строка. */
+    hired: (name: string): string => `“${fit(name, BUDGET.from)}” joined the team`,
+  },
+  /** F23: тост передачи дела (S17); фраза «Inbox handed the task to Errands» приходит с бэкенда. */
+  handoff: {
+    title: 'Task handed over',
+    calendar: 'Calendar',
+    promises: 'Promises',
   },
   remembered: {
     title: (name: string): string => `Remembered for “${fit(name, BUDGET.line - 16)}”`,
@@ -331,6 +387,11 @@ const ru: Copy = {
     tile: en.idle.tile,
     more: (selected, n) => `${selected ? '▶ ' : '   '}Ещё ${n}`,
     moreTitle: 'Ещё агенты',
+    name: en.idle.name,
+    status: en.idle.status,
+    hidden: (n) => `${n} скрыто`,
+    newAgent: (selected) => `${selected ? '▶ ' : '   '}+`,
+    newAgentLabel: 'Новый агент',
     hint: 'Тап — открыть · Удерживай — сказать',
     moreHint: 'Тап — открыть · Двойной тап — назад',
   },
@@ -351,8 +412,19 @@ const ru: Copy = {
         .concat(voice ? ['голосовое'] : [])
         .concat(photo ? ['фото'] : [])
         .join(' · '),
+    translated: {
+      from: (lang) => `Перевод с ${(LANG_RU as Record<string, string>)[lang] ?? 'другого языка'}:`,
+      forYou: 'Перевод для тебя:',
+    },
     moreLines: (n) => `… ещё ${n} ${plural(n, 'строка', 'строки', 'строк')}`,
     hint: 'Тап — отправить · Свайп — дальше',
+    hintLast: 'Тап — отправить',
+    actRow: (at, send) =>
+      [send ? 'Отправить' : 'Сделать', 'Сказать иначе', 'Позже']
+        .map((l, k) => (k === at ? `▶ ${l}` : l))
+        .join('   '),
+    hintAct: 'Свайп — выбрать · Тап — выполнить',
+    hintDoLast: 'Тап — сделать',
     hintMore: (page, total) => `Свайп — дочитать · ${page}/${total}`,
     hintDo: 'Тап — сделать · Свайп — дальше',
     hintErrand: 'Тап — да · Двойной тап — назад',
@@ -383,6 +455,7 @@ const ru: Copy = {
     title: '● Слушаю…',
     release: 'Отпусти — отправить',
     tapToSend: 'Тап — отправить',
+    newAgent: 'Скажи, какой агент нужен',
     level: en.listening.level,
   },
   thinking: {
@@ -454,6 +527,16 @@ const ru: Copy = {
     hiddenToday: (n) =>
       `Сегодня скрыл ${n} ${plural(n, 'сообщение, которое не требует', 'сообщения, которые не требуют', 'сообщений, которые не требуют')} тебя.`,
     itemHeader: en.agent.itemHeader,
+    chain: (from, to, step) =>
+      fit(
+        [
+          from,
+          to,
+          ...(step >= 3 ? [ru.handoff.calendar] : []),
+          ...(step >= 4 ? [ru.handoff.promises] : []),
+        ].join(' ▷ '),
+        BUDGET.line,
+      ),
     act: en.agent.act,
     nowDone: en.agent.nowDone,
     receipt: 'Тап — показать, что ушло',
@@ -474,9 +557,21 @@ const ru: Copy = {
     header: (name) => `Новый агент · «${fit(name, BUDGET.header - 16)}»`,
     understood: 'Понял так:',
     assumed: ' (предположил)',
-    hint: 'Тап — создать · Удерживай — поправить',
-    created: 'Агент создан',
     createdHint: 'Настроить подробно — в телефоне',
+    pick: (selected, label) => `${selected ? '▶ ' : '   '}${label}`,
+    skip: 'Пропустить',
+    enough: 'Хватит, делай',
+    askHint: 'Свайп — выбрать · Тап — ответить',
+    rest: ['Остальное додумаю', 'Хочешь — уточни на телефоне'],
+    restHint: 'Тап — дальше',
+    hireRow: (at) =>
+      ['Нанять', 'Поправить', 'Отмена'].map((l, k) => (k === at ? `▶ ${l}` : l)).join('   '),
+    hired: (name) => `«${fit(name, BUDGET.from)}» в команде`,
+  },
+  handoff: {
+    title: 'Передача дела',
+    calendar: 'Календарь',
+    promises: 'Обещания',
   },
   remembered: {
     title: (name) => `«${fit(name, BUDGET.line - 16)}» запомнил`,
@@ -522,7 +617,8 @@ const ru: Copy = {
 export const pseudo = (s: string): string =>
   s === '' ? s : `[!!${s}${'~'.repeat(Math.ceil(graphemes(s).length * 0.4))}!!]`
 
-const PSEUDO_SKIP = new Set(['clock', 'level'])
+// menu: пункты контекстного меню режет SDK по 32 байтам, +40 % дали бы ложные обрезания.
+const PSEUDO_SKIP = new Set(['clock', 'level', 'menu'])
 function pseudoCopy(v: unknown, key = ''): unknown {
   if (PSEUDO_SKIP.has(key)) return v
   if (typeof v === 'string') return pseudo(v)

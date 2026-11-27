@@ -122,7 +122,10 @@ const LIMITS: Record<string, number> = {
   clock: 5,
   ftr: 60,
   hint: 40,
+  acts: 40,
   main: BUDGET.screen,
+  ask: BUDGET.screen,
+  code: BUDGET.code * 2 + 2,
 }
 
 function check(p: PageSpec, label: string) {
@@ -208,12 +211,25 @@ describe('screens', () => {
     expect(p.containers.find((x) => x.name === 'hint')?.content).toContain('Sending…')
   })
 
-  it('S2 has the inbox icon at 0,4 and hdr at x=26, one input, images <= 4', () => {
+  it("S2': the agent's character 128×128 on the left, the text column to its right, one input, images <= 4", () => {
     const p = cardScreen(stateOf('card', [mk(1)], false), NOW)
     expect(p.images).toEqual([
-      { id: 7, name: 'icon', x: 0, y: 4, w: 20, h: 20, icon: 'inbox', tone: 'dim' },
+      {
+        id: 7,
+        name: 'char',
+        x: 4,
+        y: 32,
+        w: 128,
+        h: 128,
+        character: { name: 'postman', frame: 'idle', size: 128 },
+        tone: 'bright',
+      },
     ])
-    expect(p.containers.find((x) => x.name === 'hdr')?.x).toBe(26)
+    const img = p.images?.[0]
+    for (const n of ['hdr', 'who', 'msg', 'reply'])
+      expect(p.containers.find((x) => x.name === n)?.x, n).toBeGreaterThanOrEqual(
+        (img?.x ?? 0) + (img?.w ?? 0),
+      )
     expect(p.containers.filter((x) => x.capture)).toHaveLength(1)
   })
 
@@ -257,7 +273,7 @@ describe('screens', () => {
     expect(at(1).msg).toBe('line 3\nline 4\n… 6 more lines')
     expect(at(3).msg).toBe('line 7\nline 8\n… 2 more lines')
     expect(at(4).msg).toBe('line 9\nline 10')
-    expect(at(4).hint).toBe('Tap — send · Swipe — next')
+    expect(at(4).hint).toBe('Swipe — choose · Tap — do it')
   })
 
   it('sending: recipient, exact text and the countdown in their own containers', () => {
@@ -358,7 +374,7 @@ describe('pseudo-locale xx (+40 %, [!!…!!]): nothing overflows its container',
    * +40 % не помещаются по построению. Это не ошибка кода, а предел сетки: ux-auditor смотрит их в ru
    * (там слова на ~20 % длиннее en), здесь не проверяем. Всё остальное — тело экранов — обязано влезать.
    */
-  const CHROME = new Set(['hdr', 'ftr', 'hint', 'pos', 'time', 'clock'])
+  const CHROME = new Set(['hdr', 'ftr', 'hint', 'acts', 'pos', 'time', 'clock'])
   for (const screen of SCREENS)
     for (const qn of ['empty', 'one', 'seed'])
       it(`${screen} / ${qn}`, () => {

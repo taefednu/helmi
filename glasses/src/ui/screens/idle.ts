@@ -1,49 +1,60 @@
+import { characterOf } from '../characters'
 import { needYouTotal, tileRows, type AppState } from '../../state/machine'
 import { copy } from '../../copy'
 import { join, type ContainerSpec, type ImageSpec, type PageSpec } from './page'
 
 /**
- * Главный экран Helmi (S1, glasses-ux-v2 §3): шапка, иконки агентов в ряд, под ними по строке на агента,
- * подсказка. Раскладка зависит только от набора плиток и их `needs_you > 0` (яркая иконка и яркость текста);
- * свайп (курсор ▶) и новая фраза статуса меняют только текст → textContainerUpgrade без пересборки
- * и без пересылки картинок (F5-5).
+ * Главный экран Helmi (S1', glasses-ux-v3): шапка, до трёх персонажей 96×96 в колонках по 144 px,
+ * под каждым имя и статус; 4-я колонка — «+ Новый агент» текстом. Раскладка зависит только от набора
+ * колонок и `needs_you > 0` (яркий персонаж и текст); свайп (курсор ▶) и новая фраза статуса меняют
+ * только текст → textContainerUpgrade без пересборки и без пересылки картинок (F5-5, F31-4).
  */
 export function idleScreen(s: AppState): PageSpec {
   const rows = tileRows(s)
-  const { integrations, agent, incoming, incoming_from } = s.status
+  const { integrations, agent, incoming, incoming_from, hidden_today } = s.status
   const need = needYouTotal(s)
   const cursor = Math.min(s.tileIndex, rows.length - 1)
 
   const images: ImageSpec[] = []
   const tiles: ContainerSpec[] = rows.map((row, k) => {
     const hot = row.kind === 'agent' && row.tile.needs_you > 0
-    if (row.kind === 'agent')
+    const selected = k === cursor
+    let content: string
+    if (row.kind === 'agent') {
       images.push({
         id: 1 + k,
-        name: 'ic' + (k + 1),
-        x: 144 * k + 40,
-        y: 56,
-        w: 64,
-        h: 64,
-        icon: row.tile.icon_key,
+        name: 'p' + (k + 1),
+        x: 144 * k + 24,
+        y: 40,
+        w: 96,
+        h: 96,
+        character: { name: characterOf(row.tile), frame: 'idle', size: 96 },
         tone: hot ? 'bright' : 'dim',
       })
+      // «скрыл N» — только у Входящих и только если триаж что-то скрыл.
+      const hidden = row.tile.id === 'inbox' ? (hidden_today ?? 0) : 0
+      content = join(
+        copy.idle.name(selected, row.tile.name),
+        copy.idle.status(row.tile.line),
+        hidden > 0 && copy.idle.hidden(hidden),
+      )
+    } else
+      content =
+        row.kind === 'more'
+          ? copy.idle.more(selected, row.n)
+          : join(copy.idle.newAgent(selected), copy.idle.newAgentLabel)
     return {
       id: 7 + k,
       name: 't' + (k + 1),
-      x: 0,
-      y: 128 + 30 * k,
-      w: 576,
-      h: 30,
-      content:
-        row.kind === 'more'
-          ? copy.idle.more(k === cursor, row.n)
-          : copy.idle.tile(k === cursor, row.tile.name, row.tile.line),
+      x: 144 * k,
+      y: 140,
+      w: 144,
+      h: 112,
+      content,
       capture: false,
       brightness: hot ? 4 : 2,
-      // Высота плитки 30: строка ~27 px + поля не влезают, хост рисует полосу прокрутки справа.
-      // Рамки нет: выбранную плитку показывает только ▶, а «нужен ты» — яркость и иконка.
-      padding: 0,
+      // Рамки нет: выбранную колонку показывает только ▶ (рамка меняла бы раскладку и слала картинки заново).
+      padding: 4,
     }
   })
 

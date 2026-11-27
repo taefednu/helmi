@@ -9,7 +9,7 @@ import {
   UNDO_RESERVE_MS,
 } from '../config'
 import { copy } from '../copy'
-import { SEND_LINES, msgPages, readAt, replyPages } from '../ui/reply'
+import { SEND_LINES, msgPages, readAt, readPages, replyPages, replyShownPages } from '../ui/reply'
 import { pageFor } from '../ui/screens'
 import {
   type AppState,
@@ -77,6 +77,8 @@ const withQueue = (n: number, base = initialState()): AppState =>
     }),
   ).s
 const open = (n: number): AppState => run(withQueue(n), g('tap')).s
+/** S2': свайп вниз сначала ведёт по меню действий (отправить → сказать иначе → позже), потом к следующей карточке. */
+const NEXT = [g('swipe_down'), g('swipe_down'), g('swipe_down')]
 const ids = (s: AppState): string[] => visibleCards(s).map((c) => c.id)
 
 describe('idle home', () => {
@@ -208,7 +210,7 @@ describe('card screen', () => {
   it('swipe: up = prev, down = next, clamped at both ends', () => {
     const s = open(3)
     expect(run(s, g('swipe_up')).s.index).toBe(0)
-    const d = run(s, g('swipe_down'), g('swipe_down'), g('swipe_down'))
+    const d = run(s, ...NEXT, ...NEXT)
     expect(d.s.index).toBe(2)
     expect(run(d.s, g('swipe_up')).s.cardId).toBe('2')
   })
@@ -467,7 +469,9 @@ describe('undo window (SENDING)', () => {
       .slice(0, 600)
     const upd = (over: Partial<Card>): AppEvent =>
       srv({ type: 'card.update', payload: card('1', { preview, ...over }) })
-    const reads = Array.from({ length: 20 }, () => g('swipe_down'))
+    const reads = Array.from({ length: readPages(card('1', { preview })) - 1 }, () =>
+      g('swipe_down'),
+    )
     const s = run(
       open(1),
       upd({}),
@@ -653,7 +657,7 @@ describe('approve guard', () => {
     expect(approves(run(s, upd, tick(APPROVE_GUARD_MS), g('tap')))).toBe(true)
   })
   it('swipe and open-by-tap are user actions: approve is immediate', () => {
-    expect(approves(run(open(2), g('swipe_down'), g('tap')))).toBe(true)
+    expect(approves(run(open(2), ...NEXT, g('tap')))).toBe(true)
   })
   it('after skip (2×) the next card is guarded', () => {
     expect(approves(run(open(2), g('double_tap'), g('tap')))).toBe(false)
@@ -949,7 +953,7 @@ describe('offline and pairing', () => {
     expect(currentCard(s)).toMatchObject({ status: 'pending', version: 2, preview: 'newer' })
   })
   it('hello after reconnect keeps the current card if it still exists', () => {
-    const s = run(open(3), g('swipe_down'), { kind: 'connection', up: false }).s
+    const s = run(open(3), ...NEXT, { kind: 'connection', up: false }).s
     const r = run(
       s,
       { kind: 'connection', up: true },
@@ -1051,7 +1055,7 @@ describe('server events and queue', () => {
     ).toEqual(s)
   })
   it('current card removed by server: moves to the next, then to idle', () => {
-    const s = run(open(3), g('swipe_down')).s
+    const s = run(open(3), ...NEXT).s
     const a = run(s, { kind: 'queue', queue: [card('1'), card('3')] }).s
     expect(a.cardId).toBe('3')
     expect(a.index).toBe(1)
@@ -1070,7 +1074,7 @@ describe('server events and queue', () => {
   it('50 cards: navigation is clamped and stable', () => {
     const s = open(50)
     expect(s.queue).toHaveLength(50)
-    const last = run(s, ...Array.from({ length: 80 }, () => g('swipe_down'))).s
+    const last = run(s, ...Array.from({ length: 200 }, () => g('swipe_down'))).s
     expect(last.index).toBe(49)
     expect(waitingCount(last)).toBe(50)
   })
@@ -1153,7 +1157,7 @@ describe('long reply pages (F2-7)', () => {
     ).s
     return s
   }
-  const last = replyPages({ ...card('1'), preview: longText, actions: [] }).length - 1
+  const last = replyShownPages({ ...card('1'), preview: longText, actions: [] }).length - 1
   const page = (s: AppState): number => replyPageOf(s)
   const approves = (r: { fx: Effect[] }): boolean =>
     r.fx.some((f) => f.kind === 'decide' && f.decision === 'approve')
@@ -1179,7 +1183,7 @@ describe('long reply pages (F2-7)', () => {
     expect(run(s, g('swipe_up')).s.cardId).toBe('1')
     const end = run(s, ...Array.from({ length: last }, () => g('swipe_down'))).s
     expect(page(end)).toBe(last)
-    expect(run(end, g('swipe_down')).s.cardId).toBe('2')
+    expect(run(end, ...NEXT).s.cardId).toBe('2')
   })
   it('a new version of the card starts from page 0', () => {
     const s = run(withLong(), g('swipe_down')).s

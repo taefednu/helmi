@@ -30,7 +30,7 @@ export function rememberedScreen(s: AppState): PageSpec {
         x: 64,
         y: 96,
         h: 40,
-        content: copy.remembered.title(r?.name ?? ''),
+        content: r?.handoff ? copy.handoff.title : copy.remembered.title(r?.name ?? ''),
         brightness: 2,
       },
       {

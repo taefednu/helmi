@@ -80,6 +80,7 @@ describe('voice on the main screen creates an agent (F11)', () => {
       b.s,
     )
     expect(c.s.screen).toBe('created')
+    expect(c.s.hired).toEqual({ name: draft.spec.name, hero: null })
     expect(c.s.ctx).toBeNull()
     expect(c.s.agents.map((x) => x.name)).toContain('Акты')
     expect(run([tick(TIMERS.createdMs)], c.s).s.screen).toBe('idle')
@@ -266,5 +267,69 @@ describe('voice inside an agent edits it (F12)', () => {
     )
     expect(s.s.screen).not.toBe('remembered')
     expect(run([edited], { ...initialState(), screen: 'failed' }).s.screen).toBe('failed')
+  })
+})
+
+describe('tap on tile k opens that agent (S1 rows incl. «+ Новый агент»)', () => {
+  const tile = (id: string) => ({
+    id,
+    name: id,
+    icon_key: 'generic' as const,
+    line: 'l',
+    needs_you: 0,
+  })
+  const helloOf = (ids: string[]) =>
+    srv({
+      type: 'hello',
+      payload: {
+        status: {
+          agent: 'live',
+          mode: 'mock',
+          waiting: 0,
+          done_today: 0,
+          incoming: 0,
+          integrations: { telegram: 'ok', calendar: 'ok', stt: 'ok' },
+        },
+        queue: [],
+        recent: [],
+        now: NOW.toISOString(),
+        agents: ids.map(tile),
+        items: [],
+      },
+    })
+  const open = (ids: string[], downs: number) => {
+    const h = helloOf(ids)
+    const down: AppEvent = { kind: 'gesture', gesture: 'swipe_down' }
+    return run([h, ...Array<AppEvent>(downs).fill(down), g('tap')])
+  }
+  it.each([1, 2, 3, 4])('%i agents: each tile opens its agent', (n) => {
+    const ids = ['inbox', 'errands', 'clients', 'pitcher'].slice(0, n)
+    ids.forEach((id, i) => {
+      const { s } = open(ids, i)
+      if (n === 4 && i >= 2) expect(s.screen).toBe(i === 2 ? 'more' : 'listening')
+      else expect(s).toMatchObject({ screen: 'agent', agentId: id })
+    })
+  })
+  it('create by voice, then tile 3 -> S6 -> hold edits the new agent (e2e cp-5)', () => {
+    const tiles = ['inbox', 'errands', 'clients'].map(tile)
+    const down: AppEvent = { kind: 'gesture', gesture: 'swipe_down' }
+    const a = run([
+      helloOf(['inbox', 'errands']),
+      down, // курсор на Поручениях, как после walk_cp3
+      g('long_press'),
+      g('long_release'),
+      draftEv,
+      g('tap'),
+      srv({ type: 'agent.created', payload: { agent_id: 'clients' } }),
+      srv({ type: 'agents', payload: { agents: tiles } }),
+      tick(TIMERS.createdMs),
+      down,
+      down,
+      g('tap'),
+    ])
+    expect(a.s).toMatchObject({ screen: 'agent', agentId: 'clients' })
+    const b = run([g('long_press')], a.s)
+    expect(b.s.screen).toBe('listening')
+    expect(b.fx).toContainEqual({ kind: 'mic', on: true, purpose: 'command', context: 'clients' })
   })
 })

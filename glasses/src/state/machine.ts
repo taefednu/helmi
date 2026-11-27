@@ -4,6 +4,7 @@ import type {
   AgentDraft,
   AgentTile,
   Card as CardT,
+  DraftAnswer,
   DisplayMode,
   Item as ItemT,
   Receipt,
@@ -39,6 +40,38 @@ import type { AppEvent, Effect, MenuAction } from './events'
  */
 
 const STEPS_SHOWN = 3
+
+/** Шаг S11': `ask` — вопрос q из ≤ FACTORY_ASKED, `rest` — «остальное додумаю», `sum` — «Понял так» с меню найма. */
+export interface Interview {
+  step: 'ask' | 'rest' | 'sum'
+  q: number
+  /** Выбранная строка списка: варианты вопроса, «Пропустить», «Хватит, делай» / «Нанять», «Поправить», «Отмена». */
+  cursor: number
+  answers: DraftAnswer[]
+}
+
+/** Вопросов анкеты на очках: дальше — «Остальное додумаю. Хочешь — уточни на телефоне» (F30-3). */
+export const FACTORY_ASKED = 3
+/** Строк меню найма на «Понял так» (нанять / поправить / отмена). */
+export const HIRE_ROWS = 3
+
+/** Сколько вопросов покажем на очках. */
+export const askedOf = (d: AgentDraft): number => Math.min(d.questions.length, FACTORY_ASKED)
+
+/** Строк в списке вопроса: варианты + «Пропустить» + «Хватит, делай». */
+export const askRows = (d: AgentDraft, q: number): number =>
+  (d.questions[q]?.options.length ?? 0) + 2
+
+/** Ключ героя из `persona.avatar` (сборные аватары очкам не нужны). */
+const heroOf = (p: AgentDraft['persona']): string | null =>
+  p?.avatar.kind === 'hero' ? (p.avatar.key ?? null) : null
+
+const interviewOf = (d: AgentDraft): Interview => ({
+  step: askedOf(d) > 0 ? 'ask' : 'sum',
+  q: 0,
+  cursor: 0,
+  answers: [],
+})
 
 export type Screen =
   | 'pairing'
@@ -89,6 +122,8 @@ export interface AppState {
   /** Страница длинного ответа: `replyPage` действует, пока `replyKey` совпадает с replyKeyOf(карточки). */
   replyKey: string
   replyPage: number
+  /** S2': выбранный пункт меню действий (0 отправить, 1 сказать иначе, 2 позже); как `replyPage`, живёт, пока совпадает `replyKey`. */
+  actIndex: number
   /** Последние шаги агента (до 3) и флаг «Still working». */
   steps: string[]
   thinkingFor: string | null
@@ -152,10 +187,14 @@ export interface AppState {
   actingItem: string | null
   /** S11: черновик нового агента (`agent.draft`), живёт до создания или выхода. */
   draft: ({ id: string } & AgentDraft) | null
+  /** S11': шаг анкеты (вопрос → «остальное додумаю» → «Понял так») и выбор в списке; null без черновика. */
+  interview: Interview | null
+  /** Кого наняли (тап на S11): имя и ключ героя-аватара (`persona.avatar.key`) для тоста, пока `draft` уже обнулён. */
+  hired: { name: string; hero: string | null } | null
   /** THINKING после голоса с контекстом: ждём `agent.draft` ('home') или `agent.edited` (id агента); куда вернуться потом. */
   ctx: { context: string; returnTo: Listening['returnTo'] } | null
   /** S12: что запомнил агент (имя и фраза бэкенда). */
-  remembered: { name: string; text: string } | null
+  remembered: { name: string; text: string; handoff?: true } | null
 }
 
 export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
@@ -178,6 +217,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     index: 0,
     replyKey: '',
     replyPage: 0,
+    actIndex: 0,
     steps: [],
     thinkingFor: null,
     thinkingEdit: false,
@@ -214,6 +254,8 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     chunk: 0,
     actingItem: null,
     draft: null,
+    interview: null,
+    hired: null,
     ctx: null,
     remembered: null,
   }
@@ -221,10 +263,11 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
 
 // --- плитки главного (S1) ---
 
-/** Плиток на S1 максимум: больше агентов → MAX_TILES - 1 плитка и строка «Ещё N» (F5-3). */
-export const MAX_TILES = 4
+/** Колонок-агентов на S1' максимум (4-я — всегда «+ Новый агент»): больше агентов → MAX_TILES - 1 плитка и «Ещё N» (F5-3). */
+export const MAX_TILES = 3
 
-export type TileRow = { kind: 'agent'; tile: AgentTile } | { kind: 'more'; n: number }
+export type TileRow =
+  { kind: 'agent'; tile: AgentTile } | { kind: 'more'; n: number } | { kind: 'new' }
 
 const isInbox = (c: CardT): boolean => (c.agent_id ?? 'inbox') === 'inbox'
 
@@ -254,14 +297,17 @@ export function tilesOf(s: AppState): AgentTile[] {
   ]
 }
 
-/** Строки S1: до MAX_TILES плиток; агентов больше — первые три и «Ещё N». */
+/** Колонки S1': до MAX_TILES плиток (больше — две и «Ещё N»), последняя всегда «+ Новый агент». */
 export function tileRows(s: AppState): TileRow[] {
   const all = tilesOf(s)
-  if (all.length <= MAX_TILES) return all.map((tile) => ({ kind: 'agent', tile }))
-  return [
-    ...all.slice(0, MAX_TILES - 1).map((tile): TileRow => ({ kind: 'agent', tile })),
-    { kind: 'more', n: all.length - (MAX_TILES - 1) },
-  ]
+  const head: TileRow[] =
+    all.length <= MAX_TILES
+      ? all.map((tile) => ({ kind: 'agent', tile }))
+      : [
+          ...all.slice(0, MAX_TILES - 1).map((tile): TileRow => ({ kind: 'agent', tile })),
+          { kind: 'more', n: all.length - (MAX_TILES - 1) },
+        ]
+  return [...head, { kind: 'new' }]
 }
 
 /** Агенты за строкой «Ещё N». */
@@ -343,7 +389,15 @@ export function visibleCards(s: AppState): CardT[] {
 }
 
 export const replyKeyOf = (c: CardT): string =>
-  JSON.stringify([c.id, c.version, c.preview, c.incoming ?? null, c.actions])
+  JSON.stringify([
+    c.id,
+    c.version,
+    c.preview,
+    c.incoming ?? null,
+    c.actions,
+    c.translation ?? null,
+    c.reply_translation ?? null,
+  ])
 
 /** Страница ответа текущей карточки (0 у новой версии/текста). */
 export function replyPageOf(s: AppState): number {
@@ -357,10 +411,31 @@ export function replyDone(s: AppState): boolean {
   return !c || replyPageOf(s) >= readPages(c) - 1
 }
 
+/** Число пунктов меню действий S2' (отправить / сказать иначе / позже). */
+export const ACTS = 3
+
+/** Выбранный пункт меню действий текущей карточки (0 у новой версии/текста). */
+export function actOf(s: AppState): number {
+  const c = currentCard(s)
+  return c && s.replyKey === replyKeyOf(c) ? s.actIndex : 0
+}
+
+/** Меню действий S2' есть у ждущей решения обычной карточки; у дела, «пока был на паузе» и несинхронной — прежние жесты. */
+export function hasActs(s: AppState): boolean {
+  const c = currentCard(s)
+  return (
+    c?.status === 'pending' &&
+    s.errandItem === null &&
+    c.source !== 'catch_up' &&
+    !s.unsynced.includes(c.id)
+  )
+}
+
 const turn = (s: AppState, card: CardT, page: number): AppState => ({
   ...s,
   replyKey: replyKeyOf(card),
   replyPage: page,
+  actIndex: s.replyKey === replyKeyOf(card) ? s.actIndex : 0,
 })
 
 /** «Show photo to AI» есть в меню только на CARD у ожидающей карточки с фото из подтверждённой очереди. */
@@ -471,6 +546,12 @@ function go(s: AppState, screen: Screen): AppState {
 }
 
 /** Убирает текущую карточку из показа: следующая на её месте, иначе IDLE. */
+/** «Позже»: карточка уходит с решением skip. */
+function skipCurrent(s: AppState, card: CardT, fx: Effect[]): AppState {
+  fx.push({ kind: 'decide', cardId: card.id, decision: 'skip', version: card.version })
+  return dropCurrent({ ...s, queue: setStatus(s.queue, card.id, 'skipped') })
+}
+
 function dropCurrent(s: AppState): AppState {
   const others = visibleCards(s).filter((c) => c.id !== s.cardId)
   const next = others[Math.min(s.index, others.length - 1)]
@@ -695,6 +776,7 @@ function gesture(
       if (g === 'tap') {
         const row = rows[Math.min(s.tileIndex, rows.length - 1)]
         if (!row) return s
+        if (row.kind === 'new') return startListening(s, 'command', 'menu', fx, 'home')
         return row.kind === 'more' ? { ...go(s, 'more'), moreIndex: 0 } : openAgent(s, row.tile.id)
       }
       if (g === 'double_tap') {
@@ -730,19 +812,26 @@ function gesture(
           fx.push({ kind: 'decide', cardId: card.id, decision: 'approve', version: card.version })
           return dropCurrent({ ...s, queue: setStatus(s.queue, card.id, 'skipped') })
         }
+        const act = hasActs(s) ? actOf(s) : 0
+        if (act === 1) return startListening(s, 'edit', 'menu', fx)
+        if (act === 2) return skipCurrent(s, card, fx)
         return approve(s, card, fx, s.errandItem !== null ? 'item' : 'card')
       }
       if (g === 'double_tap') {
-        if (card?.status === 'pending') {
-          fx.push({ kind: 'decide', cardId: card.id, decision: 'skip', version: card.version })
-          return dropCurrent({ ...s, queue: setStatus(s.queue, card.id, 'skipped') })
-        }
+        if (card?.status === 'pending') return skipCurrent(s, card, fx)
         return dropCurrent(s)
       }
       if (g === 'swipe_up' || g === 'swipe_down') {
         // Сначала листаем ответ; на краю страниц свайп — к соседней карточке, как раньше.
         const at = replyPageOf(s)
         if (card && g === 'swipe_down' && !replyDone(s)) return turn(s, card, at + 1)
+        // Прочитано до конца: свайп ведёт по меню действий, с краёв меню — к соседней карточке.
+        const act = actOf(s)
+        if (card && hasActs(s)) {
+          if (g === 'swipe_down' && act < ACTS - 1)
+            return { ...turn(s, card, at), actIndex: act + 1 }
+          if (g === 'swipe_up' && act > 0) return { ...turn(s, card, at), actIndex: act - 1 }
+        }
         if (card && g === 'swipe_up' && at > 0) return turn(s, card, at - 1)
         const v = visibleCards(s)
         const to = Math.max(0, Math.min(v.length - 1, s.index + (g === 'swipe_up' ? -1 : 1)))
@@ -824,20 +913,48 @@ function gesture(
       return s
     }
     case 'newagent': {
-      if (s.draft === null) return go(s, 'idle')
-      if (g === 'tap') {
-        fx.push({ kind: 'agent_create', draftId: s.draft.id })
-        // Тост «создан» — только по `agent.created`; до него ждём (THINKING), ошибка сервера → FAILED.
-        return {
-          ...go(s, 'thinking'),
-          steps: [],
-          draft: null,
-          ctx: { context: CREATE_CTX, returnTo: 'idle' },
-        }
-      }
-      // Новая диктовка на главном даёт новый черновик (контракт); двойной тап — назад, ничего не создано.
+      const d = s.draft
+      const iv = s.interview
+      if (d === null || iv === null) return go(s, 'idle')
+      // Двойной тап — назад, ничего не создано; удержание — новая диктовка на главном (новый черновик, контракт).
+      if (g === 'double_tap') return { ...go(s, 'idle'), draft: null, interview: null }
       if (g === 'long_press') return startListening(s, 'command', 'hold', fx, 'home')
-      return g === 'double_tap' ? { ...go(s, 'idle'), draft: null } : s
+      const rows = iv.step === 'ask' ? askRows(d, iv.q) : iv.step === 'sum' ? HIRE_ROWS : 1
+      if (g === 'swipe_up' || g === 'swipe_down') {
+        const cursor = Math.max(0, Math.min(rows - 1, iv.cursor + (g === 'swipe_up' ? -1 : 1)))
+        return { ...s, interview: { ...iv, cursor } }
+      }
+      if (g !== 'tap') return s
+      if (iv.step === 'rest') return { ...s, interview: { ...iv, step: 'sum', cursor: 0 } }
+      if (iv.step === 'ask') {
+        const options = d.questions[iv.q]?.options.length ?? 0
+        // «Хватит, делай»: остальное додумывается, дальше — «Понял так».
+        if (iv.cursor === options + 1) return { ...s, interview: { ...iv, step: 'sum', cursor: 0 } }
+        const answers = [
+          ...iv.answers,
+          { question: iv.q, option: iv.cursor < options ? iv.cursor : null },
+        ]
+        const q = iv.q + 1
+        const step = q < askedOf(d) ? 'ask' : d.questions.length > askedOf(d) ? 'rest' : 'sum'
+        return { ...s, interview: { step, q, cursor: 0, answers } }
+      }
+      // «Понял так»: нанять / поправить (диктовка) / отмена.
+      if (iv.cursor === 1) return startListening(s, 'command', 'menu', fx, 'home')
+      if (iv.cursor === 2) return { ...go(s, 'idle'), draft: null, interview: null }
+      fx.push(
+        iv.answers.length > 0
+          ? { kind: 'agent_create', draftId: d.id, answers: iv.answers }
+          : { kind: 'agent_create', draftId: d.id },
+      )
+      // Тост «создан» — только по `agent.created`; до него ждём (THINKING), ошибка сервера → FAILED.
+      return {
+        ...go(s, 'thinking'),
+        steps: [],
+        draft: null,
+        interview: null,
+        hired: { name: d.spec.name, hero: heroOf(d.persona) },
+        ctx: { context: CREATE_CTX, returnTo: 'idle' },
+      }
     }
     case 'created':
     case 'remembered':
@@ -1129,7 +1246,12 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     case 'agent.draft':
       // Только как ответ на нашу диктовку на главном; опоздавший черновик (ушли двойным тапом) не оживляем.
       return s.screen === 'thinking' && s.ctx?.context === 'home'
-        ? { ...go(s, 'newagent'), draft: { id: ev.payload.draft_id, ...ev.payload }, ctx: null }
+        ? {
+            ...go(s, 'newagent'),
+            draft: { id: ev.payload.draft_id, ...ev.payload },
+            interview: interviewOf(ev.payload),
+            ctx: null,
+          }
         : s
     case 'agent.created':
       // Плитка приходит следом событием `agents`.
@@ -1152,6 +1274,15 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
         return { ...go(s, 'remembered'), ...toast, resume: s.screen === 'idle' ? null : s.screen }
       return s
     }
+    case 'agent.handoff':
+      // F23: тост передачи — только на спокойных экранах, карточку и ввод он не перебивает.
+      if (s.screen === 'idle' || s.screen === 'agent' || s.screen === 'item')
+        return {
+          ...go(s, 'remembered'),
+          remembered: { name: '', text: ev.payload.line, handoff: true },
+          resume: s.screen === 'idle' ? null : s.screen,
+        }
+      return s
     case 'item.upsert': {
       const it = ev.payload
       const next = withItems(
@@ -1236,7 +1367,7 @@ function tick(s: AppState, dt: number, fx: Effect[]): AppState {
     case 'remembered':
       return ms >= TIMERS.rememberedMs ? leaveTransient(t) : t
     case 'created':
-      return ms >= TIMERS.createdMs ? leaveTransient(t) : t
+      return ms >= TIMERS.createdMs ? { ...leaveTransient(t), tileIndex: 0 } : t // курсор S1 — на первую плитку (иначе сдвиг попадает на «+ Новый агент»)
     default:
       return t
   }

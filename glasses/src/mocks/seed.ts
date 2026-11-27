@@ -388,6 +388,10 @@ export function seedItems(now: Date = clockNow()): Item[] {
       ),
       card_id: 'seed-card-alina',
       updated_at: ago(3),
+      // F23 / E2E-10: Входящие → Поручения → Календарь (конфликт с залом)
+      chain_id: 'seed-chain-alina',
+      chain_step: 3,
+      handed_from_agent: 'inbox',
     },
     {
       id: 'seed-item-errands-acts',

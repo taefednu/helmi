@@ -84,6 +84,8 @@ describe('contract fixtures', () => {
       // v3 B1 (F25/F27): нет в общих фикстурах, пока бэкенд их не пишет
       'privacy.changed',
       'chat.stop_reading',
+      // v3 F23: тост передачи; проверяется в state/machine.handoff.test.ts
+      'agent.handoff',
     ]
     for (const opt of [...ServerEvent.options, ...ClientEvent.options]) {
       const t = opt.shape.type.value

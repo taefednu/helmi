@@ -7,14 +7,14 @@ import { idleScreen } from './idle'
 import { itemScreen } from './item'
 import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
-import { join, mainPage, type PageSpec } from './page'
+import { mainPage, type PageSpec } from './page'
 import { copy } from '../../copy'
 import { peopleScreen } from './people'
 import { pairingScreen } from './pairing'
 import { restingScreen } from './resting'
 import { receiptScreen } from './receipt'
 import { moreScreen } from './more'
-import { newAgentScreen } from './newagent'
+import { createdScreen, newAgentScreen } from './newagent'
 import { rememberedScreen } from './remembered'
 import { sendingScreen } from './sending'
 import { thinkingScreen } from './thinking'
@@ -57,7 +57,7 @@ export function pageFor(s: AppState): PageSpec {
     case 'stopped':
       return mainPage(copy.stopped)
     case 'created':
-      return mainPage(join(copy.newAgent.created, copy.newAgent.createdHint))
+      return createdScreen(s)
     case 'newagent':
       return newAgentScreen(s)
     case 'remembered':

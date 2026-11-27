@@ -1,4 +1,4 @@
-import type { Card, Receipt, ServerEvent } from './types'
+import type { Card, DraftAnswer, Receipt, ServerEvent } from './types'
 
 /** Спаривание (только live): код и адрес для экрана PAIRING; code=null — код ещё запрашивается. */
 export interface PairingInfo {
@@ -51,7 +51,7 @@ export interface NodApi {
     context?: string,
   ): void
   /** Тап на S11: создать агента из черновика (`agent.create`); ответ — `agent.created` и `agents`. */
-  agentCreate(draftId: string): Promise<void>
+  agentCreate(draftId: string, answers?: DraftAnswer[]): Promise<void>
   audioFrame(pcm: Uint8Array): void
   audioEnd(): void
   /** Отмена записи (двойной тап в LISTENING). Шлёт `audio.cancel`. */

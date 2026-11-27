@@ -61,6 +61,7 @@ hint b1 ★input: "Tap — yes · Hold — say it differently""
 exports[`S7: the item (F6-3) > needs_you 1`] = `
 "[img icon 20x20 errands/dim]
 hdr b2: "Errands · Alina"
+chain b1: "Inbox ▷ Errands ▷ Calendar"
 was b2: "You asked me to agree on Saturday."
 now b3: "Alina suggests Saturday 14:00, but you have\\nthe gym then. You are free after 16:00."
 act b4 frame: "▶ Offer her 16:30 and add it to the calendar?"

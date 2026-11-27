@@ -135,9 +135,9 @@ export function previewEvents(screen: PreviewScreen, now: Date): AppEvent[] {
     case 'home_more':
       return [helloEvent(now, 5)]
     case 'agent_card':
-      return [helloEvent(now, 5, true), ...swipe(3), tap, ...swipe(1), tap] // Ещё → Дайджест: его карточка
+      return [helloEvent(now, 5, true), ...swipe(2), tap, ...swipe(2), tap] // Ещё → Дайджест: его карточка
     case 'more':
-      return [helloEvent(now, 5), ...swipe(3), tap]
+      return [helloEvent(now, 5), ...swipe(2), tap]
     case 'receipt': {
       return [
         helloEvent(now, 5),

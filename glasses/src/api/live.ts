@@ -289,8 +289,11 @@ export function createLiveApi(o: LiveOptions): NodApi {
     itemDismiss: (itemId) =>
       send({ type: 'item.dismiss', payload: { item_id: itemId } }) ? Promise.resolve() : offline(),
 
-    agentCreate: (draftId) =>
-      send({ type: 'agent.create', payload: { draft_id: draftId } })
+    agentCreate: (draftId, answers) =>
+      send({
+        type: 'agent.create',
+        payload: answers ? { draft_id: draftId, answers } : { draft_id: draftId },
+      })
         ? Promise.resolve()
         : offline(),
 

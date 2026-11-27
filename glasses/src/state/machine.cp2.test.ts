@@ -357,7 +357,8 @@ describe('retry (card.failed.retry)', () => {
       hello({ queue: [failedCard] }),
       down,
       down,
-      tap,
+      tap, // «Ещё 3»
+      tap, // Клиенты
       down,
       tap,
       guard, // Клиенты → второе дело «Счёт для Madina»

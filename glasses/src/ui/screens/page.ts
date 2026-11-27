@@ -1,3 +1,4 @@
+import type { CharacterRef } from '../characters'
 import type { IconBrightness, IconName } from '../icons'
 
 /** Текстовый контейнер страницы. Координаты и ID живут только в ui/screens/. */
@@ -26,7 +27,9 @@ export interface ImageSpec {
   y: number
   w: number
   h: number
-  icon: IconName
+  /** Иконка 20×20 / 64×64 или персонаж; ровно одно из двух. */
+  icon?: IconName
+  character?: CharacterRef
   tone: IconBrightness
 }
 

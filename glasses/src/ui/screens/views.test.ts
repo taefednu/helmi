@@ -100,6 +100,13 @@ describe('F14 prompter (S14)', () => {
     const p = pageFor(
       base({ screen: 'item', agentId: 'errands', itemId: 'seed-item-errands-alina' }),
     )
-    expect(p.containers.map((c) => c.name)).toEqual(['hdr', 'was', 'now', 'act', 'hint'])
+    expect(p.containers.map((c) => c.name)).toEqual([
+      'hdr',
+      'chain', // F23: the seed item came down a chain
+      'was',
+      'now',
+      'act',
+      'hint',
+    ])
   })
 })

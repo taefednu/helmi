@@ -39,10 +39,12 @@ describe.each(['ru', 'en'] as const)('S11 / S12 copy (%s)', (lang) => {
     expect(len(t.remembered.title('Я'.repeat(20)))).toBeLessThanOrEqual(BUDGET.line)
     expect(len(t.remembered.what('Я'.repeat(60)))).toBeLessThanOrEqual(BUDGET.line)
   })
-  it('hints follow the UX doc: create on tap, adjust on hold', () => {
-    expect(t.newAgent.hint).toBe(
-      lang === 'ru' ? 'Тап — создать · Удерживай — поправить' : 'Tap — create · Hold — adjust',
+  it('hire menu follows glasses-ux-v3: ▶ Hire · Adjust · Cancel, and the «rest» phrase on phone', () => {
+    expect(t.newAgent.hireRow(0)).toBe(
+      lang === 'ru' ? '▶ Нанять   Поправить   Отмена' : '▶ Hire   Adjust   Cancel',
     )
+    if (lang === 'ru')
+      expect(t.newAgent.rest).toEqual(['Остальное додумаю', 'Хочешь — уточни на телефоне'])
     expect(t.newAgent.assumed).toBe(lang === 'ru' ? ' (предположил)' : ' (assumed)')
   })
 })
@@ -58,7 +60,7 @@ describe('S11 «Понял так»', () => {
     const body = page.containers.find((c) => c.name === 'body')?.content ?? ''
     const flat = body.replace(/\n/g, ' ')
     for (const k of ['where', 'does', 'calls'] as const) expect(flat).toContain(draft.understood[k])
-    expect(page.containers.find((c) => c.name === 'hint')?.content).toBe(copy.newAgent.hint)
+    expect(page.containers.find((c) => c.name === 'hint')?.content).toBe(copy.newAgent.hireRow(0))
   })
   it('marks only the row whose fields were assumed (scope → «where»)', () => {
     const body = page.containers.find((c) => c.name === 'body')?.content ?? ''
@@ -137,8 +139,12 @@ describe('S12 «Запомнил»', () => {
 
 describe('toast «Агент создан»', () => {
   it('has the title and the phone hint', () => {
-    const p = pageFor({ ...initialState('idle'), screen: 'created' })
-    expect(text(p)).toContain(copy.newAgent.created)
+    const p = pageFor({
+      ...initialState('idle'),
+      screen: 'created',
+      hired: { name: 'Клиенты', hero: null },
+    })
+    expect(text(p)).toContain(copy.newAgent.hired('Клиенты'))
     expect(text(p)).toContain(copy.newAgent.createdHint)
   })
 })

@@ -4,6 +4,8 @@ import { graphemes, renderable } from '../lib/budget'
 
 /** Символов в строке `prev` (ширина 576 px, шрифт не моноширинный: запас) и строк на странице (высота 104 px). */
 export const REPLY_LINE = 46
+/** Символов в строке колонки справа от персонажа на S2' (436 px: 46 · 436 / 576, с запасом). Замера на симуляторе нет. */
+export const CARD_LINE = 34
 export const REPLY_LINES = 3
 /** Строк входящего на странице `msg` (576×84 px): замер по скриншоту, S2-incoming-long.png. */
 export const MSG_LINES = 3
@@ -43,8 +45,8 @@ export function wrapLines(text: string, perLine = REPLY_LINE): string[] {
 }
 
 /** Страницы текста: срезы оригинала, склейка = исходный текст. */
-export function paginate(text: string, perPage = REPLY_LINES): string[] {
-  const lines = wrapLines(text)
+export function paginate(text: string, perPage = REPLY_LINES, perLine = REPLY_LINE): string[] {
+  const lines = wrapLines(text, perLine)
   const pages: string[] = []
   for (let i = 0; i < lines.length; i += perPage) pages.push(lines.slice(i, i + perPage).join(''))
   return pages.length > 0 ? pages : ['']
@@ -63,11 +65,29 @@ export const renderText = (c: Card): string => renderable(replyText(c))
 export const replyPages = (c: Card, perPage = REPLY_LINES): string[] =>
   paginate(renderText(c), perPage)
 
+/** Страницы ответа на S2: оригинал листается первым, перевод идёт после него и не входит в отправляемый текст.
+ *  Перевод начинается с новой страницы, подпись сверху: подпись не бывает последней строкой страницы. */
+export const replyShownPages = (c: Card, perPage = REPLY_LINES): string[] => {
+  const orig = paginate(renderText(c), perPage, CARD_LINE)
+  const tr = c.reply_translation
+  return tr
+    ? [
+        ...orig,
+        ...paginate(`${copy.card.translated.forYou}\n${renderable(tr)}`, perPage, CARD_LINE),
+      ]
+    : orig
+}
+
 /** Страница для контейнера: явные переносы по строкам (контейнер сам по ширине не режет). */
-export const showPage = (page: string): string =>
-  wrapLines(page)
+const wrapped = (page: string, perLine: number): string =>
+  wrapLines(page, perLine)
     .map((l) => l.trimEnd())
     .join('\n')
+
+export const showPage = (page: string): string => wrapped(page, REPLY_LINE)
+
+/** То же для колонки S2' (ширина CARD_LINE). */
+export const showCardPage = (page: string): string => wrapped(page, CARD_LINE)
 
 /**
  * Страницы входящего (`msg`): влезает — целиком, иначе MSG_LINES − 1 строк и «… ещё N строк»
@@ -75,20 +95,31 @@ export const showPage = (page: string): string =>
  * (после перезапуска бэкенда) — показываем суть.
  */
 export function msgPages(c: Card): string[] {
-  const all = wrapLines(renderable(c.incoming || c.gist)).map((l) => l.trimEnd())
+  const orig = wrapLines(renderable(c.incoming || c.gist), CARD_LINE).map((l) => l.trimEnd())
+  const tr = c.translation
+    ? wrapLines(
+        `${copy.card.translated.from(c.thread_lang ?? '')}\n${renderable(c.translation)}`,
+        CARD_LINE,
+      )
+    : []
+  const all = [...orig, ...tr.map((l) => l.trimEnd())]
+  // Подпись перевода (строка orig.length) не бывает последней строкой страницы: страница короче на строку.
+  const label = tr.length > 0 ? orig.length : -1
   const step = MSG_LINES - 1
   const pages: string[] = []
-  for (let i = 0; ; i += step) {
+  for (let i = 0; ;) {
     const left = all.length - i
     if (left <= MSG_LINES) return [...pages, all.slice(i).join('\n')]
-    pages.push([...all.slice(i, i + step), copy.card.moreLines(left - step)].join('\n'))
+    const n = i + step === label + 1 ? step - 1 : step
+    pages.push([...all.slice(i, i + n), copy.card.moreLines(left - n)].join('\n'))
+    i += n
   }
 }
 
 /** Шагов чтения: страницы входящего, затем страницы ответа (первая — общая с последней входящего).
  *  S15 («Пауза снята») — один экран: тап сразу отвечает «да». */
 export const readPages = (c: Card): number =>
-  c.source === 'catch_up' ? 1 : msgPages(c).length + replyPages(c).length - 1
+  c.source === 'catch_up' ? 1 : msgPages(c).length + replyShownPages(c).length - 1
 
 /** Шаг чтения → страница `msg` и страница ответа: сначала листается входящее, потом ответ. */
 export function readAt(c: Card, step: number): { msg: number; reply: number } {

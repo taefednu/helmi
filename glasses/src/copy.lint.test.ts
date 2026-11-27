@@ -16,12 +16,14 @@ const SAMPLES: Record<string, unknown[]> = {
   'idle.footer': [99, true, false],
   'card.meta': [9, 9, 'Alina', '59 minutes ago'],
   'card.hintMore': [2, 3],
+  'card.actRow': [0, true],
   'card.metaTo': [9, 9, 'Alina', '59 minutes ago'],
   'card.proposal': ['Reply'],
   'card.header': ['59 minutes ago'],
   'card.pos': [9, 9],
   'card.who': ['Alina', 'Team chat', true],
   'card.moreLines': [12],
+  'card.translated.from': ['en'],
   'card.age.min': [59],
   'card.age.hour': [23],
   'card.age.day': [30],
@@ -38,6 +40,10 @@ const SAMPLES: Record<string, unknown[]> = {
   'sending.late': [1],
   'idle.tile': [true, 'Поручения · errands name 20', 'Alina replied, needs your ok today please'],
   'idle.more': [true, 12],
+  'idle.name': [true, 'Переговорщик и ещё слова'],
+  'idle.status': ['Alina replied, needs your ok today please'],
+  'idle.hidden': [999],
+  'idle.newAgent': [true],
   'receipt.header': ['Errands'],
   'receipt.who': ['Alina', '10:01', false],
   'receipt.hint': [true],
@@ -47,11 +53,15 @@ const SAMPLES: Record<string, unknown[]> = {
   'agent.row': [true, '★', 'Meeting with Alina on Saturday'],
   'agent.rowLine': ['Alina replied, needs your ok'],
   'agent.itemHeader': ['Errands', 'Meeting with Alina on Saturday'],
+  'agent.chain': ['Inbox', 'Errands', 4],
   'agent.act': ['Offer her 16:30 and add it to the calendar?'],
   'agent.nowDone': ['Sent at 10:01, Amal read it'],
   'agent.prompter.pos': [2, 5],
   'agent.prompter.hint': [false],
   'newAgent.header': ['Clients'],
+  'newAgent.pick': [true, 'Only urgent ones'],
+  'newAgent.hireRow': [0],
+  'newAgent.hired': ['Clients'],
   'remembered.title': ['Clients'],
   'remembered.what': ['Write dry, no apologies'],
   'agent.hiddenToday': [37],
@@ -88,7 +98,7 @@ const FORBIDDEN: [string, RegExp][] = [
 ]
 
 /** Шрифт очков: латиница, кириллица, цифры, пунктуация, пробелы и знаки, проверенные в симуляторе. */
-const RENDERED = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\p{Z}●○◐■□▶▷▲▼◀★☆━─│№▁▂▃▅▆]$/u
+const RENDERED = /^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\p{Z}+●○◐■□▶▷▲▼◀★☆━─│№▁▂▃▅▆]$/u
 
 describe.each(['en', 'ru'] as const)('copy lint (%s)', (lang) => {
   const all = leaves(dictionaries[lang], '', [])
@@ -150,6 +160,9 @@ describe('copy dictionaries', () => {
     'failed.reason',
     'idle.clock',
     'idle.tile',
+    'idle.name',
+    'idle.status',
+    'newAgent.pick',
     'people.row',
     'pairing.code',
     'remembered.what',

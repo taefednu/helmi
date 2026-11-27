@@ -12,6 +12,7 @@ import {
   type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk'
 import type { AppState } from '../state/machine'
+import { characterData } from './characters'
 import { iconData } from './icons'
 import { menuItems } from './menu'
 import { pageFor, type ContainerSpec, type ImageSpec, type PageSpec } from './screens'
@@ -75,7 +76,9 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
         new ImageRawDataUpdate({
           containerID: i.id,
           containerName: i.name,
-          imageData: iconData(i.icon, i.tone, i.w === 64 ? 64 : 20),
+          imageData: i.character
+            ? characterData(i.character, i.tone)
+            : iconData(i.icon ?? 'generic', i.tone, i.w === 64 ? 64 : 20),
         }),
       )
       // Иконка — украшение: сбой логируем один раз и страницу не пересобираем (иначе мигание на каждом тике).

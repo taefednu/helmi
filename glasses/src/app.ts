@@ -67,7 +67,9 @@ export function createApp(deps: AppDeps) {
         api.setAgent(fx.state).catch((e: unknown) => logFail('agent failed', e))
         break
       case 'agent_create':
-        api.agentCreate(fx.draftId).catch((e: unknown) => logFail('agent create failed', e))
+        api
+          .agentCreate(fx.draftId, fx.answers)
+          .catch((e: unknown) => logFail('agent create failed', e))
         break
       case 'clear_queue':
         api.clearQueue().catch((e: unknown) => logFail('clear failed', e))
