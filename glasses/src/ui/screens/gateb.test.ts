@@ -61,9 +61,11 @@ describe('gate B UX', () => {
       const s = home(Array.from({ length: n }, (_, i) => tile('a' + i)))
       const more = tileRows(s).find((r) => r.kind === 'more')
       expect(more).toMatchObject({ n: moreTiles(s).length })
-      expect(pageFor({ ...s, screen: 'more' }).containers[1]?.content.split('\n')).toHaveLength(
-        Math.min(n - 2, 6),
-      )
+      expect(
+        pageFor({ ...s, screen: 'more' })
+          .containers.find((c) => c.name === 'list')
+          ?.content.split('\n'),
+      ).toHaveLength(Math.min(n - 2, 6))
     }
   })
 

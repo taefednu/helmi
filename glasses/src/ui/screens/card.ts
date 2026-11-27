@@ -26,7 +26,9 @@ import {
 } from '../reply'
 import { heroOf, nameOf } from './agent'
 import {
+  TONE,
   CANVAS,
+  caps,
   COL,
   HERO,
   heroImage,
@@ -57,12 +59,12 @@ type Held = keyof typeof copy.card.held
 function heroHeaderFit(hero: string, agent: string, when: string, pos: string): string {
   const w = COL.w - 2
   const full = copy.card.heroHeader(hero, agent, when, pos)
-  if (textPx(full) <= w) return full
+  if (textPx(caps(full)) <= w) return full
   const noAge = copy.card.heroHeader(hero, agent, '', pos)
-  if (textPx(noAge) <= w) return noAge
+  if (textPx(caps(noAge)) <= w) return noAge
   for (let px = textPx(agent) - 8; px > 0; px -= 8) {
     const cut = copy.card.heroHeader(hero, fitPx(agent, px), '', pos)
-    if (textPx(cut) <= w) return cut
+    if (textPx(caps(cut)) <= w) return cut
   }
   return copy.card.heroHeader(hero, '', '', pos)
 }
@@ -93,10 +95,10 @@ function actScreen(s: AppState, now: Date): PageSpec {
   const at = menuOpen(s) ? actOf(s) : 0
   const box = { ...COL, padding: 1, capture: false } as const
   const blocks: [string, string, number][] = [
-    ['msg', v.msg, 3],
-    ['note', v.note, 1],
-    ['reply', v.reply, 4],
-    ['trn', v.trn, 1],
+    ['msg', v.msg, TONE.body],
+    ['note', v.note, TONE.hint],
+    ['reply', v.reply, TONE.draft],
+    ['trn', v.trn, TONE.hint],
   ]
   let y = 36
   const stack: ContainerSpec[] = blocks
@@ -124,7 +126,7 @@ function actScreen(s: AppState, now: Date): PageSpec {
               copy.card.posShort(s.index + 1, visibleCards(s).length),
             )
           : '',
-        brightness: 2,
+        brightness: TONE.head,
       },
       ...stack,
       heroLabel(copy.characters[hero]),
@@ -184,7 +186,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         w: 304,
         h: 30,
         content: card ? (own ? nameOf(s) : copy.card.header(age(card.created_at, now))) : '',
-        brightness: 2,
+        brightness: TONE.head,
       },
       {
         ...box,
@@ -195,7 +197,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         w: 100,
         h: 30,
         content: card && !errand ? copy.card.pos(s.index + 1, visibleCards(s).length) : '',
-        brightness: 1,
+        brightness: TONE.hint,
       },
       {
         ...box,
@@ -204,7 +206,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 36,
         h: 30,
         content: card && !catchUp ? whoOf(card) : '',
-        brightness: 4,
+        brightness: TONE.body,
       },
       {
         ...box,
@@ -213,7 +215,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 66,
         h: 84,
         content: catchUp ? (card?.gist ?? '') : card ? (msgPages(card)[at.msg] ?? '') : '',
-        brightness: 3,
+        brightness: catchUp ? TONE.draft : TONE.body,
       },
       {
         ...box,
@@ -222,7 +224,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         y: 150,
         h: 84,
         content: catchUp ? copy.card.catchUp.act : showCardPage(pages[at.reply] ?? ''),
-        brightness: 4,
+        brightness: catchUp ? TONE.body : TONE.draft,
       },
       heroLabel(copy.characters[hero]),
       {
@@ -235,7 +237,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         h: 30,
         content: hint,
         capture: true,
-        brightness: 1,
+        brightness: TONE.hint,
       },
     ],
   }

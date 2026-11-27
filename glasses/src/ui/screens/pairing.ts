@@ -1,6 +1,6 @@
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
-import { CANVAS, join, type PageSpec } from './page'
+import { TONE, CANVAS, join, type PageSpec } from './page'
 
 /** S20 (glasses-ux-v3): просьба сверху, код отдельным контейнером с пустыми строками вокруг и максимальной яркостью. */
 export function pairingScreen(s: AppState): PageSpec {
@@ -18,7 +18,7 @@ export function pairingScreen(s: AppState): PageSpec {
         h: 80,
         content: copy.pairing.ask,
         capture: false,
-        brightness: 3,
+        brightness: TONE.draft,
       },
       {
         ...box,
@@ -28,7 +28,7 @@ export function pairingScreen(s: AppState): PageSpec {
         h: 124,
         content: join('', code === null ? copy.pairing.waiting : copy.pairing.code(code), ''),
         capture: true,
-        brightness: 4,
+        brightness: TONE.body,
       },
     ],
   }

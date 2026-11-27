@@ -1,11 +1,16 @@
 import type { AgentDraft } from '../../api/types'
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
+import { config } from '../../config'
+import { bigTextSupported, type BigText } from '../../lib/bigtext'
 import { fit, fitWords, graphemes } from '../../lib/budget'
 import { avatarOf, heroCharacter } from '../characters'
 import { CARD_LINE, wrapLines } from '../reply'
 import {
+  TONE,
+  CANVAS,
   COL,
+  bigText,
   heroImage,
   heroLabel,
   join,
@@ -46,6 +51,9 @@ const list = (labels: string[], at: number): string =>
 /** Верх меню найма (menuRow по умолчанию). */
 const MENU_Y = 244
 
+/** Высота картинки с крупным прогоном (288 × 96). */
+const BIG_H = 96
+
 const BOX = { ...COL, padding: 1, capture: false } as const
 
 /** Шапка колонки: «Новый агент · «имя»». */
@@ -56,7 +64,7 @@ const header = (s: AppState): ContainerSpec => ({
   y: 6,
   h: 30,
   content: copy.newAgent.header(s.draft?.spec.name ?? ''),
-  brightness: 2,
+  brightness: TONE.head,
 })
 
 /** Подсказка внизу колонки; ловит ввод на шагах без меню. */
@@ -68,7 +76,7 @@ const hint = (content: string): ContainerSpec => ({
   h: 30,
   content,
   capture: true,
-  brightness: 1,
+  brightness: TONE.hint,
 })
 
 /** S11': вопрос анкеты — персонаж слева, вопрос и варианты списком, «Пропустить», «Хватит, делай». */
@@ -84,7 +92,7 @@ function askScreen(s: AppState): PageSpec {
     images: [rookie()],
     containers: [
       header(s),
-      { ...BOX, id: 2, name: 'lead', y: 36, h: 60, content: q?.text ?? '', brightness: 4 },
+      { ...BOX, id: 2, name: 'lead', y: 36, h: 60, content: q?.text ?? '', brightness: TONE.body },
       // до 5 строк (3 варианта + «Пропустить» + «Хватит, делай») по ≈ 27 px
       {
         ...BOX,
@@ -93,7 +101,7 @@ function askScreen(s: AppState): PageSpec {
         y: 98,
         h: 150,
         content: list(labels, s.interview?.cursor ?? 0),
-        brightness: 3,
+        brightness: TONE.draft,
       },
       heroLabel(copy.characters.rookie),
       hint(copy.newAgent.askHint),
@@ -115,11 +123,45 @@ function restScreen(s: AppState): PageSpec {
         y: 60,
         h: 112,
         content: join(...copy.newAgent.rest),
-        brightness: 4,
+        brightness: TONE.body,
       },
       heroLabel(copy.characters.rookie),
       hint(copy.newAgent.restHint),
     ],
+  }
+}
+
+/**
+ * ЭКСПЕРИМЕНТ (`?s11=img`): «Понял так» целиком из 4 картинок 2×2 по 288×122 (в SDK картинка ≤ 288×144), под ними
+ * меню найма на всю ширину. Персонажа нет: 4 картинки — предел страницы. Текстовая версия остаётся по умолчанию.
+ */
+export function hireImageScreen(s: AppState): PageSpec {
+  const d = s.draft
+  const u = d?.understood
+  const tiles: [string, BigText][] = [
+    ['where', { head: copy.newAgent.gotIt, content: u?.where ?? '', px: 22 }],
+    ['does', { content: u?.does ?? '', px: 24 }],
+    ['calls', { content: u?.calls ?? '', px: 24 }],
+    d?.trial
+      ? [
+          'trial',
+          { head: String(d.trial.count), content: copy.newAgent.trial(d.trial.count), px: 20 },
+        ]
+      : ['trial', { content: d?.spec.name ?? '', px: 24 }],
+  ]
+  return {
+    menu: false,
+    images: tiles.map(([name, bigText], k) => ({
+      id: 1 + k,
+      name,
+      x: (k % 2) * 288,
+      y: Math.floor(k / 2) * 122,
+      w: 288,
+      h: 122,
+      bigText,
+      tone: 'bright' as const,
+    })),
+    containers: menuRow(copy.newAgent.hire, s.interview?.cursor ?? 0, MENU_Y, 12, CANVAS.w - 12),
   }
 }
 
@@ -131,6 +173,7 @@ function restScreen(s: AppState): PageSpec {
 export function newAgentScreen(s: AppState): PageSpec {
   if (s.interview?.step === 'ask') return askScreen(s)
   if (s.interview?.step === 'rest') return restScreen(s)
+  if (config.s11Img && bigTextSupported()) return hireImageScreen(s)
   const d = s.draft
   const av = avatarOf(d?.persona)
   const rows = (['where', 'does', 'calls'] as const).map((k) =>
@@ -146,30 +189,50 @@ export function newAgentScreen(s: AppState): PageSpec {
   // Сноска про «~» — одна тусклая строка колонки под пунктами (пробный прогон — после неё). Не влезает до меню —
   // её нет, «~» остаётся у пунктов: левее колонки текста быть не должно.
   const noteH = 30
-  const trialH = trial === '' ? 0 : 57
+  // Прогон крупно картинкой (canvas), если она влезает под пункты до меню; иначе обычный текст.
+  const imgFits = trial !== '' && bigTextSupported() && 8 + bodyH + BIG_H <= MENU_Y
+  const trialH = trial === '' ? 0 : imgFits ? BIG_H : 57
   const note =
     guessed !== '' && 8 + bodyH + noteH + trialH <= MENU_Y
-      ? [{ ...BOX, id: 10, name: 'guess', y: 8 + bodyH, h: noteH, content: guessed, brightness: 1 }]
+      ? [
+          {
+            ...BOX,
+            id: 10,
+            name: 'guess',
+            y: 8 + bodyH,
+            h: noteH,
+            content: guessed,
+            brightness: TONE.hint,
+          },
+        ]
       : []
+  const leadY = 8 + bodyH + (note.length > 0 ? noteH : 0)
+  const lead: ContainerSpec = {
+    ...BOX,
+    id: 2,
+    name: 'lead',
+    y: leadY,
+    h: trialH,
+    content: trial,
+    brightness: TONE.body,
+  }
+  const big = imgFits
+    ? bigText(
+        { id: 31, name: 'trial', x: COL.x, y: leadY, w: 288, h: BIG_H, content: trial, px: 28 },
+        'bright',
+        lead,
+      )
+    : { container: lead }
   return {
     menu: false,
-    images: [heroImage(av.character, 'idle', 'bright', av.built)],
+    images: [
+      heroImage(av.character, 'idle', 'bright', av.built),
+      ...('image' in big ? [big.image] : []),
+    ],
     containers: [
-      { ...BOX, id: 3, name: 'body', y: 8, h: bodyH, content: body, brightness: 3 },
+      { ...BOX, id: 3, name: 'body', y: 8, h: bodyH, content: body, brightness: TONE.draft },
       ...note,
-      ...(trial !== ''
-        ? [
-            {
-              ...BOX,
-              id: 2,
-              name: 'lead',
-              y: 8 + bodyH + (note.length > 0 ? noteH : 0),
-              h: trialH,
-              content: trial,
-              brightness: 4,
-            },
-          ]
-        : []),
+      ...(trial !== '' && 'container' in big ? [big.container] : []),
       // Под картинкой имя нанимаемого агента: шапки «Новый агент · …» в колонке нет, строк не хватает на прогон.
       heroLabel(fit(d?.spec.name ?? '', 16)),
       ...menuRow(copy.newAgent.hire, s.interview?.cursor ?? 0),
@@ -193,7 +256,7 @@ export function createdScreen(s: AppState): PageSpec {
         h: 88,
         content: join(copy.newAgent.hired(s.hired?.name ?? ''), copy.newAgent.createdHint),
         capture: true,
-        brightness: 4,
+        brightness: TONE.body,
         padding: 4,
       },
       heroLabel(built ? (s.hired?.name ?? '') : copy.characters[name]),

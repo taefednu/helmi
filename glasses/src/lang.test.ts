@@ -1,3 +1,4 @@
+import { caps } from './ui/screens/page'
 import { afterEach, describe, expect, it } from 'vitest'
 import { config } from './config'
 import { copy, getLang, setLang } from './copy'
@@ -61,9 +62,9 @@ describe('F21-1: language switches at runtime', () => {
 
   it('receipt header takes the agent name from the current language', () => {
     setLang('ru')
-    expect(texts(state('receipt'))).toContain(copy.agent.names.inbox)
+    expect(texts(state('receipt'))).toContain(caps(copy.agent.names.inbox))
     setLang('en')
-    expect(texts(state('receipt'))).toContain(copy.agent.names.inbox)
+    expect(texts(state('receipt'))).toContain(caps(copy.agent.names.inbox))
   })
 
   it('a restored snapshot sets the language before hello', () => {

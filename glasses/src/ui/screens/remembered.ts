@@ -1,6 +1,7 @@
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import { characterOf } from '../characters'
+import { TONE } from './page'
 import type { ImageSpec, PageSpec } from './page'
 
 /** Два маленьких персонажа 64×64 внутри рамки тоста передачи: кто передал и кому. */
@@ -46,7 +47,7 @@ export function rememberedScreen(s: AppState): PageSpec {
         h: 136,
         content: '',
         capture: true,
-        brightness: 2,
+        brightness: TONE.dim,
         padding: 8,
         borderWidth: 2,
         borderRadius: 8,
@@ -59,7 +60,7 @@ export function rememberedScreen(s: AppState): PageSpec {
         y: h ? 90 : 96,
         h: h ? 32 : 40,
         content: r?.handoff ? copy.handoff.title : copy.remembered.title(r?.name ?? ''),
-        brightness: 2,
+        brightness: TONE.dim,
       },
       {
         ...box,
@@ -69,7 +70,7 @@ export function rememberedScreen(s: AppState): PageSpec {
         y: h ? 122 : 140,
         h: h ? 84 : 56,
         content: copy.remembered.what(r?.text ?? ''),
-        brightness: 4,
+        brightness: TONE.body,
       },
     ],
   }

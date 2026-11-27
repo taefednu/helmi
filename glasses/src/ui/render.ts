@@ -13,6 +13,8 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import type { AppState } from '../state/machine'
 import { characterData } from './characters'
+import { renderBigText } from '../lib/bigtext'
+import { glyphData } from './glyphs'
 import { iconData } from './icons'
 import { fitPage } from './fit'
 import { menuItems } from './menu'
@@ -85,12 +87,20 @@ export function createRenderer(
     for (const i of page.images ?? []) {
       if (!bridge.updateImageRawData) return
       const remote = i.built && built ? await built(i.built, i.w, i.tone).catch(() => null) : null
+      // Крупный текст и глиф: нечем нарисовать / файла ещё нет — картинку не шлём, контейнер остаётся пустым.
+      const own = i.bigText
+        ? renderBigText(i.bigText, i.w, i.h, i.tone)
+        : i.glyph
+          ? glyphData(i.glyph, i.w === 32 ? 32 : 20, i.tone)
+          : undefined
+      if (own === null) continue
       const r = await bridge.updateImageRawData(
         new ImageRawDataUpdate({
           containerID: i.id,
           containerName: i.name,
           imageData:
             remote ??
+            own ??
             (i.character
               ? characterData(i.character, i.tone)
               : iconData(i.icon ?? 'generic', i.tone, i.w === 64 ? 64 : 20)),

@@ -1,8 +1,10 @@
-import { copy } from '../../copy'
+import { copy, getLang } from '../../copy'
 import { textPx } from '../../lib/budget'
 import { fitContainer } from '../fit'
 import type { CharacterKey, CharacterRef } from '../characters'
 import type { IconBrightness, IconName } from '../icons'
+import { bigTextSupported, type BigText } from '../../lib/bigtext'
+import { glyphData, type GlyphName, type GlyphSize } from '../glyphs'
 
 /** Текстовый контейнер страницы. Координаты и ID живут только в ui/screens/. */
 export interface ContainerSpec {
@@ -36,6 +38,10 @@ export interface ImageSpec {
   character?: CharacterRef
   /** Сборный аватар (F31b): PNG отдаёт бэкенд по этим деталям. */
   built?: Record<string, string | number>
+  /** Мелкий глиф 20×20 / 32×32 (ui/glyphs.ts). */
+  glyph?: GlyphName
+  /** Крупный текст, нарисованный canvas при отправке (lib/bigtext.ts); `tone` задаёт яркость. */
+  bigText?: BigText
   tone: IconBrightness
 }
 
@@ -47,6 +53,29 @@ export interface PageSpec {
   menu: boolean
 }
 
+/**
+ * Уровни яркости textColor 0..4 (SDK 0.0.14+): единственное место, где живут числа. Шрифт один, размера и жирного нет,
+ * иерархию дают только эти уровни, рамка выбранного и верхний регистр шапки.
+ */
+export const TONE = {
+  /** Подсказки, сноски, «перевод с …», время, правая часть меню. */
+  hint: 1,
+  /** Шапка (ЗАГЛАВНЫМИ), невыбранные пункты меню, «сделано», подпись под персонажем. */
+  dim: 2,
+  /** Черновик ответа, шаги, дела «в работе». */
+  draft: 3,
+  /** Основной текст. */
+  body: 4,
+  /** Шапка. */
+  head: 2,
+  /** Невыбранные пункты меню. */
+  rest: 2,
+  /** Выбранный пункт (и рамка). */
+  sel: 4,
+} as const
+/** Шапка экрана ЗАГЛАВНЫМИ: регистр меняем при выводе, строки copy.ts остаются как есть. */
+export const caps = (s: string): string => s.toLocaleUpperCase(getLang())
+
 export const CANVAS = { w: 576, h: 288 } as const
 
 /** Общая рамка для экранов из одного контейнера `main` (LISTENING, THINKING, DONE, FAILED, OFFLINE, PAIRING). */
@@ -57,7 +86,7 @@ export const join = (...parts: (string | false)[]): string =>
   parts.filter((p): p is string => p !== false).join('\n')
 
 /** Одиночный контейнер `main`, он же ловит ввод. */
-export function mainPage(content: string, brightness = 4): PageSpec {
+export function mainPage(content: string, brightness: number = TONE.body): PageSpec {
   return {
     menu: false,
     containers: [{ id: 1, name: 'main', ...MAIN, content, capture: true, brightness, padding: 8 }],
@@ -99,8 +128,69 @@ export function heroLabel(label: string): ContainerSpec {
     h: 30,
     content: label,
     capture: false,
-    brightness: 2,
+    brightness: TONE.dim,
     padding: 1,
+  }
+}
+
+/**
+ * Разделитель шапки и тела: отдельный тусклый контейнер из знаков `━` на всю ширину. Выше 30 px строка не
+ * прокручивается (27 px + поля), поэтому ставим его только там, где есть 30 px по вертикали.
+ */
+export function rule(id: number, y: number, x = 0, w: number = CANVAS.w): ContainerSpec {
+  const n = Math.floor((w - 2) / textPx(copy.rule))
+  return {
+    id,
+    name: 'rule',
+    x,
+    y,
+    w,
+    h: 30,
+    content: copy.rule.repeat(n),
+    capture: false,
+    brightness: TONE.hint,
+    padding: 1,
+  }
+}
+
+/**
+ * Глиф на месте: картинка, если PNG уже есть, иначе текстовый знак из copy.glyph (его экран ставит в свой текст).
+ * Картинка-глиф занимает один из 4 слотов картинок страницы.
+ */
+export function glyphSlot(
+  id: number,
+  name: GlyphName,
+  at: { x: number; y: number },
+  size: GlyphSize = 20,
+  tone: IconBrightness = 'bright',
+): { image: ImageSpec } | { text: string } {
+  return glyphData(name, size, tone) === null
+    ? { text: copy.glyph[name] }
+    : { image: { id, name: 'glyph' + id, ...at, w: size, h: size, glyph: name, tone } }
+}
+
+/** Контейнер-картинка с крупным текстом (≤ 288×144, SDK ImageContainerProperty). */
+export const BIG_MAX = { w: 288, h: 144 } as const
+
+/**
+ * Крупный текст: картинка, если у плагина есть canvas, иначе тот же текст обычным контейнером `fallback`
+ * (экран не ломается). Контейнер-запасной берёт яркость и рамку у вызывающего.
+ */
+export function bigText(
+  big: { id: number; name: string; x: number; y: number; w: number; h: number } & BigText,
+  tone: IconBrightness,
+  fallback: ContainerSpec,
+): { image: ImageSpec } | { container: ContainerSpec } {
+  if (!bigTextSupported()) return { container: fallback }
+  const { content, px, ...box } = big
+  return {
+    image: {
+      ...box,
+      w: Math.min(box.w, BIG_MAX.w),
+      h: Math.min(box.h, BIG_MAX.h),
+      bigText: { content, px },
+      tone,
+    },
   }
 }
 
@@ -142,7 +232,7 @@ export function menuRow(
       w,
       content: copy.card.pick(items[first] ?? ''),
       capture: true,
-      brightness: 4,
+      brightness: TONE.sel,
       borderWidth: 1,
       borderRadius: 6,
     },
@@ -154,7 +244,7 @@ export function menuRow(
       w: right - x - w - 4,
       content: rotated(first).join(copy.card.gap),
       capture: false,
-      brightness: 1,
+      brightness: TONE.rest,
     },
   ]
 }

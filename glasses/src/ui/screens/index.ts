@@ -7,7 +7,7 @@ import { idleScreen } from './idle'
 import { itemScreen } from './item'
 import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
-import { mainPage, type PageSpec } from './page'
+import { caps, mainPage, type PageSpec } from './page'
 import { copy } from '../../copy'
 import { peopleScreen } from './people'
 import { pairingScreen } from './pairing'
@@ -22,7 +22,7 @@ import { thinkingScreen } from './thinking'
 export type { ContainerSpec, ImageSpec, PageSpec } from './page'
 
 /** Экран по состоянию: единственная точка входа для render.ts. */
-export function pageFor(s: AppState): PageSpec {
+function build(s: AppState): PageSpec {
   switch (s.screen) {
     case 'idle':
       return s.status.agent === 'resting' ? restingScreen() : idleScreen(s)
@@ -62,5 +62,16 @@ export function pageFor(s: AppState): PageSpec {
       return newAgentScreen(s)
     case 'remembered':
       return rememberedScreen(s)
+  }
+}
+
+/** Шапка (`hdr`) выводится ЗАГЛАВНЫМИ: ширину под неё меряют сами экраны, строки copy.ts не меняются. */
+export function pageFor(s: AppState): PageSpec {
+  const p = build(s)
+  return {
+    ...p,
+    containers: p.containers.map((c) =>
+      c.name === 'hdr' ? { ...c, content: caps(c.content) } : c,
+    ),
   }
 }

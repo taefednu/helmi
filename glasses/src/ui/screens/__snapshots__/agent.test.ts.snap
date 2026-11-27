@@ -2,7 +2,7 @@
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > clients 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Clients"
+hdr b2: "CLIENTS"
 time b1: "15:05"
 item1 b4: "▶ ★ Contract for Rustam\\n   Rustam asks for edits in clause 4"
 item2 b4: "   ★ Invoice for Madina\\n   Could not send"
@@ -13,7 +13,7 @@ hint b1 ★input: "Tap — open · Hold — tell the agent""
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > empty state: the phrase, no rows, back hint 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Errands"
+hdr b2: "ERRANDS"
 time b1: "15:05"
 item1 b3: "All done. Nothing new."
 item2 b3: ""
@@ -24,7 +24,7 @@ hint b1 ★input: "Double tap — back""
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > errands 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Errands"
+hdr b2: "ERRANDS"
 time b1: "15:05"
 item1 b4: "▶ ★ Meet Alina on Saturday\\n   Alina replied — needs your OK"
 item2 b3: "   ◐ Acts from Client X\\n   Wrote at 11:30, not read yet"
@@ -35,7 +35,7 @@ hint b1 ★input: "Tap — open · Hold — tell the agent""
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > pitcher 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Pitcher"
+hdr b2: "PITCHER"
 time b1: "15:05"
 item1 b3: "▶ ◐ Letters to investors\\n   Preparing a list of five funds"
 item2 b3: "   ◐ Intro to Dilnoza\\n   Wrote yesterday, no reply yet"
@@ -46,51 +46,51 @@ hint b1 ★input: "Tap — open · Hold — tell the agent""
 
 exports[`S7: the item (F6-3) > done 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Errands · Sam"
+hdr b2: "ERRANDS · SAM"
 was b2: "You asked me to send Sam the invoice."
 now b2: "■ Sent at 10:01. Sam read it."
 cname b2: "Negotiator"
 sel b4 ★input frame: "▶ Show what was sent"
-rest b1: "Back""
+rest b2: "Back""
 `;
 
 exports[`S7: the item (F6-3) > failed 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Clients · Madina"
+hdr b2: "CLIENTS · MADINA"
 was b2: "You asked me to invoice Madina for October."
 now b3: "Could not send: Telegram is not responding."
 cname b2: "Rookie"
 sel b4 ★input frame: "▶ Retry sending?"
-rest b1: "Say it differently   Back""
+rest b2: "Say it differently   Back""
 `;
 
 exports[`S7: the item (F6-3) > needs_you 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Errands · Alina"
+hdr b2: "ERRANDS · ALINA"
 chain b1: "Inbox ▷ Errands ▷ Calendar"
 was b2: "You asked me to agree on Saturday."
 now b3: "Alina suggests Saturday 14:00, but you have\\nthe gym then. You are free after 16:00."
 cname b2: "Negotiator"
 sel b4 ★input frame: "▶ Offer her 16:30 and add it to the calendar?"
-rest b1: "Say it differently   Back""
+rest b2: "Say it differently   Back""
 `;
 
 exports[`S7: the item (F6-3) > waiting 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Errands · Client X"
+hdr b2: "ERRANDS · CLIENT X"
 was b2: "You asked me to collect the November acts."
 now b3: "I wrote them at 11:30. Not read yet."
 cname b2: "Negotiator"
 sel b4 ★input frame: "▶ Remind them now?"
-rest b1: "Say it differently   Back""
+rest b2: "Say it differently   Back""
 `;
 
 exports[`S7: the item (F6-3) > working 1`] = `
 "[img char 128x128 undefined/bright]
-hdr b2: "Pitcher"
+hdr b2: "PITCHER"
 was b2: "You asked me to find funds for the round."
 now b3: "Found three funds out of five. Looking for\\ncontacts."
 cname b2: "Rookie"
 sel b4 ★input frame: "▶ Say it differently"
-rest b1: "Back""
+rest b2: "Back""
 `;

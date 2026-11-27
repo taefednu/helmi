@@ -1,6 +1,7 @@
 import { copy } from '../../copy'
 import { peopleOf, type AppState } from '../../state/machine'
 import { COMPACT_ON_SCREEN, iconOf, windowStart } from './agent'
+import { TONE } from './page'
 import type { ContainerSpec, PageSpec } from './page'
 
 /** S4 (glasses-ux-v2): Входящие по людям. Раскладка как у компактного S6: шапка, до 5 отправителей по строке, подсказка. */
@@ -22,7 +23,7 @@ export function peopleScreen(s: AppState): PageSpec {
         : people.length === 0 && k === 0
           ? copy.agent.empty
           : '',
-      brightness: 4,
+      brightness: TONE.body,
     }
   })
   return {
@@ -38,7 +39,7 @@ export function peopleScreen(s: AppState): PageSpec {
         w: 440,
         h: 36,
         content: copy.people.title,
-        brightness: 2,
+        brightness: TONE.head,
       },
       {
         ...box,
@@ -49,7 +50,7 @@ export function peopleScreen(s: AppState): PageSpec {
         w: 104,
         h: 36,
         content: copy.idle.clock(new Date(s.nowMs)),
-        brightness: 1,
+        brightness: TONE.hint,
       },
       ...rows,
       {
@@ -60,7 +61,7 @@ export function peopleScreen(s: AppState): PageSpec {
         h: 36,
         content: copy.people.hint,
         capture: true,
-        brightness: 1,
+        brightness: TONE.hint,
       },
     ],
   }
