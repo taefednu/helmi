@@ -15,7 +15,8 @@ const longDraft = {
     calls: 'Ф'.repeat(90),
   },
 }
-const { trial: _trial, ...withoutTrial } = draft
+const withoutTrial: typeof draft = { ...draft }
+delete withoutTrial.trial
 const s11 = (d: typeof draft): AppState => ({
   ...initialState('idle'),
   screen: 'newagent',
