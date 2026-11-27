@@ -1,4 +1,5 @@
 import { copy } from '../../copy'
+import { overflows } from '../fit'
 import { CARD_BIG } from '../../lib/bigtext'
 import { fitPx, textPx } from '../../lib/budget'
 import { now as clockNow } from '../../lib/clock'
@@ -27,7 +28,16 @@ import {
 } from '../reply'
 import { heroOf, nameOf } from './agent'
 import { COLS, GRID, HEAD_WITH_POS, heroPage, type Block } from './layout'
-import { TONE, COL, glyphLead, heroImage, heroLabel, menuRow, type PageSpec } from './page'
+import {
+  TONE,
+  COL,
+  glyphLead,
+  heroImage,
+  heroLabel,
+  menuRow,
+  type ContainerSpec,
+  type PageSpec,
+} from './page'
 
 function age(createdAt: string, now: Date): string {
   const t = Date.parse(createdAt)
@@ -122,6 +132,11 @@ function actScreen(s: AppState, now: Date): PageSpec {
       )
         .filter(([, content]) => content !== '')
         .map(([name, content, tone]) => ({ name, content, tone }))
+  // Широкий зазор между пунктами (как на эталоне), если все помещаются в строку; иначе обычный.
+  const row = (gap?: string): ContainerSpec[] =>
+    menuRow(labels, at, GRID.foot.y, COLS.full.x, COLS.full.x + COLS.full.w, gap)
+  const wide = row(copy.card.gapWide)
+  const menu = wide.some(overflows) ? row() : wide
   // Меню во всю ширину экрана (ux-v3 §1): в колонке 408 px четыре пункта не помещаются в одну строку.
   return heroPage(
     {
@@ -133,7 +148,7 @@ function actScreen(s: AppState, now: Date): PageSpec {
     },
     {
       blocks,
-      menu: menuRow(labels, at, GRID.foot.y, COLS.full.x, COLS.full.x + COLS.full.w),
+      menu,
       platformMenu: true,
     },
   )

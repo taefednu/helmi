@@ -233,13 +233,14 @@ export function menuRow(
   y = 244,
   x: number = COL.x,
   right: number = COL.x + COL.w,
+  gap: string = copy.card.gap,
 ): ContainerSpec[] {
   const first = Math.min(at, items.length - 1)
   const rotated = (k: number): string[] => items.slice(k + 1).concat(items.slice(0, k))
   const selW = (k: number): number =>
     Math.min(right - x, Math.ceil(textPx(copy.card.pick(items[k] ?? ''))) + 2 * MENU_PAD + 8)
   const restFits = (k: number, w: number): boolean =>
-    textPx(rotated(k).join(copy.card.gap)) + 2 * MENU_PAD <= right - x - w - 4
+    textPx(rotated(k).join(gap)) + 2 * MENU_PAD <= right - x - w - 4
   const widest = Math.max(...items.map((_, k) => selW(k)))
   const w = items.every((_, k) => restFits(k, widest)) ? widest : selW(first)
   const box = { y, h: 40, padding: MENU_PAD } as const
@@ -262,7 +263,7 @@ export function menuRow(
       name: 'rest',
       x: x + w + 4,
       w: right - x - w - 4,
-      content: rotated(first).join(copy.card.gap),
+      content: rotated(first).join(gap),
       capture: false,
       brightness: TONE.rest,
       padding: MENU_PAD + 1, // у выбранного рамка 1 + поле 3: текст на тех же 4 px

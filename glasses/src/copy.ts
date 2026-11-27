@@ -156,6 +156,8 @@ const en = {
     pick: (label: string): string => `▶ ${label}`,
     /** Зазор между тусклыми пунктами меню. */
     gap: '   ',
+    /** Зазор между пунктами меню S2', если все они помещаются в строку (эталон card.png). */
+    gapWide: '      ',
     /** Показать целиком: листание полного текста, тап на последней странице отправляет. */
     hintFull: 'Tap — send · Double tap — back',
     hintDoLast: 'Tap — do',
@@ -502,6 +504,7 @@ const ru: Copy = {
     },
     pick: en.card.pick,
     gap: en.card.gap,
+    gapWide: en.card.gapWide,
     hintFull: 'Тап — отправить · Двойной тап — назад',
     hintDoLast: 'Тап — сделать',
     hintMore: (page, total) => `Свайп — дочитать · ${page}/${total}`,
