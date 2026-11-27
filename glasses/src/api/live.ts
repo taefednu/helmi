@@ -315,6 +315,29 @@ export function createLiveApi(o: LiveOptions): NodApi {
       return Receipt.parse(await res.json())
     },
 
+    async builtAvatar(parts, size, tone) {
+      if (live && !token) return null
+      // Токен — заголовком, как у остальных REST; в логи ничего: урл содержит только детали аватара.
+      const q = new URLSearchParams({
+        parts: JSON.stringify(parts),
+        size: String(size),
+        brightness: tone,
+      })
+      try {
+        const res = await doFetch(`${o.apiUrl}/api/characters/built.png?${q.toString()}`, {
+          headers: auth(),
+        })
+        if (!res.ok) return null
+        const bytes = new Uint8Array(await res.arrayBuffer())
+        let bin = ''
+        for (let i = 0; i < bytes.length; i += 0x8000)
+          bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+        return btoa(bin)
+      } catch {
+        return null
+      }
+    },
+
     decide(cardId, decision, version) {
       const d: Decide = { type: 'card.decide', payload: { card_id: cardId, decision, version } }
       if (!send(d)) outbox.push(d)

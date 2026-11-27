@@ -54,16 +54,20 @@ const api: NodApi = preview
       })
 
 let created = false
-const renderer = createRenderer({
-  createStartUpPageContainer: async (c) => {
-    const r = await bridge.createStartUpPageContainer(c)
-    created = r === StartUpPageCreateResult.success
-    return r
+const renderer = createRenderer(
+  {
+    createStartUpPageContainer: async (c) => {
+      const r = await bridge.createStartUpPageContainer(c)
+      created = r === StartUpPageCreateResult.success
+      return r
+    },
+    rebuildPageContainer: (c) => bridge.rebuildPageContainer(c),
+    textContainerUpgrade: (c) => bridge.textContainerUpgrade(c),
+    updateImageRawData: (d) => bridge.updateImageRawData(d),
   },
-  rebuildPageContainer: (c) => bridge.rebuildPageContainer(c),
-  textContainerUpgrade: (c) => bridge.textContainerUpgrade(c),
-  updateImageRawData: (d) => bridge.updateImageRawData(d),
-})
+  undefined,
+  (parts, size, tone) => api.builtAvatar?.(parts, size, tone) ?? Promise.resolve(null),
+)
 
 const realMic = createMic(
   bridge,

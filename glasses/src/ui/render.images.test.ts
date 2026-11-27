@@ -98,4 +98,51 @@ describe('renderer: images', () => {
     for (let i = 0; i < 5; i++) await r.render(s)
     expect(f.calls).toEqual(['create', 'image'])
   })
+
+  const builtPage = (): PageSpec => ({
+    ...page('a'),
+    images: [
+      {
+        id: 7,
+        name: 'char',
+        x: 12,
+        y: 12,
+        w: 128,
+        h: 128,
+        character: { name: 'rookie', frame: 'idle', size: 128 },
+        built: { head: 'round' },
+        tone: 'bright',
+      },
+    ],
+  })
+
+  it('a built avatar: the backend PNG goes to the glasses; without it the fallback hero', async () => {
+    const f = fake(true)
+    const asked: unknown[] = []
+    const ok = createRenderer(f.bridge, builtPage, (parts, size, tone) => {
+      asked.push([parts, size, tone])
+      return Promise.resolve('BASE64PNG')
+    })
+    await ok.render(s)
+    expect(asked).toEqual([[{ head: 'round' }, 128, 'bright']])
+    expect(f.sent[0]?.imageData).toBe('BASE64PNG')
+    for (const fail of [() => Promise.resolve(null), () => Promise.reject(new Error('net'))]) {
+      const g = fake(true)
+      await createRenderer(g.bridge, builtPage, fail).render(s)
+      expect(g.sent[0]?.imageData).toEqual(expect.any(String))
+      expect(g.sent[0]?.imageData).not.toBe('BASE64PNG')
+    }
+  })
+
+  it('a built avatar is fetched once per page build, not on every text upgrade', async () => {
+    const f = fake(true)
+    let n = 0
+    const r = createRenderer(
+      f.bridge,
+      () => builtPage(),
+      () => (n++, Promise.resolve('X')),
+    )
+    for (let i = 0; i < 4; i++) await r.render(s)
+    expect(n).toBe(1)
+  })
 })

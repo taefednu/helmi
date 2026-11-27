@@ -61,7 +61,18 @@ const layoutKey = (p: PageSpec, menu: string): string =>
 /** Логируем код/операцию, но не тексты карточек (приватность). */
 const logFail = (op: string, code: unknown) => console.error('[nod] render failed', op, code)
 
-export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => PageSpec = pageFor) {
+/** PNG сборного аватара (base64) от бэкенда; null — нет сети/аватара, тогда рисуем запасного героя. */
+export type BuiltAvatar = (
+  parts: Record<string, string | number>,
+  size: number,
+  tone: 'bright' | 'dim',
+) => Promise<string | null>
+
+export function createRenderer(
+  bridge: RenderBridge,
+  screen: (s: AppState) => PageSpec = pageFor,
+  built?: BuiltAvatar,
+) {
   let created = false
   /** Что сейчас на очках; null = неизвестно (после сбоя), следующий render пересоберёт страницу. */
   let shown: { page: PageSpec; key: string } | null = null
@@ -72,13 +83,16 @@ export function createRenderer(bridge: RenderBridge, screen: (s: AppState) => Pa
   async function sendImages(page: PageSpec): Promise<void> {
     for (const i of page.images ?? []) {
       if (!bridge.updateImageRawData) return
+      const remote = i.built && built ? await built(i.built, i.w, i.tone).catch(() => null) : null
       const r = await bridge.updateImageRawData(
         new ImageRawDataUpdate({
           containerID: i.id,
           containerName: i.name,
-          imageData: i.character
-            ? characterData(i.character, i.tone)
-            : iconData(i.icon ?? 'generic', i.tone, i.w === 64 ? 64 : 20),
+          imageData:
+            remote ??
+            (i.character
+              ? characterData(i.character, i.tone)
+              : iconData(i.icon ?? 'generic', i.tone, i.w === 64 ? 64 : 20)),
         }),
       )
       // Иконка — украшение: сбой логируем один раз и страницу не пересобираем (иначе мигание на каждом тике).

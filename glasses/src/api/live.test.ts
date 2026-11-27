@@ -477,4 +477,30 @@ describe('pairing', () => {
     expect(t.pairs.at(-1)?.code).toBe('000002')
     t.stop()
   })
+
+  it('builtAvatar: GET built.png with the pairing token, returns base64; failure or 404 → null', async () => {
+    const png = new Uint8Array([137, 80, 78, 71, 1, 2, 3])
+    const t = setup({
+      fetch: (u) =>
+        Promise.resolve(
+          String(u).includes('size=128')
+            ? new Response(png, { status: 200 })
+            : new Response('', { status: 404 }),
+        ),
+    })
+    await flush()
+    const parts = { head: 'round', top: 'cap' }
+    expect(await t.api.builtAvatar?.(parts, 128, 'bright')).toBe(btoa(String.fromCharCode(...png)))
+    const [url, init] = t.fetchFn.mock.calls.at(-1) ?? []
+    const u = new URL(String(url))
+    expect(u.pathname).toBe('/api/characters/built.png')
+    expect(JSON.parse(u.searchParams.get('parts') ?? '')).toEqual(parts)
+    expect([u.searchParams.get('size'), u.searchParams.get('brightness')]).toEqual([
+      '128',
+      'bright',
+    ])
+    expect(init).toEqual({ headers: { Authorization: 'Bearer tok' } })
+    expect(await t.api.builtAvatar?.(parts, 64, 'dim')).toBeNull()
+    t.stop()
+  })
 })

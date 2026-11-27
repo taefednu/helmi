@@ -40,6 +40,12 @@ export interface NodApi {
   itemDismiss(itemId: string): Promise<void>
   /** Чек «что ушло» (S8): GET /api/receipts/{id}; нет такого (404) → отказ. */
   receipt(id: string): Promise<Receipt>
+  /** PNG собранного аватара (F31b) для картинки-контейнера: base64; нет сети/аватара → null (очки покажут героя). */
+  builtAvatar?(
+    parts: Record<string, string | number>,
+    size: number,
+    tone: 'bright' | 'dim',
+  ): Promise<string | null>
   /** Helmi на переднем плане / нет: пока true, бот не шлёт уведомления. Уходит и после каждого hello. */
   clientState(foreground: boolean): void
   /** Голос: start → кадры PCM s16le 16 кГц → end. */
