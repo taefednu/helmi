@@ -65,19 +65,21 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
         hub = hub_of(request)
         return finish(hub.settings.ui_lang, body.draft, body.answers)
 
-    @r.post("/trial")
-    async def try_out(body: TrialBody, request: Request) -> TrialResult:
-        hub = hub_of(request)
+    async def run_trial(hub: "Hub", spec: AgentSpec) -> TrialResult:
         try:
-            res = await trial_for(hub, body.spec)
+            res = await trial_for(hub, spec)
         except AgentError as e:
             if e.code in ("ai_off", "telegram_off"):
                 raise HTTPException(503, e.code) from None
             if e.code == "empty":
                 raise HTTPException(409, "empty") from None
             raise HTTPException(502, "ai_error") from None
-        hub.ctl.trialed.add(body.spec.model_dump_json())
+        hub.ctl.trialed.add(spec.model_dump_json())
         return res
+
+    @r.post("/trial")
+    async def try_out(body: TrialBody, request: Request) -> TrialResult:
+        return await run_trial(hub_of(request), body.spec)
 
     @r.post("/persona")
     async def another(body: PersonaBody, request: Request) -> Persona:
@@ -90,8 +92,8 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
         hub = hub_of(request)
         if body.spec.icon_key not in CUSTOM_ICONS:
             raise HTTPException(422, "bad_icon")
-        if not hub.ctl.was_tried(body.spec):
-            raise HTTPException(409, "trial_required")
+        if not hub.ctl.was_tried(body.spec):  # a field was edited after the run: run it again
+            await run_trial(hub, body.spec)
         try:
             made = await hub.ctl.create(body.spec, "phone")
         except ValueError as e:

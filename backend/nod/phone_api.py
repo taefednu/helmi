@@ -399,8 +399,20 @@ def build_phone_api_router() -> APIRouter:
             raise HTTPException(409, "pause_unsupported")
         if agent_id == "inbox" and "paused" in upd:  # the inbox switch is the global pause (26.11)
             await hub.set_agent("paused" if upd.pop("paused") else "live")
+        before = await hub.book.get(agent_id)
         if await hub.book.patch(agent_id, upd, hub.now()) is None:
             raise HTTPException(404, "no_such_agent")
+        after = await hub.book.get(agent_id)
+        if (
+            before
+            and after
+            and (before.spec.instruction, before.spec.rules)
+            != (
+                after.spec.instruction,
+                after.spec.rules,
+            )
+        ):  # the pending card follows the new text, as after a voice edit
+            await hub.ctl.changed(agent_id, None, None)
         if upd.keys() & {"display_mode", "paused", "scope", "triggers", "persona"}:
             await hub.push_agents()
         return await detail(hub, agent_id)

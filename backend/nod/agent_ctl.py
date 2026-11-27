@@ -216,7 +216,12 @@ class AgentCtl:
         for a in answers:
             if 0 <= a.question < len(picked):
                 picked[a.question] = a.option
-        spec, _ = await self.resolve(finish(self.hub.settings.ui_lang, draft, picked).spec)
+        final = finish(self.hub.settings.ui_lang, draft, picked).spec
+        spec, _ = await self.resolve(final)
+        if final != draft.spec:  # the answers changed the spec: the trial of the draft is stale
+            res, _ = await self.try_out(spec)
+            if res is None:
+                raise AgentError("trial_required")
         # ValueError (name taken): the draft stays for a retry
         agent = await self.hub.book.create(spec, "voice", self.hub.now(), draft.persona)
         del self._drafts[draft_id]

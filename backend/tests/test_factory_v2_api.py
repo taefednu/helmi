@@ -143,17 +143,15 @@ def test_the_new_agent_page_has_the_factory_steps_in_both_languages() -> None:
 
 
 # tz: F30-4 (gatekeeper: the trial was enforced by the page only)
-async def test_create_is_refused_until_the_spec_was_tried() -> None:
+async def test_create_runs_the_trial_itself_and_is_refused_when_it_cannot() -> None:
     c, hub = await world()
     hub.ctl.builder = builder(*[json.dumps({"hits": [0]})] * 2)
     spec = json.loads(raw_json())["spec"]
     persona = {"avatar": {"kind": "hero", "key": "owl"}, "temper": "business"}
+    hub.ctl.builder = None  # no model: the run cannot happen, so nothing is created (T05)
     refused = await c.post(U + "create", json={"spec": spec, "persona": persona})
-    assert refused.status_code == 409 and refused.json()["detail"] == "trial_required"
-    assert (await c.post(U + "trial", json={"spec": spec | {"name": "Other"}})).status_code == 200
-    again = await c.post(U + "create", json={"spec": spec, "persona": persona})
-    assert again.status_code == 409 and again.json()["detail"] == "trial_required"  # another spec
-    assert (await c.post(U + "trial", json={"spec": spec})).status_code == 200
+    assert refused.status_code == 503 and refused.json()["detail"] == "ai_off"
+    hub.ctl.builder = builder(*[json.dumps({"hits": [0]})] * 2)
     assert (await c.post(U + "create", json={"spec": spec, "persona": persona})).status_code == 201
 
 
@@ -188,4 +186,4 @@ async def test_the_trial_counts_only_the_last_48_hours_and_no_message_is_no_run(
     assert (r.status_code, r.json()["detail"]) == (409, "empty")
     persona = {"avatar": {"kind": "hero", "key": "owl"}, "temper": "business"}
     made = await c.post(U + "create", json={"spec": other, "persona": persona})
-    assert made.json()["detail"] == "trial_required"  # empty is not a run
+    assert (made.status_code, made.json()["detail"]) == (409, "empty")  # empty is not a run

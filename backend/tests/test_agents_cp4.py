@@ -807,6 +807,11 @@ def test_voice_at_home_gives_a_draft_and_a_tap_creates_the_agent(
         assert d["trial"] == {"count": 2, "scanned": 2}  # F30-4: numbers only, no texts (INV-5)
         before = len(s.client.get("/m/api/agents").json())  # nothing is created by a draft
         assert before == 2
+
+        async def ran(_spec: AgentSpec) -> tuple[dict[str, Any], None]:  # no Telegram on this stand
+            return {"count": 1, "scanned": 1, "examples": []}, None
+
+        _hub(s).ctl.try_out = ran  # type: ignore[method-assign]  # the answers changed the spec
         ws.send_json(
             {"type": "agent.create",
              "payload": {"draft_id": d["draft_id"], "answers": [{"question": 1, "option": 0}]}}

@@ -427,7 +427,8 @@ def test_import_without_a_trial_run_cannot_be_created(rworld: RWorld, reason: st
     made = post(
         w, "u2", "/m/api/agents/factory/create", {"spec": imp["spec"], "persona": imp["persona"]}
     )
-    assert made.status_code == 409 and made.json()["detail"] == "trial_required"
+    want = (503, "telegram_off") if reason == "telegram_off" else (409, "empty")  # it reruns (T05)
+    assert (made.status_code, made.json()["detail"]) == want
     assert "Клиенты" not in names_of(w, "u2")
 
 
