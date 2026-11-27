@@ -428,3 +428,11 @@ interface AgentDetail {                                  // P3
 - S20 сопряжение: до сопряжения экран «Введи код на телефоне» + 6 цифр (код как сейчас `pairs.code`).
 - S21 лимит: `status.agent = 'resting'` → «Helmi отдыхает до завтра» (персонаж Почтальон `sleep` — после pixel-artist; до него текст).
 - Меню карточки: пункт «Больше не читать этот чат» → WS `chat.stop_reading {card_id}`.
+
+### v3 B — добавлено при реализации (27.11, ночь)
+- F33: `users.reader_langs` (NULL = автоматически: ui_lang + языки своих исходящих за 7 дней; выбор на телефоне — явный, обучение его не меняет); таблица `own_langs(user_id, lang, day)` — только код языка и день; `chats(user_id, chat_id, thread_lang)`. REST: `GET /m/api/reader_langs` → `{langs, auto}`, `PUT|POST /m/api/reader_langs {langs}`. `Card` + `translation?`, `reply_translation?`, `thread_lang?` (из памяти, не из БД).
+- F27: `privacy_rules(id, user_id, kind, ref, tg_id, effect, title)` — `ref` = id папки или ключ чата (сохраняет `@username`); `read_counters` + `title` (имя чата для страницы, не текст). `Hub.stop_reading(chat_id, title, usernames)` — одна точка для очков, телефона и бота.
+- F28: `group_digests` (summary 48 ч), дело `gd-<chat_id>` во Входящих; настройки `NOD_GROUP_DIGEST_HOURS`, `NOD_GROUP_MAX_MEMBERS`; действие ответа — `tg.send_message` с `reply_to` (= `reply_to_msg_id` контракта).
+- F26а: `stop:{card}:{sig}` вместо `stop:{chat}:{sig}`; ключ подписи `NOD_BOT_CALLBACK_SECRET` или файл `backend/data/bot_callback.key`; таблицы `bot_cards` нет (ожидание «Изменить» в памяти).
+- F25: таблица `spend(user_id, day, tokens)`, `NOD_SPEND_LIMIT_TOKENS_DAY`; `pairs.user_id` может быть NULL до подтверждения кода; новый пользователь — `privacy_mode='only_selected'`.
+- `AgentTile.character?: string` — ключ героя из `persona.avatar.key` (`avatar.kind='hero'`); нет поля — персонаж по типу агента (id/icon_key). `GET /m/characters/{key}.png?size=64|96|128` (по умолчанию 96; ключ — из белого списка, иначе 404).

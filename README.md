@@ -148,11 +148,15 @@ This table is updated after each live run. In the video every scene is labelled 
 
 ## Privacy
 
-- A new incoming message starts the work. To understand it, the agent reads up to 30 earlier messages of that same chat, from both sides. Personal chats are read except the ones you exclude. Groups are read only if you listed them. Bots, channels, service chats and archived chats are never read. A paused agent sees nothing.
+- You choose what Helmi may read, and you can change it at any time: everything, everything except some chats or Telegram folders, only what you pick, or only a separate Telegram folder called "Helmi". A new user starts with "only what you pick", so nothing is read before you say what. Groups are read only if you allowed them. Bots, channels, service chats and archived chats are never read. A paused Helmi sees nothing.
+- The check runs on the first line of the message handler, before any AI call, database row or log line: [`backend/nod/live.py:312`](backend/nod/live.py). A chat that is not allowed leaves nothing behind, and a test sends a marker string from such a chat and looks for it in model calls, the database and the logs.
+- "What Helmi read today" on the phone page shows a number per chat, never text. "Stop reading this chat" (on the glasses menu, in the bot and on the phone) works at once: the chat is blocked, its open cards close, and facts Helmi learned from it are deleted from Helmi and from your Drive document.
+- A new incoming message starts the work. To understand it, the agent reads up to 30 earlier messages of that same chat, from both sides.
+- Messages from allowed chats go to a cloud model (Anthropic). We do not promise full privacy; we promise that you decide which chats, and that nothing goes out without your tap.
 - To write in your style, the drafting model gets up to 50 of your own recent messages in that one chat. Nothing is kept.
 - Sent to Anthropic: the new message, up to 30 earlier messages of that chat, up to 50 of your own messages there (for your style), your instruction for the agent, the Helmi Memory sections that agent is allowed to read, and your calendar's busy and free times when an errand needs them. Two smaller calls go to `claude-haiku-5-5`: each text you send in a private chat, to spot a promise like "I'll send it tomorrow", and your voice commands after transcription, to sort them. Voice messages go to the speech-to-text provider you chose (Groq or OpenAI), are transcribed, and the audio is dropped. A photo goes to the model only when you ask for it on the card.
 - Incoming messages and audio are never written to logs or to the database; a test plants marker strings in text, voice and photo and checks logs and DB for them.
-- What the database does keep: the gist of each card, the reply you approved and the receipt. Without them a crash would lose your queue and you could not check what was sent. They are deleted 48 hours after the card or task is closed (`NOD_TEXT_RETENTION_HOURS`); a test checks the database at 47 and 49 hours. An errand or promise that is still open keeps its text until it closes.
+- What the database does keep: the gist of each card, the reply you approved and the receipt. Without them a crash would lose your queue and you could not check what was sent. They are deleted 48 hours after the card or task is closed (`NOD_TEXT_RETENTION_HOURS`); a test checks the database at 47 and 49 hours. An errand or promise that is still open keeps its text until it closes, at most 14 days; then it is closed and erased. The phone page shows how many open tasks hold text and has an "Erase" button.
 - Nothing is sent without your tap. After the tap you have 5 seconds to cancel. An approved card runs once, even if the tap arrives twice.
 - A reply written in your name is never cut on the glasses. If it does not fit, you page through it, and the action unlocks only when the whole text has been shown.
 - Every finished action has a receipt that links to the real message or event.
@@ -167,7 +171,7 @@ Hypotheses. We have not tested them with paying users, and we have no pricing ye
 - **Why they would pay:** the pain is "I read it on my glasses, cannot answer, reach for the phone". Helmi turns many notifications into a few cards where your tap is needed. Approve-before-send is what makes it safe enough to hand an agent your Telegram.
 - **Why glasses:** one glance, hands free, a tap that others do not notice. An agent that acts needs a place to ask "do this?" that is next to your eyes.
 - **Where it can go:** more connectors through MCP (Gmail, Notion and others), more agent templates, and later an interface for Telegram's own agent if it opens an API. Telegram's agent (Dictator) is unannounced and has no public API, so today Helmi is the agent itself.
-- **Not built:** hosting for many users and multi-account Telegram. Today it is one user per backend instance.
+- **Multi-user:** one backend serves several people, each with their own Telegram session, Google token, cards and daily AI budget; their data never mix (a test plants a marker for each user and checks every output). For the hackathon the backend runs on the author's laptop behind a tunnel; real hosting is the next step. Not yet run live with a second person.
 
 ## Models
 
