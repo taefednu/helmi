@@ -1,4 +1,4 @@
-import { copy, getLang } from '../../copy'
+import { copy } from '../../copy'
 import { textPx } from '../../lib/budget'
 import { fitContainer } from '../fit'
 import type { CharacterKey, CharacterRef } from '../characters'
@@ -78,7 +78,6 @@ export const TONE = {
   sel: 4,
 } as const
 /** Шапка экрана ЗАГЛАВНЫМИ: регистр меняем при выводе, строки copy.ts остаются как есть. */
-export const caps = (s: string): string => s.toLocaleUpperCase(getLang())
 
 /** Пробел (литерал с пробелом в экранах запрещён линтером копирайта). */
 export const SPACE = String.fromCharCode(32)
@@ -268,6 +267,7 @@ export function menuRow(
       content: rotated(first).join(copy.card.gap),
       capture: false,
       brightness: TONE.rest,
+      padding: MENU_PAD + 1, // у выбранного рамка 1 + поле 3: текст на тех же 4 px
     },
   ]
 }

@@ -1,12 +1,13 @@
 import { copy } from '../../copy'
 import { fitPx, textPx } from '../../lib/budget'
+import { wrapLines } from '../reply'
 import {
+  HERO,
   SPACE,
   TONE,
-  caps,
+  bigText,
   glyphLead,
   glyphSlot,
-  heroLabel,
   type ContainerSpec,
   type ImageSpec,
   type PageSpec,
@@ -16,33 +17,50 @@ import type { GlyphName } from '../glyphs'
 import type { IconBrightness } from '../icons'
 
 /**
- * Единая UI-система очков (docs/screens/design-system.md). Экран выбирает шаблон и отдаёт ему смысл
- * (метка шапки, заголовок, строки, подсказка); координаты, яркости и регистр шапки ставит только он.
+ * Единая UI-система очков (docs/screens/design-system.md) на жёсткой сетке. Экран выбирает шаблон и отдаёт ему смысл
+ * (метка шапки, блоки текста, подсказка); координаты, яркости и отступы ставит только он.
  *   heroPage (A) персонаж слева + колонка · tilesPage (B) плитки · listPage (C) список · messagePage (D) сообщение.
+ *
+ * Сетка: у всех текстовых контейнеров padding 4 (рамка меню: border 1 + padding 3), поэтому текст всегда начинается на
+ * x контейнера + 4. Две линии текста: x = 12 без персонажа и x = 156 рядом с ним (до 564). Строки тела на шаге 27 px:
+ * блок из n строк — y = 44 + 27·k, высота 27·n + 8 (соседние блоки перекрываются только полями). Шапка y=4 h=35,
+ * низ (меню или подсказка) y=244 h=40 от x=12 на всю ширину.
  */
+export const GRID = {
+  pad: 4,
+  step: 27,
+  bodyY: 44,
+  /** Строк тела: 7·27 + 8 = 197 → блок кончается на y = 241 < 244 (низ). */
+  maxRows: 7,
+  head: { y: 4, h: 35 },
+  foot: { y: 244, h: 40 },
+  /** Сдвиг текста за глифом 20×20 в строке. */
+  glyphShift: 24,
+} as const
 
-/** Метка шапки у экранов без своего «что это»: имя продукта. */
-export const brand = (): string => copy.idle.header(false)
-
-/** Три зоны 576×288: шапка, тело, низ (меню или подсказка, не оба). */
+/** Три зоны 576×288 (шапка, тело, низ): границы для тестов раскладки. Тело заканчивается у верха низа. */
 export const ZONE = {
-  head: { y: 0, h: 36 },
-  body: { y: 40, h: 196 },
+  head: { y: 0, h: 40 },
+  body: { y: 40, h: 204 },
   foot: { y: 244, h: 40 },
 } as const
 
-/** Колонки по x: на всю ширину или правее персонажа 128 (x 12–140). */
+/** Две линии текста: на всю ширину или правее персонажа 128 (x 12–140). */
 export const COLS = {
   full: { x: 12, w: 552 },
   side: { x: 156, w: 408 },
 } as const
 
-/** Отступ между блоками тела, px. */
-const GAP = 9
-const TITLE_H = 36
+/** y контейнера блока, начинающегося с k-й строки тела, и его высота на n строк. */
+export const rowY = (k: number): number => GRID.bodyY + GRID.step * k
+export const boxH = (n: number): number => GRID.step * n + 2 * GRID.pad
+
+/** Метка шапки у экранов без своего «что это»: имя продукта. */
+export const brand = (): string => copy.idle.header(false)
+
 /** Правый край шапки: часы, перед ними сигнал (глиф 20 + число). */
 const CLOCK = { x: 476, w: 88 }
-const SIGNAL = { glyphX: 388, glyphY: 8, countX: 412 }
+const SIGNAL = { glyphX: 388, countX: 412 }
 
 type Col = (typeof COLS)[keyof typeof COLS]
 
@@ -52,47 +70,69 @@ export interface HeroSpec {
   label: string
 }
 
-interface Frame {
-  /** Метка шапки («что это»); выводится ЗАГЛАВНЫМИ. */
+export interface Frame {
+  /** Метка шапки («что это»), обычным регистром, уровень 2. */
   head: string
   nowMs: number
   /** Сколько ждут тебя: > 0 — глиф «ждёт» и число справа в шапке, 0 — ничего. */
   signal?: number
-  /** Мелкая иконка слева от метки (20×20). */
-  icon?: ImageSpec
   hero?: HeroSpec
+  /** Без часов (карточка Входящих: справа возраст и номер). */
+  noClock?: boolean
 }
 
-const header = (f: Frame, col: Col): { containers: ContainerSpec[]; images: ImageSpec[] } => {
-  const shift = f.icon ? 28 : 0
+/** Строка по центру колонки; курсор встаёт левее текста, текст остаётся на месте. */
+export function centered(text: string, inner: number, marker = ''): string {
+  const t = fitPx(text, inner - (marker ? textPx(marker) : 0))
+  const space = textPx(SPACE)
+  const left = Math.max(0, (inner - textPx(t)) / 2)
+  const n = Math.max(0, Math.round((left - (marker ? textPx(marker) : 0)) / space))
+  return SPACE.repeat(n) + marker + t
+}
+
+const text = (
+  id: number,
+  name: string,
+  x: number,
+  y: number,
+  w: number,
+  n: number,
+  content: string,
+  tone: number,
+  capture = false,
+): ContainerSpec => ({
+  id,
+  name,
+  x,
+  y,
+  w,
+  h: boxH(n),
+  content,
+  capture,
+  brightness: tone,
+  padding: GRID.pad,
+})
+
+function header(f: Frame, col: Col): { containers: ContainerSpec[]; images: ImageSpec[] } {
   const need = f.signal ?? 0
-  const sig = need > 0 ? glyphSlot(60, 'waiting', { x: SIGNAL.glyphX, y: SIGNAL.glyphY }) : null
+  const sig = need > 0 ? glyphSlot(60, 'waiting', { x: SIGNAL.glyphX, y: GRID.head.y + 8 }) : null
   const countX = sig && 'image' in sig ? SIGNAL.countX : SIGNAL.glyphX
-  const labelEnd = sig ? SIGNAL.glyphX : CLOCK.x - 8
-  const text = (id: number, name: string, x: number, w: number, content: string, tone: number) =>
+  const labelEnd = sig ? SIGNAL.glyphX : f.noClock ? COLS.full.x + COLS.full.w : CLOCK.x - 8
+  const head = (id: number, name: string, x: number, w: number, content: string, tone: number) =>
     ({
-      id,
-      name,
-      x,
-      y: ZONE.head.y,
-      w,
-      h: ZONE.head.h,
-      content,
-      capture: false,
-      brightness: tone,
-      padding: 4,
+      ...text(id, name, x, GRID.head.y, w, 1, content, tone),
+      h: GRID.head.h,
     }) satisfies ContainerSpec
   return {
-    images: [
-      ...(f.icon ? [{ ...f.icon, x: col.x, y: 8 }] : []),
-      ...(sig && 'image' in sig ? [sig.image] : []),
-    ],
+    images: sig && 'image' in sig ? [sig.image] : [],
     containers: [
-      text(90, 'hdr', col.x + shift, labelEnd - col.x - shift, caps(f.head), TONE.head),
-      text(91, 'time', CLOCK.x, CLOCK.w, copy.idle.clock(new Date(f.nowMs)), TONE.hint),
+      head(90, 'hdr', col.x, labelEnd - col.x, f.head, TONE.head),
+      ...(f.noClock
+        ? []
+        : [head(91, 'time', CLOCK.x, CLOCK.w, copy.idle.clock(new Date(f.nowMs)), TONE.hint)]),
       ...(sig
         ? [
-            text(
+            head(
               92,
               'cnt',
               countX,
@@ -106,8 +146,9 @@ const header = (f: Frame, col: Col): { containers: ContainerSpec[]; images: Imag
   }
 }
 
-const foot = (
-  text: string,
+/** Низ: подсказка (1) от x=12 на всю ширину; меню рисует menuRow в тех же границах. */
+export const foot = (
+  content: string,
   capture: boolean,
   tone: number = TONE.hint,
   name = 'hint',
@@ -115,80 +156,117 @@ const foot = (
   id: 95,
   name,
   ...COLS.full,
-  y: ZONE.foot.y,
-  h: ZONE.foot.h,
-  content: text,
+  y: GRID.foot.y,
+  h: GRID.foot.h,
+  content,
   capture,
   brightness: tone,
-  padding: 4,
+  padding: GRID.pad,
 })
 
-interface Body {
-  /** Заголовок экрана (4), первой строкой тела. */
-  title?: string
-  /** Глиф слева от заголовка; без PNG — текстовый знак перед заголовком. */
+/** Блок текста тела: имя контейнера, текст, яркость; строки считаются по ширине колонки. */
+export interface Block {
+  name: string
+  content: string
+  tone: number
+  /** Глиф 20×20 в начале блока, по центру его первой строки; текст сдвигается на 24. */
   glyph?: GlyphName
-  /** Строки (3). */
-  lines?: string
+  /** Сколько строк занять: число, `fill` — до конца тела; по умолчанию — по тексту. */
+  rows?: number | 'fill'
+}
+
+export interface Body {
+  blocks: Block[]
+  /** Крупный текст картинкой 288×96 после блоков (S6' пустые Входящие); без canvas — обычный блок. */
+  big?: { name: string; content: string; px: number }
   /** Подсказка внизу (1; `hintTone` — если она главное на экране). */
   hint?: string
   hintTone?: number
-  /** Контекстное меню платформы (SDK), не путать с подсказкой. */
-  menu?: boolean
+  /** Своё меню в зоне низа (menuRow): оно же ловит ввод. */
+  menu?: ContainerSpec[]
+  /** Контекстное меню платформы (SDK), не путать с меню действий. */
+  platformMenu?: boolean
 }
 
-/** Шапка + заголовок + строки + подсказка: общее ядро шаблонов A, C и D. */
+const linesOf = (content: string, w: number): number =>
+  Math.max(
+    1,
+    content.split('\n').reduce((n, l) => n + wrapLines(l, w - 2 * GRID.pad).length, 0),
+  )
+
+/** Шапка + блоки тела + низ: общее ядро шаблонов A, C и D. */
 function column(f: Frame, b: Body, col: Col): PageSpec {
   const head = header(f, col)
-  const lead =
-    b.title !== undefined && b.glyph
-      ? glyphLead(40, b.glyph, { x: col.x, y: ZONE.body.y + 8 })
-      : null
-  const linesY = ZONE.body.y + (b.title === undefined ? 0 : TITLE_H + GAP)
-  const capture = b.hint === undefined ? (b.lines === undefined ? 'title' : 'lines') : 'hint'
-  // Шапка в конце списка: экран читается с тела (`containers[0]` — заголовок), порядок на раскладку не влияет.
-  const containers: ContainerSpec[] = [
-    ...(b.title === undefined
-      ? []
-      : [
-          {
-            id: 93,
-            name: 'title',
-            x: col.x + (lead?.shift ?? 0),
-            y: ZONE.body.y,
-            w: col.w - (lead?.shift ?? 0),
-            h: TITLE_H,
-            content: (lead?.lead ?? '') + b.title,
-            capture: capture === 'title',
-            brightness: TONE.body,
-            padding: 4,
-          },
-        ]),
-    ...(b.lines === undefined
-      ? []
-      : [
-          {
-            id: 94,
-            name: 'lines',
-            x: col.x,
-            y: linesY,
-            w: col.w,
-            h: ZONE.body.y + ZONE.body.h - linesY,
-            content: b.lines,
-            capture: capture === 'lines',
-            brightness: TONE.draft,
-            padding: 4,
-          },
-        ]),
-    ...(f.hero ? [heroLabel(f.hero.label)] : []),
-    ...(b.hint === undefined ? [] : [foot(b.hint, true, b.hintTone)]),
-    ...head.containers,
-  ]
-  return {
-    menu: b.menu ?? false,
-    images: [...(f.hero ? [f.hero.image] : []), ...head.images, ...(lead?.images ?? [])],
-    containers,
+  const images: ImageSpec[] = []
+  const containers: ContainerSpec[] = []
+  let k = 0
+  let ids = 93
+  const capture =
+    b.hint !== undefined || b.menu !== undefined
+      ? ''
+      : (b.blocks.find((x) => x.name === 'lines') ?? b.blocks[0])?.name
+  for (const blk of b.blocks) {
+    const g = blk.glyph ? glyphLead(40, blk.glyph, { x: col.x + GRID.pad, y: rowY(k) + 7 }) : null
+    const shift = g?.shift ?? 0
+    const left = GRID.maxRows - k
+    const n = Math.max(
+      1,
+      Math.min(
+        left,
+        blk.rows === 'fill'
+          ? left
+          : (blk.rows ?? linesOf((g?.lead ?? '') + blk.content, col.w - shift)),
+      ),
+    )
+    containers.push(
+      text(
+        ids++,
+        blk.name,
+        col.x + shift,
+        rowY(k),
+        col.w - shift,
+        n,
+        (g?.lead ?? '') + blk.content,
+        blk.tone,
+        blk.name === capture,
+      ),
+    )
+    images.push(...(g?.images ?? []))
+    k += n
   }
+  if (b.big) {
+    const rows = 4
+    const big = bigText(
+      {
+        id: 31,
+        name: b.big.name,
+        x: col.x + GRID.pad,
+        y: rowY(k) + 2 * GRID.pad, // сразу под полями предыдущего блока
+        w: 288,
+        h: 96,
+        content: b.big.content,
+        px: b.big.px,
+      },
+      'bright',
+      text(ids, b.big.name, col.x, rowY(k), col.w, rows, b.big.content, TONE.body),
+    )
+    if ('image' in big) images.push(big.image)
+    else containers.push(big.container)
+  }
+  if (f.hero) containers.push(heroName(f.hero.label))
+  if (b.hint !== undefined) containers.push(foot(b.hint, true, b.hintTone))
+  if (b.menu) containers.push(...b.menu)
+  return {
+    menu: b.platformMenu ?? false,
+    images: [...(f.hero ? [f.hero.image] : []), ...head.images, ...images],
+    containers: [...containers, ...head.containers],
+  }
+}
+
+/** Имя под персонажем: по центру колонки 12–140, на строке сетки под картинкой (y = 152). */
+export function heroName(label: string): ContainerSpec {
+  const inner = HERO.size - 2 * GRID.pad
+  return text(9, 'cname', HERO.x, rowY(4), HERO.size, 1, centered(label, inner), TONE.dim)
 }
 
 /** A. Герой: персонаж 128 слева, шапка и тело в колонке справа. */
@@ -196,16 +274,43 @@ export const heroPage = (f: Frame & { hero: HeroSpec }, b: Body): PageSpec =>
   column(f, b, COLS.side)
 
 /** D. Сообщение: шапка, заголовок (4), детали (3), подсказка; на всю ширину (или с героем, если он задан). */
-export const messagePage = (f: Frame, b: Body): PageSpec =>
-  column(f, b, f.hero ? COLS.side : COLS.full)
+export const messagePage = (
+  f: Frame,
+  b: Omit<Body, 'blocks'> & { title?: string; glyph?: GlyphName; lines?: string },
+): PageSpec => {
+  const { title, glyph, lines, ...rest } = b
+  return column(
+    f,
+    {
+      ...rest,
+      blocks: [
+        ...(title === undefined
+          ? []
+          : [{ name: 'title', content: title, tone: TONE.body, rows: 1, ...(glyph && { glyph }) }]),
+        ...(lines === undefined
+          ? []
+          : [{ name: 'lines', content: lines, tone: TONE.draft, rows: 'fill' as const }]),
+      ],
+    },
+    f.hero ? COLS.side : COLS.full,
+  )
+}
 
 /** C. Список: строки одним контейнером (выбранная помечена ▶ в самой строке), подсказка внизу. */
 export const listPage = (f: Frame, rows: string[], hint: string, menu = false): PageSpec =>
-  column(f, { lines: rows.join('\n'), hint, menu }, COLS.full)
+  column(
+    f,
+    {
+      blocks: [{ name: 'lines', content: rows.join('\n'), tone: TONE.draft, rows: 'fill' }],
+      hint,
+      platformMenu: menu,
+    },
+    COLS.full,
+  )
 
 // --- B. Плитки ---
 
-const TILE = { w: 138, imageSize: 96, imageY: ZONE.body.y, textY: 140, textH: 96, pad: 4 } as const
+const TILE = { w: 138, image: 96 } as const
 
 export interface TileCol {
   /** Персонаж над подписью; нет — колонка только текстовая («Ещё N», «+ Новый агент»). */
@@ -218,15 +323,6 @@ export interface TileCol {
   hot: boolean
 }
 
-/** Строка по центру колонки; курсор ▶ встаёт левее имени, имя остаётся на месте. */
-function centered(text: string, inner: number, marker = ''): string {
-  const t = fitPx(text, inner)
-  const space = textPx(SPACE)
-  const left = Math.max(0, (inner - textPx(t)) / 2)
-  const n = Math.max(0, Math.round((left - (marker ? textPx(marker) : 0)) / space))
-  return SPACE.repeat(n) + marker + t
-}
-
 export interface TilesFrame extends Frame {
   cols: TileCol[]
   /** Подсказка; `toast` — тихое состояние (серия сообщений) яркой строкой на её месте. */
@@ -235,10 +331,10 @@ export interface TilesFrame extends Frame {
   hintTone?: number
 }
 
-/** B. Плитки: до 4 колонок по 138 px, персонаж 96 по центру, подпись по центру, внизу подсказка. */
+/** B. Плитки: до 4 колонок по 138 px от x=12, персонаж 96 по центру с y=44, подпись по центру на строках сетки. */
 export function tilesPage(f: TilesFrame): PageSpec {
   const head = header(f, COLS.full)
-  const inner = TILE.w - 2 * TILE.pad
+  const inner = TILE.w - 2 * GRID.pad
   const images: ImageSpec[] = []
   const tiles = f.cols.map((c, k): ContainerSpec => {
     const x = COLS.full.x + TILE.w * k
@@ -246,27 +342,26 @@ export function tilesPage(f: TilesFrame): PageSpec {
       images.push({
         id: 1 + k,
         name: 'p' + (k + 1),
-        x: x + (TILE.w - TILE.imageSize) / 2,
-        y: TILE.imageY,
-        w: TILE.imageSize,
-        h: TILE.imageSize,
+        x: x + (TILE.w - TILE.image) / 2,
+        y: GRID.bodyY,
+        w: TILE.image,
+        h: TILE.image,
         character: c.character,
         tone: c.tone ?? 'dim',
       })
-    return {
-      id: 7 + k,
-      name: 't' + (k + 1),
+    const lines = c.lines.map((l, i) =>
+      centered(l, inner, i === 0 && c.selected ? copy.idle.cursor : ''),
+    )
+    return text(
+      7 + k,
+      't' + (k + 1),
       x,
-      y: TILE.textY,
-      w: TILE.w,
-      h: TILE.textH,
-      content: c.lines
-        .map((l, i) => centered(l, inner, i === 0 && c.selected ? copy.idle.cursor : ''))
-        .join('\n'),
-      capture: false,
-      brightness: c.hot ? TONE.draft : TONE.dim,
-      padding: TILE.pad,
-    }
+      rowY(4),
+      TILE.w,
+      lines.length,
+      lines.join('\n'),
+      c.hot ? TONE.draft : TONE.dim,
+    )
   })
   return {
     menu: true,

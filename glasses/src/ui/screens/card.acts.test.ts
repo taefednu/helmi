@@ -218,7 +218,7 @@ describe("S2': character and layout (ux-v3 §1)", () => {
     '%s: 128×128 at (12, 12), the column starts at x=156, one input, images <= 4',
     (_, c) => {
       const p = pageFor(open([c]))
-      expect(p.images).toHaveLength(2) // персонаж и глиф «ждёт тебя»
+      expect(p.images).toHaveLength(1) // только персонаж
       expect(p.images?.[0]).toMatchObject({
         w: 128,
         h: 128,
@@ -265,7 +265,7 @@ describe("S2': character and layout (ux-v3 §1)", () => {
     const p = cardScreen(open([SHAPES.translated]), NOW).containers
     const col = ['msg', 'note', 'reply', 'trn'].map((n) => p.find((c) => c.name === n))
     for (let i = 1; i < col.length; i++)
-      expect(col[i]?.y).toBe((col[i - 1]?.y ?? 0) + (col[i - 1]?.h ?? 0))
+      expect(col[i]?.y).toBe((col[i - 1]?.y ?? 0) + (col[i - 1]?.h ?? 0) - 8) // блоки сетки: шаг 27, поля 4+4
     expect(p.find((c) => c.name === 'hdr')?.brightness).toBe(2)
   })
 
@@ -292,7 +292,7 @@ describe('F31-4: paging and moving the choice never resend the character', () =>
     let s = open([longCard(1), mk(2)])
     const r = createRenderer(bridge)
     await r.render(s)
-    expect(calls).toEqual(['create', 'image', 'image']) // персонаж и глиф «ждёт тебя»
+    expect(calls).toEqual(['create', 'image']) // персонаж
     calls.length = 0
     for (const gest of [
       'double_tap',

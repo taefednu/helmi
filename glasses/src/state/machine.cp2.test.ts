@@ -1,4 +1,3 @@
-import { caps } from '../ui/screens/page'
 import { describe, expect, it } from 'vitest'
 import type { Card, Item, Receipt, ServerEvent } from '../api/types'
 import { APPROVE_GUARD_MS, TIMERS } from '../config'
@@ -160,7 +159,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
     const first = { ...it1 } // «Акты» (waiting) вдруг стал needs_you и встал выше в списке
     const s = run([srv({ type: 'item.upsert', payload: { ...first, state: 'needs_you' } })], s7).s
     expect(s.itemId).toBe(it0.id)
-    expect(hc(s, 'hdr')?.content).toContain(caps('Alina'))
+    expect(hc(s, 'hdr')?.content).toContain('Alina')
     expect(run([tap], s).s).toMatchObject({ screen: 'card', cardId: alina.id })
   })
 
@@ -171,7 +170,7 @@ describe('S7 act (F6-2..F6-4 with server items)', () => {
 
   it('waiting item with ask and no card: tap sends item.act and waits in THINKING until item.upsert', () => {
     const s7 = run([hello(), down, tap, down, tap, guard]).s
-    expect(hc(s7, 'hdr')?.content).toContain(caps('Client X'))
+    expect(hc(s7, 'hdr')?.content).toContain('Client X')
     const a = run([tap], s7)
     expect(a.fx).toEqual([{ kind: 'item_act', itemId: 'seed-item-errands-acts' }])
     expect(a.s).toMatchObject({ screen: 'thinking', actingItem: 'seed-item-errands-acts' })
@@ -218,13 +217,13 @@ describe('F4-5 receipt (S8)', () => {
     )
     expect(hc(b, 'title')?.content).toMatch(/Sam · \d\d:\d\d · read$/)
     expect(hc(b, 'lines')?.content.replace(/\n/g, ' ')).toContain('If something does not add up')
-    expect(hc(b, 'hdr')?.content).toBe(caps(copy.receipt.header('Errands')))
+    expect(hc(b, 'hdr')?.content).toBe(copy.receipt.header('Errands'))
   })
 
   it('S8 header takes the agent name from the dictionary, not from the tile', () => {
     const a = run([tap], onDone()).s
     const tiles = a.agents.map((x) => (x.id === 'errands' ? { ...x, name: 'Поручения' } : x))
-    expect(hc({ ...a, agents: tiles }, 'hdr')?.content).toBe(caps(copy.receipt.header('Errands')))
+    expect(hc({ ...a, agents: tiles }, 'hdr')?.content).toBe(copy.receipt.header('Errands'))
   })
 
   it('unread receipt says «not read»; a missing one says so; double tap goes back to S7', () => {
@@ -371,7 +370,7 @@ describe('retry (card.failed.retry)', () => {
         i.id === 'seed-item-clients-invoice' ? { ...i, card_id: rustam.id } : i,
       ),
     }
-    expect(hc(withCard, 'hdr')?.content).toContain(caps('Madina'))
+    expect(hc(withCard, 'hdr')?.content).toContain('Madina')
     // Сервер не обещал повтор (retry не пришёл): тап не шлёт retry, а напоминает по вопросу дела.
     const plain = run([tap], withCard)
     expect(decides(plain.fx)).toEqual([])

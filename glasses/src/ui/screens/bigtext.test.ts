@@ -27,10 +27,17 @@ afterEach(() => {
   setLang(config.lang)
 })
 
-const overlap = (
-  a: { x: number; y: number; w: number; h: number },
-  b: { x: number; y: number; w: number; h: number },
-): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+type Box = { x: number; y: number; w: number; h: number; padding?: number }
+/** Текстовые блоки сетки перекрываются полями (27·n + 8 на шаге 27): сравниваем области без padding. */
+const overlap = (a: Box, b: Box): boolean => {
+  const [pa, pb] = [a.padding ?? 0, b.padding ?? 0]
+  return (
+    a.x + pa < b.x + b.w - pb &&
+    b.x + pb < a.x + a.w - pa &&
+    a.y + pa < b.y + b.h - pb &&
+    b.y + pb < a.y + a.h - pa
+  )
+}
 
 function limits(p: PageSpec, label: string): void {
   const imgs = p.images ?? []

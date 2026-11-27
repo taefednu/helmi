@@ -1,4 +1,3 @@
-import { caps } from './page'
 import { ImageRawDataUpdateResult } from '@evenrealities/even_hub_sdk'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AgentTile } from '../../api/types'
@@ -39,7 +38,7 @@ describe('S1 tiles', () => {
 
   it("S1': header, time, a column per tile: name and the status phrase under the character", () => {
     const c = by(home(tiles.slice(0, 3), { nowMs: new Date(2026, 10, 26, 14, 32).getTime() }))
-    expect(c.hdr?.content).toBe(caps(copy.idle.header(false)))
+    expect(c.hdr?.content).toBe(copy.idle.header(false))
     expect(c.time?.content).toBe('14:32')
     expect(c.cnt?.content.trim().endsWith('13')).toBe(true) // needs_you: 10 + 1 + 2 + 0
     const lines = (c.t1?.content ?? '').split('\n').map((l) => l.trim())
@@ -62,9 +61,7 @@ describe('S1 tiles', () => {
           .endsWith('3'),
       ).toBe(true)
       expect((some.images ?? []).some((i) => i.glyph === 'waiting')).toBe(true)
-      expect(some.containers.find((c) => c.name === 'hdr')?.content).toBe(
-        caps(copy.idle.header(false)),
-      )
+      expect(some.containers.find((c) => c.name === 'hdr')?.content).toBe(copy.idle.header(false))
       const calm = pageFor(home([tile('a'), tile('b')]))
       expect(calm.containers.some((c) => c.name === 'cnt')).toBe(false)
       expect((calm.images ?? []).some((i) => i.glyph !== undefined)).toBe(false)

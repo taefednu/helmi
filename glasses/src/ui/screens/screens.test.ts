@@ -169,7 +169,11 @@ function check(p: PageSpec, label: string) {
   for (const [i, a] of cs.entries())
     for (const b of cs.slice(i + 1))
       expect(
-        a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h,
+        // Блоки сетки перекрываются полями (27·n + 8 на шаге 27): сравниваем области текста без padding.
+        a.x + a.padding < b.x + b.w - b.padding &&
+          b.x + b.padding < a.x + a.w - a.padding &&
+          a.y + a.padding < b.y + b.h - b.padding &&
+          b.y + b.padding < a.y + a.h - a.padding,
         `${label} ${a.name}/${b.name} overlap`,
       ).toBe(false)
   // S2' переносит по ширине шрифта: 7 строк колонки латиницей ≈ 58 знаков — до ~450 на предельной карточке
@@ -236,7 +240,7 @@ describe('screens', () => {
     expect(by(one, 'hdr')).toBe('POSTMAN · Inbox · 1 minute ago')
     const two = cardScreen(stateOf('card', [mk(1), mk(2)], false), NOW)
     expect(by(two, 'hdr')).toBe('POSTMAN · Inbox · 1 minute ago · 1/2')
-    expect(by(one, 'cname')).toBe('Postman')
+    expect(by(one, 'cname')?.trim()).toBe('Postman')
   })
 
   it("S2': character 128×128 at (12, 12), name under it, the whole column right of x=156, one input, images <= 4", () => {
@@ -252,7 +256,6 @@ describe('screens', () => {
         character: { name: 'postman', frame: 'idle', size: 128 },
         tone: 'bright',
       },
-      { id: 40, name: 'glyph40', x: 156, y: 11, w: 20, h: 20, glyph: 'waiting', tone: 'bright' },
     ])
     expect(p.containers.filter((x) => x.capture)).toHaveLength(1)
   })
@@ -302,9 +305,9 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview: 'See you at 15:00', undo_ms: 5000 })
     const s = { ...stateOf('sending', [c], false), undoLeftMs: 3200 }
     const by = (st: AppState) => Object.fromEntries(pageFor(st).containers.map((x) => [x.name, x]))
-    expect(by(s).hdr).toMatchObject({ content: 'INBOX', brightness: 2 })
+    expect(by(s).hdr).toMatchObject({ content: 'Inbox', brightness: 2 })
     expect(by(s).lines?.padding).toBeGreaterThan(1) // отступ текста, как у S7
-    expect(by({ ...s, origin: 'item', agentId: 'errands' }).hdr?.content).toBe('ERRANDS')
+    expect(by({ ...s, origin: 'item', agentId: 'errands' }).hdr?.content).toBe('Errands')
     expect(by(s).title?.content).toBe('■ Sent: Sam')
     expect(by(s).lines?.content).toBe('See you at 15:00')
     expect(by(s).hint?.content).toBe('Tap — undo · 4')

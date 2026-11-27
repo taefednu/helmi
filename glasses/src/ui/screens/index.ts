@@ -8,7 +8,7 @@ import { itemScreen } from './item'
 import { listeningScreen } from './listening'
 import { offlineScreen } from './offline'
 import { brand, messagePage } from './layout'
-import { caps, type PageSpec } from './page'
+import type { PageSpec } from './page'
 import { copy } from '../../copy'
 import { peopleScreen } from './people'
 import { pairingScreen } from './pairing'
@@ -66,13 +66,4 @@ function build(s: AppState): PageSpec {
   }
 }
 
-/** Шапка (`hdr`) выводится ЗАГЛАВНЫМИ: ширину под неё меряют сами экраны, строки copy.ts не меняются. */
-export function pageFor(s: AppState): PageSpec {
-  const p = build(s)
-  return {
-    ...p,
-    containers: p.containers.map((c) =>
-      c.name === 'hdr' ? { ...c, content: caps(c.content) } : c,
-    ),
-  }
-}
+export const pageFor = build
