@@ -164,7 +164,7 @@ class AgentCtl:
             self.trialed.discard(self._drafts.popitem(last=False)[0])
         body = draft.model_dump(mode="json", exclude_none=True)  # optional means absent on the wire
         trial = (
-            {"trial": {"count": res["count"]}}  # the count only (INV-5)
+            {"trial": {"count": res["count"], "scanned": res["scanned"]}}  # numbers only (INV-5)
             if res
             else {"trial_error": trial_error}
         )

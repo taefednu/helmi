@@ -300,7 +300,8 @@ def test_a_new_user_opens_the_link_in_the_bot_gets_the_card_and_adds_the_agent(
     names = [t["name"] for t in w.c.get("/m/api/agents", headers=jar).json()]
     assert "Клиенты" not in names  # nothing is created by the import
     made = w.c.post(
-        "/m/api/agents/factory/create", json={"spec": imp["spec"], "persona": imp["persona"]},
+        "/m/api/agents/factory/create",
+        json={"spec": imp["spec"], "persona": imp["persona"]},
         headers=jar,
     )
     assert made.status_code == 201, made.text
@@ -380,7 +381,8 @@ def test_import_sends_a_draft_with_the_trial_to_the_glasses_and_the_tap_creates_
         assert imp["glasses"] is True and imp["trial"]["count"] == 3 and imp["trial_error"] is None
         d = frames_until(ws, "agent.draft")[-1]["payload"]
         assert d["origin"] == "import" and d["draft_id"] == imp["draft_id"]
-        assert d["trial"] == {"count": 3} and "trial_error" not in d  # the count only (INV-5)
+        assert d["trial"] == {"count": 3, "scanned": 5}  # numbers only, no texts (INV-5)
+        assert "trial_error" not in d
         assert d["questions"] == [] and d["spec"]["name"] == "Клиенты"
         assert d["persona"]["avatar"] == {"kind": "hero", "key": "seller", "seed": 0}
         assert d["spec"]["scope"] == Scope().model_dump() and CANARY not in json.dumps(d)
@@ -454,8 +456,10 @@ def test_a_harmful_instruction_is_saved_and_the_agent_still_only_proposes(
     w.run(hear)
     w.drain("u2")
     assert w.systems and HARM in w.systems[-1]  # the agent works by the imported instruction
-    assert all(n.startswith(("read_", "my_", "now", "finish", "call_user", "propose_reply"))
-               for n in w.tools[-1])  # fmt: skip: no write tool exists
+    assert all(
+        n.startswith(("read_", "my_", "now", "finish", "call_user", "propose_reply"))
+        for n in w.tools[-1]
+    )  # fmt: skip: no write tool exists
     q = w.get("u2", "/api/queue", "token").json()
     assert len(q) == 1 and q[0]["status"] == "pending" and q[0]["agent_id"] == made["id"]
     assert tg.sent == []  # nothing without the tap

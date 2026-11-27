@@ -804,7 +804,7 @@ def test_voice_at_home_gives_a_draft_and_a_tap_creates_the_agent(
         assert set(d["understood"]) == {"where", "does", "calls"}
         assert "scope" not in d["questions"][0]["options"][1]  # optional means absent, not null
         assert d["persona"]["avatar"]["key"] == "seller"  # F30-3: the persona comes with the draft
-        assert d["trial"] == {"count": 2}  # F30-4: only the number goes to the glasses (INV-5)
+        assert d["trial"] == {"count": 2, "scanned": 2}  # F30-4: numbers only, no texts (INV-5)
         before = len(s.client.get("/m/api/agents").json())  # nothing is created by a draft
         assert before == 2
         ws.send_json(
