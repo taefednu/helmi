@@ -12,7 +12,7 @@ The internal package is still called `nod` (paths, `package_id`). The product na
 
 ## Video
 
-Coming 29.11. The link will be added here and in the DoraHacks submission.
+Video: soon. The link will be added here and in the DoraHacks submission.
 
 ## How it works
 
@@ -80,17 +80,16 @@ Set `NOD_MODE=live` and start the backend as above. Then:
 - Connect Google from the phone page (`/m`). The Google app stays in Testing mode, so the token lives 7 days: reconnect before a long session.
 - Phone page: run `tools/tunnel.sh` (a cloudflared quick tunnel, no account), open `http://localhost:8787/m/link` on the laptop and follow the link on the phone.
 
-### Packaging (`.ehpk`)
+### Install from Even Hub / build for your server
+
+The plugin has no server of its own. It talks to a Helmi backend that you run, so a store build has to know that backend's address at build time. The store listing text, tagline and icon are in [`docs/submission/store-listing.md`](docs/submission/store-listing.md).
 
 ```bash
-pnpm -C glasses run pack     # builds and writes glasses/helmi.ehpk
+HELMI_PUBLIC_URL=https://your-host pnpm -C glasses run pack   # writes glasses/helmi.ehpk
+pnpm -C glasses run pack:dev                                  # simulator build, localhost:8787
 ```
 
-Use `run pack`: a bare `pnpm pack` is a built-in pnpm command. The package is built in `live` mode and talks to the backend at `VITE_NOD_API_URL` / `VITE_NOD_WS_URL` (default `localhost:8787`). It contains the built plugin and `app.json`, and no keys.
-
-### On a real phone
-
-The plugin gets the backend address at build time from `VITE_NOD_API_URL` and `VITE_NOD_WS_URL` (`glasses/src/config.ts`). The default is `localhost:8787`, which only works in the simulator. On a phone, build with the tunnel or LAN address of the backend and add that exact origin to the network whitelist in `glasses/app.json`; the whitelist ships with `http://localhost:8787` only. For a store build set `HELMI_PUBLIC_URL=https://your-host` and run `pnpm -C glasses run pack`: it builds in `live` mode, writes the URLs and the whitelist (a temporary manifest, `app.json` stays untouched), and refuses a missing, `http` or `localhost` address. `pnpm -C glasses run pack:dev` is the simulator build. CORS on the backend is configured with `NOD_CORS_ORIGINS`. We tested the plugin in the simulator; no G2 hardware was used.
+Use `run pack`: a bare `pnpm pack` is a built-in pnpm command. `pack` builds in `live` mode and writes the API and WebSocket URLs and the network whitelist from `HELMI_PUBLIC_URL` into a temporary manifest (`glasses/app.json` stays untouched). It refuses a missing, `http` or `localhost` address. `pack:dev` is for the simulator: it uses the `localhost:8787` default from `glasses/src/config.ts`. Neither package holds keys. To reach your laptop backend from a phone, start a tunnel (`tools/tunnel.sh`) and use its `https` address as `HELMI_PUBLIC_URL`; CORS on the backend is `NOD_CORS_ORIGINS`. We tested the plugin in the simulator; no G2 hardware was used.
 
 ### Tests
 
@@ -133,23 +132,26 @@ More: `docs/product/architecture.md`, `docs/product/spec-v2.md`.
 
 Replay exists so the demo path runs the same way every time and so tests need no network. Nothing in `live` is faked: a feature that is not ready is marked "soon" in the interface.
 
-What we have run live, on a real Telegram account with real models (as of 26.11):
+What is live, replay or soon, as of 28.11 (live means run on a real Telegram account with real models; the last live run on record is 26.11):
 
-| Feature | Run live |
+| Feature | Status |
 |---|---|
-| Telegram sign-in (QR and cloud password), pairing the glasses | yes |
-| Inbox: a burst of messages and voice notes becomes one card, the reply is sent on tap | yes |
-| Google sign-in from the laptop and from the phone | yes |
-| Phone page opened on a phone through a tunnel | yes |
-| Voice on the glasses: hold, speak, the backend transcribes it (Windows simulator with a real microphone) | yes, transport and transcription |
-| Undo window, bot notifications, the errand with a calendar event, promises, the meeting card, knowledge base on Drive, agents made by voice, pause and exclusions | not yet: covered by tests and by replay, live run planned for 27.11 |
+| Telegram sign-in (QR and cloud password), pairing the glasses | live |
+| Inbox: a burst of messages and voice notes becomes one card, the reply is sent on tap | live |
+| Google sign-in from the laptop and from the phone | live |
+| Phone page opened on a phone through a tunnel | live |
+| Voice on the glasses: hold, speak, the backend transcribes it (Windows simulator with a real microphone) | live, transport and transcription |
+| Undo window, bot notifications, the errand with a calendar event, promises, the meeting card, knowledge base on Drive, agents made by voice, pause and exclusions | replay and tests; live run not recorded yet |
+| Real G2 glasses | not tested: the simulator only |
+| Hosting for other people | soon: the backend runs on the author's laptop behind a tunnel |
+| Demo video | soon |
 
-This table is updated after each live run. In the video every scene is labelled live or replay, and the glasses are always the Even Hub simulator: we have no G2 hardware. A scene that has not been run live is filmed in replay.
+This table is updated after each live run. In the video every scene will be labelled live or replay, and the glasses are always the Even Hub simulator: we have no G2 hardware. A scene that has not been run live is filmed in replay.
 
 ## Privacy
 
 - You choose what Helmi may read, and you can change it at any time: everything, everything except some chats or Telegram folders, only what you pick, or only a separate Telegram folder called "Helmi". A new user starts with "only what you pick", so nothing is read before you say what. Groups are read only if you allowed them. Bots, channels, service chats and archived chats are never read. A paused Helmi sees nothing.
-- The check runs on the first line of the message handler, before any AI call, database row or log line: [`backend/nod/live.py:312`](backend/nod/live.py). A chat that is not allowed leaves nothing behind, and a test sends a marker string from such a chat and looks for it in model calls, the database and the logs.
+- The check runs on the first line of the message handler, before any AI call, database row or log line: [`backend/nod/live.py:313`](backend/nod/live.py). A chat that is not allowed leaves nothing behind, and a test sends a marker string from such a chat and looks for it in model calls, the database and the logs.
 - "What Helmi read today" on the phone page shows a number per chat, never text. "Stop reading this chat" (on the glasses menu, in the bot and on the phone) works at once: the chat is blocked, its open cards close, and facts Helmi learned from it are deleted from Helmi and from your Drive document.
 - A new incoming message starts the work. To understand it, the agent reads up to 30 earlier messages of that same chat, from both sides.
 - Messages from allowed chats go to a cloud model (Anthropic). We do not promise full privacy; we promise that you decide which chats, and that nothing goes out without your tap.
@@ -187,7 +189,7 @@ IDs and timeouts are settings (`NOD_TRIAGE_MODEL`, `NOD_AGENT_MODEL`). `NOD_HEAV
 
 The first commit of this repository is dated 25.11.2026. Before that:
 
-- parts of the agent harness from the author's earlier repositories: hooks and skills for Claude Code (`.claude/`) and the base of `CLAUDE.md`;
+- the agent tooling from the author's earlier repositories: hooks and skills for Claude Code (`.claude/`) and the base of `CLAUDE.md`;
 - the official `evenhub-templates` skeleton (`asr`): from it we kept `index.html`, the Vite and tsconfig setup and the scripts, and rewrote the rest;
 - open-source libraries: Even Hub SDK, Telethon, FastAPI, the Anthropic SDK, zod, Vite and others (see `glasses/package.json`, `backend/pyproject.toml`).
 
