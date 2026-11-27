@@ -90,7 +90,7 @@ Use `run pack`: a bare `pnpm pack` is a built-in pnpm command. The package is bu
 
 ### On a real phone
 
-The plugin gets the backend address at build time from `VITE_NOD_API_URL` and `VITE_NOD_WS_URL` (`glasses/src/config.ts`). The default is `localhost:8787`, which only works in the simulator. On a phone, build with the tunnel or LAN address of the backend and add that exact origin to the network whitelist in `glasses/app.json`; the whitelist ships with `http://localhost:8787` only. CORS on the backend is configured with `NOD_CORS_ORIGINS`. We tested the plugin in the simulator; no G2 hardware was used.
+The plugin gets the backend address at build time from `VITE_NOD_API_URL` and `VITE_NOD_WS_URL` (`glasses/src/config.ts`). The default is `localhost:8787`, which only works in the simulator. On a phone, build with the tunnel or LAN address of the backend and add that exact origin to the network whitelist in `glasses/app.json`; the whitelist ships with `http://localhost:8787` only. For a store build set `HELMI_PUBLIC_URL=https://your-host` and run `pnpm -C glasses run pack`: it builds in `live` mode, writes the URLs and the whitelist (a temporary manifest, `app.json` stays untouched), and refuses a missing, `http` or `localhost` address. `pnpm -C glasses run pack:dev` is the simulator build. CORS on the backend is configured with `NOD_CORS_ORIGINS`. We tested the plugin in the simulator; no G2 hardware was used.
 
 ### Tests
 
