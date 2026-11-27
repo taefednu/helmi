@@ -5,6 +5,7 @@ import type { CharacterKey, CharacterRef } from '../characters'
 import type { IconBrightness, IconName } from '../icons'
 import { bigTextSupported, type BigText } from '../../lib/bigtext'
 import type { FrameModel } from '../../lib/frame'
+import type { RowModel } from '../../lib/rowframe'
 import { glyphData, type GlyphName, type GlyphSize } from '../glyphs'
 
 /** Текстовый контейнер страницы. Координаты и ID живут только в ui/screens/. */
@@ -45,6 +46,8 @@ export interface ImageSpec {
   bigText?: BigText
   /** Тайл общего кадра 576×288 (lib/frame.ts, S11'-img): `tile` — левый верхний угол тайла в кадре. Тайлы лежат и под меню: низ кадра чёрный. */
   frame?: FrameModel
+  /** Тайл ряда колонок главного (lib/rowframe.ts): кадр общий для тайлов ряда. */
+  row?: RowModel
   tile?: { x: number; y: number }
   tone: IconBrightness
 }

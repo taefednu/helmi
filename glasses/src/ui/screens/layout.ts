@@ -1,6 +1,7 @@
 import { copy } from '../../copy'
 import { fitPx, textPx } from '../../lib/budget'
 import { marqueeWindow } from '../../lib/marquee'
+import { ROW, type RowCol, type RowModel } from '../../lib/rowframe'
 import { wrapLines } from '../reply'
 import {
   HERO,
@@ -373,6 +374,8 @@ export interface TileCol {
   runMs?: number
   /** Нужен ты: текст плитки ярче (3), иначе 2. */
   hot: boolean
+  /** Вид колонки для ряда-кадра (`TilesFrame.row`): «плюс» или «стопка» вместо спрайта; по умолчанию агент. */
+  kind?: 'agent' | 'new' | 'more'
 }
 
 export interface TilesFrame extends Frame {
@@ -381,17 +384,42 @@ export interface TilesFrame extends Frame {
   hint: string
   toast?: boolean
   hintTone?: number
+  /** Ряд колонок одним кадром (lib/rowframe.ts) вместо картинки на колонку: нужен canvas, решает экран. Все колонки по 134. */
+  row?: boolean
 }
 
 /** B. Плитки: до 4 колонок по 134 px от x=12, персонаж 96 по центру с y=44, имя и статус по центру на строках 5 и 6 сетки (две строки, ниже — подсказка). */
 export function tilesPage(f: TilesFrame): PageSpec {
   const head = header(f, COLS.full)
   const images: ImageSpec[] = []
+  if (f.row) {
+    const model: RowModel = {
+      cols: f.cols.map((c): RowCol =>
+        c.character
+          ? { kind: 'agent', char: c.character, tone: c.tone ?? 'dim' }
+          : { kind: c.kind === 'more' ? 'more' : 'new' },
+      ),
+    }
+    // Тайл = две колонки (≤ 288 px); кадр в ImageSpec один и тот же объект, его рисуют один раз.
+    for (let t = 0; t * 2 < f.cols.length; t++)
+      images.push({
+        id: 1 + t,
+        name: 'p' + (t + 1),
+        x: COLS.full.x + ROW.tile * t,
+        y: GRID.bodyY,
+        w: Math.min(ROW.tile, TILE.w * (f.cols.length - 2 * t)),
+        h: TILE.image,
+        row: model,
+        tile: { x: ROW.tile * t, y: 0 },
+        tone: 'bright',
+      })
+  }
   const tiles = f.cols.map((c, k): ContainerSpec => {
     const x = COLS.full.x + TILE.w * k
-    const w = k === f.cols.length - 1 && !c.character ? COLS.full.x + COLS.full.w - x : TILE.w
+    const w =
+      k === f.cols.length - 1 && !c.character && !f.row ? COLS.full.x + COLS.full.w - x : TILE.w
     const inner = w - 2 * GRID.pad
-    if (c.character)
+    if (c.character && !f.row)
       images.push({
         id: 1 + k,
         name: 'p' + (k + 1),

@@ -1,6 +1,7 @@
 import { characterOf } from '../characters'
 import { needYouTotal, tileRows, type AppState } from '../../state/machine'
 import { copy } from '../../copy'
+import { bigTextSupported } from '../../lib/bigtext'
 import { tilesPage, type TileCol } from './layout'
 import type { PageSpec } from './page'
 
@@ -16,6 +17,8 @@ export function idleScreen(s: AppState): PageSpec {
   const rows = tileRows(s)
   const { integrations, agent, incoming, incoming_from } = s.status
   const cursor = Math.min(s.tileIndex, rows.length - 1)
+  // Есть canvas — ряд колонок одним кадром (плюс и стопка — картинки, подпись под ними); нет — прежний текст.
+  const frame = bigTextSupported()
   const cols = rows.map((row, k): TileCol => {
     const selected = k === cursor
     if (row.kind === 'agent') {
@@ -33,7 +36,14 @@ export function idleScreen(s: AppState): PageSpec {
       }
     }
     return {
-      lines: row.kind === 'more' ? [copy.idle.more(row.n)] : [copy.idle.newAgentRow],
+      lines: [
+        row.kind === 'more'
+          ? copy.idle.more(row.n)
+          : frame
+            ? copy.idle.newAgentLabel
+            : copy.idle.newAgentRow,
+      ],
+      kind: row.kind,
       selected,
       hot: false,
     }
@@ -45,6 +55,7 @@ export function idleScreen(s: AppState): PageSpec {
     nowMs: s.nowMs,
     signal: needYouTotal(s),
     cols,
+    row: frame,
     toast,
     hint:
       integrations.ai === 'down'
