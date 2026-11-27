@@ -59,8 +59,8 @@ export const boxH = (n: number): number => GRID.step * n + 2 * GRID.pad
 export const brand = (): string => copy.idle.header(false)
 
 /** Правый край шапки: часы, перед ними сигнал (глиф 20 + число). */
-const CLOCK = { x: 476, w: 88 }
-const SIGNAL = { glyphX: 388, countX: 412 }
+const CLOCK = { x: 496, w: 68 }
+const SIGNAL = { glyphX: 424, countX: 448 }
 
 type Col = (typeof COLS)[keyof typeof COLS]
 
