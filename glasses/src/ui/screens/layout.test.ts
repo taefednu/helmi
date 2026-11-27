@@ -61,9 +61,9 @@ describe.each(['en', 'ru'] as const)('grid of the prototype screens (%s)', (lang
         }
         if (c.name === 'sel') expect(c.x, at).toBe(COLS.full.x)
       }
-      // тексты начинаются на одной из двух линий (плитки главного — колонки по 138 от x=12)
+      // тексты начинаются на одной из двух линий (плитки главного — колонки по 134 от x=12)
       for (const c of p.containers.filter((x) => /^t\d$/.test(x.name)))
-        expect((c.x - COLS.full.x) % 138, c.name).toBe(0)
+        expect((c.x - COLS.full.x) % 134, c.name).toBe(0)
     },
   )
 

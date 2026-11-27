@@ -1,7 +1,7 @@
 import { ImageRawDataUpdateResult } from '@evenrealities/even_hub_sdk'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { AgentTile } from '../../api/types'
-import { copy, dictionaries, getLang, setLang } from '../../copy'
+import { copy, dictionaries, setLang } from '../../copy'
 import { seedAgents } from '../../mocks/seed'
 import { initialState, reduce, type AppState } from '../../state/machine'
 import { createRenderer, type RenderBridge } from '../render'
@@ -69,6 +69,42 @@ describe('S1 tiles', () => {
     setLang('en')
   })
 
+  it("S1' on the v4 grid (refs/v4/home.png): 3 columns of 134 from x=12, character 96 at y=44, name on y=179, status under it, hint at the bottom", () => {
+    for (const lang of ['en', 'ru'] as const) {
+      setLang(lang)
+      const p = pageFor(
+        home([tile('inbox', 2), tile('errands', 0), tile('clients', 0)], { tileIndex: 0 }),
+      )
+      const c = Object.fromEntries(p.containers.map((x) => [x.name, x]))
+      expect([c.t1, c.t2, c.t3, c.t4].map((x) => [x?.x, x?.y, x?.w])).toEqual([
+        [12, 179, 134],
+        [146, 179, 134],
+        [280, 179, 134],
+        [414, 179, 150],
+      ])
+      // имя и статус — две строки одного контейнера, ниже персонажа и выше подсказки
+      expect((c.t1?.y ?? 0) + (c.t1?.h ?? 0)).toBeLessThanOrEqual(c.hint?.y ?? 0)
+      expect(c.t1?.content.split('\n')).toHaveLength(2)
+      expect([c.t1?.brightness, c.t2?.brightness, c.t3?.brightness]).toEqual([3, 2, 2])
+      expect(c.hint).toMatchObject({ y: 244, brightness: 1, content: copy.idle.hint })
+      expect(c.hdr).toMatchObject({ y: 4, h: 35 })
+      // 3 персонажа 96×96 с y=44 по центру колонок + глиф «ждёт» = 4 картинки, ни одна не над текстом
+      const imgs = p.images ?? []
+      expect(imgs).toHaveLength(4)
+      expect(imgs.filter((i) => i.character).map((i) => [i.x, i.y, i.w, i.h])).toEqual([
+        [31, 44, 96, 96],
+        [165, 44, 96, 96],
+        [299, 44, 96, 96],
+      ])
+      for (const i of imgs)
+        for (const x of p.containers)
+          expect(i.x + i.w <= x.x || i.x >= x.x + x.w || i.y + i.h <= x.y || i.y >= x.y + x.h).toBe(
+            true,
+          )
+    }
+    setLang('en')
+  })
+
   it('F5-2: needs_you tile is bright, the others dim; no tile has a frame (▶ alone marks the selection)', () => {
     const p = pageFor(home([tile('a', 2), tile('b', 0)]))
     const [t1, t2] = p.containers.filter((c) => /^t\d$/.test(c.name))
@@ -98,10 +134,7 @@ describe('S1 tiles', () => {
     expect(rows[0]?.content).toContain('Inbox')
     expect(rows[1]?.content).toContain('Errands')
     expect(rows[2]?.content.trim()).toBe(copy.idle.more(3))
-    expect(rows[3]?.content.split('\n').map((l) => l.trim())).toEqual([
-      copy.idle.newAgent,
-      copy.idle.newAgentLabel,
-    ])
+    expect(rows[3]?.content.trim()).toBe(copy.idle.newAgentRow)
     expect((p.images ?? []).filter((i) => i.character)).toHaveLength(2)
   })
 
@@ -110,10 +143,7 @@ describe('S1 tiles', () => {
       const p = pageFor(home(tiles.slice(0, n)))
       const cols = p.containers.filter((c) => /^t\d$/.test(c.name))
       const last = cols[cols.length - 1]
-      expect(last?.content.split('\n').map((l) => l.trim())).toEqual([
-        copy.idle.newAgent,
-        copy.idle.newAgentLabel,
-      ])
+      expect(last?.content.trim()).toBe(copy.idle.newAgentRow)
       expect(last?.capture).toBe(false)
       expect((p.images ?? []).every((i) => i.x + i.w <= (last?.x ?? 0) || i.x >= 380)).toBe(true) // справа в шапке — только глиф сигнала // над ней картинки нет
     }
@@ -140,21 +170,14 @@ describe('S1 tiles', () => {
     expect((p.images ?? []).map((i) => i.character?.name)).toEqual(['owl', 'scout'])
   })
 
-  it("S1': «hidden N» only on Inbox and only when N > 0; ru wording", () => {
-    const withHidden = (n: number | undefined) =>
-      by(
-        home([tile('inbox', 1), tile('a', 1)], {
-          status: { ...initialState().status, hidden_today: n },
-        }),
-      )
-    expect(
-      withHidden(37)
-        .t1?.content.split('\n')
-        .map((l) => l.trim()),
-    ).toContain(copy.idle.hidden(37))
-    expect(withHidden(37).t2?.content).not.toContain(copy.idle.hidden(37))
-    expect(withHidden(0).t1?.content).not.toContain(copy.idle.hidden(0))
-    expect(withHidden(undefined).t1?.content.split('\n')).toHaveLength(2)
+  it("S1': no «hidden N» line on the home screen (the 3rd line would run into the hint); the status stays", () => {
+    const c = by(
+      home([tile('inbox', 1), tile('a', 1)], {
+        status: { ...initialState().status, hidden_today: 37 },
+      }),
+    )
+    expect(c.t1?.content.split('\n')).toHaveLength(2)
+    expect(c.t1?.content).not.toContain(copy.idle.hidden(37))
     expect(dictionaries.en.idle.hidden(37)).toBe('37 hidden')
     expect(dictionaries.ru.idle.hidden(37)).toBe('37 скрыто')
   })
@@ -247,18 +270,5 @@ describe('S1 redraw', () => {
     await r.render(home(three.map((t) => ({ ...t, needs_you: 0 }))))
     expect(f.calls[0]).toBe('rebuild')
     expect(f.calls.filter((c) => c === 'image')).toHaveLength(3)
-  })
-})
-
-describe("S1' hidden count in the pseudo-locale xx", () => {
-  const before = getLang()
-  beforeAll(() => setLang('xx'))
-  afterAll(() => setLang(before))
-  it('the number sits in the first wrapped line of the hidden row (never cut off)', () => {
-    const t1 = by(
-      home(tiles.slice(0, 3), { status: { ...initialState().status, hidden_today: 37 } }),
-    ).t1
-    // Строка «скрыто» последняя и не съедена переносом статуса: число видно, даже если хвост урезан «…».
-    expect((t1?.content ?? '').split('\n').at(-1)).toContain('37')
   })
 })

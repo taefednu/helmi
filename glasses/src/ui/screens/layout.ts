@@ -310,7 +310,9 @@ export const listPage = (f: Frame, rows: string[], hint: string, menu = false): 
 
 // --- B. Плитки ---
 
-const TILE = { w: 138, image: 96 } as const
+/** Имя плитки на строке 5 сетки (y = 179, центр ≈ 196): эталон home.png держит имя под персонажем с воздухом; статус — строкой ниже. */
+/** Три колонки с персонажем по 134 от x=12; текстовая последняя («+ Новый агент») берёт остаток до x=564 (150). */
+const TILE = { w: 134, image: 96, row: 5 } as const
 
 export interface TileCol {
   /** Персонаж над подписью; нет — колонка только текстовая («Ещё N», «+ Новый агент»). */
@@ -331,13 +333,14 @@ export interface TilesFrame extends Frame {
   hintTone?: number
 }
 
-/** B. Плитки: до 4 колонок по 138 px от x=12, персонаж 96 по центру с y=44, подпись по центру на строках сетки. */
+/** B. Плитки: до 4 колонок по 134 px от x=12, персонаж 96 по центру с y=44, имя и статус по центру на строках 5 и 6 сетки (две строки, ниже — подсказка). */
 export function tilesPage(f: TilesFrame): PageSpec {
   const head = header(f, COLS.full)
-  const inner = TILE.w - 2 * GRID.pad
   const images: ImageSpec[] = []
   const tiles = f.cols.map((c, k): ContainerSpec => {
     const x = COLS.full.x + TILE.w * k
+    const w = k === f.cols.length - 1 && !c.character ? COLS.full.x + COLS.full.w - x : TILE.w
+    const inner = w - 2 * GRID.pad
     if (c.character)
       images.push({
         id: 1 + k,
@@ -356,8 +359,8 @@ export function tilesPage(f: TilesFrame): PageSpec {
       7 + k,
       't' + (k + 1),
       x,
-      rowY(4),
-      TILE.w,
+      rowY(TILE.row),
+      w,
       lines.length,
       lines.join('\n'),
       c.hot ? TONE.draft : TONE.dim,

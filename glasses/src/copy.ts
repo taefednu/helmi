@@ -74,6 +74,8 @@ const en = {
     /** 4-я колонка S1': текстом, не картинкой. */
     newAgent: '+',
     newAgentLabel: 'New agent',
+    /** Одна строка в 4-й колонке S1': плюс и подпись. */
+    newAgentRow: '+ New agent',
     /** Подсказки S1: главное действие слева, второе справа (не больше двух). */
     hint: 'Tap — open · Hold — speak',
     moreHint: 'Tap — open · Double tap — back',
@@ -442,6 +444,7 @@ const ru: Copy = {
     hidden: (n) => `${n} скрыто`,
     newAgent: '+',
     newAgentLabel: 'Новый агент',
+    newAgentRow: '+ Новый агент',
     hint: 'Тап — открыть · Держи — сказать',
     moreHint: 'Тап — открыть · Двойной тап — назад',
   },
