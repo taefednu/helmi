@@ -6,7 +6,8 @@ import { previewEvents, previewStart } from '../../mocks/preview'
 import { initialState, reduce, type AppState } from '../../state/machine'
 import { fitPage, overflows } from '../fit'
 import { layoutKey } from '../render'
-import { COLS, rowY } from './layout'
+import { COLS, GRID, rowY } from './layout'
+import { bigLead } from './lead'
 import { BIG_MAX, type PageSpec } from './page'
 import { pageFor } from './index'
 
@@ -153,5 +154,21 @@ describe('state screens on the v4 grid', () => {
     const key = (s: AppState): string => layoutKey(fitPage(pageFor(s)), '')
     expect(key({ ...listening(), level: 0.3 })).toBe(key({ ...listening(), level: 0.01 }))
     expect(key({ ...thinking(), steps: ['a', 'b'], slow: true })).toBe(key(thinking()))
+  })
+})
+
+describe('bigLead height', () => {
+  afterEach(() => setBigTextSupport(undefined))
+  it('a two-line lead gets rows for both lines (S10 «Скажи, какой агент нужен» was cut in half)', () => {
+    setBigTextSupport(true)
+    const cases: [number, number][] = [
+      [48, 2],
+      [36, 2],
+      [48, 1],
+    ]
+    for (const [px, lines] of cases) {
+      const b = bigLead('x', px, { maxLines: lines })
+      expect((b?.rows ?? 0) * GRID.step).toBeGreaterThanOrEqual(lines * px * 1.15)
+    }
   })
 })

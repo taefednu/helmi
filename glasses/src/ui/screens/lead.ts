@@ -1,5 +1,5 @@
 import { bigTextSupported } from '../../lib/bigtext'
-import type { Block } from './layout'
+import { GRID, type Block } from './layout'
 import { TONE } from './page'
 
 /**
@@ -17,7 +17,8 @@ export const bigLead = (
         name: 'title',
         content,
         tone: TONE.body,
-        rows: opts.rows ?? 3,
+        // высота под все строки крупным кеглем (межстрочный ≈ 1,15 кегля), иначе вторая строка срезается
+        rows: opts.rows ?? Math.max(3, Math.ceil(((opts.maxLines ?? 1) * px * 1.15) / GRID.step)),
         big: { px, minPx: opts.minPx ?? 28, maxLines: opts.maxLines ?? 1 },
       }
     : undefined
