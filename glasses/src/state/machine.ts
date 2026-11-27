@@ -52,8 +52,8 @@ export interface Interview {
 
 /** Вопросов анкеты на очках: дальше — «Остальное додумаю. Хочешь — уточни на телефоне» (F30-3). */
 export const FACTORY_ASKED = 3
-/** Строк меню найма на «Понял так» (нанять / поправить / отмена). */
-export const HIRE_ROWS = 3
+/** Строк меню найма на «Понял так»: нанять / поправить / отмена, без пробного прогона — без «Нанять» (F30-4). */
+export const hireRows = (d: AgentDraft): number => (d.trial_error ? 2 : 3)
 
 /** Сколько вопросов покажем на очках. */
 export const askedOf = (d: AgentDraft): number => Math.min(d.questions.length, FACTORY_ASKED)
@@ -195,6 +195,8 @@ export interface AppState {
   draft: ({ id: string } & AgentDraft) | null
   /** S11': шаг анкеты (вопрос → «остальное додумаю» → «Понял так») и выбор в списке; null без черновика. */
   interview: Interview | null
+  /** Черновик, пока ждём `agent.created`: на `trial_required` возвращаем S11' с причиной (F30-4). */
+  hiring: ({ id: string } & AgentDraft) | null
   /** Кого наняли (тап на S11): имя и ключ героя-аватара (`persona.avatar.key`) для тоста, пока `draft` уже обнулён. */
   hired: { name: string; hero: string | null; built?: Record<string, string | number> } | null
   /** THINKING после голоса с контекстом: ждём `agent.draft` ('home') или `agent.edited` (id агента); куда вернуться потом. */
@@ -264,6 +266,7 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     actingItem: null,
     draft: null,
     interview: null,
+    hiring: null,
     hired: null,
     ctx: null,
     remembered: null,
@@ -1039,7 +1042,7 @@ function gesture(
       // Двойной тап — назад, ничего не создано; удержание — новая диктовка на главном (новый черновик, контракт).
       if (g === 'double_tap') return { ...go(s, 'idle'), draft: null, interview: null }
       if (g === 'long_press') return startListening(s, 'command', 'hold', fx, 'home')
-      const rows = iv.step === 'ask' ? askRows(d, iv.q) : iv.step === 'sum' ? HIRE_ROWS : 1
+      const rows = iv.step === 'ask' ? askRows(d, iv.q) : iv.step === 'sum' ? hireRows(d) : 1
       if (g === 'swipe_up' || g === 'swipe_down') {
         const cursor = Math.max(0, Math.min(rows - 1, iv.cursor + (g === 'swipe_up' ? -1 : 1)))
         return { ...s, interview: { ...iv, cursor } }
@@ -1058,9 +1061,10 @@ function gesture(
         const step = q < askedOf(d) ? 'ask' : d.questions.length > askedOf(d) ? 'rest' : 'sum'
         return { ...s, interview: { step, q, cursor: 0, answers } }
       }
-      // «Понял так»: нанять / поправить (диктовка) / отмена.
-      if (iv.cursor === 1) return startListening(s, 'command', 'menu', fx, 'home')
-      if (iv.cursor === 2) return { ...go(s, 'idle'), draft: null, interview: null }
+      // «Понял так»: нанять / поправить (диктовка) / отмена. Без прогона «Нанять» нет: пункты сдвинуты на один.
+      const at = iv.cursor + (d.trial_error ? 1 : 0)
+      if (at === 1) return startListening(s, 'command', 'menu', fx, 'home')
+      if (at === 2) return { ...go(s, 'idle'), draft: null, interview: null }
       fx.push(
         iv.answers.length > 0
           ? { kind: 'agent_create', draftId: d.id, answers: iv.answers }
@@ -1072,6 +1076,7 @@ function gesture(
         steps: [],
         draft: null,
         interview: null,
+        hiring: d,
         hired: {
           name: d.spec.name,
           hero: heroOf(d.persona),
@@ -1382,7 +1387,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     case 'agent.created':
       // Плитка приходит следом событием `agents`.
       return s.screen === 'thinking' && s.ctx?.context === CREATE_CTX
-        ? { ...go(s, 'created'), ctx: null }
+        ? { ...go(s, 'created'), ctx: null, hiring: null }
         : s
     case 'agent.edited': {
       const name = s.agents.find((a) => a.id === ev.payload.agent_id)?.name ?? ''
@@ -1458,6 +1463,24 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
       return { ...s, steps: [...s.steps, ev.payload.text].slice(-STEPS_SHOWN) }
     case 'error': // вне THINKING UI для ошибок сервера нет; видимая ошибка — card.failed
       // item.act отклонён (пауза, у дела уже есть карточка, дело закрыто): назад на S7 с пометкой «недоступно».
+      // Нанять без пробного прогона нельзя (F30-4): тот же S11' без «Нанять», с причиной; черновик на сервере остался.
+      if (
+        ev.payload.code === 'trial_required' &&
+        s.screen === 'thinking' &&
+        s.ctx?.context === CREATE_CTX &&
+        s.hiring !== null
+      ) {
+        const draft = { ...s.hiring, trial_error: s.hiring.trial_error ?? ('model' as const) }
+        delete draft.trial
+        return {
+          ...go(s, 'newagent'),
+          draft,
+          interview: { step: 'sum', q: 0, cursor: 0, answers: [] },
+          hiring: null,
+          hired: null,
+          ctx: null,
+        }
+      }
       if (s.actingItem !== null && s.screen === 'thinking')
         return { ...go(s, 'item'), itemId: s.actingItem, actingItem: null, acted: true }
       return s.screen === 'thinking' ? failWait(s, errorText(ev.payload)) : s

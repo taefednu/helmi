@@ -354,6 +354,12 @@ const en = {
     restHint: 'Tap — go on',
     /** Меню найма под «Понял так». */
     hire: ['Hire', 'Adjust', 'Cancel'],
+    /** Без пробного прогона нанять нельзя (F30-4): меню без «Нанять» и тусклая причина вместо строки прогона. */
+    hireNoTrial: ['Adjust', 'Cancel'],
+    noTrial: {
+      telegram_off: 'Not checked — connect Telegram',
+      model: 'Not checked — try again',
+    },
     /** Тост после найма: персонаж и строка. */
     hired: (name: string): string => `“${fit(name, BUDGET.from)}” joined the team`,
   },
@@ -641,6 +647,11 @@ const ru: Copy = {
     rest: ['Остальное додумаю', 'Хочешь — уточни на телефоне'],
     restHint: 'Тап — дальше',
     hire: ['Нанять', 'Поправить', 'Отмена'],
+    hireNoTrial: ['Поправить', 'Отмена'],
+    noTrial: {
+      telegram_off: 'Не проверил — подключи Telegram',
+      model: 'Не проверил — попробуй ещё раз',
+    },
     hired: (name) => `«${fit(name, BUDGET.from)}» в команде`,
   },
   handoff: {

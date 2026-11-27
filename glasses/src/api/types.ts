@@ -186,6 +186,8 @@ export const AgentDraft = z.object({
     .object({ count: z.number().int().min(0) })
     .passthrough()
     .optional(),
+  // Прогон не сделан (F30-4): показать черновик можно, нанять нельзя. Ровно одно из `trial` / `trial_error`.
+  trial_error: z.enum(['telegram_off', 'model']).optional(),
 })
 
 /** Чек «что ушло» (S8): собственный исходящий текст юзера. */
@@ -233,6 +235,7 @@ export const ErrorCode = z.enum([
   'unknown_item',
   'unknown_agent',
   'unknown_draft',
+  'trial_required',
 ])
 
 /** Карточка, завершённая (done/failed) за последние NOD_RECENT_RESULT_MINUTES; приходит в hello. */

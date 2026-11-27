@@ -705,7 +705,9 @@ export function seedReceipts(now: Date = clockNow()): Receipt[] {
 }
 
 /** Черновик агента для mock (S11): один и тот же на любую фразу. Пересказ — данные, как его отдал бы бэкенд. */
-export function seedAgentDraft(): AgentDraft & { draft_id: string } {
+export function seedAgentDraft(
+  trialError?: NonNullable<AgentDraft['trial_error']>,
+): AgentDraft & { draft_id: string } {
   return {
     draft_id: 'seed-draft',
     spec: {
@@ -736,8 +738,8 @@ export function seedAgentDraft(): AgentDraft & { draft_id: string } {
     },
     assumed: ['scope'],
     questions: [],
-    // пробный прогон по последним сообщениям (не «вчера»)
-    trial: { count: 4 },
+    // пробный прогон по последним сообщениям (не «вчера») либо причина, почему его нет (F30-4)
+    ...(trialError ? { trial_error: trialError } : { trial: { count: 4 } }),
   }
 }
 

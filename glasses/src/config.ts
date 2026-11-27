@@ -41,6 +41,8 @@ export const PREVIEW_SCREENS = [
   'pitch_prompter_next',
   // CP4: S11 «Понял так» после удержания на главном, S12 тост после удержания внутри агента
   'new_agent',
+  // F30-4: S11' без пробного прогона — причина вместо строки прогона, «Нанять» нет
+  'new_agent_no_trial',
   'remembered',
   // F21-1: S1 после события смены языка (mock: превью с `status.lang`)
   'lang_en',

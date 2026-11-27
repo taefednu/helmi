@@ -39,6 +39,7 @@ describe('preview', () => {
       pitch_prompter: 'item',
       pitch_prompter_next: 'item',
       new_agent: 'newagent',
+      new_agent_no_trial: 'newagent',
       lang_en: 'idle',
       lang_ru: 'idle',
     }
