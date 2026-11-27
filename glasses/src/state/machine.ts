@@ -156,7 +156,8 @@ export interface AppState {
   /** Куда вернуться после DONE/FAILED: 'card' = к карточкам. */
   resume: Screen | null
   offlinePrev: Screen | null
-  pairing: { code: string | null; url: string | null }
+  /** `offline`: бэкенд недоступен (pair/start не отвечает) — S20 показывает «Нет связи» вместо «введи код». */
+  pairing: { code: string | null; url: string | null; offline?: true }
   /** Дела агентов (S6/S7). Пока только из моков (событие `items`), на проводе с CP2. */
   items: ItemT[]
   /** Агент, чей список открыт на S6/S7. */
@@ -1293,11 +1294,15 @@ function transient(
   return mine && out.resume === 'idle' ? { ...out, resume: null } : out
 }
 
+/** Синтетическая причина от клиента: команда не ушла, сети нет (app.ts → `error`). */
+export const OFFLINE = 'offline'
+
 /** `ctx.context` ожидания создания агента после тапа на S11 (не id агента и не 'home'). */
 const CREATE_CTX = 'create'
 const NOT_EDIT_CTX: readonly string[] = ['home', CREATE_CTX]
 
 function errorText(e: { code: string; message: string }): string {
+  if (e.message === OFFLINE) return copy.failed.offline
   if (e.code === 'unknown_draft') return copy.failed.draftGone
   if (e.message === 'paused') return copy.failed.paused
   if (e.message === 'ai_off') return copy.failed.aiOff
@@ -1581,10 +1586,17 @@ function step(s: AppState, e: AppEvent, fx: Effect[]): AppState {
     case 'pairing': {
       if (s.screen === 'listening') fx.push({ kind: 'mic_cancel' })
       const base = s.screen === 'pairing' ? s : go(s, 'pairing')
-      return { ...base, token: null, pairing: { code: e.code, url: e.url } }
+      // Пустой код — очередная попытка: «Нет связи» снимает только настоящий код.
+      const offline = e.code === null && s.pairing.offline === true
+      return {
+        ...base,
+        token: null,
+        pairing: { code: e.code, url: e.url, ...(offline ? { offline } : {}) },
+      }
     }
     case 'connection': {
-      if (s.screen === 'pairing') return s
+      if (s.screen === 'pairing')
+        return e.up || s.pairing.offline ? s : { ...s, pairing: { ...s.pairing, offline: true } }
       if (!e.up) {
         if (s.screen === 'offline') return s
         if (s.screen === 'listening') {

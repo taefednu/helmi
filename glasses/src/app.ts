@@ -2,7 +2,7 @@ import type { NodApi } from './api/client'
 import type { ServerEvent } from './api/types'
 import type { Snapshot } from './storage/store'
 import type { AppEvent, Effect } from './state/events'
-import { initialState, reduce, snapshotOf, type AppState } from './state/machine'
+import { initialState, OFFLINE, reduce, snapshotOf, type AppState } from './state/machine'
 
 export interface AppDeps {
   api: NodApi
@@ -27,6 +27,14 @@ const logFail = (op: string, e: unknown): void =>
 export function createApp(deps: AppDeps) {
   const { api } = deps
   let state = initialState(deps.initial)
+
+  /** Команда не ушла: экран в THINKING не ждёт тайм-аут 45 с, а сразу получает S16 с причиной. */
+  function failWait(): void {
+    void dispatch({
+      kind: 'server',
+      event: { type: 'error', payload: { code: 'internal', message: OFFLINE } },
+    })
+  }
 
   function run(fx: Effect): void {
     switch (fx.kind) {
@@ -55,10 +63,16 @@ export function createApp(deps: AppDeps) {
           })
         break
       case 'look':
-        api.look(fx.cardId, fx.version).catch((e: unknown) => logFail('look failed', e))
+        api.look(fx.cardId, fx.version).catch((e: unknown) => {
+          logFail('look failed', e)
+          failWait()
+        })
         break
       case 'split':
-        api.split(fx.cardId, fx.version).catch((e: unknown) => logFail('split failed', e))
+        api.split(fx.cardId, fx.version).catch((e: unknown) => {
+          logFail('split failed', e)
+          failWait()
+        })
         break
       case 'stop_reading':
         api.stopReading(fx.cardId).catch((e: unknown) => logFail('stop reading failed', e))
@@ -67,9 +81,10 @@ export function createApp(deps: AppDeps) {
         api.setAgent(fx.state).catch((e: unknown) => logFail('agent failed', e))
         break
       case 'agent_create':
-        api
-          .agentCreate(fx.draftId, fx.answers)
-          .catch((e: unknown) => logFail('agent create failed', e))
+        api.agentCreate(fx.draftId, fx.answers).catch((e: unknown) => {
+          logFail('agent create failed', e)
+          failWait()
+        })
         break
       case 'clear_queue':
         api.clearQueue().catch((e: unknown) => logFail('clear failed', e))

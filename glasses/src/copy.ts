@@ -248,6 +248,8 @@ const en = {
     draftGone: 'Draft expired, say it again',
     timeout: 'Took too long',
     notSent: 'Not sent',
+    /** Команда не ушла: нет связи с бэкендом (вместо ожидания до тайм-аута). */
+    offline: 'No connection',
     /** Ошибку можно повторить (`card.failed.retry`): действие и подсказка под причиной. */
     retry: '▶ Retry?',
     retryHint: 'Tap — retry · Double tap — close',
@@ -581,6 +583,7 @@ const ru: Copy = {
     draftGone: 'Черновик устарел, скажи ещё раз',
     timeout: 'Слишком долго',
     notSent: 'Не отправлено',
+    offline: 'Нет связи',
     retry: '▶ Повторить?',
     retryHint: 'Тап — повторить · Двойной тап — закрыть',
     micUnavailable: 'Микрофон недоступен',
