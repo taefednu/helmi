@@ -27,6 +27,8 @@ export interface BigText {
   maxLines?: number
   /** Галочка слева от текста (S3 «Готово»): рисуется путём на canvas, текст сдвигается правее. */
   check?: boolean
+  /** S6' пустые Входящие: `content` — число (жирное, `px`), справа подпись (18, ярко) и под ней мелкая строка (14, тусклее). */
+  stat?: { caption: string; sub: string }
 }
 
 /** Кегль крупного текста входящего (S2'): от `px` вниз до `minPx`, дальше «…» (reply.ts, screens/card.ts). */
@@ -128,6 +130,7 @@ export function renderBigText(
   canvas.height = h
   const ctx = canvas.getContext('2d', { willReadFrequently: true })
   if (!ctx) return null
+  if (t.wrap && t.stat) return renderStat(t, t.stat, t.wrap, w, h, tone, canvas, ctx)
   if (t.wrap) {
     ctx.fillStyle = '#000'
     ctx.fillRect(0, 0, w, h)
@@ -184,6 +187,68 @@ export function renderBigText(
   ctx.font = px + 'px ' + FAMILY
   rows.forEach((row, k) => ctx.fillText(row, PAD, headH + Math.round(k * px * LEADING)))
   return threshold(canvas, ctx, w, h, tone)
+}
+
+/** Число + подпись + мелкая строка (два тона: яркий слой и тусклый, склеены по максимуму). Тайл рисует свою часть кадра. */
+function renderStat(
+  t: BigText,
+  stat: NonNullable<BigText['stat']>,
+  wrap: NonNullable<BigText['wrap']>,
+  w: number,
+  h: number,
+  tone: keyof typeof BIG_LEVEL,
+  canvas: HTMLCanvasElement,
+  ctx: CanvasRenderingContext2D,
+): string {
+  const layer = (draw: (c: CanvasRenderingContext2D) => void, level: number): Uint8ClampedArray => {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    const x = c.getContext('2d', { willReadFrequently: true })
+    if (!x) return new Uint8ClampedArray(w * h * 4)
+    x.fillStyle = '#000'
+    x.fillRect(0, 0, w, h)
+    x.fillStyle = '#fff'
+    x.textBaseline = 'top'
+    draw(x)
+    const d = x.getImageData(0, 0, w, h).data
+    for (let i = 0; i < d.length; i += 4) d[i] = (d[i] ?? 0) >= 128 ? level : 0
+    return d
+  }
+  const gap = 12
+  const left = WRAP_PAD - wrap.dx
+  const measure = (c: CanvasRenderingContext2D, s: string, px: number, bold: boolean): number => {
+    c.font = `${bold ? 'bold ' : ''}${px}px ${FAMILY}`
+    return c.measureText(s).width
+  }
+  const numW = measure(ctx, t.content, t.px, true)
+  const right = WRAP_PAD + numW + gap
+  // подписи сужаются, пока не влезут до края колонки
+  const fitPx = (s: string, px: number): number => {
+    while (px > 12 && right + measure(ctx, s, px, false) > wrap.w - WRAP_PAD) px -= 1
+    return px
+  }
+  const capPx = fitPx(stat.caption, 18)
+  const subPx = fitPx(stat.sub, 14)
+  const top = Math.round((h - t.px * LEADING) / 2)
+  const bright = layer((c) => {
+    c.font = `bold ${t.px}px ${FAMILY}`
+    c.fillText(t.content, left, top)
+    c.font = `${capPx}px ${FAMILY}`
+    c.fillText(stat.caption, right - wrap.dx, top + 6)
+  }, BIG_LEVEL[tone])
+  const dim = layer((c) => {
+    c.font = `${subPx}px ${FAMILY}`
+    c.fillText(stat.sub, right - wrap.dx, top + 6 + Math.round(capPx * LEADING) + 4)
+  }, BIG_LEVEL.dim)
+  const img = ctx.createImageData(w, h)
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = Math.max(bright[i] ?? 0, dim[i] ?? 0)
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v
+    img.data[i + 3] = 255
+  }
+  ctx.putImageData(img, 0, 0)
+  return canvas.toDataURL('image/png').replace(/^data:[^,]*,/, '')
 }
 
 /** Порог яркости без серого: каждый пиксель — 0 или уровень тона. Возвращает base64 PNG без префикса. */

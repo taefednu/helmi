@@ -194,7 +194,13 @@ export interface Block {
    * Крупно-жирно картинкой (S2' карточка): текст блока рисует canvas и режет на два тайла по половине колонки
    * (предел SDK на картинку 288). Нужны `rows`; без canvas вызывающий не ставит `big` и отдаёт обычный блок.
    */
-  big?: { px: number; minPx: number; maxLines: number; check?: boolean }
+  big?: {
+    px: number
+    minPx: number
+    maxLines: number
+    check?: boolean
+    stat?: { caption: string; sub: string }
+  }
 }
 
 /** Широкий жирный текст колонки: два тайла по половине ширины (≤ 288), раскладка строк одна на оба. */

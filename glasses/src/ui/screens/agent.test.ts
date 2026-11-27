@@ -273,23 +273,54 @@ describe('F2-11: hidden count on the empty Inbox', () => {
       items: [],
       status: { ...initialState().status, hidden_today: hidden },
     })
-  const row = (s: AppState, name: string) =>
-    pageFor(s).containers.find((c) => c.name === name)?.content
+  type Box = { x: number; y: number; w: number; h: number }
+  const hit = (a: Box, b: Box): boolean =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
-  it('shows «Today I hid N…» from status under the empty line, as a picture', () => {
-    setBigTextSupport(true)
-    expect(row(inbox(37), 'item1')).toBe(copy.agent.empty)
-    const big = (n: number) =>
-      pageFor(inbox(n)).images?.find((i) => i.name === 'hidden')?.bigText?.content
-    expect(big(37)).toBe(copy.agent.hiddenToday(37))
-    expect(big(5)).toContain('5')
+  it.each(['en', 'ru', 'xx'] as const)(
+    "%s: S6' number is a picture in two tiles, caption from copy, nothing over a text, no scroll",
+    (lang) => {
+      setBigTextSupport(true)
+      setLang(lang)
+      const p = pageFor(inbox(37))
+      const imgs = p.images ?? []
+      expect(imgs.map((i) => i.name)).toEqual(['char', 'big1', 'big2'])
+      expect(imgs.length).toBeLessThanOrEqual(4)
+      const [, a, b] = imgs
+      expect(a?.bigText?.content).toBe('37')
+      expect(a?.bigText?.stat).toEqual({
+        caption: copy.agent.hiddenCaption,
+        sub: copy.agent.hiddenSub,
+      })
+      expect(a?.x).toBe(156)
+      expect((a?.x ?? 0) + (a?.w ?? 0)).toBe(b?.x)
+      expect(imgs.every((i) => i.w <= 288 && i.h <= 144)).toBe(true)
+      expect(p.containers.filter((c) => c.content !== '' && imgs.some((i) => hit(c, i)))).toEqual(
+        [],
+      )
+      expect(p.containers.filter(overflows).map((c) => c.name)).toEqual([])
+      expect(p.containers.find((c) => c.name === 'item1')?.content).toBe(copy.agent.empty)
+      expect(p.containers.some((c) => c.content.includes('37'))).toBe(false)
+      setLang(config.lang)
+      setBigTextSupport(undefined)
+    },
+  )
+  it('without canvas the same fact is one plain sentence', () => {
+    setBigTextSupport(false)
+    const p = pageFor(inbox(37))
+    expect(p.images?.map((i) => i.name)).toEqual(['char'])
+    expect(p.containers.find((c) => c.name === 'hidden')?.content).toBe(copy.agent.hiddenToday(37))
     setBigTextSupport(undefined)
   })
-  it('nothing hidden (0 or no field) and other agents: no line', () => {
-    const has = (s: AppState) => pageFor(s).images?.some((i) => i.name === 'hidden')
+  it('nothing hidden (0 or no field) and other agents: no number block', () => {
+    setBigTextSupport(true)
+    const has = (s: AppState) =>
+      pageFor(s).images?.some((i) => i.name === 'big1') ||
+      pageFor(s).containers.some((c) => c.name === 'hidden')
     expect(has(inbox(0))).toBe(false)
     expect(has(inbox(undefined))).toBe(false)
     expect(has({ ...inbox(37), agentId: 'errands' })).toBe(false)
+    setBigTextSupport(undefined)
   })
 })
 

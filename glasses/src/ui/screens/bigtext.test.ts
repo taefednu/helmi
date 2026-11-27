@@ -17,10 +17,7 @@ const preview = (screen: (typeof PREVIEW_SCREENS)[number]): AppState =>
   )
 
 /** Места крупного текста (лимит S21 с 27.11 обычным текстом, шаблон D): [состояние, ключ фразы, имя картинки]. */
-const PLACES: [string, () => AppState, string][] = [
-  ['trial', () => preview('new_agent'), 'trial'],
-  ['hidden', () => preview('inbox_empty'), 'hidden'],
-]
+const PLACES: [string, () => AppState, string][] = [['trial', () => preview('new_agent'), 'trial']]
 
 afterEach(() => {
   setBigTextSupport(undefined)
@@ -88,7 +85,6 @@ describe.each(['en', 'ru'] as const)('big text in three places (%s)', (lang: Lan
       const phrase = {
         limit: copy.resting.limit,
         trial: copy.newAgent.trial(4, 20),
-        hidden: copy.agent.hiddenToday(s.status.hidden_today ?? 0),
       }[name]
       expect(p.containers.some((c) => c.content.includes(phrase ?? ''))).toBe(true)
     },
