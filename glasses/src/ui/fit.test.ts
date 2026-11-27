@@ -68,6 +68,30 @@ describe('no container scrolls (P0 27.11: ru overflow turned swipes into scrolli
   })
 })
 
+describe('pictures on every preview page', () => {
+  const hit = (
+    a: { x: number; y: number; w: number; h: number },
+    b: { x: number; y: number; w: number; h: number },
+  ): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+  it.each(['en', 'ru'] as const)('%s: <= 4 images, unique ids, no picture over a text', (lang) => {
+    const bad = states(lang).flatMap(([name, s]) => {
+      const p = pageFor(s)
+      const imgs = p.images ?? []
+      const ids = [...p.containers.map((c) => c.id), ...imgs.map((i) => i.id)]
+      const over = p.containers
+        .filter((c) => c.content.trim() !== '' && imgs.some((i) => hit(c, i)))
+        .map((c) => `${name} ${c.name} under a picture`)
+      return [
+        ...(imgs.length > 4 ? [`${name}: ${imgs.length} images`] : []),
+        ...(new Set(ids).size !== ids.length ? [`${name}: duplicate ids`] : []),
+        ...over,
+      ]
+    })
+    expect(bad).toEqual([])
+  })
+})
+
 describe('fitContainer', () => {
   const tile: ContainerSpec = {
     id: 7,

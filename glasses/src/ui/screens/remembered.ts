@@ -1,14 +1,14 @@
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import { characterOf } from '../characters'
-import { TONE } from './page'
+import { TONE, glyphSlot } from './page'
 import type { ImageSpec, PageSpec } from './page'
 
 /** Два маленьких персонажа 64×64 внутри рамки тоста передачи: кто передал и кому. */
 function handoffImages(s: AppState, from: string, to: string): ImageSpec[] {
   const tile = (id: string) =>
     s.agents.find((a) => a.id === id) ?? { id, icon_key: 'generic' as const }
-  return [
+  const chars: ImageSpec[] = [
     [7, 'from', from, 64],
     [8, 'to', to, 148],
   ].map(([id, name, agent, x]) => ({
@@ -25,6 +25,9 @@ function handoffImages(s: AppState, from: string, to: string): ImageSpec[] {
     },
     tone: 'bright' as const,
   }))
+  // Стрелка передачи в зазоре 128…148 между персонажами (3 картинки на странице).
+  const arrow = glyphSlot(40, 'handoff', { x: 128, y: 132 })
+  return 'image' in arrow ? [...chars, arrow.image] : chars
 }
 
 /** S12: тост по центру в рамке — ««имя» запомнил» (2) и фраза агента (4). Строка ≈ 27 px: при padding 8 в 40-px контейнере симулятор рисует полосу прокрутки. */

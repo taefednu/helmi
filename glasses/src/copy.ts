@@ -296,7 +296,7 @@ const en = {
     /** Шапка S7: агент и, если есть, с кем дело; влезает в BUDGET.header. */
     itemHeader: (agent: string, who?: string): string =>
       fit(who ? `${agent} · ${who}` : agent, BUDGET.header),
-    /** F23: строка цепочки дела над «сейчас»: «Входящие ▷ Поручения ▷ Календарь» (→ нет в шрифте очков, ▷ есть); step — сколько агентов уже участвовало. */
+    /** F23: строка цепочки дела над «сейчас»: «Входящие · Поручения · Календарь», перед ней картинка-стрелка handoff; step — сколько агентов уже участвовало. */
     chain: (from: string, to: string, step: number): string =>
       fit(
         [
@@ -304,7 +304,7 @@ const en = {
           to,
           ...(step >= 3 ? [en.handoff.calendar] : []),
           ...(step >= 4 ? [en.handoff.promises] : []),
-        ].join(' ▷ '),
+        ].join(' · '),
         BUDGET.line,
       ),
     /** Пункт меню дела: вопрос агента («Да, предложи 16:30») целиком: рамка переносит его на 2 строки. */
@@ -607,7 +607,7 @@ const ru: Copy = {
           to,
           ...(step >= 3 ? [ru.handoff.calendar] : []),
           ...(step >= 4 ? [ru.handoff.promises] : []),
-        ].join(' ▷ '),
+        ].join(' · '),
         BUDGET.line,
       ),
     act: en.agent.act,

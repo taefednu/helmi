@@ -169,6 +169,22 @@ export function glyphSlot(
     : { image: { id, name: 'glyph' + id, ...at, w: size, h: size, glyph: name, tone } }
 }
 
+/**
+ * Глиф в начале строки: картинка слева (текст сдвигается на `shift`) или, пока PNG нет, текстовый знак перед текстом.
+ * Знак, который глиф заменяет, из текста экрана убирают: двойного знака быть не должно.
+ */
+export function glyphLead(
+  id: number,
+  name: GlyphName,
+  at: { x: number; y: number },
+  tone: IconBrightness = 'bright',
+): { images: ImageSpec[]; lead: string; shift: number } {
+  const g = glyphSlot(id, name, at, 20, tone)
+  return 'image' in g
+    ? { images: [g.image], lead: '', shift: 24 }
+    : { images: [], lead: g.text.padEnd(g.text.length + 1), shift: 0 }
+}
+
 /** Контейнер-картинка с крупным текстом (≤ 288×144, SDK ImageContainerProperty). */
 export const BIG_MAX = { w: 288, h: 144 } as const
 

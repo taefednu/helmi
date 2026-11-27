@@ -17,6 +17,7 @@ import {
   TONE,
   COL,
   heroImage,
+  glyphLead,
   heroLabel,
   menuStack,
   type ContainerSpec,
@@ -138,6 +139,8 @@ export function itemScreen(s: AppState): PageSpec {
   let nowN = 3
   while (nowN > 1 && 36 + used + 27 * nowN + 3 > textEnd) nowN--
   const now = clip(nowSrc, nowN)
+  // Стрелка передачи — картинкой слева от цепочки (≤ 2 картинок на странице).
+  const arrow = glyphLead(40, 'handoff', { x: COL.x, y: 41 }, 'dim')
   const stack: [string, string, number][] = [
     ['chain', chain, TONE.hint],
     // Заметка агента лежит в `was` и это единственный текст экрана: яркость `now` (3), а не «было» (2).
@@ -149,13 +152,19 @@ export function itemScreen(s: AppState): PageSpec {
     .filter(([, text]) => text !== '')
     .map(([name, content, brightness], k) => {
       const c = { ...box, id: 3 + k, name, y, h: heightOf(content), content, brightness }
+      if (name === 'chain')
+        Object.assign(c, {
+          x: COL.x + arrow.shift,
+          w: COL.w - arrow.shift,
+          content: arrow.lead + content,
+        })
       y += c.h
       return c
     })
   const hero = heroOf(s)
   return {
     menu: false,
-    images: [heroImage(hero)],
+    images: [heroImage(hero), ...(chain !== '' ? arrow.images : [])],
     containers: [
       {
         ...box,

@@ -66,8 +66,9 @@ rest b2: "Say it differently   Back""
 
 exports[`S7: the item (F6-3) > needs_you 1`] = `
 "[img char 128x128 undefined/bright]
+[img glyph40 20x20 undefined/dim]
 hdr b2: "ERRANDS · ALINA"
-chain b1: "Inbox ▷ Errands ▷ Calendar"
+chain b1: "Inbox · Errands · Calendar"
 was b2: "You asked me to agree on Saturday."
 now b3: "Alina suggests Saturday 14:00, but you have\\nthe gym then. You are free after 16:00."
 cname b2: "Negotiator"

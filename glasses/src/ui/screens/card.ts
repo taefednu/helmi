@@ -31,6 +31,7 @@ import {
   caps,
   COL,
   HERO,
+  glyphLead,
   heroImage,
   heroLabel,
   menuRow,
@@ -56,8 +57,14 @@ export const cardPreview = renderText
 type Held = keyof typeof copy.card.held
 
 /** Шапка S2' в одну строку колонки: не влезает — без «когда», потом имя агента режется «…»; номер «4/7» остаётся. */
-function heroHeaderFit(hero: string, agent: string, when: string, pos: string): string {
-  const w = COL.w - 2
+function heroHeaderFit(
+  hero: string,
+  agent: string,
+  when: string,
+  pos: string,
+  width: number = COL.w,
+): string {
+  const w = width - 2
   const full = copy.card.heroHeader(hero, agent, when, pos)
   if (textPx(caps(full)) <= w) return full
   const noAge = copy.card.heroHeader(hero, agent, '', pos)
@@ -93,6 +100,8 @@ function actScreen(s: AppState, now: Date): PageSpec {
   const acts = card ? actsOf(s, card) : []
   const labels = acts.map((a) => actLabel(a, card ? recipientOf(card) !== null : true))
   const at = menuOpen(s) ? actOf(s) : 0
+  // «Ждёт тебя»: картинка слева от шапки (рядом с персонажем 2 картинки).
+  const wait = glyphLead(40, 'waiting', { x: COL.x, y: 11 })
   const box = { ...COL, padding: 1, capture: false } as const
   const blocks: [string, string, number][] = [
     ['msg', v.msg, TONE.body],
@@ -110,20 +119,24 @@ function actScreen(s: AppState, now: Date): PageSpec {
     })
   return {
     menu: true,
-    images: [heroImage(hero)],
+    images: [heroImage(hero), ...(card ? wait.images : [])],
     containers: [
       {
         ...box,
         id: 1,
         name: 'hdr',
+        x: COL.x + wait.shift,
+        w: COL.w - wait.shift,
         y: 6,
         h: 30,
         content: card
-          ? heroHeaderFit(
+          ? wait.lead +
+            heroHeaderFit(
               copy.characters[hero],
               own ? nameOf(s) : copy.card.title,
               age(card.created_at, now),
               copy.card.posShort(s.index + 1, visibleCards(s).length),
+              COL.w - wait.shift,
             )
           : '',
         brightness: TONE.head,
@@ -174,18 +187,24 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
                 : copy.card.hint
   const box = { ...COL, padding: 1, capture: false } as const
   const hero = heroOf(s, card)
+  // S15: замок слева от шапки — пауза снята.
+  const lock = glyphLead(40, 'lock', { x: COL.x, y: 11 })
+  const lockOn = catchUp && card !== undefined
   return {
     menu: !errand,
-    images: [heroImage(hero)],
+    images: [heroImage(hero), ...(lockOn ? lock.images : [])],
     containers: [
       {
         ...box,
         id: 1,
         name: 'hdr',
+        x: COL.x + (lockOn ? lock.shift : 0),
         y: 6,
-        w: 304,
+        w: 304 - (lockOn ? lock.shift : 0),
         h: 30,
-        content: card ? (own ? nameOf(s) : copy.card.header(age(card.created_at, now))) : '',
+        content:
+          (lockOn ? lock.lead : '') +
+          (card ? (own ? nameOf(s) : copy.card.header(age(card.created_at, now))) : ''),
         brightness: TONE.head,
       },
       {

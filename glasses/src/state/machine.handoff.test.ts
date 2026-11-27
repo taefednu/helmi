@@ -59,7 +59,7 @@ describe('F23: handoff toast and chain line', () => {
     const page = itemScreen(s)
     const chain = page.containers.find((c) => c.name === 'chain')
     const now = page.containers.find((c) => c.name === 'now')
-    expect(chain?.content).toBe('Inbox ▷ Errands ▷ Calendar')
+    expect(chain?.content).toBe('Inbox · Errands · Calendar')
     expect(chain?.brightness).toBe(1)
     expect((chain?.y ?? 0) < (now?.y ?? 0)).toBe(true)
   })

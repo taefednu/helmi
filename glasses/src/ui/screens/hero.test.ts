@@ -116,6 +116,7 @@ describe('S17 handoff toast: two small characters', () => {
     expect(p.images?.map((i) => [i.w, i.h, i.character?.name])).toEqual([
       [64, 64, 'postman'],
       [64, 64, 'negotiator'],
+      [20, 20, undefined], // стрелка передачи между ними
     ])
     const frame = p.containers.find((c) => c.name === 'frame')
     for (const i of p.images ?? []) {

@@ -248,6 +248,7 @@ describe('screens', () => {
         character: { name: 'postman', frame: 'idle', size: 128 },
         tone: 'bright',
       },
+      { id: 40, name: 'glyph40', x: 156, y: 11, w: 20, h: 20, glyph: 'waiting', tone: 'bright' },
     ])
     expect(p.containers.filter((x) => x.capture)).toHaveLength(1)
   })
