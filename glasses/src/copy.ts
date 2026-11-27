@@ -472,7 +472,7 @@ const ru: Copy = {
       do: 'Сделать',
       edit: 'Сказать иначе',
       later: 'Позже',
-      whole: 'Показать целиком',
+      whole: 'Целиком',
       back: 'Назад',
     },
     pick: en.card.pick,

@@ -78,6 +78,11 @@ describe.each(Object.entries(SCREENS))('%s', (_name, [state, size]) => {
         continue
       }
       expect(hits(c, img), c.name).toBe(false)
+      // Меню действий S2' — строка под всем экраном, от x=12 (эталон ux-v3): в колонке 408 px четыре пункта не помещаются.
+      if ((c.name === 'sel' || c.name === 'rest') && c.y >= img.y + img.h + 30) {
+        expect(c.x + c.w, c.name).toBeLessThanOrEqual(564)
+        continue
+      }
       expect(c.x, c.name).toBeGreaterThanOrEqual(size === 128 ? 156 : img.x + img.w) // колонка ux-v3: x=156…564
       expect(c.y + c.h, c.name).toBeLessThanOrEqual(288)
     }

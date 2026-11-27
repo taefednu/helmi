@@ -1,12 +1,14 @@
 import { ImageRawDataUpdateResult } from '@evenrealities/even_hub_sdk'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { APPROVE_GUARD_MS } from '../../config'
-import { copy } from '../../copy'
+import { config } from '../../config'
+import { copy, setLang } from '../../copy'
 import type { AppEvent } from '../../state/events'
 import { actOf, fullOpen, initialState, menuOpen, reduce, type AppState } from '../../state/machine'
 import { mk } from '../fixtures'
 import { createRenderer, type RenderBridge } from '../render'
 import { cardScreen } from './card'
+import { menuRow, textPx } from './page'
 import { pageFor } from './index'
 
 /**
@@ -232,6 +234,12 @@ describe("S2': character and layout (ux-v3 §1)", () => {
           expect(x.y).toBeGreaterThanOrEqual(12 + 128) // имя — под картинкой
           continue
         }
+        // меню действий — строка внизу экрана от x=12 (эталон ux-v3), правее 564 не выходит
+        if (x.name === 'sel' || x.name === 'rest') {
+          expect(x.x).toBeGreaterThanOrEqual(12)
+          expect(x.x + x.w, x.name).toBeLessThanOrEqual(564)
+          continue
+        }
         // ничего не заходит под картинку и к левому краю
         expect(x.x, x.name).toBeGreaterThanOrEqual(156)
         expect(x.x + x.w, x.name).toBeLessThanOrEqual(576)
@@ -323,3 +331,107 @@ describe('F31-4: paging and moving the choice never resend the character', () =>
     expect(calls.filter((c) => c !== 'upgrade')).toEqual([])
   })
 })
+
+describe("S2': the menu row (no scroll, every item visible)", () => {
+  afterEach(() => setLang(config.lang))
+  const ACTS: Record<string, string[]> = {
+    three: ['send', 'edit', 'later'],
+    four: ['send', 'edit', 'later', 'whole'],
+    five: ['send', 'edit', 'later', 'whole', 'back'],
+  }
+  it.each(['en', 'ru'] as const)('%s: all labels fit one line inside 12…564, no scroll', (lang) => {
+    setLang(lang)
+    for (const keys of Object.values(ACTS)) {
+      const labels = keys.map((k) => copy.card.act[k as keyof typeof copy.card.act])
+      for (let at = 0; at < labels.length; at++) {
+        const [sel, rest] = menuRow(labels, at, 244, 12, 564)
+        if (!sel || !rest) throw new Error('no menu')
+        expect(sel.x).toBeGreaterThanOrEqual(12)
+        expect(rest.x + rest.w).toBeLessThanOrEqual(564)
+        expect(sel.x + sel.w).toBeLessThanOrEqual(rest.x)
+        // все пункты на экране: выбранный в рамке, остальные в `rest`
+        const shown = [
+          sel.content.replace(copy.card.pick(''), ''),
+          ...rest.content.split(copy.card.gap),
+        ]
+        expect(shown.sort()).toEqual([...labels].sort())
+        // одна строка по ширине и высоте: иначе полоса прокрутки (и первый свайп уходит в неё)
+        for (const c of [sel, rest]) {
+          expect(
+            textPx(c.content) + 2 * c.padding,
+            `${lang} ${labels[at]} ${c.name}`,
+          ).toBeLessThanOrEqual(c.w)
+          expect(c.h - 2 * c.padding - 2 * (c.borderWidth ?? 0), c.name).toBeGreaterThanOrEqual(30)
+        }
+      }
+    }
+  })
+
+  it('every swipe in the open menu moves the choice: 1 → 2 → 3 → 4, then it stops at the edge', () => {
+    let s = run(open([longCard(1), mk(2)]), g('double_tap')).s
+    const seen = [actOf(s)]
+    for (let i = 0; i < 4; i++) {
+      s = run(s, g('swipe_down')).s
+      seen.push(actOf(s))
+    }
+    expect(seen).toEqual([0, 1, 2, 3, 3])
+    for (let i = 0; i < 4; i++) {
+      s = run(s, g('swipe_up')).s
+      seen.push(actOf(s))
+    }
+    expect(seen.slice(5)).toEqual([2, 1, 0, 0])
+    expect(menuOpen(s)).toBe(true)
+  })
+})
+
+describe("S2': a foreign-language incoming (F33)", () => {
+  afterEach(() => setLang(config.lang))
+  const foreign = (over = {}) =>
+    mk(1, {
+      incoming: 'Juma kuni uchrashamizmi? Yuborgan havolani ertalab ko‘raman, rahmat.',
+      translation:
+        'Shall we meet on Friday? I will look at the link you sent in the morning, thanks.',
+      thread_lang: 'uz',
+      preview: '«Ha, juma kuni 15:00 menga qulay. Havolani kutaman, rahmat!»',
+      reply_translation: 'Yes, Friday at 3 pm works for me. I will wait for the link, thanks!',
+      actions: [
+        {
+          kind: 'tg.send_message',
+          chat_id: '1',
+          chat_title: 'Dilshod',
+          text: '«Ha, juma kuni 15:00 menga qulay. Havolani kutaman, rahmat!»',
+        },
+      ],
+      ...over,
+    })
+
+  it('the translation is the main text (not squeezed to one line), the footnote is dim', () => {
+    const p = by(open([foreign()]))
+    expect(p.msg?.content.replace(/\n/g, ' ')).toContain('Shall we meet on Friday?')
+    expect(p.msg?.content.split('\n').length).toBeGreaterThanOrEqual(2)
+    expect(p.msg?.brightness).toBe(3)
+    expect(p.note).toMatchObject({ content: copy.card.translated.note('uz'), brightness: 1 })
+  })
+
+  it('the draft translation is never cut with an ellipsis: whole (<= 2 dim lines) or left to «Show whole»', () => {
+    const p = by(open([foreign()]))
+    expect(p.trn?.content ?? '').not.toContain('…')
+    expect((p.trn?.content ?? '').split('\n').length).toBeLessThanOrEqual(2)
+    // не показан перевод — «Показать целиком» есть в меню
+    if (!p.trn) expect(actsOfMenu(open([foreign()]))).toContain(copy.card.act.whole)
+    const short = by(open([foreign({ reply_translation: 'Yes, ok.' })]))
+    expect(short.trn?.content).toBe(copy.card.translated.draft('Yes, ok.'))
+  })
+
+  it('the column never overflows 7 lines', () => {
+    const p = cardScreen(open([foreign()]), NOW).containers
+    const n = ['msg', 'note', 'reply', 'trn'].reduce(
+      (a, k) => a + (p.find((c) => c.name === k)?.content.split('\n').length ?? 0),
+      0,
+    )
+    expect(n).toBeLessThanOrEqual(7)
+  })
+})
+
+const actsOfMenu = (s: AppState): string =>
+  by(run(s, g('double_tap')).s).sel?.content + ' ' + by(run(s, g('double_tap')).s).rest?.content

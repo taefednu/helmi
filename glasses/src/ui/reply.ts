@@ -1,6 +1,6 @@
 import type { Action, Card } from '../api/types'
 import { copy } from '../copy'
-import { fit, graphemes, renderable } from '../lib/budget'
+import { graphemes, renderable } from '../lib/budget'
 
 /** Символов в строке `prev` (ширина 576 px, шрифт не моноширинный: запас) и строк на странице (высота 104 px). */
 export const REPLY_LINE = 46
@@ -148,7 +148,7 @@ export interface CardView {
   note: string
   /** Черновик (≤ 3 строк колонки), у длинного — с «…» в конце. */
   reply: string
-  /** Тусклый перевод черновика «= …» одной строкой; нет — пусто. */
+  /** Тусклый перевод черновика «= …» в 1–2 строки; не влез или нет — пусто. */
   trn: string
   /** Черновик не влез в 3 строки (или бэкенд так сказал): тап открывает «Показать целиком», а не отправляет. */
   long: boolean
@@ -168,14 +168,22 @@ export function cardView(c: Card): CardView {
   const replyLines = draft.slice(0, REPLY_LINES)
   if (long) replyLines[replyLines.length - 1] += '…'
   const tr = c.reply_translation ? renderable(c.reply_translation).replace(/\s+/g, ' ') : ''
-  const trn = tr ? copy.card.translated.draft(fit(tr, CARD_LINE - 2)) : ''
   const note = c.translation ? copy.card.translated.note(c.thread_lang ?? '') : ''
   const incoming = renderable(c.translation ?? (c.incoming || c.gist))
   const msgAll = lines(`${whoOf(c)}: ${incoming}`)
-  const cap = Math.max(2, COLUMN_LINES - (note ? 1 : 0) - replyLines.length - (trn ? 1 : 0))
-  const cut = msgAll.length > cap
-  const msg = cut
-    ? [...msgAll.slice(0, cap - 1), copy.card.moreLines(msgAll.length - cap + 1)]
-    : msgAll
-  return { msg: msg.join('\n'), note, reply: replyLines.join('\n'), trn, long, cut }
+  // Перевод черновика не режем многоточием: 1–2 тусклые строки, а не влезает — он в «Показать целиком».
+  let trn = tr ? lines(copy.card.translated.draft(tr)) : []
+  const room = COLUMN_LINES - (note ? 1 : 0) - replyLines.length
+  let trnCut = false
+  if (trn.length > 0 && (trn.length > 2 || room - trn.length < 2)) {
+    trn = []
+    trnCut = true
+  }
+  const cap = Math.max(2, room - trn.length)
+  const cut = msgAll.length > cap || trnCut
+  const msg =
+    msgAll.length > cap
+      ? [...msgAll.slice(0, cap - 1), copy.card.moreLines(msgAll.length - cap + 1)]
+      : msgAll
+  return { msg: msg.join('\n'), note, reply: replyLines.join('\n'), trn: trn.join('\n'), long, cut }
 }

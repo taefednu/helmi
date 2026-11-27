@@ -102,24 +102,53 @@ export function heroLabel(label: string): ContainerSpec {
   }
 }
 
+/** Оценка ширины текста меню, px, с запасом (замер по снимкам): кириллица ≈ 11,3 на знак, латиница ≈ 8–10, пробел ≈ 5. */
+export const GLYPH_PX = { cyrillic: 11.5, latin: 9.5, space: 5 } as const
+export const textPx = (t: string): number =>
+  [...t].reduce(
+    (w, ch) =>
+      w +
+      (/\s/.test(ch)
+        ? GLYPH_PX.space
+        : /\p{Script=Cyrillic}/u.test(ch)
+          ? GLYPH_PX.cyrillic
+          : GLYPH_PX.latin),
+    0,
+  )
+
+/** Поля контейнеров меню: внутри остаётся ≥ 30 px под строку (27 px + 3), иначе симулятор рисует полосу прокрутки,
+ *  а первый свайп уходит в неё, а не в приложение. */
+export const MENU_PAD = 3
+
 /**
- * Меню действий внизу колонки (ux-v3 §0.3): выбранный пункт в рамке и ярко (`sel`, ловит ввод), следующие два
- * тусклой строкой (`rest`). Рамка у контейнера постоянна, SDK не меняет её в textContainerUpgrade; смена выбора —
- * перестановка текстов по кругу, раскладка и картинка не трогаются.
+ * Меню действий внизу (ux-v3 §0.3): выбранный пункт в рамке и ярко (`sel`, ловит ввод), справа от него все остальные
+ * одной тусклой строкой (`rest`, по кругу от выбранного). Ширина рамки по самому длинному пункту, чтобы выбор менял
+ * только тексты. Если при такой рамке остальные не влезают в строку, рамка по тексту выбранного (раскладка
+ * перестраивается). Строка всегда одна, без прокрутки: ширины проверяет тест.
  */
-export function menuRow(items: string[], at: number, y = 244): ContainerSpec[] {
+export function menuRow(
+  items: string[],
+  at: number,
+  y = 244,
+  x: number = COL.x,
+  right: number = COL.x + COL.w,
+): ContainerSpec[] {
   const first = Math.min(at, items.length - 1)
-  const rest = [1, 2]
-    .map((k) => items[(first + k) % items.length])
-    .filter((_, k) => k < items.length - 1)
-  const box = { y, h: 40, padding: 6 } as const
+  const rotated = (k: number): string[] => items.slice(k + 1).concat(items.slice(0, k))
+  const selW = (k: number): number =>
+    Math.min(right - x, Math.ceil(textPx(copy.card.pick(items[k] ?? ''))) + 2 * MENU_PAD + 8)
+  const restFits = (k: number, w: number): boolean =>
+    textPx(rotated(k).join(copy.card.gap)) + 2 * MENU_PAD <= right - x - w - 4
+  const widest = Math.max(...items.map((_, k) => selW(k)))
+  const w = items.every((_, k) => restFits(k, widest)) ? widest : selW(first)
+  const box = { y, h: 40, padding: MENU_PAD } as const
   return [
     {
       ...box,
       id: 20,
       name: 'sel',
-      x: COL.x,
-      w: 200,
+      x,
+      w,
       content: copy.card.pick(items[first] ?? ''),
       capture: true,
       brightness: 4,
@@ -130,9 +159,9 @@ export function menuRow(items: string[], at: number, y = 244): ContainerSpec[] {
       ...box,
       id: 21,
       name: 'rest',
-      x: COL.x + 208,
-      w: COL.w - 208,
-      content: rest.join(copy.card.gap),
+      x: x + w + 4,
+      w: right - x - w - 4,
+      content: rotated(first).join(copy.card.gap),
       capture: false,
       brightness: 1,
     },

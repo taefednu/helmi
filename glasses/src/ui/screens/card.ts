@@ -24,7 +24,16 @@ import {
   whoOf,
 } from '../reply'
 import { heroOf, nameOf } from './agent'
-import { COL, heroImage, heroLabel, menuRow, type ContainerSpec, type PageSpec } from './page'
+import {
+  CANVAS,
+  COL,
+  HERO,
+  heroImage,
+  heroLabel,
+  menuRow,
+  type ContainerSpec,
+  type PageSpec,
+} from './page'
 
 function age(createdAt: string, now: Date): string {
   const t = Date.parse(createdAt)
@@ -104,7 +113,8 @@ function actScreen(s: AppState, now: Date): PageSpec {
       },
       ...stack,
       heroLabel(copy.characters[hero]),
-      ...menuRow(labels, at),
+      // Меню во всю ширину экрана (ux-v3 §1, эталон): в колонке 408 px четыре пункта не помещаются в одну строку.
+      ...menuRow(labels, at, 244, HERO.x, CANVAS.w - HERO.x),
     ],
   }
 }
