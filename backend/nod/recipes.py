@@ -1,0 +1,217 @@
+# ruff: noqa: RUF001  # Cyrillic texts of the bot card
+"""F24 «Share an agent»: the recipe (a whitelist of the agent's own settings), the code, the link
+and the import. A recipe holds name, character, instruction, rules, triggers, glasses view and
+temper; never chats, memory, exceptions or history (F24-1). It is public by its code, so it carries
+no owner name either. Importing makes an ordinary agent in the importer's own hub: the agent only
+proposes and the executor sends only an approved card, whatever the instruction says (F24-3)."""
+
+import secrets
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
+from weakref import WeakKeyDictionary
+
+import aiosqlite
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, ConfigDict, Field
+
+from nod.agent.factory import Persona
+from nod.agent.spec import NAME_MAX, ActionKind, AgentSpec, DisplayMode, RuleText, Scope
+from nod.agents import AgentDetail
+from nod.users import Users
+
+if TYPE_CHECKING:
+    from nod.gateway import Hub
+
+_T = {
+    "en": {
+        "card": "A friend shared an agent with you: {name}\n\n{about}\n\nIt only suggests; "
+        "nothing is sent without your tap. Your chats and memory stay yours.",
+        "add": "Add to Helmi",
+        "gone": "This agent link no longer works.",
+        "no_page": "Open Helmi on your phone to add the agent: {name}.",
+    },
+    "ru": {
+        "card": "Друг поделился с тобой агентом: {name}\n\n{about}\n\nОн только предлагает; "
+        "без твоего тапа ничего не уходит. Твои чаты и память остаются твоими.",
+        "add": "Добавить в Helmi",
+        "gone": "Эта ссылка на агента больше не работает.",
+        "no_page": "Открой Helmi на телефоне, чтобы добавить агента: {name}.",
+    },
+}
+
+CHARACTER_KEYS = (
+    "postman", "negotiator", "seller", "owl", "scout", "rookie", "secretary", "archivist"
+)  # fmt: skip
+CHARACTERS = Path(__file__).resolve().parents[2] / "assets" / "characters" / "out"
+ABOUT_MAX = 400
+
+
+class RecipePayload(BaseModel):
+    """The whitelist. Adding a field here is the only way something enters a recipe."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    icon_key: str
+    instruction: str = Field(max_length=2000)
+    rules: list[RuleText] = Field(default_factory=lambda: list[str](), max_length=10)
+    triggers: list[Literal["message", "command", "schedule"]] = Field(min_length=1, max_length=3)
+    when_to_call: str = Field(max_length=120)
+    display_mode: DisplayMode = "cards"
+    allowed_actions: list[ActionKind] = Field(default_factory=lambda: list[ActionKind]())
+    persona: Persona | None = None
+
+
+class RecipeView(RecipePayload):
+    """GET /recipes/{code}: public, so the payload and the code, nothing about the owner."""
+
+    code: str
+
+
+class ShareOut(BaseModel):
+    code: str
+    link: str
+
+
+def payload_of(agent: AgentDetail) -> RecipePayload:
+    s = agent.spec
+    return RecipePayload(
+        name=s.name, icon_key=s.icon_key, instruction=s.instruction, rules=s.rules,
+        triggers=s.triggers, when_to_call=s.when_to_call, display_mode=s.display_mode,
+        allowed_actions=s.allowed_actions, persona=agent.persona,
+    )  # fmt: skip
+
+
+class Recipes:
+    """The table looks across users (a code is opened by someone else), so it takes the raw
+    connection like ``Users`` does."""
+
+    def __init__(self, conn: aiosqlite.Connection) -> None:
+        self._conn = conn
+
+    async def save(self, owner: str, agent_id: str, p: RecipePayload) -> str:
+        """The recipe of this agent: a second share refreshes the payload and keeps the code."""
+        async with self._conn.execute(
+            "SELECT code FROM agent_recipes WHERE owner_user_id=? AND agent_id=?", (owner, agent_id)
+        ) as cur:
+            row = await cur.fetchone()
+        if row is not None:
+            await self._conn.execute(
+                "UPDATE agent_recipes SET payload=? WHERE code=?", (p.model_dump_json(), row[0])
+            )
+            await self._conn.commit()
+            return str(row[0])
+        code = secrets.token_urlsafe(6)
+        await self._conn.execute(
+            "INSERT INTO agent_recipes (code, owner_user_id, agent_id, payload, created_at) "
+            "VALUES (?,?,?,?,?)",
+            (code, owner, agent_id, p.model_dump_json(), datetime.now(UTC).isoformat()),
+        )
+        await self._conn.commit()
+        return code
+
+    async def get(self, code: str) -> RecipePayload | None:
+        async with self._conn.execute(
+            "SELECT payload FROM agent_recipes WHERE code=?", (code,)
+        ) as cur:
+            row = await cur.fetchone()
+        return None if row is None else RecipePayload.model_validate_json(row[0])
+
+    async def imported(self, code: str) -> None:
+        await self._conn.execute(
+            "UPDATE agent_recipes SET imports_count=imports_count+1 WHERE code=?", (code,)
+        )
+        await self._conn.commit()
+
+    async def imports(self, code: str) -> int:
+        async with self._conn.execute(
+            "SELECT imports_count FROM agent_recipes WHERE code=?", (code,)
+        ) as cur:
+            row = await cur.fetchone()
+        return 0 if row is None else int(row[0])
+
+
+def recipes_of(users: Users) -> Recipes:
+    return Recipes(users._conn)  # pyright: ignore[reportPrivateUsage]  # the registry's connection
+
+
+# ── the bot's name, for t.me/<bot>?start=agent_<code> ───────────────────────────────────────
+_BOT_NAME: WeakKeyDictionary[Users, str] = WeakKeyDictionary()
+
+
+def set_bot_name(users: Users, username: str) -> None:
+    _BOT_NAME[users] = username
+
+
+def link_of(users: Users, public: str | None, code: str) -> str:
+    """The bot link when the bot's name is known (Bot API getMe); else the import page."""
+    if (name := _BOT_NAME.get(users)) is not None:
+        return f"https://t.me/{name}?start=agent_{code}"
+    return f"{public or ''}/m/import/{code}"
+
+
+def bot_text(lang: str, key: str, **kw: Any) -> str:
+    return _T["ru" if lang == "ru" else "en"][key].format(**kw)
+
+
+def card_about(p: RecipePayload) -> str:
+    one = " ".join(p.instruction.split())
+    return one if len(one) <= ABOUT_MAX else one[: ABOUT_MAX - 1].rstrip() + "…"
+
+
+# ── import ─────────────────────────────────────────────────────────────────────────────────────
+class ImportBody(BaseModel):
+    """The importer chooses only where the agent works: their own chats."""
+
+    model_config = ConfigDict(extra="forbid")
+    scope: Scope = Field(default_factory=Scope)
+
+
+def spec_of(p: RecipePayload, scope: Scope, name: str) -> AgentSpec:
+    return AgentSpec(
+        name=name, icon_key=p.icon_key, scope=scope, triggers=p.triggers,  # pyright: ignore[reportArgumentType]
+        instruction=p.instruction, rules=p.rules, allowed_actions=p.allowed_actions,
+        when_to_call=p.when_to_call, display_mode=p.display_mode,
+    )  # fmt: skip
+
+
+async def import_into(hub: "Hub", p: RecipePayload, scope: Scope) -> AgentDetail:
+    """Creates the agent in the importer's hub (their ui_lang is theirs already) and gives it a
+    character nobody of theirs wears. A taken name gets «name 2»; 409 only if that fails too."""
+    for n in range(1, 30):
+        name = p.name if n == 1 else f"{p.name[: NAME_MAX - len(str(n)) - 1]} {n}"
+        try:
+            made = await hub.ctl.create(spec_of(p, scope, name), "phone")
+        except ValueError as e:
+            if "taken" in str(e):
+                continue
+            raise HTTPException(422, str(e)) from None
+        if p.persona is not None:
+            await hub.book.set_persona(made.id, p.persona)  # rerolls a hero that is already worn
+            await hub.push_agents()
+        got = await hub.book.get(made.id)
+        assert got is not None
+        return got
+    raise HTTPException(409, "name_taken")
+
+
+# ── public routes: no session, the code is the key ───────────────────────────────────────────
+def build_recipes_router() -> APIRouter:
+    r = APIRouter()
+
+    @r.get("/m/api/recipes/{code}")
+    async def view(code: str, request: Request) -> RecipeView:  # pyright: ignore[reportUnusedFunction]
+        got = await recipes_of(request.app.state.users).get(code)
+        if got is None:
+            raise HTTPException(404, "no_such_recipe")
+        return RecipeView(**got.model_dump(), code=code)
+
+    @r.get("/m/characters/{key}.png")
+    async def character(key: str, size: int = 96) -> FileResponse:  # pyright: ignore[reportUnusedFunction]
+        f = CHARACTERS / f"{key}.idle.bright.{size}.png"
+        if key not in CHARACTER_KEYS or size not in (64, 96, 128) or not f.is_file():
+            raise HTTPException(404)
+        return FileResponse(f, media_type="image/png")
+
+    return r
