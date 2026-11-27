@@ -1,12 +1,12 @@
-"""F29-2 «the first minute»: what yesterday's messages in the chats the user allowed would have
+"""F29-2 «the first minute»: what the recent messages in the chats the user allowed would have
 cost them, as four whole numbers, and 2-3 agents that fit. Read only: the messages are read through
 the ``ChatReader`` (the F27 rules decide per chat, a forbidden chat costs no request), counted and
 forgotten: only numbers leave this module (INV-5). Nothing is sent (INV-1).
 
 ponytail: counting is by words, no model calls, so the first minute costs nothing and is
 repeatable; swap in the Haiku triage and ``detect_promise`` when the numbers feel too rough.
-ponytail: ``ChatReader`` has no dates, so the latest messages of each chat stand in for
-«yesterday» (as in ``trial``); add ``since`` there and here to cut at midnight."""
+ponytail: ``ChatReader`` has no dates, so the latest messages of each chat are counted
+(the UI says «recent», as in ``trial``); add ``since`` there and here to count a day."""
 
 import re
 from collections.abc import Callable
