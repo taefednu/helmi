@@ -1,7 +1,7 @@
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
 import { iconOf, nameOf } from './agent'
-import { join, mainPage, type PageSpec } from './page'
+import { TONE, join, mainPage, type PageSpec } from './page'
 
 const STEPS_SHOWN = 3
 
@@ -19,7 +19,17 @@ export function thinkingScreen(s: AppState): PageSpec {
     menu: false,
     images: [{ id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s), tone: 'dim' }],
     containers: [
-      { ...box, id: 2, name: 'hdr', x: 28, w: 548, y: 0, h: 36, content: nameOf(s), brightness: 2 },
+      {
+        ...box,
+        id: 2,
+        name: 'hdr',
+        x: 28,
+        w: 548,
+        y: 0,
+        h: 36,
+        content: nameOf(s),
+        brightness: TONE.head,
+      },
       {
         ...box,
         id: 3,
@@ -27,9 +37,18 @@ export function thinkingScreen(s: AppState): PageSpec {
         y: 40,
         h: 36,
         content: copy.thinking.working(what),
-        brightness: 4,
+        brightness: TONE.body,
       },
-      { ...box, id: 4, name: 'steps', y: 80, h: 168, content: steps, capture: true, brightness: 3 },
+      {
+        ...box,
+        id: 4,
+        name: 'steps',
+        y: 80,
+        h: 168,
+        content: steps,
+        capture: true,
+        brightness: TONE.draft,
+      },
     ],
   }
 }

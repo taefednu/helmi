@@ -1,3 +1,4 @@
+import { caps } from './page'
 import { describe, expect, it } from 'vitest'
 import {
   CreateStartUpPageContainer,
@@ -114,7 +115,7 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
     for (const c of p.containers.filter((x) => x.name.startsWith('item')))
       expect(c.content.split('\n')).toHaveLength(2)
     const hdr = p.containers.find((c) => c.name === 'hdr')
-    expect(hdr?.content).toBe(copy.agent.names.errands)
+    expect(hdr?.content).toBe(caps(copy.agent.names.errands))
     expect(JSON.stringify(p)).not.toMatch(/Helmi|Nod/)
     expect(p.images?.[0]).toMatchObject({
       x: 12,
@@ -144,7 +145,7 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
     const custom = items.map((i) => ({ ...i, agent_id: 'my-agent' }))
     const p = pageFor(list('my-agent', 0, custom))
     expect(p.images?.[0]?.character?.name).toBe('rookie')
-    expect(p.containers.find((c) => c.name === 'hdr')?.content).toBe(copy.agent.names.generic)
+    expect(p.containers.find((c) => c.name === 'hdr')?.content).toBe(caps(copy.agent.names.generic))
   })
 
   it('shows at most three items; a longer list scrolls with the cursor (swipe)', () => {
@@ -200,14 +201,14 @@ describe('S7: the item (F6-3)', () => {
     expect([c['was']?.brightness, c['now']?.brightness, c['sel']?.brightness]).toEqual([2, 3, 4])
     expect(c['sel']?.content.startsWith('▶ ')).toBe(true)
     expect(c['sel']?.borderWidth).toBe(1)
-    expect(c['hdr']?.content).toContain(copy.agent.names.errands)
+    expect(c['hdr']?.content).toContain(caps(copy.agent.names.errands))
     expect(len(c['hdr']?.content ?? '')).toBeLessThanOrEqual(BUDGET.header)
   })
 
   it('header: agent · with; agent alone without «with»; wraps by word', () => {
     const hdr = (id: string) => pageFor(open(id)).containers.find((c) => c.name === 'hdr')?.content
-    expect(hdr('seed-item-errands-alina')).toBe(`${copy.agent.names.errands} · Alina`)
-    expect(hdr('seed-item-pitcher-deck')).toBe(copy.agent.names.pitcher)
+    expect(hdr('seed-item-errands-alina')).toBe(caps(`${copy.agent.names.errands} · Alina`))
+    expect(hdr('seed-item-pitcher-deck')).toBe(caps(copy.agent.names.pitcher))
     const now = (text: string) =>
       pageFor(
         base({
@@ -248,7 +249,7 @@ describe('S7: the item (F6-3)', () => {
     })
     const p = pageFor(s)
     const by = Object.fromEntries(p.containers.map((c) => [c.name, c]))
-    expect(by.hdr).toMatchObject({ content: 'Errands', brightness: 2 })
+    expect(by.hdr).toMatchObject({ content: 'ERRANDS', brightness: 2 })
     expect(p.images?.[0]).toMatchObject({ icon: 'errands' })
     expect(by.work).toMatchObject({
       content: copy.thinking.working(
@@ -312,7 +313,7 @@ describe('S4: Inbox by people', () => {
     structure(p)
     expect(p.menu).toBe(true)
     const get = (n: string) => p.containers.find((c) => c.name === n)?.content
-    expect(get('hdr')).toBe(copy.people.title)
+    expect(get('hdr')).toBe(caps(copy.people.title))
     expect(get('who1')).toBe('   Amal — gist of Amal')
     expect(get('who2')).toBe('▶ Client X — gist of Client X')
     expect(get('hint')).toBe(copy.people.hint)

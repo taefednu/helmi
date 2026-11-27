@@ -1,3 +1,4 @@
+import { caps } from './page'
 import { ImageRawDataUpdateResult } from '@evenrealities/even_hub_sdk'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AgentTile } from '../../api/types'
@@ -38,7 +39,7 @@ describe('S1 tiles', () => {
 
   it("S1': header, time, a column per tile: name and the status phrase under the character", () => {
     const c = by(home(tiles.slice(0, 3), { nowMs: new Date(2026, 10, 26, 14, 32).getTime() }))
-    expect(c.hdr?.content).toBe(copy.idle.header(false, 12)) // needs_you: 9 + 1 + 2 + 0
+    expect(c.hdr?.content).toBe(caps(copy.idle.header(false, 12))) // needs_you: 9 + 1 + 2 + 0
     expect(c.time?.content).toBe('14:32')
     expect(c.t1?.content).toBe(`▶ Inbox\n${copy.idle.status('Amal is waiting for a reply')}`)
     expect(c.t2?.content.startsWith('   ')).toBe(true) // курсор только у выбранной
@@ -47,7 +48,7 @@ describe('S1 tiles', () => {
 
   it('F5-1: all calm → «Helmi · всё спокойно»-style header, tidy tone', () => {
     const c = by(home([tile('a'), tile('b')]))
-    expect(c.hdr?.content).toBe(copy.idle.header(false, 0))
+    expect(c.hdr?.content).toBe(caps(copy.idle.header(false, 0)))
   })
 
   it('F5-2: needs_you tile is bright, the others dim; no tile has a frame (▶ alone marks the selection)', () => {

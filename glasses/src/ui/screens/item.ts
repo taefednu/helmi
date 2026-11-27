@@ -13,7 +13,15 @@ import {
 } from '../../state/machine'
 import { heroOf, iconOf, nameFor, nameOf } from './agent'
 import { CARD_LINE, wrapLines } from '../reply'
-import { COL, heroImage, heroLabel, menuStack, type ContainerSpec, type PageSpec } from './page'
+import {
+  TONE,
+  COL,
+  heroImage,
+  heroLabel,
+  menuStack,
+  type ContainerSpec,
+  type PageSpec,
+} from './page'
 
 /** Явные переносы по словам: контейнер режет по ширине сам и рвёт «16:00» посередине. */
 const wrap = (text: string): string =>
@@ -40,7 +48,7 @@ function prompterScreen(s: AppState): PageSpec {
         y: 0,
         h: 36,
         content: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
-        brightness: 2,
+        brightness: TONE.head,
       },
       {
         ...box,
@@ -51,7 +59,7 @@ function prompterScreen(s: AppState): PageSpec {
         y: 0,
         h: 36,
         content: copy.agent.prompter.pos(at + 1, chunks.length),
-        brightness: 1,
+        brightness: TONE.hint,
       },
       // ≤ 7 строк по ~29 px
       {
@@ -61,7 +69,7 @@ function prompterScreen(s: AppState): PageSpec {
         y: 40,
         h: 208,
         content: wrap((chunks[at] ?? '').trimEnd()),
-        brightness: 4,
+        brightness: TONE.body,
       },
       {
         ...box,
@@ -71,7 +79,7 @@ function prompterScreen(s: AppState): PageSpec {
         h: 36,
         content: copy.agent.prompter.hint(at >= chunks.length - 1),
         capture: true,
-        brightness: 1,
+        brightness: TONE.hint,
       },
     ],
   }
@@ -131,10 +139,10 @@ export function itemScreen(s: AppState): PageSpec {
   while (nowN > 1 && 36 + used + 27 * nowN + 3 > textEnd) nowN--
   const now = clip(nowSrc, nowN)
   const stack: [string, string, number][] = [
-    ['chain', chain, 1],
+    ['chain', chain, TONE.hint],
     // Заметка агента лежит в `was` и это единственный текст экрана: яркость `now` (3), а не «было» (2).
-    ['was', was, item && isNote(item) ? 3 : 2],
-    ['now', now, done ? 2 : 3],
+    ['was', was, item && isNote(item) ? TONE.draft : TONE.dim],
+    ['now', now, done ? TONE.dim : TONE.draft],
   ]
   let y = 36
   const texts: ContainerSpec[] = stack
@@ -156,7 +164,7 @@ export function itemScreen(s: AppState): PageSpec {
         y: 6,
         h: 30,
         content: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
-        brightness: 2,
+        brightness: TONE.head,
       },
       ...texts,
       heroLabel(copy.characters[hero]),

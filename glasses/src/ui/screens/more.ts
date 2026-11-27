@@ -1,6 +1,6 @@
 import { copy } from '../../copy'
 import { moreTiles, type AppState } from '../../state/machine'
-import { join, type PageSpec } from './page'
+import { TONE, join, type PageSpec } from './page'
 
 /** Строк списка «Ещё N» на экране (по одной на агента, ≈ 30 px). */
 export const MORE_ROWS = 6
@@ -24,7 +24,7 @@ export function moreScreen(s: AppState): PageSpec {
         h: 36,
         content: copy.idle.moreTitle,
         capture: false,
-        brightness: 2,
+        brightness: TONE.head,
       },
       {
         ...box,
@@ -34,7 +34,7 @@ export function moreScreen(s: AppState): PageSpec {
         h: 204,
         content: join(...rows),
         capture: true,
-        brightness: 3,
+        brightness: TONE.draft,
       },
       {
         ...box,
@@ -44,7 +44,7 @@ export function moreScreen(s: AppState): PageSpec {
         h: 36,
         content: copy.idle.moreHint,
         capture: false,
-        brightness: 1,
+        brightness: TONE.hint,
       },
     ],
   }

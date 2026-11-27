@@ -1,3 +1,4 @@
+import { caps } from '../ui/screens/page'
 import { describe, expect, it } from 'vitest'
 import type { ServerEvent } from '../api/types'
 import { APPROVE_GUARD_MS } from '../config'
@@ -59,7 +60,7 @@ describe('custom agent with a pending card (CP4 live fix)', () => {
     const hdr = (s: AppState) => pageFor(s).containers.find((c) => c.name === 'hdr')?.content
     const char = (s: AppState) => pageFor(s).images?.find((i) => i.name === 'char')?.character?.name
     const own = run([hello, g('swipe_down'), g('tap')]).s
-    expect(hdr(own)).toContain(tiles.find((a) => a.id === 'digest')?.name)
+    expect(hdr(own)).toContain(caps(tiles.find((a) => a.id === 'digest')?.name ?? ''))
     expect(hdr(own)).toMatch(/^DIGEST OWL · /)
     expect(char(own)).toBe('owl')
     const inbox = run([hello, g('tap')]).s

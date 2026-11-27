@@ -3,7 +3,7 @@ import { copy } from '../../copy'
 import { agentItems, displayModeOf, type AppState } from '../../state/machine'
 import { ICON_NAMES, type IconName } from '../icons'
 import { characterOf } from '../characters'
-import { COL, heroImage, heroLabel, join, type ContainerSpec, type PageSpec } from './page'
+import { TONE, COL, heroImage, heroLabel, join, type ContainerSpec, type PageSpec } from './page'
 
 /** Дел на экране: 2 строки каждое, 3 дела = 192 px (glasses-ux-v2 §3 S6). */
 export const ITEMS_ON_SCREEN = 3
@@ -38,7 +38,7 @@ export function nameOf(s: AppState): string {
 
 /** Яркость строки дела: 4 — нужен ты, 3 — в работе/ждём, 2 — сделано (glasses-ux-v2 §2.6). */
 export const brightnessOf = (state: Item['state']): number =>
-  state === 'needs_you' || state === 'failed' ? 4 : state === 'done' ? 2 : 3
+  state === 'needs_you' || state === 'failed' ? TONE.body : state === 'done' ? TONE.dim : TONE.draft
 
 /** Первое показанное дело: курсор сидит внизу окна, когда список прокручен. */
 export const windowStart = (index: number, total: number, size: number = ITEMS_ON_SCREEN): number =>
@@ -78,7 +78,7 @@ export function agentScreen(s: AppState): PageSpec {
             hidden > 0 && all.length === 0 && k === 1
             ? copy.agent.hiddenToday(hidden)
             : '',
-      brightness: item ? brightnessOf(item.state) : 3,
+      brightness: item ? brightnessOf(item.state) : TONE.draft,
     }
   })
   return {
@@ -93,7 +93,7 @@ export function agentScreen(s: AppState): PageSpec {
         w: 304,
         h: 36,
         content: nameOf(s),
-        brightness: 2,
+        brightness: TONE.head,
       },
       {
         ...box,
@@ -104,7 +104,7 @@ export function agentScreen(s: AppState): PageSpec {
         w: 104,
         h: 36,
         content: copy.idle.clock(new Date(s.nowMs)),
-        brightness: 1,
+        brightness: TONE.hint,
       },
       ...rows,
       // Компактный список (5 строк) занимает все 8 контейнеров: подписи под персонажем в нём нет.
@@ -117,7 +117,7 @@ export function agentScreen(s: AppState): PageSpec {
         h: 36,
         content: all.length === 0 ? copy.agent.hint.back : copy.agent.hint.list,
         capture: true,
-        brightness: 1,
+        brightness: TONE.hint,
       },
     ],
   }

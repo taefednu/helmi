@@ -2,7 +2,7 @@ import { characterOf } from '../characters'
 import { fitContainer } from '../fit'
 import { needYouTotal, tileRows, type AppState } from '../../state/machine'
 import { copy } from '../../copy'
-import { join, type ContainerSpec, type ImageSpec, type PageSpec } from './page'
+import { TONE, join, type ContainerSpec, type ImageSpec, type PageSpec } from './page'
 
 /** Сетка колонок S1': поле 12 px слева и справа (текст не липнет к краю), 4 колонки по 138 px. */
 const COLX = 12
@@ -58,7 +58,7 @@ export function idleScreen(s: AppState): PageSpec {
       h: 112,
       content,
       capture: false,
-      brightness: hot ? 4 : 2,
+      brightness: hot ? TONE.body : TONE.dim,
       // Рамки нет: выбранную колонку показывает только ▶ (рамка меняла бы раскладку и слала картинки заново).
       padding: 4,
     })
@@ -77,7 +77,7 @@ export function idleScreen(s: AppState): PageSpec {
         h: 36,
         content: copy.idle.header(agent === 'paused', need),
         capture: false,
-        brightness: need > 0 ? 4 : 3,
+        brightness: TONE.head,
         padding: 4,
       },
       {
@@ -89,7 +89,7 @@ export function idleScreen(s: AppState): PageSpec {
         h: 36,
         content: copy.idle.clock(new Date(s.nowMs)),
         capture: false,
-        brightness: 1,
+        brightness: TONE.hint,
         padding: 4,
       },
       ...tiles,
@@ -109,7 +109,7 @@ export function idleScreen(s: AppState): PageSpec {
               : copy.idle.hint,
         ),
         capture: true,
-        brightness: 1,
+        brightness: TONE.hint,
         padding: 4,
       },
     ],

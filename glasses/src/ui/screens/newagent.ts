@@ -5,6 +5,7 @@ import { fit, fitWords, graphemes } from '../../lib/budget'
 import { avatarOf, heroCharacter } from '../characters'
 import { CARD_LINE, wrapLines } from '../reply'
 import {
+  TONE,
   COL,
   heroImage,
   heroLabel,
@@ -56,7 +57,7 @@ const header = (s: AppState): ContainerSpec => ({
   y: 6,
   h: 30,
   content: copy.newAgent.header(s.draft?.spec.name ?? ''),
-  brightness: 2,
+  brightness: TONE.head,
 })
 
 /** Подсказка внизу колонки; ловит ввод на шагах без меню. */
@@ -68,7 +69,7 @@ const hint = (content: string): ContainerSpec => ({
   h: 30,
   content,
   capture: true,
-  brightness: 1,
+  brightness: TONE.hint,
 })
 
 /** S11': вопрос анкеты — персонаж слева, вопрос и варианты списком, «Пропустить», «Хватит, делай». */
@@ -84,7 +85,7 @@ function askScreen(s: AppState): PageSpec {
     images: [rookie()],
     containers: [
       header(s),
-      { ...BOX, id: 2, name: 'lead', y: 36, h: 60, content: q?.text ?? '', brightness: 4 },
+      { ...BOX, id: 2, name: 'lead', y: 36, h: 60, content: q?.text ?? '', brightness: TONE.body },
       // до 5 строк (3 варианта + «Пропустить» + «Хватит, делай») по ≈ 27 px
       {
         ...BOX,
@@ -93,7 +94,7 @@ function askScreen(s: AppState): PageSpec {
         y: 98,
         h: 150,
         content: list(labels, s.interview?.cursor ?? 0),
-        brightness: 3,
+        brightness: TONE.draft,
       },
       heroLabel(copy.characters.rookie),
       hint(copy.newAgent.askHint),
@@ -115,7 +116,7 @@ function restScreen(s: AppState): PageSpec {
         y: 60,
         h: 112,
         content: join(...copy.newAgent.rest),
-        brightness: 4,
+        brightness: TONE.body,
       },
       heroLabel(copy.characters.rookie),
       hint(copy.newAgent.restHint),
@@ -149,13 +150,23 @@ export function newAgentScreen(s: AppState): PageSpec {
   const trialH = trial === '' ? 0 : 57
   const note =
     guessed !== '' && 8 + bodyH + noteH + trialH <= MENU_Y
-      ? [{ ...BOX, id: 10, name: 'guess', y: 8 + bodyH, h: noteH, content: guessed, brightness: 1 }]
+      ? [
+          {
+            ...BOX,
+            id: 10,
+            name: 'guess',
+            y: 8 + bodyH,
+            h: noteH,
+            content: guessed,
+            brightness: TONE.hint,
+          },
+        ]
       : []
   return {
     menu: false,
     images: [heroImage(av.character, 'idle', 'bright', av.built)],
     containers: [
-      { ...BOX, id: 3, name: 'body', y: 8, h: bodyH, content: body, brightness: 3 },
+      { ...BOX, id: 3, name: 'body', y: 8, h: bodyH, content: body, brightness: TONE.draft },
       ...note,
       ...(trial !== ''
         ? [
@@ -166,7 +177,7 @@ export function newAgentScreen(s: AppState): PageSpec {
               y: 8 + bodyH + (note.length > 0 ? noteH : 0),
               h: trialH,
               content: trial,
-              brightness: 4,
+              brightness: TONE.body,
             },
           ]
         : []),
@@ -193,7 +204,7 @@ export function createdScreen(s: AppState): PageSpec {
         h: 88,
         content: join(copy.newAgent.hired(s.hired?.name ?? ''), copy.newAgent.createdHint),
         capture: true,
-        brightness: 4,
+        brightness: TONE.body,
         padding: 4,
       },
       heroLabel(built ? (s.hired?.name ?? '') : copy.characters[name]),

@@ -1,4 +1,4 @@
-import { copy } from '../../copy'
+import { copy, getLang } from '../../copy'
 import { textPx } from '../../lib/budget'
 import { fitContainer } from '../fit'
 import type { CharacterKey, CharacterRef } from '../characters'
@@ -47,6 +47,29 @@ export interface PageSpec {
   menu: boolean
 }
 
+/**
+ * Уровни яркости textColor 0..4 (SDK 0.0.14+): единственное место, где живут числа. Шрифт один, размера и жирного нет,
+ * иерархию дают только эти уровни, рамка выбранного и верхний регистр шапки.
+ */
+export const TONE = {
+  /** Подсказки, сноски, «перевод с …», время, правая часть меню. */
+  hint: 1,
+  /** Шапка (ЗАГЛАВНЫМИ), невыбранные пункты меню, «сделано», подпись под персонажем. */
+  dim: 2,
+  /** Черновик ответа, шаги, дела «в работе». */
+  draft: 3,
+  /** Основной текст. */
+  body: 4,
+  /** Шапка. */
+  head: 2,
+  /** Невыбранные пункты меню. */
+  rest: 2,
+  /** Выбранный пункт (и рамка). */
+  sel: 4,
+} as const
+/** Шапка экрана ЗАГЛАВНЫМИ: регистр меняем при выводе, строки copy.ts остаются как есть. */
+export const caps = (s: string): string => s.toLocaleUpperCase(getLang())
+
 export const CANVAS = { w: 576, h: 288 } as const
 
 /** Общая рамка для экранов из одного контейнера `main` (LISTENING, THINKING, DONE, FAILED, OFFLINE, PAIRING). */
@@ -57,7 +80,7 @@ export const join = (...parts: (string | false)[]): string =>
   parts.filter((p): p is string => p !== false).join('\n')
 
 /** Одиночный контейнер `main`, он же ловит ввод. */
-export function mainPage(content: string, brightness = 4): PageSpec {
+export function mainPage(content: string, brightness: number = TONE.body): PageSpec {
   return {
     menu: false,
     containers: [{ id: 1, name: 'main', ...MAIN, content, capture: true, brightness, padding: 8 }],
@@ -99,7 +122,7 @@ export function heroLabel(label: string): ContainerSpec {
     h: 30,
     content: label,
     capture: false,
-    brightness: 2,
+    brightness: TONE.dim,
     padding: 1,
   }
 }
@@ -142,7 +165,7 @@ export function menuRow(
       w,
       content: copy.card.pick(items[first] ?? ''),
       capture: true,
-      brightness: 4,
+      brightness: TONE.sel,
       borderWidth: 1,
       borderRadius: 6,
     },
@@ -154,7 +177,7 @@ export function menuRow(
       w: right - x - w - 4,
       content: rotated(first).join(copy.card.gap),
       capture: false,
-      brightness: 1,
+      brightness: TONE.rest,
     },
   ]
 }

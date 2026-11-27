@@ -3,6 +3,7 @@ import { copy } from '../../copy'
 import { currentCard, replyPageOf, type AppState } from '../../state/machine'
 import { nameOf } from './agent'
 import { recipientOf } from './card'
+import { TONE } from './page'
 import type { PageSpec } from './page'
 import { SEND_LINES, replyPages, showPage } from '../reply'
 
@@ -25,7 +26,7 @@ export function sendingScreen(s: AppState): PageSpec {
         y: 0,
         h: 30,
         content: s.origin === 'item' ? nameOf(s) : copy.card.title,
-        brightness: 2,
+        brightness: TONE.dim,
       },
       {
         ...box,
@@ -39,7 +40,7 @@ export function sendingScreen(s: AppState): PageSpec {
             : pages.length > 1
               ? copy.sending.toPage(to, at + 1, pages.length)
               : copy.sending.to(to),
-        brightness: 4,
+        brightness: TONE.body,
       },
       {
         ...box,
@@ -49,7 +50,7 @@ export function sendingScreen(s: AppState): PageSpec {
         h: 184,
         padding: 4,
         content: showPage(pages[at] ?? ''),
-        brightness: 3,
+        brightness: TONE.draft,
       },
       {
         ...box,
@@ -65,7 +66,7 @@ export function sendingScreen(s: AppState): PageSpec {
               ? copy.sending.countdown(Math.ceil(left / 1000))
               : copy.sending.late(Math.ceil(left / 1000)), // 5…2 с отменой, последняя секунда без (запас на сеть)
         capture: true,
-        brightness: 4,
+        brightness: TONE.body,
       },
     ],
   }

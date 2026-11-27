@@ -2,6 +2,7 @@ import { copy } from '../../copy'
 import { RECEIPT_LINES, receiptPages, type AppState } from '../../state/machine'
 import { iconOf, nameOf } from './agent'
 import { showPage } from '../reply'
+import { TONE } from './page'
 import type { PageSpec } from './page'
 
 /** S8: чек «что ушло» — кому, когда, прочитано ли и полный текст (листается свайпом). */
@@ -33,7 +34,7 @@ export function receiptScreen(s: AppState): PageSpec {
         y: 0,
         h: 36,
         content: copy.receipt.header(copyNames[s.agentId ?? ''] ?? nameOf(s)),
-        brightness: 2,
+        brightness: TONE.head,
       },
       {
         ...box,
@@ -44,10 +45,18 @@ export function receiptScreen(s: AppState): PageSpec {
         content: data
           ? copy.receipt.who(data.target, copy.idle.clock(new Date(data.at)), data.read)
           : '',
-        brightness: 4,
+        brightness: TONE.body,
       },
       // RECEIPT_LINES строк по ~27 px: 6 × 27 = 162 + поля влезают в 174
-      { ...box, id: 4, name: 'text', y: 78, h: RECEIPT_LINES * 29, content: body, brightness: 3 },
+      {
+        ...box,
+        id: 4,
+        name: 'text',
+        y: 78,
+        h: RECEIPT_LINES * 29,
+        content: body,
+        brightness: TONE.draft,
+      },
       {
         ...box,
         id: 5,
@@ -56,7 +65,7 @@ export function receiptScreen(s: AppState): PageSpec {
         h: 36,
         content: copy.receipt.hint(pages.length > 1),
         capture: true,
-        brightness: 1,
+        brightness: TONE.hint,
       },
     ],
   }

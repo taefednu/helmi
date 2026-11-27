@@ -180,7 +180,7 @@ describe("S2': the menu row", () => {
     expect(sel?.content).toBe(copy.card.pick(copy.card.act.send))
     const rest = p.containers.find((c) => c.name === 'rest')
     expect(rest?.content).toBe([copy.card.act.edit, copy.card.act.later].join(copy.card.gap))
-    expect(rest?.brightness).toBe(1)
+    expect(rest?.brightness).toBe(2)
     expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
   })
 
@@ -252,12 +252,12 @@ describe("S2': character and layout (ux-v3 §1)", () => {
     const p = by(open([SHAPES.translated]))
     expect(p.msg?.content.replace('\n', ' ')).toBe('Amal: Shall we meet this evening?')
     expect(p.note).toMatchObject({ content: copy.card.translated.note('uz'), brightness: 1 })
-    expect(p.reply).toMatchObject({ content: copy.card.reply('«Ha, albatta!»'), brightness: 4 })
+    expect(p.reply).toMatchObject({ content: copy.card.reply('«Ha, albatta!»'), brightness: 3 })
     expect(p.trn).toMatchObject({
       content: copy.card.translated.draft('Yes, of course!'),
       brightness: 1,
     })
-    expect(p.msg?.brightness).toBe(3)
+    expect(p.msg?.brightness).toBe(4)
     expect(p.hdr?.brightness).toBe(2)
   })
 
@@ -409,7 +409,7 @@ describe("S2': a foreign-language incoming (F33)", () => {
     const p = by(open([foreign()]))
     expect(p.msg?.content.replace(/\n/g, ' ')).toContain('Shall we meet on Friday?')
     expect(p.msg?.content.split('\n').length).toBeGreaterThanOrEqual(2)
-    expect(p.msg?.brightness).toBe(3)
+    expect(p.msg?.brightness).toBe(4)
     expect(p.note).toMatchObject({ content: copy.card.translated.note('uz'), brightness: 1 })
   })
 
