@@ -12,7 +12,7 @@ import { setBigTextSupport } from '../../lib/bigtext'
 import { seedItems } from '../../mocks/seed'
 import { initialState, itemActsOf, reduce, type AppState } from '../../state/machine'
 import { pageFor, type PageSpec } from './index'
-import { textPx } from './page'
+import { SEL_BORDER, textPx } from './page'
 import { overflows } from '../fit'
 import { config } from '../../config'
 
@@ -200,7 +200,7 @@ describe('S7: the item (F6-3)', () => {
     )
     expect([c['was']?.brightness, c['now']?.brightness, c['sel']?.brightness]).toEqual([2, 3, 4])
     expect(c['sel']?.content.startsWith('▶ ')).toBe(true)
-    expect(c['sel']?.borderWidth).toBe(1)
+    expect(c['sel']?.borderWidth).toBe(SEL_BORDER)
     expect(c['hdr']?.content).toContain(copy.agent.names.errands)
     expect(len(c['hdr']?.content ?? '')).toBeLessThanOrEqual(BUDGET.header)
   })

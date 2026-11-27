@@ -5,6 +5,7 @@ import { CARD_LINE } from '../reply'
 import { seedAgentDraft } from '../../mocks/seed'
 import { initialState, type AppState } from '../../state/machine'
 import { pageFor, type PageSpec } from './index'
+import { SEL_BORDER } from './page'
 
 const draft = seedAgentDraft()
 const longDraft = {
@@ -83,7 +84,7 @@ describe('S11 «Понял так»', () => {
     const flat = (get(page, 'body')?.content ?? '').replace(/\n/g, ' ')
     for (const k of ['where', 'does', 'calls'] as const) expect(flat).toContain(draft.understood[k])
     expect(get(page, 'sel')?.content).toBe(copy.card.pick(copy.newAgent.hire[0] ?? ''))
-    expect(get(page, 'sel')?.borderWidth).toBe(1)
+    expect(get(page, 'sel')?.borderWidth).toBe(SEL_BORDER)
   })
   it('there is no «~ guess» footnote in the column; the text column stays right of the picture and above the menu', () => {
     const tight = pageFor(s11({ ...longDraft, assumed: ['scope'], trial: { count: 3 } }))

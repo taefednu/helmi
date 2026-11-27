@@ -8,7 +8,7 @@ import { actOf, fullOpen, initialState, menuOpen, reduce, type AppState } from '
 import { mk } from '../fixtures'
 import { createRenderer, type RenderBridge } from '../render'
 import { cardScreen } from './card'
-import { menuRow, textPx } from './page'
+import { SEL_BORDER, menuRow, textPx } from './page'
 import { pageFor } from './index'
 
 /**
@@ -176,7 +176,7 @@ describe("S2': the menu row", () => {
   it('selected item in a frame (▶, bright, captures input), the others dim to its right', () => {
     const p = cardScreen(open(), NOW)
     const sel = p.containers.find((c) => c.name === 'sel')
-    expect(sel).toMatchObject({ capture: true, brightness: 4, borderWidth: 1 })
+    expect(sel).toMatchObject({ capture: true, brightness: 4, borderWidth: SEL_BORDER })
     expect(sel?.content).toBe(copy.card.pick(copy.card.act.send))
     const rest = p.containers.find((c) => c.name === 'rest')
     expect(rest?.content).toBe([copy.card.act.edit, copy.card.act.later].join(copy.card.gapWide))

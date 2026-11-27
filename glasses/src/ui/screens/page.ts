@@ -220,6 +220,10 @@ export { textPx }
 /** Поля контейнеров меню: внутри остаётся ≥ 30 px под строку (27 px + 3), иначе симулятор рисует полосу прокрутки,
  *  а первый свайп уходит в неё, а не в приложение. */
 export const MENU_PAD = 3
+/** Рамка выбранного пункта: 2 px (Илиан 27.11: «жирнее»), поле внутри на столько же меньше — текст на тех же 4 px. */
+export const SEL_BORDER = 2
+/** Зазор между рамкой выбранного и остальными пунктами; не влезает строка — узкий. */
+const MENU_GAP = { wide: 16, narrow: 4 } as const
 
 /**
  * Меню действий внизу (ux-v3 §0.3): выбранный пункт в рамке и ярко (`sel`, ловит ввод), справа от него все остальные
@@ -239,10 +243,11 @@ export function menuRow(
   const rotated = (k: number): string[] => items.slice(k + 1).concat(items.slice(0, k))
   const selW = (k: number): number =>
     Math.min(right - x, Math.ceil(textPx(copy.card.pick(items[k] ?? ''))) + 2 * MENU_PAD + 8)
-  const restFits = (k: number, w: number): boolean =>
-    textPx(rotated(k).join(gap)) + 2 * MENU_PAD <= right - x - w - 4
+  const restFits = (k: number, w: number, g: number = MENU_GAP.wide): boolean =>
+    textPx(rotated(k).join(gap)) + 2 * MENU_PAD <= right - x - w - g
   const widest = Math.max(...items.map((_, k) => selW(k)))
   const w = items.every((_, k) => restFits(k, widest)) ? widest : selW(first)
+  const g = restFits(first, w) ? MENU_GAP.wide : MENU_GAP.narrow
   const box = { y, h: 40, padding: MENU_PAD } as const
   return [
     {
@@ -254,19 +259,20 @@ export function menuRow(
       content: copy.card.pick(items[first] ?? ''),
       capture: true,
       brightness: TONE.sel,
-      borderWidth: 1,
+      borderWidth: SEL_BORDER,
+      padding: MENU_PAD + 1 - SEL_BORDER,
       borderRadius: 6,
     },
     {
       ...box,
       id: 21,
       name: 'rest',
-      x: x + w + 4,
-      w: right - x - w - 4,
+      x: x + w + g,
+      w: right - x - w - g,
       content: rotated(first).join(gap),
       capture: false,
       brightness: TONE.rest,
-      padding: MENU_PAD + 1, // у выбранного рамка 1 + поле 3: текст на тех же 4 px
+      padding: MENU_PAD + 1, // у выбранного рамка 2 + поле 2: текст на тех же 4 px
     },
   ]
 }

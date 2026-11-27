@@ -5,7 +5,7 @@ import { previewEvents, previewStart } from '../../mocks/preview'
 import type { AppEvent } from '../../state/events'
 import { initialState, reduce } from '../../state/machine'
 import { pageFor } from './index'
-import { TONE } from './page'
+import { SEL_BORDER, TONE } from './page'
 
 const now = new Date('2026-11-26T10:05:00Z')
 const swipe: AppEvent = { kind: 'gesture', gesture: 'swipe_down' }
@@ -37,7 +37,7 @@ describe.each(['en', 'ru'] as const)('tone by role (%s)', (lang: Lang) => {
             expect(c.brightness, at).toBe(TONE.hint)
           if (c.name === 'sel') {
             expect(c.brightness, at).toBe(TONE.sel)
-            expect(c.borderWidth, at).toBe(1)
+            expect(c.borderWidth, at).toBe(SEL_BORDER)
           }
           if (c.name === 'rest') expect(c.brightness, at).toBe(TONE.rest)
           if (c.name === 'rule') expect(c.brightness, at).toBe(TONE.hint)
