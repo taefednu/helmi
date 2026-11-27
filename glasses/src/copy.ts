@@ -43,12 +43,7 @@ const en = {
   },
   idle: {
     /** Шапка главного (S1, glasses-ux-v2): имя продукта только здесь. */
-    header: (paused: boolean, waiting: number): string =>
-      paused
-        ? 'Helmi · paused'
-        : waiting > 0
-          ? `Helmi · waiting for you: ${waiting}`
-          : 'Helmi · all calm',
+    header: (paused: boolean): string => (paused ? 'Helmi · paused' : 'Helmi'),
     /** Часы главного экрана: местное время устройства, 24 ч. */
     clock: (d: Date): string =>
       `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
@@ -68,17 +63,19 @@ const en = {
       return head + fit(line, BUDGET.line - head.length)
     },
     /** Строка «Ещё N» на S1: открывает список остальных агентов. */
-    more: (selected: boolean, n: number): string => `${selected ? '▶ ' : '   '}${n} more`,
+    more: (n: number): string => `${n} more`,
+    /** Курсор выбранной колонки S1' (стоит левее имени). */
+    cursor: '▶ ',
     moreTitle: 'More agents',
     /** S1' (glasses-ux-v3): подпись колонки — курсор ▶, имя агента (≤ 9 знаков), строка статуса (≤ 22), «скрыл N» у Входящих. */
-    name: (selected: boolean, name: string): string => `${selected ? '▶ ' : '   '}${fit(name, 9)}`,
+    name: (name: string): string => fit(name, 9),
     status: (line: string): string => fitWords(line, 22).replace(/\s*[—–-]…$/, '…'),
     hidden: (n: number): string => `${n} hidden`,
     /** 4-я колонка S1': текстом, не картинкой. */
-    newAgent: (selected: boolean): string => `${selected ? '▶ ' : '   '}+`,
+    newAgent: '+',
     newAgentLabel: 'New agent',
     /** Подсказки S1: главное действие слева, второе справа (не больше двух). */
-    hint: 'Tap — open · Hold — tell the agent',
+    hint: 'Tap — open · Hold — speak',
     moreHint: 'Tap — open · Double tap — back',
   },
   /** Имена персонажей (glossary.md «Персонажи»): подпись под картинкой и шапка карточки. */
@@ -426,12 +423,7 @@ const ru: Copy = {
     emojiOnly: '(эмодзи)',
   },
   idle: {
-    header: (paused, waiting) =>
-      paused
-        ? 'Helmi · пауза'
-        : waiting > 0
-          ? `Helmi · тебя ждут: ${waiting}`
-          : 'Helmi · всё спокойно',
+    header: (paused) => (paused ? 'Helmi · пауза' : 'Helmi'),
     clock: en.idle.clock,
     waiting: (n) => `Ждут тебя: ${n}`,
     incoming: (n, from) =>
@@ -442,14 +434,15 @@ const ru: Copy = {
       `Сделано: ${doneToday} · Telegram ${tgOk ? '●' : '○'} · Календарь ${calOk ? '●' : '○'}`,
     aiDown: 'ИИ не подключён',
     tile: en.idle.tile,
-    more: (selected, n) => `${selected ? '▶ ' : '   '}Ещё ${n}`,
+    more: (n) => `Ещё ${n}`,
+    cursor: en.idle.cursor,
     moreTitle: 'Ещё агенты',
     name: en.idle.name,
     status: en.idle.status,
     hidden: (n) => `${n} скрыто`,
-    newAgent: (selected) => `${selected ? '▶ ' : '   '}+`,
+    newAgent: '+',
     newAgentLabel: 'Новый агент',
-    hint: 'Тап — открыть · Удерживай — сказать',
+    hint: 'Тап — открыть · Держи — сказать',
     moreHint: 'Тап — открыть · Двойной тап — назад',
   },
   characters: {

@@ -4,7 +4,7 @@
 import type { CharacterRef } from '../ui/characters'
 
 export interface FrameModel {
-  /** Шапка мелким тусклым, уже ЗАГЛАВНЫМИ. */
+  /** Шапка мелким тусклым, обычным регистром. */
   head: string
   /** «Понял так» крупно. */
   title: string

@@ -64,7 +64,7 @@ export interface PageSpec {
 export const TONE = {
   /** Подсказки, сноски, «перевод с …», время, правая часть меню. */
   hint: 1,
-  /** Шапка (ЗАГЛАВНЫМИ), «сделано», подпись под персонажем. */
+  /** Шапка, «сделано», подпись под персонажем. */
   dim: 2,
   /** Черновик ответа, шаги, дела «в работе». */
   draft: 3,
@@ -77,6 +77,8 @@ export const TONE = {
   /** Выбранный пункт (и рамка). */
   sel: 4,
 } as const
+/** Пробел (литерал с пробелом в экранах запрещён линтером копирайта). */
+export const SPACE = String.fromCharCode(32)
 
 export const CANVAS = { w: 576, h: 288 } as const
 
@@ -263,6 +265,7 @@ export function menuRow(
       content: rotated(first).join(copy.card.gap),
       capture: false,
       brightness: TONE.rest,
+      padding: MENU_PAD + 1, // у выбранного рамка 1 + поле 3: текст на тех же 4 px
     },
   ]
 }

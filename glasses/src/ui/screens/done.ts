@@ -2,7 +2,8 @@ import { copy, dictOf, getLang, type Lang } from '../../copy'
 import type { Card } from '../../api/types'
 import { BUDGET, fit, lines } from '../../lib/budget'
 import type { AppState } from '../../state/machine'
-import { join, mainPage, type PageSpec } from './page'
+import { brand, messagePage } from './layout'
+import type { PageSpec } from './page'
 
 const SUMMARY_LINES = 3
 const SUMMARY_LINE = 48
@@ -38,5 +39,8 @@ export function doneLines(
 export function doneScreen(s: AppState): PageSpec {
   const card = s.queue.find((c) => c.id === s.doneCardId)
   const text = doneLines(card, s.doneSummary).join('\n')
-  return mainPage(join(copy.done.title, lines(text, SUMMARY_LINES, SUMMARY_LINE)))
+  return messagePage(
+    { head: brand(), nowMs: s.nowMs },
+    { title: copy.done.title, lines: lines(text, SUMMARY_LINES, SUMMARY_LINE) },
+  )
 }

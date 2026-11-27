@@ -59,7 +59,8 @@ const onCards = (n: number): AppState =>
   ).s
 const text = (s: AppState): string =>
   pageFor(s)
-    .containers.map((c) => c.content)
+    .containers.filter((c) => c.name !== 'hdr' && c.name !== 'time')
+    .map((c) => c.content)
     .join('\n')
 
 describe('F27: «Stop reading chat» from the card menu', () => {

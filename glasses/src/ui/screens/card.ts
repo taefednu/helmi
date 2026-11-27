@@ -25,18 +25,8 @@ import {
   whoOf,
 } from '../reply'
 import { heroOf, nameOf } from './agent'
-import {
-  TONE,
-  CANVAS,
-  COL,
-  HERO,
-  glyphLead,
-  heroImage,
-  heroLabel,
-  menuRow,
-  type ContainerSpec,
-  type PageSpec,
-} from './page'
+import { COLS, GRID, heroPage, type Block } from './layout'
+import { TONE, COL, glyphLead, heroImage, heroLabel, menuRow, type PageSpec } from './page'
 
 function age(createdAt: string, now: Date): string {
   const t = Date.parse(createdAt)
@@ -75,10 +65,6 @@ function heroHeaderFit(
   return copy.card.heroHeader(hero, '', '', pos)
 }
 
-/** Строка шрифта ≈ 27 px: контейнер на n строк = 27 n + 3 (при padding 4 в 30-px или 3 строках в 84-px симулятор рисует полосу прокрутки). */
-const rows = (text: string): number => Math.max(1, text.split('\n').length)
-const heightOf = (text: string): number => 27 * rows(text) + 3
-
 /** Подпись пункта меню действий. «Отправить» у карточки без отправки (календарь) — «Сделать». */
 const actLabel = (a: Act, send: boolean): string =>
   a === 'send' ? (send ? copy.card.act.send : copy.card.act.do) : copy.card.act[a]
@@ -99,53 +85,39 @@ function actScreen(s: AppState, now: Date): PageSpec {
   const acts = card ? actsOf(s, card) : []
   const labels = acts.map((a) => actLabel(a, card ? recipientOf(card) !== null : true))
   const at = menuOpen(s) ? actOf(s) : 0
-  // «Ждёт тебя»: картинка слева от шапки (рядом с персонажем 2 картинки).
-  const wait = glyphLead(40, 'waiting', { x: COL.x, y: 11 })
-  const box = { ...COL, padding: 1, capture: false } as const
-  const blocks: [string, string, number][] = [
-    ['msg', v.msg, TONE.body],
-    ['note', v.note, TONE.hint],
-    ['reply', v.reply, TONE.draft],
-    ['trn', v.trn, TONE.hint],
-  ]
-  let y = 36
-  const stack: ContainerSpec[] = blocks
-    .filter(([, text]) => text !== '')
-    .map(([name, content, brightness], k) => {
-      const c = { ...box, id: 2 + k, name, y, h: heightOf(content), content, brightness }
-      y += c.h
-      return c
-    })
-  return {
-    menu: true,
-    images: [heroImage(hero), ...(card ? wait.images : [])],
-    containers: [
-      {
-        ...box,
-        id: 1,
-        name: 'hdr',
-        x: COL.x + wait.shift,
-        w: COL.w - wait.shift,
-        y: 6,
-        h: 30,
-        content: card
-          ? wait.lead +
-            heroHeaderFit(
-              copy.characters[hero],
-              own ? nameOf(s) : copy.card.title,
-              age(card.created_at, now),
-              copy.card.posShort(s.index + 1, visibleCards(s).length),
-              COL.w - wait.shift,
-            )
-          : '',
-        brightness: TONE.head,
-      },
-      ...stack,
-      heroLabel(copy.characters[hero]),
-      // Меню во всю ширину экрана (ux-v3 §1, эталон): в колонке 408 px четыре пункта не помещаются в одну строку.
-      ...menuRow(labels, at, 244, HERO.x, CANVAS.w - HERO.x),
-    ],
-  }
+  const header = card
+    ? heroHeaderFit(
+        copy.characters[hero],
+        own ? nameOf(s) : copy.card.title,
+        age(card.created_at, now),
+        copy.card.posShort(s.index + 1, visibleCards(s).length),
+        COLS.side.w - 2 * GRID.pad + 2,
+      )
+    : ''
+  const blocks: Block[] = (
+    [
+      ['msg', v.msg, TONE.body],
+      ['note', v.note, TONE.hint],
+      ['reply', v.reply, TONE.draft],
+      ['trn', v.trn, TONE.hint],
+    ] as const
+  )
+    .filter(([, content]) => content !== '')
+    .map(([name, content, tone]) => ({ name, content, tone }))
+  // Меню во всю ширину экрана (ux-v3 §1): в колонке 408 px четыре пункта не помещаются в одну строку.
+  return heroPage(
+    {
+      head: header,
+      nowMs: s.nowMs,
+      noClock: true,
+      hero: { image: heroImage(hero), label: copy.characters[hero] },
+    },
+    {
+      blocks,
+      menu: menuRow(labels, at, GRID.foot.y, COLS.full.x, COLS.full.x + COLS.full.w),
+      platformMenu: true,
+    },
+  )
 }
 
 /**

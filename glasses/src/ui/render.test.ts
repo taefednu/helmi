@@ -57,7 +57,7 @@ describe('renderer', () => {
     expect(f.calls).toEqual(['create'])
     await r.render(listening(1))
     expect(f.calls).toEqual(['create', 'upgrade'])
-    expect((f.args[1] as { containerID: number }).containerID).toBe(1)
+    expect((f.args[1] as { containerID: number }).containerID).toBe(94)
   })
 
   it('layout change rebuilds, with menu only where the screen has one', async () => {

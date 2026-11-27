@@ -4,6 +4,7 @@ import { bigTextSupported } from '../../lib/bigtext'
 import { agentItems, displayModeOf, type AppState } from '../../state/machine'
 import { ICON_NAMES, type IconName } from '../icons'
 import { characterOf } from '../characters'
+import { heroPage } from './layout'
 import {
   TONE,
   COL,
@@ -57,9 +58,30 @@ export const brightnessOf = (state: Item['state']): number =>
 export const windowStart = (index: number, total: number, size: number = ITEMS_ON_SCREEN): number =>
   Math.max(0, Math.min(index - (size - 1), total - size))
 
+/** S6' пустой список (шаблон A): «Всё сделано» тусклее, «Скрыл N» крупно картинкой в колонке, подсказка 1. */
+function emptyScreen(s: AppState): PageSpec {
+  const hidden = s.agentId === 'inbox' ? (s.status.hidden_today ?? 0) : 0
+  const hero = heroOf(s)
+  return heroPage(
+    {
+      head: nameOf(s),
+      nowMs: s.nowMs,
+      hero: { image: heroImage(hero), label: copy.characters[hero] },
+    },
+    {
+      blocks: [{ name: 'item1', content: copy.agent.empty, tone: TONE.dim, rows: 1 }],
+      ...(hidden > 0 && {
+        big: { name: 'hidden', content: copy.agent.hiddenToday(hidden), px: 28 },
+      }),
+      hint: copy.agent.hint.back,
+    },
+  )
+}
+
 /** S6: универсальный экран агента, один для любого агента из Item[]. */
 export function agentScreen(s: AppState): PageSpec {
   const all = agentItems(s)
+  if (all.length === 0) return emptyScreen(s)
   const compact = displayModeOf(s) === 'compact'
   const size = compact ? COMPACT_ON_SCREEN : ITEMS_ON_SCREEN
   const rowH = compact ? 40 : 64

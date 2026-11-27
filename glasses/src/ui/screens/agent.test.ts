@@ -8,6 +8,7 @@ import {
 import type { Item } from '../../api/types'
 import { copy, dictionaries, setLang } from '../../copy'
 import { BUDGET } from '../../lib/budget'
+import { setBigTextSupport } from '../../lib/bigtext'
 import { seedItems } from '../../mocks/seed'
 import { initialState, itemActsOf, reduce, type AppState } from '../../state/machine'
 import { pageFor, type PageSpec } from './index'
@@ -218,7 +219,7 @@ describe('S7: the item (F6-3)', () => {
       ).containers.find((c) => c.name === 'now')?.content
     // Перенос по ширине шрифта (400 px колонки), по слову: «16:00» не рвётся.
     const long = 'x'.repeat(34)
-    expect(now(long + ' 16:00 ok')).toBe(long + '\n16:00 ok')
+    expect(now(long + ' 16:00 ok')).toBe(long + ' 16:00 ok')
   })
 
   it('done: «now» starts with ■ and the action is the receipt', () => {
@@ -248,16 +249,15 @@ describe('S7: the item (F6-3)', () => {
     })
     const p = pageFor(s)
     const by = Object.fromEntries(p.containers.map((c) => [c.name, c]))
-    expect(by.hdr).toMatchObject({ content: 'Errands', brightness: 2 })
-    expect(p.images?.[0]).toMatchObject({ icon: 'errands' })
-    expect(by.work).toMatchObject({
+    expect(by.hdr).toMatchObject({ content: copy.agent.names.errands, brightness: 2 })
+    expect(by.title).toMatchObject({
       content: copy.thinking.working(
         items.find((i) => i.id === 'seed-item-errands-alina')?.title ?? '',
       ),
       brightness: 4,
     })
-    expect(by.steps?.content.split('\n')).toEqual(['a', 'b', 'c', copy.thinking.still])
-    expect(by.steps?.brightness).toBeLessThan(4)
+    expect(by.lines?.content.split('\n')).toEqual(['a', 'b', 'c', copy.thinking.still])
+    expect(by.lines?.brightness).toBeLessThan(4)
     expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
     expect(pageFor({ ...s, actingItem: null, agentId: null }).containers[0]?.content).not.toContain(
       'Errands',
@@ -276,16 +276,20 @@ describe('F2-11: hidden count on the empty Inbox', () => {
   const row = (s: AppState, name: string) =>
     pageFor(s).containers.find((c) => c.name === name)?.content
 
-  it('shows «Today I hid N…» from status under the empty line', () => {
+  it('shows «Today I hid N…» from status under the empty line, as a picture', () => {
+    setBigTextSupport(true)
     expect(row(inbox(37), 'item1')).toBe(copy.agent.empty)
-    expect(row(inbox(37), 'item2')).toBe(copy.agent.hiddenToday(37))
-    expect(row(inbox(37), 'item2')).toContain('37')
-    expect(row(inbox(5), 'item2')).toContain('5')
+    const big = (n: number) =>
+      pageFor(inbox(n)).images?.find((i) => i.name === 'hidden')?.bigText?.content
+    expect(big(37)).toBe(copy.agent.hiddenToday(37))
+    expect(big(5)).toContain('5')
+    setBigTextSupport(undefined)
   })
   it('nothing hidden (0 or no field) and other agents: no line', () => {
-    expect(row(inbox(0), 'item2')).toBe('')
-    expect(row(inbox(undefined), 'item2')).toBe('')
-    expect(row({ ...inbox(37), agentId: 'errands' }, 'item2')).toBe('')
+    const has = (s: AppState) => pageFor(s).images?.some((i) => i.name === 'hidden')
+    expect(has(inbox(0))).toBe(false)
+    expect(has(inbox(undefined))).toBe(false)
+    expect(has({ ...inbox(37), agentId: 'errands' })).toBe(false)
   })
 })
 
@@ -331,21 +335,17 @@ describe('S7: the actions menu from the item data (ux-v3)', () => {
 
   it('the question of the agent in the frame, then «Say it differently» and «Back» dim', () => {
     const p = pageFor(open('seed-item-errands-alina'))
-    // вопрос целиком (не обрезан «…»), перенесён на 2 строки рамки; рамка выросла вверх, не вниз
+    // вопрос целиком в одной строке рамки внизу; остальные пункты рядом не помещаются, они по свайпу
     const sel = get(p, 'sel')
-    expect(sel?.content.replace(/\n/g, ' ')).toBe(
+    expect(sel?.content).toBe(
       copy.card.pick(copy.agent.act('Offer her 16:30 and add it to the calendar?')),
     )
-    // по замеру шрифта вопрос сида (393 px) влезает в одну строку рамки (400 px); длиннее — переносится, не режется
     expect(sel && overflows(sel)).toBe(false)
-    expect(sel?.content).not.toContain('…')
-    expect((sel?.y ?? 0) + (sel?.h ?? 0)).toBeLessThanOrEqual(get(p, 'rest')?.y ?? 0)
+    expect(sel?.y).toBe(244)
+    expect(get(p, 'rest')).toBeUndefined()
     expect(get(p, 'now')?.content).not.toContain('…') // текст дела не пострадал
     for (const c of p.containers.filter((x) => ['was', 'now', 'chain'].includes(x.name)))
       expect(c.y + c.h, c.name).toBeLessThanOrEqual(sel?.y ?? 0)
-    expect(get(p, 'rest')?.content).toBe(
-      [copy.card.act.edit, copy.card.act.back].join(copy.card.gap),
-    )
     expect(itemActsOf(open('seed-item-errands-alina'))).toEqual(['act', 'say', 'back'])
   })
 
@@ -365,7 +365,7 @@ describe('S7: the actions menu from the item data (ux-v3)', () => {
       expect(p.images?.[0]).toMatchObject({ x: 12, y: 12, w: 128, h: 128 })
       expect(p.images?.length).toBeLessThanOrEqual(4)
       expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
-      for (const c of p.containers.filter((x) => x.name !== 'cname'))
+      for (const c of p.containers.filter((x) => !['cname', 'sel', 'rest'].includes(x.name)))
         expect(c.x, c.name).toBeGreaterThanOrEqual(156)
       const frame = get(p, 'sel')
       for (const c of p.containers.filter((x) => ['was', 'now', 'chain', 'hdr'].includes(x.name)))

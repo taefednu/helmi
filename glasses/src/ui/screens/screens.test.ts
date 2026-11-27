@@ -105,6 +105,10 @@ function stateOf(screen: Screen, queue: Card[], paused: boolean): AppState {
 const LIMITS: Record<string, number> = {
   hdr: 48, // колонка 408 px: «ПЕРСОНАЖ · агент · время · 1/3»
   time: 5,
+  cnt: 8,
+  toast: 60,
+  title: BUDGET.line,
+  lines: 6 * BUDGET.line,
   rule: 60,
   t1: BUDGET.line,
   t2: BUDGET.line,
@@ -165,7 +169,11 @@ function check(p: PageSpec, label: string) {
   for (const [i, a] of cs.entries())
     for (const b of cs.slice(i + 1))
       expect(
-        a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h,
+        // Блоки сетки перекрываются полями (27·n + 8 на шаге 27): сравниваем области текста без padding.
+        a.x + a.padding < b.x + b.w - b.padding &&
+          b.x + b.padding < a.x + a.w - a.padding &&
+          a.y + a.padding < b.y + b.h - b.padding &&
+          b.y + b.padding < a.y + a.h - a.padding,
         `${label} ${a.name}/${b.name} overlap`,
       ).toBe(false)
   // S2' переносит по ширине шрифта: 7 строк колонки латиницей ≈ 58 знаков — до ~450 на предельной карточке
@@ -232,7 +240,7 @@ describe('screens', () => {
     expect(by(one, 'hdr')).toBe('Postman · Inbox · 1 minute ago')
     const two = cardScreen(stateOf('card', [mk(1), mk(2)], false), NOW)
     expect(by(two, 'hdr')).toBe('Postman · Inbox · 1 minute ago · 1/2')
-    expect(by(one, 'cname')).toBe('Postman')
+    expect(by(one, 'cname')?.trim()).toBe('Postman')
   })
 
   it("S2': character 128×128 at (12, 12), name under it, the whole column right of x=156, one input, images <= 4", () => {
@@ -248,7 +256,6 @@ describe('screens', () => {
         character: { name: 'postman', frame: 'idle', size: 128 },
         tone: 'bright',
       },
-      { id: 40, name: 'glyph40', x: 156, y: 11, w: 20, h: 20, glyph: 'waiting', tone: 'bright' },
     ])
     expect(p.containers.filter((x) => x.capture)).toHaveLength(1)
   })
@@ -298,11 +305,11 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview: 'See you at 15:00', undo_ms: 5000 })
     const s = { ...stateOf('sending', [c], false), undoLeftMs: 3200 }
     const by = (st: AppState) => Object.fromEntries(pageFor(st).containers.map((x) => [x.name, x]))
-    expect(by(s).where).toMatchObject({ content: 'Inbox', brightness: 2 })
-    expect(by(s).text?.padding).toBeGreaterThan(1) // отступ текста, как у S7
-    expect(by({ ...s, origin: 'item', agentId: 'errands' }).where?.content).toBe('Errands')
-    expect(by(s).done?.content).toBe('■ Sent: Sam')
-    expect(by(s).text?.content).toBe('See you at 15:00')
+    expect(by(s).hdr).toMatchObject({ content: 'Inbox', brightness: 2 })
+    expect(by(s).lines?.padding).toBeGreaterThan(1) // отступ текста, как у S7
+    expect(by({ ...s, origin: 'item', agentId: 'errands' }).hdr?.content).toBe('Errands')
+    expect(by(s).title?.content).toBe('■ Sent: Sam')
+    expect(by(s).lines?.content).toBe('See you at 15:00')
     expect(by(s).hint?.content).toBe('Tap — undo · 4')
     expect(by({ ...s, undoLeftMs: 1000 }).hint?.content).toBe('Sending… 1') // F4-1: счёт до 1, отмены уже нет
     expect(by({ ...s, undoLeftMs: 0 }).hint?.content).toBe('Sending…')
@@ -316,9 +323,9 @@ describe('screens', () => {
     const c = mk(1, { status: 'approved', preview, undo_ms: 5000 })
     const p = pageFor({ ...stateOf('sending', [c], false), undoLeftMs: 3200 })
     const by = Object.fromEntries(p.containers.map((x) => [x.name, x]))
-    expect(by.done?.content).toBe('■ Sent: Sam · 1/2') // 600 знаков латиницы по ширине шрифта — 2 страницы по 6 строк
+    expect(by.title?.content).toBe('■ Sent: Sam · 1/2') // 600 знаков латиницы по ширине шрифта — 2 страницы по 6 строк
     expect(by.hint?.content).toBe('Tap — undo · 4')
-    const t = by.text
+    const t = by.lines
     expect(t && t.y + t.h).toBeLessThanOrEqual(by.hint?.y ?? 0)
     expect(t?.content.split('\n').length).toBeLessThanOrEqual(SEND_LINES)
     expect(p.containers.map((x) => x.content).join('').length).toBeLessThan(1000)
@@ -342,8 +349,8 @@ describe('screens', () => {
       )
       expect(by.hint?.content).toBe('Tap — undo · 4')
       expect(by.hint?.capture).toBe(true)
-      expect(by.done?.content).toBe(`■ Sent: Sam · ${i + 1}/${total}`)
-      parts.push(by.text?.content ?? '')
+      expect(by.title?.content).toBe(`■ Sent: Sam · ${i + 1}/${total}`)
+      parts.push(by.lines?.content ?? '')
     }
     expect(parts.join('\n')).toBe(replyPages(c, SEND_LINES).map(showPage).join('\n'))
     expect(parts.join(' ').split(/\s+/).join(' ')).toBe(preview)
@@ -366,13 +373,15 @@ describe('screens', () => {
   })
 
   it('thinking shows at most 3 steps and the slow hint', () => {
-    const c = pageFor(stateOf('thinking', [], false)).containers[0]
-    expect(c?.content.split('\n').length).toBe(5)
+    const p = pageFor(stateOf('thinking', [], false))
+    const by = Object.fromEntries(p.containers.map((x) => [x.name, x]))
+    expect(by.lines?.content.split('\n').length).toBe(4) // 3 шага и «всё ещё думаю»; заголовок — отдельно
   })
 
   it('failed with empty reason falls back', () => {
-    const c = pageFor({ ...stateOf('failed', [], false), failureText: '' }).containers[0]
-    expect(c?.content).toBe('Failed\nSomething went wrong')
+    const p = pageFor({ ...stateOf('failed', [], false), failureText: '' })
+    expect(p.containers.find((x) => x.name === 'title')?.content).toBe('Failed')
+    expect(p.containers.find((x) => x.name === 'lines')?.content).toBe('Something went wrong')
   })
 })
 
@@ -392,6 +401,8 @@ describe('pseudo-locale xx (+40 %, [!!…!!]): nothing overflows its container',
     'acts',
     'pos',
     'time',
+    'cnt',
+    'toast',
     'clock',
     'cname',
     'sel',

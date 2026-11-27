@@ -31,7 +31,6 @@ describe.each(['en', 'ru'] as const)('tone by role (%s)', (lang: Lang) => {
           expect(levels.has(c.brightness), at).toBe(true)
           if (c.name === 'hdr') {
             expect(c.brightness, at).toBe(TONE.head)
-            expect(c.content, at).toBe(c.content)
           }
           // отсчёт отмены на S5 — главное на экране, он называется hint только по раскладке
           if ((c.name === 'hint' || c.name === 'ftr') && !['sending', 'undoing'].includes(screen))

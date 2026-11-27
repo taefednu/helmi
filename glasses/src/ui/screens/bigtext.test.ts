@@ -16,14 +16,8 @@ const preview = (screen: (typeof PREVIEW_SCREENS)[number]): AppState =>
     initialState(previewStart(screen)),
   )
 
-const resting = (): AppState => {
-  const base = initialState('idle')
-  return { ...base, status: { ...base.status, agent: 'resting' } }
-}
-
-/** Три места крупного текста: [состояние, ключ фразы, имя картинки]. */
+/** Места крупного текста (лимит S21 с 27.11 обычным текстом, шаблон D): [состояние, ключ фразы, имя картинки]. */
 const PLACES: [string, () => AppState, string][] = [
-  ['limit', resting, 'limit'],
   ['trial', () => preview('new_agent'), 'trial'],
   ['hidden', () => preview('inbox_empty'), 'hidden'],
 ]
@@ -33,10 +27,17 @@ afterEach(() => {
   setLang(config.lang)
 })
 
-const overlap = (
-  a: { x: number; y: number; w: number; h: number },
-  b: { x: number; y: number; w: number; h: number },
-): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+type Box = { x: number; y: number; w: number; h: number; padding?: number }
+/** Текстовые блоки сетки перекрываются полями (27·n + 8 на шаге 27): сравниваем области без padding. */
+const overlap = (a: Box, b: Box): boolean => {
+  const [pa, pb] = [a.padding ?? 0, b.padding ?? 0]
+  return (
+    a.x + pa < b.x + b.w - pb &&
+    b.x + pb < a.x + a.w - pa &&
+    a.y + pa < b.y + b.h - pb &&
+    b.y + pb < a.y + a.h - pa
+  )
+}
 
 function limits(p: PageSpec, label: string): void {
   const imgs = p.images ?? []

@@ -38,31 +38,53 @@ describe('S1 tiles', () => {
 
   it("S1': header, time, a column per tile: name and the status phrase under the character", () => {
     const c = by(home(tiles.slice(0, 3), { nowMs: new Date(2026, 10, 26, 14, 32).getTime() }))
-    expect(c.hdr?.content).toBe(copy.idle.header(false, 13)) // needs_you: 10 + 1 + 2 + 0
+    expect(c.hdr?.content).toBe(copy.idle.header(false))
     expect(c.time?.content).toBe('14:32')
-    expect(c.t1?.content).toBe(`▶ Inbox\n${copy.idle.status('Sam is waiting for a reply')}`)
-    expect(c.t2?.content.startsWith('   ')).toBe(true) // курсор только у выбранной
-    expect(c.t2?.content).toContain('Alina replied')
+    expect(c.cnt?.content.trim().endsWith('13')).toBe(true) // needs_you: 10 + 1 + 2 + 0
+    const lines = (c.t1?.content ?? '').split('\n').map((l) => l.trim())
+    expect(lines[0]).toBe(`${copy.idle.cursor.trim()} Inbox`)
+    expect(copy.idle.status('Sam is waiting for a reply')).toContain(
+      (lines[1] ?? '?').replace('…', ''),
+    )
+    expect(c.t2?.content).not.toContain('▶') // курсор только у выбранной
+    expect(c.t2?.content).toContain('Errands')
   })
 
-  it('F5-1: all calm → «Helmi · всё спокойно»-style header, tidy tone', () => {
-    const c = by(home([tile('a'), tile('b')]))
-    expect(c.hdr?.content).toBe(copy.idle.header(false, 0))
+  it('decision 3: signal = «waiting» glyph + count in the header; zero → no signal at all', () => {
+    for (const lang of ['en', 'ru'] as const) {
+      setLang(lang)
+      const some = pageFor(home([tile('a', 2), tile('b', 1)]))
+      expect(
+        some.containers
+          .find((c) => c.name === 'cnt')
+          ?.content.trim()
+          .endsWith('3'),
+      ).toBe(true)
+      expect((some.images ?? []).some((i) => i.glyph === 'waiting')).toBe(true)
+      expect(some.containers.find((c) => c.name === 'hdr')?.content).toBe(copy.idle.header(false))
+      const calm = pageFor(home([tile('a'), tile('b')]))
+      expect(calm.containers.some((c) => c.name === 'cnt')).toBe(false)
+      expect((calm.images ?? []).some((i) => i.glyph !== undefined)).toBe(false)
+    }
+    setLang('en')
   })
 
   it('F5-2: needs_you tile is bright, the others dim; no tile has a frame (▶ alone marks the selection)', () => {
     const p = pageFor(home([tile('a', 2), tile('b', 0)]))
     const [t1, t2] = p.containers.filter((c) => /^t\d$/.test(c.name))
-    expect([t1?.brightness, t1?.borderWidth]).toEqual([4, undefined])
+    expect([t1?.brightness, t1?.borderWidth]).toEqual([3, undefined])
     expect([t2?.brightness, t2?.borderWidth]).toEqual([2, undefined])
-    expect((p.images ?? []).map((i) => i.tone)).toEqual(['bright', 'dim'])
+    expect((p.images ?? []).filter((i) => i.character).map((i) => i.tone)).toEqual([
+      'bright',
+      'dim',
+    ])
   })
 
   it('the ▶ marker sits on the tile that a tap opens, whichever tile needs you', () => {
     const four = [tile('a', 0), tile('b', 2), tile('c', 0)]
     let s = home(four)
     for (const want of ['a', 'b', 'c']) {
-      const marked = Object.values(by(s)).filter((c) => c.content.startsWith('▶'))
+      const marked = Object.values(by(s)).filter((c) => c.content.trim().startsWith('▶'))
       expect(marked.map((c) => c.name)).toEqual([`t${'abc'.indexOf(want) + 1}`])
       expect(Object.values(by(s)).some((c) => c.borderWidth)).toBe(false)
       expect(reduce(s, { kind: 'gesture', gesture: 'tap' }).state).toMatchObject({ agentId: want })
@@ -75,9 +97,12 @@ describe('S1 tiles', () => {
     const rows = p.containers.filter((c) => /^t\d$/.test(c.name))
     expect(rows[0]?.content).toContain('Inbox')
     expect(rows[1]?.content).toContain('Errands')
-    expect(rows[2]?.content).toBe(copy.idle.more(false, 3))
-    expect(rows[3]?.content).toBe(`${copy.idle.newAgent(false)}\n${copy.idle.newAgentLabel}`)
-    expect((p.images ?? []).length).toBe(2)
+    expect(rows[2]?.content.trim()).toBe(copy.idle.more(3))
+    expect(rows[3]?.content.split('\n').map((l) => l.trim())).toEqual([
+      copy.idle.newAgent,
+      copy.idle.newAgentLabel,
+    ])
+    expect((p.images ?? []).filter((i) => i.character)).toHaveLength(2)
   })
 
   it("S1': «+ Новый агент» is a text container in the last column, never an image", () => {
@@ -85,15 +110,20 @@ describe('S1 tiles', () => {
       const p = pageFor(home(tiles.slice(0, n)))
       const cols = p.containers.filter((c) => /^t\d$/.test(c.name))
       const last = cols[cols.length - 1]
-      expect(last?.content).toBe(`${copy.idle.newAgent(false)}\n${copy.idle.newAgentLabel}`)
+      expect(last?.content.split('\n').map((l) => l.trim())).toEqual([
+        copy.idle.newAgent,
+        copy.idle.newAgentLabel,
+      ])
       expect(last?.capture).toBe(false)
-      expect((p.images ?? []).every((i) => i.x + i.w <= (last?.x ?? 0))).toBe(true) // над ней картинки нет
+      expect((p.images ?? []).every((i) => i.x + i.w <= (last?.x ?? 0) || i.x >= 380)).toBe(true) // справа в шапке — только глиф сигнала // над ней картинки нет
     }
   })
 
   it("S1': characters — base agents by id, bright only where needs_you", () => {
     const p = pageFor(home([tile('inbox', 3), tile('errands', 0), tile('x', 0)]))
-    expect((p.images ?? []).map((i) => [i.character?.name, i.tone])).toEqual([
+    expect(
+      (p.images ?? []).filter((i) => i.character).map((i) => [i.character?.name, i.tone]),
+    ).toEqual([
       ['postman', 'bright'],
       ['negotiator', 'dim'],
       ['rookie', 'dim'],
@@ -117,7 +147,11 @@ describe('S1 tiles', () => {
           status: { ...initialState().status, hidden_today: n },
         }),
       )
-    expect(withHidden(37).t1?.content.split('\n')).toContain(copy.idle.hidden(37))
+    expect(
+      withHidden(37)
+        .t1?.content.split('\n')
+        .map((l) => l.trim()),
+    ).toContain(copy.idle.hidden(37))
     expect(withHidden(37).t2?.content).not.toContain(copy.idle.hidden(37))
     expect(withHidden(0).t1?.content).not.toContain(copy.idle.hidden(0))
     expect(withHidden(undefined).t1?.content.split('\n')).toHaveLength(2)
@@ -128,7 +162,9 @@ describe('S1 tiles', () => {
   it("S1': tap on «+ Новый агент» starts voice for a new agent with the «Say which agent» prompt", () => {
     let s = home([tile('a')])
     s = reduce(s, { kind: 'gesture', gesture: 'swipe_down' }).state // t2 = «+ Новый агент»
-    expect(by(s).t2?.content).toBe(`${copy.idle.newAgent(true)}\n${copy.idle.newAgentLabel}`)
+    expect(by(s).t2?.content.split('\n')[0]).toContain(
+      `${copy.idle.cursor.trim()} ${copy.idle.newAgent}`,
+    )
     const r = reduce(s, { kind: 'gesture', gesture: 'tap' })
     expect(r.state).toMatchObject({ screen: 'listening', listening: { context: 'home' } })
     expect(r.effects).toContainEqual({ kind: 'mic', on: true, purpose: 'command', context: 'home' })
@@ -138,7 +174,7 @@ describe('S1 tiles', () => {
   it('F5-3: swipe to «Ещё N», tap opens the list of the rest, tap there opens that agent', () => {
     let s = home(tiles)
     for (let i = 0; i < 2; i++) s = reduce(s, { kind: 'gesture', gesture: 'swipe_down' }).state
-    expect(by(s).t3?.content).toBe(copy.idle.more(true, 3))
+    expect(by(s).t3?.content.trim()).toBe(`${copy.idle.cursor.trim()} ${copy.idle.more(3)}`)
     s = reduce(s, { kind: 'gesture', gesture: 'tap' }).state
     expect(s.screen).toBe('more')
     const list = by(s).list?.content.split('\n')
@@ -181,7 +217,7 @@ describe('S1 redraw', () => {
     const r = createRenderer(f.bridge)
     let s = home(tiles.slice(0, 3))
     await r.render(s)
-    expect(f.calls.filter((c) => c === 'image')).toHaveLength(3) // персонажи уходят один раз, при создании
+    expect(f.calls.filter((c) => c === 'image')).toHaveLength(4) // 3 персонажа и глиф «ждёт» уходят один раз, при создании
     f.calls.length = 0
     // агент прислал новую фразу статуса (needs_you прежний)
     s = reduce(s, {
