@@ -27,7 +27,7 @@ from sim_smoke import READY_MARK, stop, wait_ready
 
 Scenario = Callable[["Flow", subprocess.Popen[bytes]], None]
 SCREENS = Path(__file__).resolve().parent.parent / "glasses" / "e2e" / "__screens__"
-LONG_REPLY_PAGES = 8  # the long-reply seed card (8/8 pages); a swipe down pages it before moving on
+LONG_REPLY_PAGES = 8  # the long-reply seed card: "Show whole" pages it (swipes no longer do)
 SEED_CARDS = 10  # seed().queue (9) + the incoming card at ~3 s; keep in sync with mocks/seed.ts
 UNDO_S = 5.0  # TIMERS.mockUndoMs (glasses/src/config.ts)
 HOLD_S = 1.0  # a release right after the press is ignored by the plugin (observed, 0.5 s)
@@ -169,6 +169,14 @@ def menu_pick(f: Flow, row: int, screen: str | None = None) -> None:
     f.send("click")
 
 
+def skip_card(f: Flow) -> None:
+    """S2' (27.11): double tap opens the actions menu, two swipes pick "Later", a tap runs it."""
+    f.send("double_click")
+    f.send("down")
+    f.send("down")
+    f.send("click")
+
+
 def voice(f: Flow, via: str = "hold") -> None:
     idle_raw = f.shot()[1]
     """Voice command: LISTENING (hold, release) -> THINKING -> the command cards."""
@@ -184,7 +192,7 @@ def voice(f: Flow, via: str = "hold") -> None:
         f.report(f"command cards appear ({via})", False, "screen is back on IDLE, no cards")
         return
     for i in range(COMMAND_CARDS):
-        f.send("double_click")
+        skip_card(f)
         f.frame(f"command_skip_{via}_{i + 1}")
 
 
@@ -206,7 +214,7 @@ def menu_command(f: Flow) -> None:
         f.report("command cards appear (menu)", False, "screen is back on IDLE, no cards")
         return
     for i in range(COMMAND_CARDS):
-        f.send("double_click")
+        skip_card(f)
         f.frame(f"command_skip_menu_{i + 1}")
 
 
@@ -233,8 +241,8 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.frame("menu_photo_card")  # first row: "Show photo to AI"
     f.send("double_click")  # close it without picking
     f.frame("card_first_after_menu", expect_change=True)
-    for _ in range(SEED_CARDS - 1 + LONG_REPLY_PAGES):
-        f.send("down")  # back to the incoming card (clamped; the long-reply card eats page swipes)
+    for _ in range(SEED_CARDS - 1):
+        f.send("down")  # back to the incoming card (swipe = next card)
     f.frame("card_incoming_again", expect_change=True)
     f.send("click")  # approve -> SENDING (undo window)
     f.frame("sending")
@@ -248,7 +256,7 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     time.sleep(1.5)
     f.frame("after_done", expect_change=False)
     for i in range(SEED_CARDS - 1):
-        f.send("double_click")  # skip card
+        skip_card(f)  # double tap -> menu, "Later"
         f.frame(f"skip_{i + 1}")
     menu_pick(f, MENU_PAUSE)
     f.frame("paused")  # the S1 header says "paused"

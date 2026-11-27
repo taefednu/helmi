@@ -99,10 +99,12 @@ class Run:
         self, name: str, ok: Callable[[dict[str, Any], list[dict[str, Any]]], bool]
     ) -> None:
         """Tap: SENDING (undo window), then the send. The window is the card's own `undo_ms`.
-        A reply longer than one page needs a tap per page first (spec-v2 §0.3: the action only
-        after the whole text was shown; S2' has a narrower text column, so more pages)."""
+        S2' (decision 27.11): a tap on a short draft approves at once. A draft over 3 lines
+        (`card.long`) opens "Show whole" on the first tap, each next tap turns a page and the tap
+        on the last page approves (spec-v2 §0.3: never sent unseen), so the loop keeps tapping.
+        Skipping is no longer a double tap: it opens the actions menu (sim_flow.skip_card)."""
         left: list[int] = []
-        for _ in range(5):
+        for _ in range(10):
             self.f.send("click")
             self.f.settle(quiet_s=0.5)
             left = [c["undo_ms"] for c in self.state()[1] if c["status"] == "approved"]
