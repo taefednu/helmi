@@ -93,11 +93,15 @@ export const UNDO_RESERVE_MS = 1_000
 /** FOREGROUND_EXIT в течение стольких мс после клика по меню — побочка меню (симулятор), не уход в фон. */
 export const MENU_BACKGROUND_GRACE_MS = 500
 
+/** Адрес бэкенда по умолчанию — только для dev и симулятора; в прод-сборке (pack) Vite вырезает его, адрес идёт из env. */
+const DEV_API = import.meta.env.PROD ? 'https://api.invalid' : 'http://localhost:8787'
+const DEV_WS = import.meta.env.PROD ? 'wss://api.invalid/ws' : 'ws://localhost:8787/ws'
+
 const schema = z.object({
   VITE_NOD_LANG: z.enum(['en', 'ru', 'xx']).default('en'),
   VITE_NOD_MODE: z.enum(['mock', 'live', 'replay']).default('mock'),
-  VITE_NOD_API_URL: z.string().url().default('http://localhost:8787'),
-  VITE_NOD_WS_URL: z.string().url().default('ws://localhost:8787/ws'),
+  VITE_NOD_API_URL: z.string().url().default(DEV_API),
+  VITE_NOD_WS_URL: z.string().url().default(DEV_WS),
   VITE_NOD_DEMO_NOW: z.string().datetime({ offset: true }).default('2026-11-26T15:05:00+05:00'),
 })
 

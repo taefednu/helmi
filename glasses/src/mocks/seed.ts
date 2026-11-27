@@ -348,7 +348,7 @@ export function seed(now: Date = clockNow()) {
     commandFrom: pick('Голосовая команда', 'Voice command'),
     commandSteps: pick(['расшифровываю', 'ищу контакты'], ['transcribing', 'finding contacts']),
     editSteps: pick(['применяю правку'], ['applying your edit']),
-    pairing: { code: '482915', url: 'http://localhost:8787/pair' },
+    pairing: { code: '482915', url: '/pair' },
     failedReason: pick('Telegram не отвечает', 'Telegram is unreachable'),
     doneSummary: pick(['Ответ отправлен Madina'], ['Reply sent to Madina']),
     editedReply: pick(
