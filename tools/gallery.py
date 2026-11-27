@@ -46,15 +46,8 @@ CODES = {
 EXTRA = {"new_agent_img": ("new_agent", "&s11=img")}
 CODES["new_agent_img"] = "S11'"
 # reference: (name, lang) -> file in docs/product/refs ; hire-image-mode.png appears later
-REF_FOR = {
-    ("agent_card", "ru"): "v4/card.png",  # reference of S2' (Postman); the closest preview is the Digest card
-    ("home", "ru"): "v4/home.png",
-    ("item_needs_you", "ru"): "v4/item.png",
-    ("inbox_empty", "ru"): "v4/inbox_empty.png",
-    ("done", "ru"): "v4/done.png",
-    ("new_agent_img", "ru"): "v4/s11-ref.png",  # reference of S11'
-    ("new_agent", "ru"): "hire-image-mode.png",
-}
+# references are not shown next to the frames (owner 27.11: the sheet shows only how it looks now)
+REF_FOR: dict[tuple[str, str], str] = {}
 
 
 def preview_names() -> list[str]:
