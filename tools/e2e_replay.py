@@ -98,10 +98,17 @@ class Run:
     def approve(
         self, name: str, ok: Callable[[dict[str, Any], list[dict[str, Any]]], bool]
     ) -> None:
-        """Tap: SENDING (undo window), then the send. The window is the card's own `undo_ms`."""
-        self.f.send("click")
-        self.f.frame(f"sending_{name}")
-        left = [c["undo_ms"] for c in self.state()[1] if c["status"] == "approved"]
+        """Tap: SENDING (undo window), then the send. The window is the card's own `undo_ms`.
+        A reply longer than one page needs a tap per page first (spec-v2 §0.3: the action only
+        after the whole text was shown; S2' has a narrower text column, so more pages)."""
+        left: list[int] = []
+        for _ in range(5):
+            self.f.send("click")
+            self.f.settle(quiet_s=0.5)
+            left = [c["undo_ms"] for c in self.state()[1] if c["status"] == "approved"]
+            if left:
+                break
+        self.f.frame(f"sending_{name}", expect_change=False)  # the change is checked via the API
         self.f.report(f"api: {name} is approved with undo_ms", bool(left), f"undo_ms={left}")
         self.until(f"{name} sent after the window", ok, extra_s=max(left, default=0) / 1000)
 
