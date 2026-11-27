@@ -451,7 +451,13 @@ def _use(
     return rec
 
 
+def _tried(s: Series, **over: Any) -> None:
+    """The trial run of the spec is done (F30-4): the phone may hire it."""
+    _hub(s).ctl.trialed.add(AgentSpec.model_validate(spec_json(**over)).model_dump_json())
+
+
 def _create(s: Series, **over: Any) -> str:
+    _tried(s, **over)
     r = s.client.post("/m/api/agents", json={"spec": spec_json(**over)})
     assert r.status_code == 201, r.text
     return r.json()["id"]
@@ -829,6 +835,8 @@ def test_phone_draft_create_patch_and_delete(make_series: Callable[..., Series])
     _hub(s).ctl.builder = builder(draft_json())[0]
     got = c.post("/m/api/agents/draft", json={"text": "агент"})
     assert got.status_code == 200 and got.json()["spec"]["name"] == "Клиенты"
+    assert c.post("/m/api/agents", json={"spec": spec_json()}).status_code == 409  # no trial
+    assert c.post("/m/api/agents", json={"spec": spec_json()}).json()["detail"] == "trial_required"
     aid = _create(s)
     assert c.post("/m/api/agents", json={"spec": spec_json()}).status_code == 409  # name is taken
     assert (
@@ -1020,6 +1028,7 @@ def test_a_taken_name_keeps_the_draft_for_a_retry(make_series: Callable[..., Ser
         ws.send_bytes(b"\x00\x20" * 320)  # loud: silence is dropped
         ws.send_json({"type": "audio.end", "payload": {}})
         d = frames_until(ws, "agent.draft")[-1]["payload"]
+        _hub(s).ctl.trialed.add(d["draft_id"])  # the trial ran (this stand has no Telegram)
         for _ in range(2):  # the second tap must still find the draft
             ws.send_json(
                 {"type": "agent.create", "payload": {"draft_id": d["draft_id"], "answers": []}}
@@ -1131,3 +1140,43 @@ def test_persona_patch_changes_the_tile_character(make_series: Callable[..., Ser
         assert c.patch(f"/m/api/agents/{aid}", json={"persona": built}).status_code == 200
         tiles = frames_until(ws, "agents")[-1]["payload"]["agents"]
         assert next(t for t in tiles if t["id"] == aid).get("character") is None
+
+
+# tz: F30-4 (gatekeeper gate C: the glasses path swallowed a failed trial and hired anyway)
+@pytest.mark.parametrize(
+    ("telegram", "reason"), [(False, "telegram_off"), (True, "model")]
+)
+def test_the_glasses_cannot_hire_a_draft_without_a_trial_run(
+    make_series: Callable[..., Series], telegram: bool, reason: str
+) -> None:
+    from nod.adapters.tg_client import Dialog, RecentMessage
+    from nod.chat_policy import ChatInfo
+
+    s = make_series(stt=FakeStt("агент для клиентов"))
+    _login(s)
+    hub = _hub(s)
+    hub.ctl.builder = builder(factory_json(), "not json")[0]  # the judge's answer is garbage
+    hub.link.client = None  # pyright: ignore[reportAttributeAccessIssue]
+    if telegram:
+        s.tg.infos["1"] = ChatInfo("private", 1, 1, ())
+        s.tg.all_dialogs.append(Dialog("1", "Alina", "private"))
+        s.tg.history["1"] = [RecentMessage("A", "Сколько стоит?", False, 1)] * 2
+        hub.link.client, hub.link.state = s.tg, "connected"  # pyright: ignore[reportAttributeAccessIssue]
+        hub.ctl.dialogs = s.tg.list_dialogs
+    before = len(s.client.get("/m/api/agents").json())
+    with s.ws() as ws:
+        ws.receive_json()
+        ws.send_json(
+            {"type": "audio.start",
+             "payload": {"purpose": "command", "context": "home", "sample_rate": 16000}}
+        )  # fmt: skip
+        ws.send_bytes(b"\x00\x20" * 320)
+        ws.send_json({"type": "audio.end", "payload": {}})
+        d = frames_until(ws, "agent.draft")[-1]["payload"]
+        assert d.get("trial_error") == reason and "trial" not in d
+        for _ in range(2):  # the draft stays shown; every tap is refused the same way
+            ws.send_json(
+                {"type": "agent.create", "payload": {"draft_id": d["draft_id"], "answers": []}}
+            )
+            assert frames_until(ws, "error")[-1]["payload"]["code"] == "trial_required"
+    assert len(s.client.get("/m/api/agents").json()) == before  # nothing was created
