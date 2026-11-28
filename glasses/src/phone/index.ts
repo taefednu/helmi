@@ -11,6 +11,7 @@ const RETRY = '__helmiRetry'
 /** Первая страница телефона и вход в Telegram (для ожидающего пользователя). */
 const HOME = '/m'
 const TELEGRAM = '/m/telegram'
+const STATUS = '/m/api/status'
 /** Одноразовая ссылка на вход в Google для системного браузера (у него нет заголовка Authorization). */
 const GOOGLE_LINK = '/m/api/google/link'
 const GoogleLink = z.object({ url: z.string().url() })
@@ -53,6 +54,8 @@ export interface PhoneOptions {
   mount: HTMLElement
   fetch?: typeof fetch
   open?: (url: string) => void
+  /** Бэкенд ответил 401: токен недействителен, плагин должен его сбросить. */
+  onUnauthorized?: () => void
 }
 
 export interface Phone {
@@ -76,23 +79,32 @@ export function createPhone(o: PhoneOptions): Phone {
   let seq = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   /** Экран ошибки: кнопка и таймер повторяют то, что не загрузилось. */
-  const fail = (mine: number, again: () => void): void => {
+  const fail = (mine: number, again: () => void, auto = true): void => {
     if (mine !== seq) return
     frame.srcdoc = messageHtml(phoneCopy().loadFailed, phoneCopy().retry)
     win[RETRY] = again
     clearTimeout(timer)
-    timer = setTimeout(() => mine === seq && again(), PHONE_RETRY_MS)
+    if (auto) timer = setTimeout(() => mine === seq && again(), PHONE_RETRY_MS)
   }
   const show = async (to: string, host: PhoneHost): Promise<void> => {
     const mine = ++seq
     url = to
     try {
       const res = await host.fetch(to)
+      if (res.status === 401) {
+        if (mine === seq) o.onUnauthorized?.()
+        return
+      }
       if (res.status >= 500) throw new Error('http')
       const html = withShim(await res.text(), o.apiUrl)
       if (mine === seq) frame.srcdoc = html
     } catch {
-      fail(mine, () => void show(to, host))
+      // Бэкенд отвечает, а страница не открылась (редирект на tg://…): повтор не поможет, только кнопка.
+      const online = await host.fetch(STATUS).then(
+        (r) => r.status < 500,
+        () => false,
+      )
+      fail(mine, () => void show(to, host), !online)
     }
   }
 
@@ -114,7 +126,11 @@ export function createPhone(o: PhoneOptions): Phone {
         const mine = ++seq
         let res: Response
         try {
-          res = await fetcher('/m/api/status')
+          res = await fetcher(STATUS)
+          if (res.status === 401) {
+            if (mine === seq) o.onUnauthorized?.()
+            return
+          }
           if (res.status >= 500) throw new Error('http')
         } catch {
           fail(mine, () => void boot())

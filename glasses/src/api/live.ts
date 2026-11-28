@@ -315,6 +315,8 @@ export function createLiveApi(o: LiveOptions): NodApi {
       if (!dropIfSilent()) send({ type: 'ping', payload: {} })
     },
 
+    tokenInvalid: () => void unpair(),
+
     async fetchQueue() {
       if (live && !token) throw new Error('unpaired')
       const res = await doFetch(`${o.apiUrl}/api/queue`, { headers: auth() })

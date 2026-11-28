@@ -46,7 +46,11 @@ const mock = config.mode === 'mock'
 const phoneMount = document.getElementById('app')
 const phone =
   phoneMount && config.mode === 'live' && !config.preview
-    ? createPhone({ apiUrl: config.apiUrl, mount: phoneMount })
+    ? createPhone({
+        apiUrl: config.apiUrl,
+        mount: phoneMount,
+        onUnauthorized: () => api.tokenInvalid?.(),
+      })
     : null
 const preview = config.preview
 const realStore = createStore(bridge)
