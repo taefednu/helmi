@@ -12,7 +12,7 @@ from nod.phone_text import TEXT
 
 # Shared head of every /m page script. In the Even plugin ``window.helmi`` navigates (the page is a
 # srcdoc iframe); in a browser it is plain ``location``.
-JS_BASE = """
+BASE_JS = """
 const $ = (id) => document.getElementById(id);
 const go = (u, swap) => window.helmi ? window.helmi.go(u)
   : swap ? location.replace(u) : location.assign(u);
@@ -59,7 +59,7 @@ def _doc(
     return (
         phone_head(f"Helmi: {title}", lang)
         + f"{top}{head if head is not None else f'<h1>{title}</h1>'}{body}{nav_html(lang, here)}"
-        + (f"<script>\n{JS_BASE}{js}{script}</script>" if script else "")
+        + (f"<script>\n{BASE_JS}{js}{script}</script>" if script else "")
         + "</body></html>\n"
     )
 
@@ -876,7 +876,7 @@ def _onb_doc(
     return (
         phone_head(f"Helmi: {title}", lang)
         + f"<style>{_ONB_CSS}</style>{shell}"
-        + f"<script>\n{JS_BASE}{js}{_ONB_JS}{script}"
+        + f"<script>\n{BASE_JS}{js}{_ONB_JS}{script}"
         + "</script></body></html>\n"
     )
 
@@ -1045,6 +1045,6 @@ def seen_page(lang: str) -> str:
     return (
         phone_head(f"Helmi: {x['seen_h']}", lang)
         + f'<style>{_ONB_CSS}</style><div class="onb">{body}{nav_html(lang, "/m/privacy")}</div>'
-        + f"<script>\n{JS_BASE}{js}{_SEEN_JS}</script>"
+        + f"<script>\n{BASE_JS}{js}{_SEEN_JS}</script>"
         + "</body></html>\n"
     )
