@@ -75,6 +75,10 @@ class Settings(BaseSettings):
     # plugin sign-ins per local day (0 = no limit, unset = NOD_NEW_USERS_PER_DAY; the bot's count
     # does not include them) and minutes a waiting plugin user may stay before it is erased
     plugin_signins_per_day: int | None = Field(None, validation_alias="NOD_PLUGIN_SIGNINS_PER_DAY")
+    # Telegram codes a waiting plugin user may ask for (send_code is a real SMS), and all users
+    # together per minute (the endpoint is reachable through the tunnel)
+    plugin_send_code_per_user: int = Field(3, validation_alias="NOD_PLUGIN_SEND_CODE_PER_USER")
+    plugin_send_code_per_minute: int = Field(10, validation_alias="NOD_PLUGIN_SEND_CODE_PER_MINUTE")
     plugin_pending_ttl_min: int = Field(60, validation_alias="NOD_PLUGIN_PENDING_TTL_MIN")
     # extra minutes past the TTL a user who is mid sign-in (code or password awaited) is spared
     plugin_pending_grace_min: int = Field(15, validation_alias="NOD_PLUGIN_PENDING_GRACE_MIN")

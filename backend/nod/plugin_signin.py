@@ -21,6 +21,8 @@ def build_plugin_signin_router() -> APIRouter:
     # ponytail: one window for all callers (behind a tunnel every peer looks the same);
     # per-IP only if the tunnel hands out a client address that can be trusted
     stamps: deque[float] = deque()
+    codes: deque[float] = deque()  # send_code calls, all users, last minute
+    asked: dict[str, int] = {}  # user id -> send_code calls so far
 
     @r.post("/api/plugin/signin", status_code=201)
     async def signin(request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
@@ -42,6 +44,16 @@ def build_plugin_signin_router() -> APIRouter:
 
     @guarded.post("/m/api/telegram/phone")
     async def phone(body: PhoneRequest, request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
+        s, uid = request.app.state.settings, request.state.hub.user_id
+        now = time.monotonic()
+        while codes and now - codes[0] >= 60:
+            codes.popleft()
+        if asked.get(uid, 0) >= s.plugin_send_code_per_user or (
+            len(codes) >= s.plugin_send_code_per_minute
+        ):
+            return JSONResponse({"code": "rate_limited"}, 429)
+        asked[uid] = asked.get(uid, 0) + 1
+        codes.append(now)
         link = request.state.hub.link
         return step_result(await link.send_code(body.phone.get_secret_value().strip()))
 
