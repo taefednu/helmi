@@ -76,6 +76,7 @@ export const Item = z.object({
   was: z.string(),
   now: z.string(),
   ask: z.string().optional(),
+  act: z.string().max(24).optional(), // короткая подпись пункта меню S7 (глагол); нет — общий глагол copy.agent.did.act
   card_id: z.string().optional(),
   receipt_id: z.string().optional(),
   updated_at: z.string(),

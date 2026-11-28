@@ -55,9 +55,9 @@ time b1: "15:05""
 exports[`S7: the item (F6-3) > failed 1`] = `
 "[img char 128x128 undefined/bright]
 was b2: "You asked me to invoice Madina for October."
-now b3: "Could not send: Telegram is not responding."
+now b3: "Could not send: Telegram is not responding.\\nRetry sending?"
 cname b2: "       Seller"
-sel b4 ★input frame: "▶ Retry sending?"
+sel b4 ★input frame: "▶ Retry"
 rest b3: "Say it differently      Back"
 hdr b2: "Clients · Madina"
 time b1: "15:05""
@@ -68,7 +68,7 @@ exports[`S7: the item (F6-3) > needs_you 1`] = `
 [img glyph40 20x20 undefined/bright]
 chain b1: "Inbox · Errands · Calendar"
 was b2: "You asked me to agree on Saturday."
-now b3: "Alina suggests Saturday 14:00, but you have the gym then. You are free after 16:00."
+now b3: "Alina suggests Saturday 14:00, but you have the gym then. You are free after 16:00.\\nOffer 16:30 and add it to the calendar?"
 cname b2: "   Negotiator"
 sel b4 ★input frame: "▶ Offer 16:30"
 rest b3: "Say it differently      Back"
@@ -79,9 +79,9 @@ time b1: "15:05""
 exports[`S7: the item (F6-3) > waiting 1`] = `
 "[img char 128x128 undefined/bright]
 was b2: "You asked me to collect the November acts."
-now b3: "I wrote them at 11:30. Not read yet."
+now b3: "I wrote them at 11:30. Not read yet.\\nRemind them now?"
 cname b2: "   Negotiator"
-sel b4 ★input frame: "▶ Remind them now?"
+sel b4 ★input frame: "▶ Remind"
 rest b3: "Say it differently      Back"
 hdr b2: "Errands · Client X"
 time b1: "15:05""

@@ -18,6 +18,7 @@ const note: Item = {
 }
 delete note.card_id
 delete note.ask
+delete note.act
 
 const tap: AppEvent = { kind: 'gesture', gesture: 'tap' }
 
@@ -55,7 +56,7 @@ describe('S7 of a note item (call_user): tap = «Понял»', () => {
 
   it('items with a question or a card are not notes', () => {
     const asked = onS7({ ...note, ask: 'Remind them now?' })
-    expect(hint(asked)).toBe(copy.card.pick(copy.agent.act('Remind them now?')))
+    expect(hint(asked)).toBe(copy.card.pick(copy.agent.did.act))
     expect(reduce(structuredClone(asked), tap).effects).toEqual([
       { kind: 'item_act', itemId: 'note-1' },
     ])

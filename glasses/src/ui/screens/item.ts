@@ -75,7 +75,8 @@ function itemLabel(act: ItemAct, item: Item | undefined): string {
   if (act === 'say') return copy.card.act.edit
   if (act === 'back') return copy.card.act.back
   if (item?.state === 'done') return copy.agent.did.receipt
-  return item?.ask !== undefined ? copy.agent.act(item.ask) : copy.agent.did.note
+  if (item?.act !== undefined) return copy.agent.act(item.act)
+  return item?.ask !== undefined ? copy.agent.did.act : copy.agent.did.note
 }
 
 /**
@@ -130,6 +131,9 @@ export function itemScreen(s: AppState): PageSpec {
       .trim()
     detail = rest === '' ? detail : (rest[0] ?? '').toUpperCase() + rest.slice(1)
   }
+  // Вопрос агента — последней строкой тела (меню несёт короткую подпись `act`); контейнеров не прибавляем: их потолок 8. У сделанного дела вопроса нет.
+  const askRows = item?.ask !== undefined && !done ? [fitPx(item.ask, CARD_LINE)] : []
+  const withAsk = (text: string): string => [text, ...askRows].join('\n')
   const blocks: Block[] = bigTextSupported()
     ? [
         ...chainBlock,
@@ -148,7 +152,7 @@ export function itemScreen(s: AppState): PageSpec {
           ? [
               {
                 name: 'detail',
-                content: detailText(detail),
+                content: withAsk(detailText(detail)),
                 tone: done ? TONE.dim : TONE.draft,
               },
             ]
@@ -161,7 +165,7 @@ export function itemScreen(s: AppState): PageSpec {
           ? [{ name: 'was', content: was, tone: item && isNote(item) ? TONE.draft : TONE.dim }]
           : []),
         ...(nowSrc !== ''
-          ? [{ name: 'now', content: nowSrc, tone: done ? TONE.dim : TONE.draft }]
+          ? [{ name: 'now', content: withAsk(nowSrc), tone: done ? TONE.dim : TONE.draft }]
           : []),
       ]
   const hero = heroOf(s)

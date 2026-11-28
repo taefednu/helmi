@@ -15,7 +15,7 @@ from nod.db import UserDb
 from nod.schemas import AgentTile, IconKey, Item, Receipt
 
 _ITEM_COLS = (
-    "id, agent_id, title, with_, line, state, was, now, ask, card_id, receipt_id, updated_at, "
+    "id, agent_id, title, with_, line, state, was, now, ask, act, card_id, receipt_id, updated_at, "
     "chain_id, chain_step, handed_from_agent"
 )
 _OPEN = ("needs_you", "working", "waiting", "failed")
@@ -56,12 +56,12 @@ class ItemStore:
     async def upsert(self, item: Item) -> None:
         await self._db.execute(
             f"INSERT OR REPLACE INTO items (user_id, {_ITEM_COLS}, born_at) "
-            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,"
             "COALESCE((SELECT born_at FROM items WHERE user_id=? AND id=?), ?))",
             (
                 self._db.uid, item.id, item.agent_id, item.title, item.with_, item.line,
                 item.state, item.was,
-                item.now, item.ask, item.card_id, item.receipt_id, _ts(item.updated_at),
+                item.now, item.ask, item.act, item.card_id, item.receipt_id, _ts(item.updated_at),
                 item.chain_id, item.chain_step, item.handed_from_agent,
                 self._db.uid, item.id, _ts(item.updated_at),
             ),

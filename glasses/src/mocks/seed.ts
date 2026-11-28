@@ -404,7 +404,11 @@ export function seedItems(now: Date = clockNow()): Item[] {
         'Alina предлагает субботу 14:00, но там спортзал. После 16:00 ты свободен.',
         'Alina suggests Saturday 14:00, but you have the gym then. You are free after 16:00.',
       ),
-      ask: pick('Предложить 16:30', 'Offer 16:30'), // коротко, как на refs/v4/item.png: все три пункта меню в строку
+      ask: pick(
+        'Предложить 16:30 и поставить в календарь?',
+        'Offer 16:30 and add it to the calendar?',
+      ),
+      act: pick('Предложить 16:30', 'Offer 16:30'), // коротко, как на refs/v4/item.png: все три пункта меню в строку
       card_id: 'seed-card-alina',
       updated_at: ago(3),
       // F23 / E2E-10: Входящие → Поручения → Календарь (конфликт с залом)
@@ -422,6 +426,7 @@ export function seedItems(now: Date = clockNow()): Item[] {
       was: pick('Ты просил забрать акты за ноябрь.', 'You asked me to collect the November acts.'),
       now: pick('Я написал им в 11:30. Пока не прочитали.', 'I wrote them at 11:30. Not read yet.'),
       ask: pick('Напомнить им сейчас?', 'Remind them now?'),
+      act: pick('Напомнить', 'Remind'),
       updated_at: ago(95),
     },
     {
@@ -449,6 +454,7 @@ export function seedItems(now: Date = clockNow()): Item[] {
         'Rustam asks to drop the penalty in clause 4 and to reply by Friday.',
       ),
       ask: pick('Ответить, что штраф уберём?', 'Reply that we drop the penalty?'),
+      act: pick('Ответить', 'Reply'),
       card_id: 'seed-card-rustam',
       updated_at: ago(12),
     },
@@ -468,6 +474,7 @@ export function seedItems(now: Date = clockNow()): Item[] {
         'Could not send: Telegram is not responding.',
       ),
       ask: pick('Повторить отправку?', 'Retry sending?'),
+      act: pick('Повторить', 'Retry'),
       updated_at: ago(40),
     },
     {
@@ -499,6 +506,7 @@ export function seedItems(now: Date = clockNow()): Item[] {
         'I wrote her yesterday at 18:20. No reply yet.',
       ),
       ask: pick('Напомнить ей сейчас?', 'Remind her now?'),
+      act: pick('Напомнить', 'Remind'),
       updated_at: ago(1200),
     },
     {
