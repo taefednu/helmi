@@ -320,10 +320,10 @@ const en = {
         ].join(' · '),
         BUDGET.line,
       ),
-    /** Пункт меню дела: вопрос агента («Да, предложи 16:30») целиком: рамка переносит его на 2 строки. */
+    /** Пункт меню дела: короткая подпись `act` от агента («Предложить 16:30»); без неё — did.act, а вопрос `ask` идёт в тело. */
     act: (ask: string): string => ask,
-    /** Пункты меню дела без вопроса агента: чек у сделанного, заметка. */
-    did: { receipt: 'Show what was sent', note: 'Got it' },
+    /** Пункты меню дела без подписи агента: чек у сделанного, заметка, общий глагол. */
+    did: { receipt: 'Show what was sent', note: 'Got it', act: 'Do it' },
     /** «Сейчас» у сделанного дела. */
     nowDone: (text: string): string => `■ ${fit(text, BUDGET.preview)}`,
     /** Действие сделанного дела: чек «что ушло» (S8, CP2). */
@@ -639,7 +639,7 @@ const ru: Copy = {
         BUDGET.line,
       ),
     act: en.agent.act,
-    did: { receipt: 'Что ушло', note: 'Понял' },
+    did: { receipt: 'Что ушло', note: 'Понял', act: 'Сделать' },
     nowDone: en.agent.nowDone,
     receipt: 'Тап — показать, что ушло',
     hint: {
