@@ -554,7 +554,20 @@ class Hub:
         t.add_done_callback(self._tasks.discard)
         return t
 
+    async def close_clients(self, *, unauthorized: bool = False) -> None:
+        """End every WS of this hub. ``unauthorized``: the user is gone, so the plugin gets the
+        error it reads as unpair (live.ts) and signs in anew; else a plain close, it reconnects."""
+        for c in list(self._clients):
+            self._clients.discard(c)
+            if unauthorized:
+                await c.error("unauthorized", "unauthorized")
+            try:
+                await c.ws.close(4401 if unauthorized else 1000)
+            except Exception:  # already gone
+                pass
+
     async def close(self) -> None:
+        await self.close_clients()
         for tm in self._timers.values():  # a sleeping window must not delay (or trigger) a send
             tm.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
