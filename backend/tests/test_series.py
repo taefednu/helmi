@@ -21,7 +21,7 @@ from nod.chat_policy import ChatInfo
 from nod.live import VOICE_LOST, LiveIngest
 from nod.settings import Settings
 from tests.fake_tg import FakeTg
-from tests.test_live import Env, FakeStt, frames_until, msg
+from tests.test_live import CANARY, Env, FakeStt, frames_until, msg
 
 BODY = "the-secret-text-of-a-message"
 
@@ -842,3 +842,35 @@ def test_inv8_long_reply_is_on_the_card_and_in_telegram_byte_for_byte(
             break
         time.sleep(0.05)
     assert [t.encode() for _, t, _ in env.tg.sent] == [text.encode()]
+
+
+# INV-6 / F27-2: a message of a forbidden chat reaches the first handler (as a live Telegram
+# update does; the dev door is closed in live, T14) and leaves no trace in the model calls, DB, logs
+def test_forbidden_chat_canary_leaves_no_trace(
+    make_series: Callable[..., Series], tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    env = make_series(db_path=str(tmp_path / "nod.db"), chat_blocklist=["rustam"])
+    permits = env.ingest.hub.rules.permits
+    seen: list[int] = []
+
+    async def spy(chat: ChatInfo, archived: Any) -> bool:
+        seen.append(chat.marked_id)
+        return await permits(chat, archived)
+
+    env.ingest.hub.rules.permits = spy  # type: ignore[method-assign]
+    allowed, no = f"allowed {CANARY}", f"forbidden {CANARY}"
+    env.deliver(msg(msg_id=1, text=allowed))  # chat 7: the positive pair
+    env.deliver(msg(msg_id=2, text=no, chat=ChatInfo("private", 8, 8, ("rustam",))))  # blocklist
+    env.deliver(msg(msg_id=3, text=no, chat=ChatInfo("group", 9, -9, ("team",))))  # not allowlisted
+    env.deliver(msg(msg_id=4, text=no, chat=ChatInfo("bot", 10, 10)))
+    assert seen == [7, 8, -9, 10]  # every update reached the cutoff: the test is not vacuous
+    env.clock.t = 10_000
+    env.close()
+    assert len(env.rt.users) == 1 and allowed in env.rt.users[0]  # the allowed marker IS seen
+    assert all(no not in u for u in env.rt.users)
+    assert all(no not in i.text for inp in env.triaged for i in inp.items)
+    assert len(env.queue()) == 1 and no not in str(env.queue())
+    assert no not in caplog.text
+    for f in tmp_path.rglob("*"):
+        assert not f.is_file() or no.encode() not in f.read_bytes(), f.name
