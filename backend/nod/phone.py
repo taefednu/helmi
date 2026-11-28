@@ -43,9 +43,24 @@ from nod.tg_web import PasswordRequest, qr_svg
 from nod.users import sha256_hex
 
 COOKIE = "helmi_phone"
-_GOOGLE_NEXT = "/google/start"
 # where a sign-in link may send on: F24 bot button, Google sign-in opened from the plugin
-_NEXT = re.compile(rf"/m/import/[\w-]+|{_GOOGLE_NEXT}")
+_NEXT = re.compile(r"/m/import/[\w-]+|/google/start")
+
+
+def same_origin(request: Request) -> bool:
+    """A write that came from our own page: browsers put the page's Origin on every POST, and a
+    form on another site cannot choose it."""
+    origin = request.headers.get("origin")
+    return origin is not None and urlsplit(origin).netloc == request.headers.get("host", "")
+
+
+async def account_label(hub: Hub) -> str:
+    """Who this Helmi account is, for a confirm page: the Telegram name, else the id."""
+    if hub.link.connected and hub.link.client is not None:
+        username, names = await hub.link.client.my_profile()
+        if username or names:
+            return f"@{username}" if username else names[0]
+    return hub.user_id
 
 
 _h = sha256_hex
@@ -208,27 +223,14 @@ def build_phone_router() -> APIRouter:
         )
         return resp
 
-    async def google_confirm(request: Request, k: str) -> Response:
-        """A link that leads to Google sign-in is not followed on sight: anyone can send one, and
-        the Google account would join the sender's Helmi. Names the account, waits for a tap."""
-        users = request.app.state.users
-        uid = await users.peek_link(k)
-        owner = None if uid is None else await users.hub(uid)
-        if owner is None:
-            return note(request, "bad_link", 403)
-        who = uid or ""
-        if owner.link.connected and owner.link.client is not None:
-            username, names = await owner.link.client.my_profile()
-            who = f"@{username}" if username else (names[0] if names else who)
+    async def replace_confirm(request: Request, k: str, nxt: str, mine: Hub) -> Response:
+        """The browser already holds another user's session: a link must not swap it silently."""
         x = TEXT[lang(request)]
-        mine = await phone_hub(request)
-        warn = f"<p>{x['g_confirm_other']}</p>" if mine and mine.user_id != uid else ""
-        action = f"/m/link/confirm?k={quote(k, safe='')}&next={quote(_GOOGLE_NEXT, safe='')}"
+        action = f"/m/link/confirm?k={quote(k, safe='')}&next={quote(nxt, safe='')}"
+        who = escape(await account_label(mine))
         return HTMLResponse(
-            phone_head("Helmi", lang(request))
-            + f"<h2>{x['g_confirm'].format(who=escape(who))}</h2><p class='dim'>"
-            f"{x['g_confirm_hint']}</p>{warn}"
-            f'<form method="post" action="{action}"><button>{x["g_confirm_btn"]}</button></form>'
+            phone_head("Helmi", lang(request)) + f"<p>{x['link_replace'].format(who=who)}</p>"
+            f'<form method="post" action="{action}"><button>{x["link_replace_btn"]}</button></form>'
             "</body></html>"
         )
 
@@ -236,8 +238,7 @@ def build_phone_router() -> APIRouter:
     async def link_confirm(  # pyright: ignore[reportUnusedFunction]
         request: Request, k: str = "", nxt: Annotated[str, Query(alias="next")] = ""
     ) -> Response:
-        origin = request.headers.get("origin")  # a form on another site cannot send ours
-        if origin is None or urlsplit(origin).netloc != request.headers.get("host", ""):
+        if not same_origin(request):  # a form on another site cannot send ours
             return note(request, "bad_link", 403)
         return await signed_in(request, k, nxt)
 
@@ -245,9 +246,12 @@ def build_phone_router() -> APIRouter:
     async def landing(  # pyright: ignore[reportUnusedFunction]
         request: Request, k: str = "", nxt: Annotated[str, Query(alias="next")] = ""
     ) -> Response:
-        if k and nxt == _GOOGLE_NEXT:
-            return await google_confirm(request, k)
         if k:
+            users = request.app.state.users
+            mine = await phone_hub(request)
+            theirs = await users.peek_link(k)
+            if mine is not None and theirs is not None and mine.user_id != theirs:
+                return await replace_confirm(request, k, nxt, mine)
             return await signed_in(request, k, nxt)
         hub = await phone_hub(request)
         if hub is None:

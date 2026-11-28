@@ -65,6 +65,27 @@ def test_scopes_are_exactly_the_three() -> None:  # F8-2
     assert len(SCOPES) == 3
 
 
+LOCAL_ORIGIN = {"Origin": "http://localhost:8787"}  # what the browser sends from our own page
+
+
+def test_get_start_is_a_confirm_page_not_a_redirect_to_google(tmp_path: Path) -> None:
+    """Opening /google/start by any route shows who it is for and waits for a tap."""
+    with client(tmp_path, Google()) as c:
+        r = c.get("/google/start")
+    assert r.status_code == 200 and "location" not in r.headers
+    assert "accounts.google.com" not in r.text and 'method="post"' in r.text
+    assert "Helmi account" in r.text and "u1" in r.text  # names the account (no Telegram: its id)
+
+
+def test_post_start_needs_our_own_origin(tmp_path: Path) -> None:
+    with client(tmp_path, Google()) as c:
+        assert c.post("/google/start").status_code == 403  # no Origin
+        evil = {"Origin": "https://evil.example"}
+        assert c.post("/google/start", headers=evil).status_code == 403
+        ok = c.post("/google/start", headers=LOCAL_ORIGIN)
+    assert ok.status_code == 302 and "accounts.google.com" in ok.headers["location"]
+
+
 def client(tmp_path: Path, google: Google, host: str = "localhost:8787") -> TestClient:
     app = create_app(cfg(tmp_path), google_transport=google.transport)
     return TestClient(
@@ -74,7 +95,7 @@ def client(tmp_path: Path, google: Google, host: str = "localhost:8787") -> Test
 
 def test_start_redirects_to_consent_with_pkce_and_offline(tmp_path: Path) -> None:
     with client(tmp_path, Google()) as c:
-        r = c.get("/google/start")
+        r = c.post("/google/start", headers=LOCAL_ORIGIN)
     assert r.status_code == 302
     u = urlsplit(r.headers["location"])
     q = parse_qs(u.query)
@@ -91,7 +112,9 @@ def test_callback_saves_token_0600_and_logs_no_token(
     google = Google(TOKEN_OK)
     caplog.set_level(logging.DEBUG)
     with client(tmp_path, google) as c:
-        state = parse_qs(urlsplit(c.get("/google/start").headers["location"]).query)["state"][0]
+        state = parse_qs(
+            urlsplit(c.post("/google/start", headers=LOCAL_ORIGIN).headers["location"]).query
+        )["state"][0]
         r = c.get("/google/callback", params={"code": CODE, "state": state})
         assert r.status_code == 302 and r.headers["location"] == "/google/done"
         page = c.get("/google/done")
@@ -249,12 +272,14 @@ def test_redirect_uri_follows_the_host_and_exchange_uses_it(tmp_path: Path) -> N
         html = c.get("/m/link", headers={"Host": "localhost:8787"}).text
         k = re.search(r"/m\?k=([\w-]+)", html).group(1)  # pyright: ignore[reportOptionalMemberAccess]
         c.get(f"/m?k={k}")
-        loc = c.get("/google/start").headers["location"]
+        loc = c.post("/google/start", headers={"Origin": PUBLIC}).headers["location"]
         q = parse_qs(urlsplit(loc).query)
         assert q["redirect_uri"] == [f"{PUBLIC}/google/callback"]
         r = c.get("/google/callback", params={"code": CODE, "state": q["state"][0]})
         assert r.status_code == 302
-        local = c.get("/google/start", headers={"Host": "localhost:8787"}).headers["location"]
+        local = c.post(
+            "/google/start", headers={"Host": "localhost:8787", "Origin": "http://localhost:8787"}
+        ).headers["location"]
         assert parse_qs(urlsplit(local).query)["redirect_uri"] == [
             "http://localhost:8787/google/callback"
         ]

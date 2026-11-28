@@ -269,7 +269,10 @@ def test_google_callback_creates_the_folder(tmp_path: Path) -> None:  # F13-1: a
     app = create_app(cfg(tmp_path, mode="mock"), google_transport=google.transport)
     base = "http://localhost:8787"
     with TestClient(app, base_url=base, client=("127.0.0.1", 50000), follow_redirects=False) as c:
-        state = parse_qs(urlsplit(c.get("/google/start").headers["location"]).query)["state"][0]
+        origin = {"Origin": base}
+        state = parse_qs(
+            urlsplit(c.post("/google/start", headers=origin).headers["location"]).query
+        )["state"][0]
         assert c.get("/google/callback", params={"code": "c", "state": state}).status_code == 302
         drive = cast(FakeDrive, c.app.state.memory._drive)  # type: ignore[attr-defined]
         for _ in range(50):

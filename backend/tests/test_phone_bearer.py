@@ -76,31 +76,44 @@ def test_cors_for_phone_routes_only_with_authorization(tmp_path: Path) -> None:
 
 def test_google_from_the_plugin_by_a_one_time_link(tmp_path: Path) -> None:
     """The browser has no Authorization: the plugin asks for a one-time link to /google/start."""
-    with make(tmp_path) as c:
+    with make(tmp_path, google_client_id="cid") as c:
         _only_tok(c)
         assert c.get("/m/api/google/link").status_code == 401
         assert c.get("/m/api/google/link", headers=NOPE).status_code == 401
         url = c.get("/m/api/google/link", headers=OK).json()["url"]
         assert url.startswith("https://quiet-fox.trycloudflare.com/m?k=")
         assert url.endswith("&next=/google/start")
-        # google/start itself accepts Bearer (503: this test stand has no client id, not 403)
-        assert c.get("/google/start", headers=OK).status_code == 503
+        assert c.get("/google/start", headers=OK).status_code == 200  # Bearer is accepted
         assert c.get("/google/start").status_code == 403
-        path = url.removeprefix(PUBLIC)
-        # the browser opens the link: a page naming the account that waits; no redirect, no session
-        page = c.get(path)
+        r = c.get(url.removeprefix(PUBLIC))  # the browser: no header, the link is the key
+        assert r.status_code == 303 and r.headers["location"] == "/google/start"
+        assert COOKIE in r.cookies
+        assert c.get(url.removeprefix(PUBLIC)).status_code == 403  # one time
+
+
+def test_a_link_without_next_still_meets_the_google_confirm_page(tmp_path: Path) -> None:
+    """The attacker's link carries no ``next``; the session it makes still needs the tap."""
+    with make(tmp_path, google_client_id="cid") as c:
+        c.get(f"/m?k={issue(c)}")
+        page = c.get("/google/start")
         assert page.status_code == 200 and "location" not in page.headers
+        assert "accounts.google.com" not in page.text and 'method="post"' in page.text
+
+
+def test_a_link_does_not_swap_the_session_of_another_user_silently(tmp_path: Path) -> None:
+    with make(tmp_path) as c:
+        users = cast(Users, c.app.state.users)  # type: ignore[attr-defined]
+        c.get(f"/m?k={issue(c)}")  # this browser is the owner
+        other = c.portal.call(users.create_pending, None, None)  # type: ignore[union-attr]
+        k = c.portal.call(users.issue_link, other)  # type: ignore[union-attr]
+        page = c.get(f"/m?k={k}")
+        assert page.status_code == 200 and "Switch account" in page.text
         assert COOKIE not in page.cookies and 'action="/m/link/confirm?k=' in page.text
-        assert page.text.count("<form") == 1 and "Connect Google" in page.text
         action = re.search(r'action="([^"]+)"', page.text).group(1).replace("&amp;", "&")  # type: ignore[union-attr]
-        # a form on another site cannot confirm for the victim
-        evil = {"Origin": "https://evil.example"}
-        assert c.post(action, headers=evil).status_code == 403
-        assert c.post(action).status_code == 403  # no Origin at all
+        assert c.post(action, headers={"Origin": "https://evil.example"}).status_code == 403
+        assert c.post(action).status_code == 403
         ok = c.post(action, headers={"Origin": PUBLIC})
-        assert ok.status_code == 303 and ok.headers["location"] == "/google/start"
-        assert COOKIE in ok.cookies
-        assert c.post(action, headers={"Origin": PUBLIC}).status_code == 403  # one time
+        assert ok.status_code == 303 and COOKIE in ok.cookies
 
 
 def test_google_note_is_there_before_the_button(tmp_path: Path) -> None:

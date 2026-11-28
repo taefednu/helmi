@@ -13,6 +13,7 @@ import logging
 import os
 import secrets
 import time
+from html import escape
 from typing import Any
 from urllib.parse import urlencode
 
@@ -23,7 +24,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from nod.adapters.ports import PortNotConnected
 from nod.gateway import Hub
 from nod.pages import page_head
-from nod.phone import redirect_uri_for, require_local_or_phone
+from nod.phone import account_label, redirect_uri_for, require_local_or_phone, same_origin
 from nod.phone_text import TEXT
 from nod.phrases import t
 from nod.settings import Settings
@@ -167,7 +168,25 @@ def build_google_router() -> APIRouter:
         return request.app.state.settings
 
     @router.get("/google/start", dependencies=guard)
+    async def confirm(request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
+        """The only door to Google sign-in is a tap here. A link (or a session a link made) is
+        somebody else's to hand out; the page names the account the Google data would join."""
+        s = settings(request)
+        if not s.google_client_id:
+            return HTMLResponse(_page(s.ui_lang, "g_off"), 503)
+        x = TEXT[s.ui_lang]
+        who = escape(await account_label(request.state.hub))
+        return HTMLResponse(
+            page_head("Helmi", s.ui_lang)
+            + f"<h2>{x['g_confirm'].format(who=who)}</h2><p class='dim'>{x['g_confirm_hint']}</p>"
+            f'<form method="post" action="/google/start"><button>{x["g_confirm_btn"]}</button>'
+            "</form></body></html>\n"
+        )
+
+    @router.post("/google/start", dependencies=guard)
     async def start(request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
+        if not same_origin(request):
+            return HTMLResponse("", 403)
         hub: Hub = request.state.hub
         s = settings(request)
         if not s.google_client_id:
