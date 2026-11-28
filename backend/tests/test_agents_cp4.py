@@ -1167,7 +1167,7 @@ def test_the_tile_carries_the_built_avatar_parts(make_series: Callable[..., Seri
 
 
 def test_the_tile_avatar_has_no_nulls_on_the_wire(make_series: Callable[..., Series]) -> None:
-    """Optional means absent: a null in avatar (key/parts) fails the plugin zod, the whole frame drops."""
+    """Optional means absent: a null in avatar fails the plugin zod and drops the frame."""
     s = make_series()
     _login(s)
     c = s.client
