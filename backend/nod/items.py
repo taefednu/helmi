@@ -202,7 +202,7 @@ class AgentStore:
                     id=r["id"], name=r["name"], icon_key=r["icon_key"], line=line, needs_you=n,
                     paused=True if r["paused"] else None, display_mode=r["display_mode"],
                     character=av.key if av and av.kind == "hero" else None,
-                    avatar=av.model_dump() if av else None,
+                    avatar=av.model_dump(exclude_none=True) if av else None,
                 )
             )  # fmt: skip
         return out
