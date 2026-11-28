@@ -124,11 +124,12 @@ describe('S17 handoff toast: two small characters', () => {
       [64, 64, 'negotiator'],
       [20, 20, undefined], // стрелка передачи между ними
     ])
-    const frame = p.containers.find((c) => c.name === 'frame')
+    // Рамки нет: картинки в левой линии сетки (x 12–140), в теле.
     for (const i of p.images ?? []) {
-      expect(i.x).toBeGreaterThanOrEqual(frame?.x ?? 0)
-      expect(i.x + i.w).toBeLessThanOrEqual((frame?.x ?? 0) + (frame?.w ?? 0))
-      expect(i.y + i.h).toBeLessThanOrEqual((frame?.y ?? 0) + (frame?.h ?? 0))
+      expect(i.x).toBeGreaterThanOrEqual(12)
+      expect(i.x + i.w).toBeLessThanOrEqual(140)
+      expect(i.y).toBeGreaterThanOrEqual(40)
+      expect(i.y + i.h).toBeLessThanOrEqual(244)
     }
   })
   it('the text does not go under the pictures', () => {

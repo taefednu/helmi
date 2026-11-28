@@ -81,6 +81,8 @@ export interface Frame {
   /** Сколько ждут тебя: > 0 — глиф «ждёт» и число справа в шапке, 0 — ничего. */
   signal?: number
   hero?: HeroSpec
+  /** Тело в правой линии без героя: слева свои картинки экрана (тост передачи). */
+  side?: boolean
   /** Без часов (карточка Входящих: справа возраст и номер). */
   noClock?: boolean
   /** Номер в очереди «1/7» у правого края шапки (вместо часов), уровень 1; пусто — ничего. */
@@ -381,7 +383,7 @@ export const messagePage = (
           : [{ name: 'lines', content: lines, tone: TONE.draft, rows: 'fill' as const }]),
       ],
     },
-    f.hero ? COLS.side : COLS.full,
+    f.hero || f.side ? COLS.side : COLS.full,
   )
 }
 

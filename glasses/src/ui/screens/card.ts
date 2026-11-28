@@ -30,7 +30,7 @@ import {
 import { heroLabelOf, heroOf, nameOf } from './agent'
 import { COLS, GRID, HEAD_WITH_POS, heroPage, type Block } from './layout'
 import { bigLead } from './lead'
-import { TONE, COL, heroImage, heroLabel, menuRow, type ContainerSpec, type PageSpec } from './page'
+import { TONE, COL, heroImage, menuRow, type ContainerSpec, type PageSpec } from './page'
 
 function age(createdAt: string, now: Date): string {
   const t = Date.parse(createdAt)
@@ -210,74 +210,33 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
                 ? copy.card.hintLast
                 : copy.card.hint
   if (catchUp && card) return catchUpScreen(s, card, hint, now)
-  const box = { ...COL, padding: 1, capture: false } as const
-  const hero = heroOf(s, card)
-  return {
-    menu: !errand,
-    images: [heroImage(hero)],
-    containers: [
-      {
-        ...box,
-        id: 1,
-        name: 'hdr',
-        x: COL.x,
-        y: 6,
-        w: 304,
-        h: 30,
-        content: card ? (own ? nameOf(s) : copy.card.header(age(card.created_at, now))) : '',
-        brightness: TONE.head,
-      },
-      {
-        ...box,
-        id: 2,
-        name: 'pos',
-        x: 464,
-        y: 6,
-        w: 100,
-        h: 30,
-        content: card && !errand ? copy.card.pos(s.index + 1, visibleCards(s).length) : '',
-        brightness: TONE.hint,
-      },
-      {
-        ...box,
-        id: 3,
-        name: 'who',
-        y: 36,
-        h: 30,
-        content: card ? whoOf(card) : '',
-        brightness: TONE.body,
-      },
-      {
-        ...box,
-        id: 4,
-        name: 'msg',
-        y: 66,
-        h: 84,
-        content: card ? (msgPages(card)[at.msg] ?? '') : '',
-        brightness: TONE.body,
-      },
-      {
-        ...box,
-        id: 5,
-        name: 'reply',
-        y: 150,
-        h: 84,
-        content: showCardPage(pages[at.reply] ?? ''),
-        brightness: TONE.draft,
-      },
-      heroLabel(heroLabelOf(s, card)),
-      {
-        ...box,
-        id: 6,
-        name: 'hint',
-        x: COL.x,
-        y: 240,
-        w: COL.w,
-        h: 30,
-        content: hint,
-        capture: true,
-        brightness: TONE.hint,
-      },
-    ],
-  }
+  // Без меню: тот же герой слева и колонка справа; «входящее» 3 строки, ответ 3 строки (сетка v4).
+  return heroPage(
+    {
+      head: card ? (own ? nameOf(s) : copy.card.header(age(card.created_at, now))) : '',
+      nowMs: s.nowMs,
+      noClock: true,
+      pos: card && !errand ? copy.card.posShort(s.index + 1, visibleCards(s).length) : '',
+      hero: { image: heroImage(heroOf(s, card)), label: heroLabelOf(s, card) },
+    },
+    {
+      blocks: [
+        { name: 'who', content: card ? whoOf(card) : '', tone: TONE.body, rows: 1 },
+        {
+          name: 'msg',
+          content: card ? (msgPages(card)[at.msg] ?? '') : '',
+          tone: TONE.body,
+          rows: 3,
+        },
+        {
+          name: 'reply',
+          content: showCardPage(pages[at.reply] ?? ''),
+          tone: TONE.draft,
+          rows: 3,
+        },
+      ],
+      hint,
+      platformMenu: !errand,
+    },
+  )
 }
