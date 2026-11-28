@@ -202,6 +202,8 @@ All product code (plugin screens, backend, agents, phone page, replay) was writt
 1. Background notifications for plugins: a push from the plugin's server that G2 shows while the plugin is closed. Today the only way in from a closed state is a Telegram message that the system shows.
 2. Home-screen widgets: a small dim block (time, next meeting, a counter) without an open app.
 3. Opening external links from the plugin WebView (`openUrl`, including `tg://`), so that services on the same phone can be connected.
+4. A written list of what the plugin WebView allows: `iframe` and `srcdoc`, `window.open`, cookies, `localStorage`. We moved the whole phone UI into the plugin on 29.11 and had to guess. The simulator also forgets the plugin's storage on every restart, so a saved sign-in cannot be tested there.
+5. Input for the phone WebView in the simulator automation API (tap, type). Today it takes a screenshot of the phone screen but cannot press a button on it, so our phone flows are checked in a separate browser.
 
 ## Status and limits
 
