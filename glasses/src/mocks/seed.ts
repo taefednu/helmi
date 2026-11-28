@@ -229,7 +229,10 @@ export function seed(now: Date = clockNow()) {
       id: 'seed-photo',
       created_at: ago(40),
       from: 'Dilshod',
-      gist: 'Photo + caption: "is this the right contract?"',
+      gist: pick(
+        'Фото с подписью: «это тот договор?»',
+        'Photo + caption: "is this the right contract?"',
+      ),
       proposal: 'Reply: will check',
       preview: 'Got it, I will check and get back to you.',
       has_photo: true,

@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { Card, Item, Status } from '../api/types'
+import { setLang } from '../copy'
+import { config } from '../config'
 import { edgeCases, seed, seedItems } from './seed'
 
 describe('seed', () => {
@@ -21,6 +23,12 @@ describe('seed', () => {
     expect(s.queue.some((c) => /^\p{Extended_Pictographic}+$/u.test(c.preview))).toBe(true)
     expect(s.queue.some((c) => c.gist.includes("so'ramoqda"))).toBe(true)
     expect(s.queue.some((c) => c.actions.length === 2)).toBe(true)
+  })
+  it('the photo card gist follows the language (no English service words in ru)', () => {
+    setLang('ru')
+    const ru = seed(new Date('2026-11-26T10:05:00Z')).queue.find((c) => c.has_photo)
+    setLang(config.lang)
+    expect(ru?.gist).toBe('Фото с подписью: «это тот договор?»')
   })
   it('INV-8: a single tg.send_link card previews exactly what the executor sends (text\\nurl, or url alone)', () => {
     const replay = readFileSync(
