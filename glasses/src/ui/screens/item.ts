@@ -10,77 +10,44 @@ import {
   type AppState,
   type ItemAct,
 } from '../../state/machine'
-import { heroLabelOf, heroOf, iconOf, nameFor, nameOf } from './agent'
+import { heroLabelOf, heroOf, nameFor, nameOf } from './agent'
 import { overflows } from '../fit'
 import { CARD_BIG, bigTextSupported, boldWidth, fitRows } from '../../lib/bigtext'
 import { fitPx } from '../../lib/budget'
 import { CARD_LINE, wrapLines } from '../reply'
-import { COLS, GRID, foot, heroPage, type Block } from './layout'
+import { COLS, GRID, foot, heroPage, messagePage, type Block } from './layout'
 import { SPACE, TONE, heroImage, menuRow, type ContainerSpec, type PageSpec } from './page'
 
 /** Меньше этой ширины правее выбранного пункта «остальные» не показываем. */
 const REST_MIN = 60
 
 /** Явные переносы по словам: контейнер режет по ширине сам и рвёт «16:00» посередине. */
-const wrap = (text: string): string =>
-  wrapLines(text)
+const wrap = (text: string, px?: number): string =>
+  wrapLines(text, px)
     .map((l) => l.trimEnd())
     .join('\n')
 
-/** S14: суфлёр — длинный текст дела по одному куску, свайп листает. */
+/** S14: суфлёр — длинный текст дела по одному куску, свайп листает. Только текст: картинок нет, свайп без пересборки. */
 function prompterScreen(s: AppState): PageSpec {
   const item = currentItem(s)
   const chunks = promptChunks(s)
   const at = Math.min(s.chunk, chunks.length - 1)
-  const box = { x: 0, w: 576, capture: false, padding: 4 } as const
-  return {
-    menu: false,
-    images: [{ id: 1, name: 'icon', x: 4, y: 8, w: 20, h: 20, icon: iconOf(s), tone: 'dim' }],
-    containers: [
-      {
-        ...box,
-        id: 2,
-        name: 'hdr',
-        x: 28,
-        w: 440,
-        y: 0,
-        h: 36,
-        content: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
-        brightness: TONE.head,
-      },
-      {
-        ...box,
-        id: 3,
-        name: 'pos',
-        x: 472,
-        w: 104,
-        y: 0,
-        h: 36,
-        content: copy.agent.prompter.pos(at + 1, chunks.length),
-        brightness: TONE.hint,
-      },
-      // ≤ 7 строк по ~29 px
-      {
-        ...box,
-        id: 4,
-        name: 'body',
-        y: 40,
-        h: 208,
-        content: wrap((chunks[at] ?? '').trimEnd()),
-        brightness: TONE.body,
-      },
-      {
-        ...box,
-        id: 5,
-        name: 'hint',
-        y: 252,
-        h: 36,
-        content: copy.agent.prompter.hint(at >= chunks.length - 1),
-        capture: true,
-        brightness: TONE.hint,
-      },
-    ],
-  }
+  return messagePage(
+    {
+      head: item
+        ? copy.agent.prompter.head(
+            copy.agent.itemHeader(nameOf(s), item.with),
+            at + 1,
+            chunks.length,
+          )
+        : '',
+      nowMs: s.nowMs,
+    },
+    {
+      lines: wrap((chunks[at] ?? '').trimEnd(), COLS.full.w - 2 * GRID.pad),
+      hint: copy.agent.prompter.hint(at >= chunks.length - 1),
+    },
+  )
 }
 
 /** Строк мелкой детали под сутью дела. */

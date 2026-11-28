@@ -68,10 +68,10 @@ describe('F14 prompter (S14)', () => {
     for (let k = 0; k < total; k++) {
       const p = pageFor(at(k))
       sane(p)
-      expect(p.containers.find((c) => c.name === 'pos')?.content).toBe(
+      expect(p.containers.find((c) => c.name === 'hdr')?.content).toContain(
         copy.agent.prompter.pos(k + 1, total),
       )
-      const body = p.containers.find((c) => c.name === 'body')?.content ?? ''
+      const body = p.containers.find((c) => c.name === 'lines')?.content ?? ''
       expect(body.split('\n').length).toBeLessThanOrEqual(7)
       expect(p.containers.find((c) => c.name === 'hint')?.content).toBe(
         copy.agent.prompter.hint(k === total - 1),
@@ -94,7 +94,7 @@ describe('F14 prompter (S14)', () => {
   it('a chunk index past the end is clamped (item shrank after an upsert)', () => {
     const p = pageFor(at(99))
     const total = promptChunks(at(0)).length
-    expect(p.containers.find((c) => c.name === 'pos')?.content).toBe(
+    expect(p.containers.find((c) => c.name === 'hdr')?.content).toContain(
       copy.agent.prompter.pos(total, total),
     )
   })

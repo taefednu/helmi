@@ -65,6 +65,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'agent.act': ['Offer 16:30'],
   'agent.nowDone': ['Sent at 10:01, Sam read it'],
   'agent.prompter.pos': [2, 5],
+  'agent.prompter.head': ['Pitcher', 2, 5],
   'agent.prompter.hint': [false],
   'newAgent.header': ['Clients'],
   'newAgent.pick': [true, 'Only urgent ones'],
