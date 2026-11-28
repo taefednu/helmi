@@ -35,6 +35,7 @@ from nod.notify import Notifier
 from nod.phone import build_phone_router
 from nod.phone_api import build_phone_api_router
 from nod.phrases import t
+from nod.plugin_signin import build_plugin_signin_router
 from nod.promises import Detect, Direction, PromiseFound, detect_promise
 from nod.queue import Queue
 from nod.replay import ReplayIngest, ReplayOutbox, load_scenario
@@ -355,6 +356,7 @@ def create_app(
     app.include_router(build_tg_router())
     app.include_router(build_google_router())
     app.include_router(build_phone_router())
+    app.include_router(build_plugin_signin_router())
     app.include_router(build_phone_api_router())
     app.include_router(build_mcp_router())
     return app
@@ -381,6 +383,18 @@ async def _own_account(users: Users, hub: Hub, client: TgClient) -> bool:
         mine = None
     if mine is not None and await users.claim_tg_user(uid, mine):
         return True
+    if mine is not None and await users.merge_plugin_user(uid, mine) is not None:
+        # plugin sign-in with an account that has a user: its token moved there, this duplicate
+        # session is ended on Telegram's side and its file removed (the file is never read)
+        try:
+            await client.log_out()
+        except Exception as e:
+            log.error("user %s: duplicate session not logged out: %s", uid, type(e).__name__)
+        await hub.close()
+        path = hub.settings.telegram_session_path
+        for f in (path, path.with_name(path.name + "-journal")):
+            f.unlink(missing_ok=True)
+        return False
     log.warning("user %s: signed in with another Telegram account: refused", uid)
     hub.link.state = "error"
     await client.disconnect()

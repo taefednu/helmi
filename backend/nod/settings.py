@@ -70,6 +70,8 @@ class Settings(BaseSettings):
     # T14: new users the bot's /start may create per local day, and the model tokens all users
     # together may spend per local day (0 = no limit)
     new_users_per_day: int = Field(50, validation_alias="NOD_NEW_USERS_PER_DAY")
+    # sign-ins the Even plugin may start per minute, all callers together (the endpoint is public)
+    plugin_signin_per_minute: int = Field(10, validation_alias="NOD_PLUGIN_SIGNIN_PER_MINUTE")
     spend_limit_tokens_day_total: int = Field(
         50_000_000, validation_alias="NOD_SPEND_LIMIT_TOKENS_DAY_TOTAL"
     )

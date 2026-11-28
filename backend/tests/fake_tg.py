@@ -46,6 +46,7 @@ class FakeTg:
     def __init__(self, authorized: bool = False) -> None:
         self.authorized = authorized
         self.owner_id = 777
+        self.logged_out = False
         self.outcomes: asyncio.Queue[str] = asyncio.Queue()  # "timeout" | "password" | "ok"
         self.qr = FakeQr(self.outcomes)
         self.password = "right"
@@ -85,6 +86,9 @@ class FakeTg:
 
     async def disconnect(self) -> None:
         pass
+
+    async def log_out(self) -> None:
+        self.logged_out = True
 
     async def is_authorized(self) -> bool:
         return self.authorized

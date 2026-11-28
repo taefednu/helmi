@@ -117,9 +117,9 @@ class Users:
             r = await cur.fetchone()
         return None if r is None else _row(r)
 
-    async def create_pending(self, tg_user_id: int, bot_chat_id: int) -> str:
+    async def create_pending(self, tg_user_id: int | None, bot_chat_id: int | None) -> str:
         """A user who wrote to the bot but has not signed in with Telegram yet; only the Telegram
-        account with this id may sign in as them."""
+        account with this id may sign in as them. No id (the Even plugin): whoever signs in."""
         uid = "u" + str(ULID()).lower()[-10:]
         await self._conn.execute(
             # a tester reads nothing until onboarding step 2 says what (F27: trust first)
@@ -180,6 +180,39 @@ class Users:
         )
         await self._conn.commit()
         return True
+
+    async def issue_token(self, user_id: str) -> str:
+        """A glasses token for this user (the one pair_confirm hands out), made without a pair."""
+        token = secrets.token_urlsafe(32)
+        await self._conn.execute(
+            "INSERT INTO tokens (token, user_id, created_at) VALUES (?,?,?)",
+            (token, user_id, _ts(self._now())),
+        )
+        await self._conn.commit()
+        return token
+
+    async def merge_plugin_user(self, user_id: str, tg_user_id: int) -> str | None:
+        """The plugin signed in with an account that already has a user: its token(s) become that
+        user's and the waiting duplicate is erased with everything it owns. Returns the existing
+        user's id; None: not a plugin-born waiting user, or the account has no signed-in user."""
+        u, other = await self.get(user_id), await self.by_tg_user(tg_user_id)
+        if u is None or not u.pending or u.tg_user_id is not None:
+            return None
+        if other is None or other.pending or other.id == user_id:
+            return None
+        db = self._conn
+        await db.execute("UPDATE tokens SET user_id=? WHERE user_id=?", (other.id, user_id))
+        async with db.execute("SELECT name FROM sqlite_master WHERE type='table'") as cur:
+            tables = [r["name"] for r in await cur.fetchall()]
+        for tb in tables:
+            async with db.execute(f'PRAGMA table_info("{tb}")') as cur:
+                cols = {r["name"] for r in await cur.fetchall()}
+            if "user_id" in cols:
+                await db.execute(f'DELETE FROM "{tb}" WHERE user_id=?', (user_id,))
+        await db.execute("DELETE FROM users WHERE id=?", (user_id,))
+        await db.commit()
+        self._hubs.pop(user_id, None)
+        return other.id
 
     async def authorize(self, user_id: str, card_id: str) -> bool:
         """INV-10c: may this user act on this card? Every action that arrives with a user id of

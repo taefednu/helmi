@@ -142,6 +142,10 @@ class QrSession(Protocol):
 class TgClient(Protocol):
     async def connect(self) -> None: ...
     async def disconnect(self) -> None: ...
+    async def log_out(self) -> None:
+        """End this session on Telegram's side too (the plugin's duplicate of a known account)."""
+        ...
+
     async def is_authorized(self) -> bool: ...
     async def my_id(self) -> int:
         """Telegram user id of the signed-in account (the owner of this Helmi)."""
@@ -288,6 +292,9 @@ class TelethonClient:
 
     async def disconnect(self) -> None:
         await self._c.disconnect()  # pyright: ignore[reportGeneralTypeIssues]
+
+    async def log_out(self) -> None:
+        await self._c.log_out()  # pyright: ignore[reportGeneralTypeIssues]
 
     async def is_authorized(self) -> bool:
         ok = await self._c.is_user_authorized()

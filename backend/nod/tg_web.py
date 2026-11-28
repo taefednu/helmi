@@ -126,7 +126,7 @@ class CodeRequest(PhoneRequest):
     code: SecretStr
 
 
-def _result(error: str | None) -> Response:
+def step_result(error: str | None) -> Response:
     """204 = step done; else 400 with a short key the page turns into text."""
     if error is None:
         return Response(status_code=204)
@@ -169,11 +169,11 @@ def build_tg_router() -> APIRouter:
 
     @r.post("/api/telegram/phone")
     async def phone(body: PhoneRequest, link: Link) -> Response:  # pyright: ignore[reportUnusedFunction]
-        return _result(await link.send_code(body.phone.get_secret_value().strip()))
+        return step_result(await link.send_code(body.phone.get_secret_value().strip()))
 
     @r.post("/api/telegram/code")
     async def code(body: CodeRequest, link: Link) -> Response:  # pyright: ignore[reportUnusedFunction]
         phone, code = body.phone.get_secret_value().strip(), body.code.get_secret_value().strip()
-        return _result(await link.submit_code(phone, code))
+        return step_result(await link.submit_code(phone, code))
 
     return r
