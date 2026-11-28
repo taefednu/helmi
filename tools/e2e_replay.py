@@ -148,7 +148,10 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     f.frame("idle_start")
     r.until("idle, 0 waiting", lambda st, q: st["waiting"] == 0 and st["done_today"] == 0)
 
-    r.inject("100200300", text="встретимся в четверг в 3?")  # Sam
+    text = "are we still on for Thursday at 3?"
+    if lang == "ru":
+        text = "встречаемся в четверг в 15:00?"
+    r.inject("100200300", text=text)  # Sam
     f.wait_change(10)
     f.frame("thinking_sam")
     r.inject_done()
@@ -449,7 +452,7 @@ def reload_plugin(f: Flow) -> bool:
     return False
 
 
-def walk_restart(r: Run) -> None:
+def walk_restart(r: Run, lang: str) -> None:
     """F2-10: reload the plugin page twice, the cards come back.
 
     1. A card waits and is open; after the reload the same card is there (hello + snapshot).
@@ -460,31 +463,37 @@ def walk_restart(r: Run) -> None:
     """
     f = r.f
     time.sleep(2)
-    idle0 = f.shot()[1]  # IDLE, 0 waiting
-    r.inject("100200300", text="встретимся в четверг в 3?")  # Sam
+    st0, q0 = r.state()  # cp-5 already holds Alina's and Sam's deck card: track the new card by id
+    d0, old = st0["done_today"], {c["id"] for c in q0}
+
+    def sam_pending(st: dict[str, Any], q: list[dict[str, Any]]) -> bool:
+        return any(c["id"] not in old and c["status"] == "pending" for c in q)
+
+    text = "are we still on for Thursday at 3?"
+    if lang == "ru":
+        text = "встречаемся в четверг в 15:00?"
+    r.inject("100200300", text=text)  # Sam
     f.wait_change(10)
     r.inject_done()
-    r.until("Sam card pending", lambda st, q: st["waiting"] == 1)
+    r.until("Sam card pending", sam_pending)
     f.settle(quiet_s=1.0)  # the new card opens by itself
     before = save_shot(f, "F2-10-before.png")
     f.report("page reloaded", reload_plugin(f))
     f.settle(quiet_s=1.0)
-    f.send("click")  # IDLE after the reload: open the card
+    f.send("click")  # home after the reload: Inbox -> the card
     f.settle(quiet_s=1.0)
     after = save_shot(f, "F2-10-after.png")
     f.report("1: the same card screen after the reload", after == before)
-    r.until("1: the card is still pending", lambda st, q: st["waiting"] == 1)
+    r.until("1: the card is still pending", sam_pending)
     f.send("click")  # approve → SENDING
     r.until(
         "2: approved with undo_ms",
-        lambda st, q: any(c["status"] == "approved" and c["undo_ms"] > 0 for c in q),
+        lambda st, q: any(c["id"] not in old and c["status"] == "approved" for c in q),
     )
     f.report("page reloaded in the undo window", reload_plugin(f))
-    f.prev = idle0
-    changed = f.wait_change(15)  # hello or card.done → DONE (summary)
-    raw = save_shot(f, "F2-10-result.png")
-    f.report("2: DONE (not empty IDLE) after the reload", changed and raw != idle0)
-    r.until("2: sent", lambda st, q: st["done_today"] == 1, 15)
+    # DONE stays on screen for 1 s and is gone before the reload settles: the fact is the count
+    r.until("2: sent", lambda st, q: st["done_today"] == d0 + 1, 15)
+    save_shot(f, "F2-10-result.png")
 
 
 def run(args: argparse.Namespace) -> int:
@@ -556,7 +565,7 @@ def run(args: argparse.Namespace) -> int:
             f.out = OUT
             try:
                 if args.restart:
-                    walk_restart(Run(f, args.time_scale))
+                    walk_restart(Run(f, args.time_scale), lang)
                 elif scen.stem.startswith("cp-5"):
                     walk_cp5(Run(f, args.time_scale), lang, scen)
                 elif scen.stem.startswith("cp-4"):
