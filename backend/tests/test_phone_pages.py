@@ -102,10 +102,11 @@ def test_connections_statuses_are_real_and_unready_items_are_not_clickable(
         set_tg(c, "connected")
         on = c.get("/m/connections").text
         assert on.count(x["on"]) == 2 and x["off"] not in on and "/google/start" not in on
-        # web search, Gmail, Notion, own MCP: greyed «soon», no link, no connect button
+        # Gmail, Notion, own MCP: greyed «soon», no link, no connect button
         soon = re.findall(r'<details class="card grey">(.*?)</details>', on, re.S)
-        assert len(soon) == 4 and all(x["soon"] in s and "href" not in s for s in soon)
-        assert all(x[k] in "".join(soon) for k in ("web", "gmail", "notion", "mcp"))
+        assert len(soon) == 3 and all(x["soon"] in s and "href" not in s for s in soon)
+        assert all(x[k] in "".join(soon) for k in ("gmail", "notion", "mcp"))
+        assert x["web"] not in "".join(soon) and f"● {x['web_on']}" in on  # F15: web search on
         assert on.count("<button") == 1  # only the pairing form; no «soon» item is a button
 
 

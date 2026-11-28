@@ -31,6 +31,14 @@ AGENT_MAX_TOKENS = 1024
 # Less time left than this: take an over-budget gist as is (display cuts it) instead of a retry
 # that would end in card.failed "timeout".
 GIST_RETRY_MIN_SECONDS = 5
+# Anthropic's server-side web search (anthropic.types.WebSearchTool20250305Param). Not a Tool:
+# the API runs it itself, so it is read-only for us and no result ever comes through tool.run.
+WEB_SEARCH_TYPE = "web_search_20250305"
+WEB_SEARCH_RULE = (
+    "\n\nWeb search: you have a web_search tool. Use it only for public facts that you cannot "
+    "know (a fact, a date, a price). The query must be general: never put names, phone numbers, "
+    "usernames or any private detail from the conversation into it."
+)
 FINISH_SPEC: dict[str, Any] = {
     "name": FINISH_TOOL,
     "description": (
@@ -98,14 +106,18 @@ async def call_model(client: ModelClient, *, agent: str = "", **kwargs: Any) -> 
             u.cache_creation_input_tokens,
             msg.stop_reason,
         )
+        searches = getattr(getattr(u, "server_tool_use", None), "web_search_requests", 0) or 0
+        if searches:  # a counter only: the query text may carry chat content
+            log.info("tool name=web_search count=%d", searches)
         return msg
     raise AssertionError("unreachable")  # pragma: no cover
 
 
 class ClaudeRuntime:
-    def __init__(self, client: ModelClient, model: str) -> None:
+    def __init__(self, client: ModelClient, model: str, web_search_max_uses: int = 0) -> None:
         self._client = client
         self._model = model
+        self._web_max = web_search_max_uses  # 0 = the web search tool is not offered
 
     async def run(
         self,
@@ -140,6 +152,11 @@ class ClaudeRuntime:
             for t in tools
         ]
         api_tools.append(FINISH_SPEC)
+        if self._web_max > 0:
+            api_tools.append(
+                {"type": WEB_SEARCH_TYPE, "name": "web_search", "max_uses": self._web_max}
+            )
+            system += WEB_SEARCH_RULE
         # Static prefix (tools + system) is cached; the variable part is only in `messages`.
         system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
         first: str | list[dict[str, Any]] = user
@@ -178,6 +195,9 @@ class ClaudeRuntime:
             if msg.stop_reason == "max_tokens":
                 raise AgentError("truncated")
             uses = [b for b in msg.content if b.type == "tool_use"]
+            if msg.stop_reason == "pause_turn":  # a long server-side search: send it back as is
+                messages.append({"role": "assistant", "content": msg.content})
+                continue
             if not uses:
                 raise AgentError("no_finish")
             # Whole content goes back (thinking blocks must not be dropped between tool turns).

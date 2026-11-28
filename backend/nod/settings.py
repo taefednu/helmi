@@ -89,6 +89,11 @@ class Settings(BaseSettings):
     promise_timeout_seconds: float = Field(20.0, validation_alias="NOD_PROMISE_TIMEOUT_SECONDS")
     agent_timeout_seconds: float = Field(20.0, validation_alias="NOD_AGENT_TIMEOUT_SECONDS")
     agent_max_iterations: int = Field(6, validation_alias="NOD_AGENT_MAX_ITERATIONS")
+    # F15: Anthropic web search for agents; live mode only (replay/mock have no network).
+    web_search: bool = Field(True, validation_alias="NOD_WEB_SEARCH")
+    web_search_max_uses: int = Field(
+        3, validation_alias="NOD_WEB_SEARCH_MAX_USES"
+    )  # per model call
     # F11/F12: one Sonnet call that writes an agent spec or rewrites its instruction.
     agent_build_timeout_seconds: float = Field(
         30.0, validation_alias="NOD_AGENT_BUILD_TIMEOUT_SECONDS"
@@ -182,6 +187,11 @@ class Settings(BaseSettings):
     memory_read_max_chars: int = Field(8000, validation_alias="MEMORY_READ_MAX_CHARS")
     # F13-4: the longest fact phrase an agent may propose (INV-5: a short phrase, not a message)
     memory_fact_max_chars: int = Field(200, validation_alias="MEMORY_FACT_MAX_CHARS")
+
+    @property
+    def web_search_enabled(self) -> bool:
+        """Replay and mock never reach the network, so the tool is only offered in live mode."""
+        return self.web_search and self.mode == "live" and self.web_search_max_uses > 0
 
     @field_validator(
         "group_allowlist", "chat_blocklist", "cors_origins", "pair_confirm_hosts", mode="before"
