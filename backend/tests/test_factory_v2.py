@@ -424,3 +424,16 @@ async def test_the_judge_keeps_valid_unique_indexes_only() -> None:
     call = calls(b)[0]
     assert '<m i="2">CANARY</m>' in call["messages"][0]["content"]  # chat text is data in tags
     assert "CANARY" not in str(call["system"])
+
+
+# no scheduler and no voice dispatch for custom agents: the factory must not promise them
+@pytest.mark.parametrize("trg", [["schedule"], ["command"], ["message", "schedule"]])
+async def test_a_schedule_or_command_phrase_becomes_a_message_agent_and_says_so(
+    trg: list[str],
+) -> None:
+    d = await start(builder(raw_json(triggers=trg)), "каждое утро сводку")
+    assert d.spec.triggers == ["message"] and d.soon is True
+
+
+async def test_a_message_agent_is_not_flagged_soon() -> None:
+    assert (await start(builder(raw_json()), "x")).soon is False

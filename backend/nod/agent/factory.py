@@ -31,6 +31,7 @@ from nod.agent.spec import (
     Slot,
     Temper,
     Understood,
+    message_only,
     understood_of,
 )
 from nod.display import fit
@@ -77,6 +78,7 @@ class FactoryDraft(_M):
     complexity: Literal["simple", "complex"]
     questions: list[FactoryQuestion] = Field(max_length=COMPLEX_MAX)  # already planned
     persona: Persona
+    soon: bool = False  # the phrase asked for a schedule or a command: not built yet
 
 
 class Finished(_M):
@@ -244,9 +246,11 @@ async def start(
     model (timeout, refusal, bad output) goes up as it is."""
     keys = load_parts()
     raw = await builder.factory(text, keys)
+    spec = message_only(raw.spec)
     return FactoryDraft(
-        spec=raw.spec,
-        understood=understood_of(lang, raw.spec, raw.understood.does),
+        spec=spec,
+        soon=spec != raw.spec,
+        understood=understood_of(lang, spec, raw.understood.does),
         assumed=raw.assumed,
         complexity=raw.complexity,
         questions=plan(raw),
