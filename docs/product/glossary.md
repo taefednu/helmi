@@ -46,6 +46,7 @@
 |---|---|---|
 | `postman` | Почтальон | Postman |
 | `negotiator` | Переговорщик | Negotiator |
+| ⚠️ ПОПРАВКА (28.11) | на очках (ru) — «Дипломат» (не влезал в 120 px); ключ `negotiator` не меняется | — |
 | `seller` | Продажник | Seller |
 | `owl` | Сводчик | Digest Owl |
 | `scout` | Разведчик | Scout |
