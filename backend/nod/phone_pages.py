@@ -475,11 +475,14 @@ async function put(id, rule, title) {
   return r.ok;
 }
 async function load() {
-  const r = await fetch("/m/api/chats?q=" + encodeURIComponent(q.value));
+  let r = null;
+  try { r = await fetch("/m/api/chats?q=" + encodeURIComponent(q.value)); } catch {}
   list.replaceChildren();
-  msg.textContent = r.ok ? "" : OFF;
-  if (!r.ok) return;
-  for (const c of await r.json()) {
+  msg.textContent = !r ? LOAD_ERR : r.ok ? "" : OFF;
+  if (!r || !r.ok) return;
+  const rows = await r.json();
+  if (!rows.length) msg.textContent = NONE;
+  for (const c of rows) {
     // private: read unless blocked; group: read only when allowed
     const on = c.kind === "private" ? c.rule !== "block" : c.rule === "allow";
     const label = document.createElement("label"); label.className = "card row";
@@ -507,7 +510,13 @@ def exclusions_page(lang: str) -> str:
         f'<input id="q" type="search" placeholder="{x["search"]}" autocomplete="off">'
         '<p id="msg" class="dim"></p><div id="list"></div>'
     )
-    consts = {"OFF": x["excl_off"], "ERR": x["excl_err"], "READS": x["reads"]}
+    consts = {
+        "OFF": x["excl_off"],
+        "ERR": x["excl_err"],
+        "READS": x["reads"],
+        "NONE": x["excl_none"],
+        "LOAD_ERR": x["load_err"],
+    }
     return _doc(lang, x["exclusions"], body, _EXCL_JS, consts)
 
 
@@ -586,9 +595,9 @@ border-radius:14px;padding:12px 16px;margin:8px 0;font-size:15px}
 .o-stat b{display:block;font-family:system-ui,sans-serif;font-weight:800;font-size:26px;
 color:#EDEFEE;margin-bottom:2px}
 .o-stat.hi{background:#0F2A18;color:#A8C9B2}.o-stat.hi b{color:#3DDC6A}
-button.o-plan{display:block;text-align:left;padding:16px;border-radius:16px;background:#151917;
+.o-plan{display:block;text-align:left;padding:16px;border-radius:16px;background:#151917;
 font-weight:400}
-button.o-plan.sel{background:#101C14;border-color:#3DDC6A}
+.o-plan.sel{background:#101C14;border-color:#3DDC6A}
 .o-plan span{display:flex;justify-content:space-between;align-items:baseline}
 .o-plan b{font-size:17px}.o-plan i{font-style:normal;font-family:system-ui,sans-serif;
 font-weight:800;font-size:20px}
@@ -675,6 +684,7 @@ $("go").onclick = async () => {
     $(j.detail === "telegram_off" ? "off" : "fail").hidden = false; return;
   }
   const d = await r.json();
+  if (!d.total) { $("none").hidden = false; return; }
   $("h").textContent = HEAD.replace("{n}", d.total);
   $("n1").textContent = d.not_needed; $("n2").textContent = d.would_answer;
   $("n3").textContent = d.promises;
@@ -682,14 +692,6 @@ $("go").onclick = async () => {
   S = d.suggestions; SEL = new Set(S.slice(0, 2).map((s) => s.key));
   draw();
 })();
-"""
-
-_ONB6_JS = """
-document.querySelectorAll("[data-plan]").forEach((b) => { b.onclick = () => {
-  document.querySelectorAll("[data-plan]").forEach((o) => {
-    o.classList.toggle("sel", o === b); o.setAttribute("aria-pressed", o === b);
-  });
-}; });
 """
 
 _ONB2_JS = """
@@ -760,7 +762,13 @@ document.querySelectorAll("[data-mode]").forEach((b) => { b.onclick = () => {
 (async () => {
   let a = null, b = null;
   try { a = await fetch("/m/api/privacy"); b = await fetch("/m/api/privacy/folders"); } catch {}
-  if (!a || !b || !a.ok || !b.ok) { $("ctl").hidden = true; $("soon").hidden = false; return; }
+  // «soon» only when the route is missing (404); any other failure is an error, not a stub
+  if (!a || !b || !a.ok || !b.ok) {
+    $("ctl").hidden = true;
+    if ((a && a.status === 404) || (b && b.status === 404)) $("soon").hidden = false;
+    else $("e").textContent = LOAD_ERR;
+    return;
+  }
   P = await a.json(); F = await b.json();
   try { const c = await fetch("/m/api/privacy/suggested"); if (c.ok) S = await c.json(); } catch {}
   if (!P.rules) P.rules = [];
@@ -771,7 +779,9 @@ document.querySelectorAll("[data-mode]").forEach((b) => { b.onclick = () => {
 _SEEN_JS = """
 const day = new Date().toLocaleDateString("sv");
 async function get(url) {
-  try { const r = await fetch(url); return r.ok ? await r.json() : null; } catch { return null; }
+  // null = the route is missing (404, «soon»); undefined = it failed (an error)
+  try { const r = await fetch(url); return r.ok ? await r.json() : r.status === 404 ? null : undefined; }
+  catch { return undefined; }
 }
 async function stop(c) {
   if (!confirm(ASK.replace("{t}", c.title))) return;
@@ -803,7 +813,8 @@ const span = (t, cls) => { const e = document.createElement("span"); e.textConte
       : MODES[p.mode];
     $("modebox").hidden = false;
   }
-  if (!s) $("soon").hidden = false;
+  if (s === undefined) $("e").textContent = LOAD_ERR;
+  else if (!s) $("soon").hidden = false;
   else {
     const read = s.chats.filter((c) => c.readable), off = s.chats.filter((c) => !c.readable);
     const top = Math.max(1, ...read.map((c) => c.count));
@@ -817,6 +828,7 @@ const span = (t, cls) => { const e = document.createElement("span"); e.textConte
       x.textContent = STOP; x.onclick = () => stop(c);
       $("read").append(row("", left, n, x));
     });
+    if (!off.length) $("off").textContent = OFF_NONE;
     off.forEach((c) => $("off").append(row("off", span(c.title), span("0"))));
   }
   if (pz) {
@@ -931,6 +943,7 @@ def _onb5(x: dict[str, str]) -> tuple[str, str]:
         f'<p class="o-lead">{x["onb5_sub"]}</p>'
         f'<p class="o-lead" id="off" hidden>{x["onb5_off"]}</p>'
         f'<p class="o-lead" id="fail" hidden>{x["onb5_fail"]}</p>'
+        f'<p class="o-lead" id="none" hidden>{x["onb5_none"]}</p>'
         f'<div id="body" hidden><div class="o-stats">{stats}</div>'
         f'<p class="o-cap">{x["onb5_who"]}</p><div class="o-list" id="sugg"></div>'
         f'<div class="o-note">{_ICON_LOCK} {x["onb5_note"]}</div></div>'
@@ -941,21 +954,20 @@ def _onb5(x: dict[str, str]) -> tuple[str, str]:
 
 
 def _onb6(x: dict[str, str]) -> tuple[str, str]:
-    """Onb6: Free / Pro. No payment anywhere (F29-3): both buttons lead home, the beta is free."""
+    """Onb6: Free / Pro, design only. No payment (F29-3) and nothing to choose in the beta
+    (everyone has Pro), so the cards are not buttons and one button leads home."""
     plans = "".join(
-        f'<button type="button" class="o-plan o-item{" sel" if p == "pro" else ""}" '
-        f'data-plan="{p}" aria-pressed="{"true" if p == "pro" else "false"}">'
+        f'<div class="o-plan o-item{" sel" if p == "pro" else ""}">'
         f"<span><b>{x[f'onb6_{p}']}</b><i>{x[f'onb6_{p}_price']}</i></span>"
-        f"<small>{x[f'onb6_{p}_list']}</small></button>"
+        f"<small>{x[f'onb6_{p}_list']}</small></div>"
         for p in ("free", "pro")
     )
     body = (
         f'<p class="o-lead">{x["onb6_lead"]}</p><div class="o-list">{plans}</div>'
         f'<div class="o-beta">{_ICON_STAR}{x["onb6_beta"]}</div><div class="o-grow"></div>'
-        f'<a class="o-btn" href="/m">{x["onb6_pro_cta"]}</a>'
-        f'<a class="o-ghost" href="/m">{x["onb6_free_cta"]}</a>'
+        f'<a class="o-btn" href="/m">{x["onb6_cta"]}</a>'
     )
-    return body, _ONB6_JS
+    return body, ""
 
 
 def onboarding_page(lang: str, step: int, tg: bool = False, resume: bool = False) -> str:
@@ -968,7 +980,7 @@ def onboarding_page(lang: str, step: int, tg: bool = False, resume: bool = False
     elif step == 2:
         body, script = _onb2(x)
         consts = {
-            "LANG": lang, "ERR": x["onb_save_err"], "NONE": x["onb2_none"],
+            "LANG": lang, "ERR": x["onb_save_err"], "NONE": x["onb2_none"], "LOAD_ERR": x["load_err"],
             "SUGG_N": x["onb2_sugg_n"], "SUGG_DONE": x["onb2_sugg_done"],
             "N_CHATS": {k: x["n_chats_" + k] for k in ("one", "few", "many", "other")},
             "TITLES": {m: x["onb_l_" + m] for m in PRIVACY_MODES},
@@ -1006,7 +1018,8 @@ def seen_page(lang: str) -> str:
         f'<button id="pause" class="ghost" hidden></button>'
     )
     consts = {
-        "LANG": lang, "ERR": x["seen_err"], "NONE": x["seen_none"], "STOP": x["seen_stop"],
+        "LANG": lang, "ERR": x["seen_err"], "NONE": x["seen_none"], "LOAD_ERR": x["load_err"],
+        "OFF_NONE": x["seen_off_none"], "STOP": x["seen_stop"],
         "ASK": x["seen_stop_ask"], "PAUSE": x["seen_pause"], "RESUME": x["seen_resume"],
         "MODE_LIST": x["seen_list"], "MODES": {m: x["onb_m_" + m] for m in PRIVACY_MODES},
     }  # fmt: skip

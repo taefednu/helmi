@@ -276,7 +276,7 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
         f'<li class="card row" data-rule="{escape(r)}"><span>{escape(r)}</span>'
         f'<button class="ghost small" data-del="{i}">{x["rule_del"]}</button></li>'
         for i, r in enumerate(spec["rules"])
-    )
+    ) or f'<li class="dim">{x["rules_none"]}</li>'
     hist = "".join(
         f'<div class="card"><b>«{escape(h["summary"])}»</b><br>'
         f'<small class="dim"><time datetime="{escape(str(h["at"]))}"></time> · '

@@ -18,6 +18,7 @@ from nod.phone_pages import (
     glyph,
     nav_html,
 )
+from nod.phone_text import TEXT
 
 _T = {
     "en": {
@@ -204,6 +205,7 @@ _SHARE_JS = """
     const d = await r.json();
     $("link").textContent = d.link;
     $("send").href = "https://t.me/share/url?url=" + encodeURIComponent(d.link);
+    $("send").hidden = false;
     $("copy").onclick = async () => {
       try {
         await navigator.clipboard.writeText(d.link); $("copy").textContent = X.copied;
@@ -234,7 +236,7 @@ def share_page(lang: str, agent: dict[str, Any]) -> str:
         f'<div class="a-link"><span id="link">…</span>'
         f'<button id="copy" type="button">{x["copy"]}</button></div>'
         '<p id="e" class="a-err"></p><div class="o-grow"></div>'
-        f'<a id="send" class="o-btn" href="#" target="_blank" rel="noopener">{x["send"]}</a>'
+        f'<a id="send" class="o-btn" target="_blank" rel="noopener" hidden>{x["send"]}</a>'
         f'<p class="o-lead" style="text-align:center;font-size:12.5px">{x["soon"]}</p>'
     )
     return _doc(lang, x["share_h"], body, {"AGENT": agent["id"], "X": x}, _SHARE_JS)
@@ -357,6 +359,8 @@ def chain_page(
         )
     names = " → ".join(escape(s["name"]) for s in steps)
     sub = x["chain_n"].format(n=len(steps)) if len(steps) > 1 else x["chain_one"]
+    if not steps:
+        sub = TEXT[lang]["chain_none"]  # no steps: not «one agent handled it»
     glass = (
         f'<p class="o-cap">{x["chain_glasses"]}</p><div class="o-glass">'
         f'<div>{escape(steps[last]["name"])}</div><div class="dim">{names}</div>'

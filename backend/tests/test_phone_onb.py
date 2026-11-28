@@ -178,8 +178,8 @@ def test_step6_pro_has_no_payment_only_the_beta(tmp_path: Path, lang: str) -> No
     for k in ("onb6_free", "onb6_pro", "onb6_free_price", "onb6_pro_price", "onb6_beta"):
         assert x[k] in html
     assert x["onb6_pro_list"].split("\n")[0] in html and x["onb6_free_list"].split("\n")[0] in html
-    assert x["onb6_pro_cta"] in html and x["onb6_free_cta"] in html
-    assert hrefs(html) == {"/m", "/m/onboarding/5"}  # both buttons go home, «back» to step 5
+    assert x["onb6_cta"] in html
+    assert hrefs(html) == {"/m", "/m/onboarding/5"}  # one button goes home, «back» to step 5
     low = html.lower()
     assert "<form" not in low and "<input" not in low and 'method="post"' not in low
     assert "stripe" not in low and "checkout" not in low and "/pay" not in low
