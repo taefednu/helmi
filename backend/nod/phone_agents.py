@@ -169,6 +169,7 @@ $("f").onsubmit = async (e) => {
   wait.remove();
   if (!r.ok) { bubble("bot", await why(r)); return; }
   draft = await r.json(); persona = draft.persona; answers = []; spec = draft.spec;
+  if (draft.soon) bubble("bot", SOON);
   ask(0);
 };
 """  # noqa: E501
@@ -200,7 +201,8 @@ def new_agent_page(lang: str) -> str:
               "telegram_off": x["err_telegram_off"], "trial_required": x["err_trial_required"],
               "name is taken": x["err_taken"], "gen": x["err_gen"]},
         "SAVE": x["save"], "SKIP": x["skip"], "CREATE": x["create"], "THINK": x["p2_think"],
-        "ENOUGH": x["p2_enough"], "QN": x["p2_q_n"], "RECAP": x["p2_recap"], "LANG": lang,
+        "ENOUGH": x["p2_enough"],
+        "SOON": x["p2_soon"], "QN": x["p2_q_n"], "RECAP": x["p2_recap"], "LANG": lang,
         "RULES_NONE": x["an_rules_none"],
         "TIMES": {k: x["times_" + k] for k in ("one", "few", "many", "other")},
         "TR": {"h": x["p2_trial_h"], "run": x["p2_trial_run"], "t": x["p2_trial_t"],
@@ -306,7 +308,12 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
         + "></label>"
         for s in SECTIONS
     )
-    when = " · ".join(x["trg_" + t] for t in spec["triggers"])
+    # nothing fires an agent on a schedule or a command (only the errands agent takes commands)
+    when = " · ".join(
+        x["trg_" + t]
+        + (f" ({x['soon']})" if t != "message" and (t, d["id"]) != ("command", "errands") else "")
+        for t in spec["triggers"]
+    )
     instr = escape(spec["instruction"])
     body = (
         (f'<div id="toast" class="toast">{x["toast_new"]}</div>' if new else "")

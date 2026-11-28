@@ -163,6 +163,8 @@ TEXT = {
         "p2_enough": "Enough, do it",
         "p2_q_n": "Question {i} of {total}",
         "p2_recap": "Got it like this:",
+        "p2_soon": "For now I only make agents that react to messages. "
+        "On a schedule or on command: soon. This one will react to messages.",
         "an_rules": "Never",
         "an_rules_none": "Nothing special",
         "rules_none": "No rules yet.",
@@ -563,6 +565,8 @@ TEXT = {
         "p2_enough": "Хватит, делай",
         "p2_q_n": "Вопрос {i} из {total}",
         "p2_recap": "Понял так:",
+        "p2_soon": "Пока умею только агентов, которые реагируют на сообщения. "
+        "По расписанию и по команде — скоро. Этот будет реагировать на сообщения.",
         "an_rules": "Нельзя",
         "an_rules_none": "Ничего особого",
         "rules_none": "Правил пока нет.",

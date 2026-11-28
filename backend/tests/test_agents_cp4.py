@@ -861,6 +861,8 @@ def test_phone_draft_create_patch_and_delete(make_series: Callable[..., Series])
     assert d["spec"]["display_mode"] == "prompter" and d["spec"]["access"] == ["projects"]
     assert [(h["source"], h["summary"]) for h in d["history"]] == [("phone", "Instruction changed")]
     assert c.patch(f"/m/api/agents/{aid}", json={"nope": 1}).status_code == 422
+    for trg in ("schedule", "command"):  # nothing fires them yet: the phone cannot set them
+        assert c.patch(f"/m/api/agents/{aid}", json={"triggers": [trg]}).status_code == 422
     assert c.patch("/m/api/agents/zzz", json={"paused": True}).status_code == 404
     assert c.get("/m/api/agents/zzz").status_code == 404
 
