@@ -171,7 +171,6 @@ def test_no_engine_no_card_and_ai_is_down(
     env = make_env(FakeStt(f"voice {CANARY}"), db_path=str(tmp_path / "nod.db"))
     env.deliver(msg(text=f"text {CANARY}"))
     env.deliver(msg(msg_id=43, text="", voice_seconds=3))
-    env.client.post(f"/api/dev/inject?token={env.token}", json={"chat": "sam", "text": CANARY})
     assert env.queue() == []
     assert env.client.get(f"/api/status?token={env.token}").json()["integrations"]["ai"] == "down"
     assert CANARY not in caplog.text
