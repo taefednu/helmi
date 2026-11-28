@@ -146,6 +146,12 @@ describe('S11 «Понял так»', () => {
         ?.character?.name,
     ).not.toBe('rookie')
   })
+  it('no persona in the draft: the hero the tile will get after «Hire» (by icon_key); «?» only when there is none', () => {
+    const name = (d: typeof draft) => pageFor(s11(d)).images?.[0]?.character?.name
+    expect(draft.persona).toBeUndefined()
+    expect(name(draft)).toBe('seller')
+    expect(name({ ...draft, spec: { ...draft.spec, icon_key: 'generic' } })).toBe('rookie')
+  })
   it('marks only the row whose fields were assumed (scope → «where»)', () => {
     const body = get(page, 'body')?.content ?? ''
     expect(body.replace(/\n/g, ' ').split(copy.newAgent.assumed)).toHaveLength(2)

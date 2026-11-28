@@ -157,9 +157,10 @@ describe("S11': screens", () => {
           s = run(s, g('tap')).s
           pages.push(pageFor(s))
         }
-        for (const p of pages) {
+        for (const [k, p] of pages.entries()) {
           expect(p.images?.length ?? 0).toBeLessThanOrEqual(4)
-          expect(p.images?.[0]?.character?.name).toBe('rookie')
+          // вопросы — «Новенький»; «Понял так» — персонаж, который агент получит после «Нанять» (по icon_key черновика)
+          expect(p.images?.[0]?.character?.name).toBe(k === pages.length - 1 ? 'seller' : 'rookie')
           expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
           for (const c of p.containers) expect(c.x + c.w <= 576 && c.y + c.h <= 288).toBe(true)
           for (const c of p.containers) {

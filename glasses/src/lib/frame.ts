@@ -4,7 +4,7 @@
 import type { CharacterRef } from '../ui/characters'
 
 export interface FrameModel {
-  /** Шапка мелким тусклым, обычным регистром. */
+  /** Шапка тусклым, обычным регистром, кеглем HEAD_PX. */
   head: string
   /** «Понял так» крупно. */
   title: string
@@ -39,6 +39,8 @@ const COL_X = 150
 const COL_W = 418
 const LEFT_W = 140
 const LEADING = 1.2
+/** Шапка кадра: кегль как у шапок остальных экранов (шрифт очков ≈ 18–20 px), не мельче. */
+export const HEAD_PX = 18
 /** Цифра прогона: кегль и высота блока цифры с подписью. */
 const TRIAL_PX = 48
 const TRIAL_H = 52
@@ -94,7 +96,7 @@ export function layoutFrame(m: FrameModel, measure: Measure): FrameText[] {
       measure(s, px, bold)
 
   // Колонка текста, порядок чтения сверху вниз: шапка, «Понял так», пункты, прогон.
-  put(ellipsize(m.head, COL_W, w(12)), COL_X, 12, 12, 'dim')
+  put(ellipsize(m.head, COL_W, w(HEAD_PX)), COL_X, 8, HEAD_PX, 'dim')
   put(ellipsize(m.title, COL_W, w(24, true)), COL_X, 34, 24, 'bright', true)
 
   const top = 72

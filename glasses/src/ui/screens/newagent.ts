@@ -4,10 +4,17 @@ import type { AppState } from '../../state/machine'
 import { bigTextSupported } from '../../lib/bigtext'
 import { FRAME, FRAME_BOTTOM, FRAME_CHAR, type FrameModel } from '../../lib/frame'
 import { fit, fitWords, graphemes } from '../../lib/budget'
-import { avatarOf, heroCharacter } from '../characters'
+import { avatarOf, characterOf, heroCharacter, type Avatar } from '../characters'
 import { CARD_LINE, wrapLines } from '../reply'
 import { bigPhrase, brand, heroPage, type Frame, type HeroSpec } from './layout'
 import { TONE, heroImage, join, menuRow, type PageSpec } from './page'
+
+/** Персонаж черновика: из persona; героя нет — тот, что плитка получит по icon_key после «Нанять» («?» только у rookie по данным). */
+function draftAvatar(d: AppState['draft']): Avatar {
+  const av = avatarOf(d?.persona)
+  if (av.built || av.character !== 'rookie' || !d) return av
+  return { character: characterOf({ id: '', icon_key: d.spec.icon_key }) }
+}
 
 type Assumed = AgentDraft['assumed'][number]
 
@@ -95,7 +102,7 @@ const restScreen = (s: AppState): PageSpec =>
  */
 export function hireImageScreen(s: AppState): PageSpec {
   const d = s.draft
-  const av = avatarOf(d?.persona)
+  const av = draftAvatar(d)
   const frame: FrameModel = {
     head: copy.newAgent.header(d?.spec.name ?? ''),
     title: copy.newAgent.gotIt,
@@ -148,7 +155,7 @@ export function newAgentScreen(s: AppState): PageSpec {
   if (s.interview?.step === 'rest') return restScreen(s)
   if (bigTextSupported()) return hireImageScreen(s)
   const d = s.draft
-  const av = avatarOf(d?.persona)
+  const av = draftAvatar(d)
   const rows = (['where', 'does', 'calls'] as const).map((k) =>
     row(
       d?.understood[k] ?? '',
