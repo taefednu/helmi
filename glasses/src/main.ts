@@ -45,7 +45,7 @@ const mock = config.mode === 'mock'
 // Телефонный экран плагина: страницы /m бэкенда с токеном очков (phone-in-plugin.md §2).
 const phoneMount = document.getElementById('app')
 const phone =
-  phoneMount && config.mode === 'live' && !config.preview
+  phoneMount && config.mode === 'live' && config.pluginPhone && !config.preview
     ? createPhone({ apiUrl: config.apiUrl, mount: phoneMount })
     : null
 const preview = config.preview
