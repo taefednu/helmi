@@ -212,7 +212,7 @@ def main_page(
         )
         + f"<span><b>{escape(str(t['name']))}</b>"
         f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
-        + (f'<br>{x["no_pause"]}' if t["id"] == "errands" else "")  # the hint sits in its tile
+        + (f"<br>{x['no_pause']}" if t["id"] == "errands" else "")  # the hint sits in its tile
         + "</small></span></a>"
         + (  # its runs have no per-agent pause: no switch
             ""
