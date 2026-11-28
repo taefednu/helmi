@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { seed } from '../../mocks/seed'
 import { initialState } from '../../state/machine'
 import { failedScreen } from './failed'
 import { messagePage } from './layout'
@@ -10,8 +11,16 @@ const texts = (p: { containers: { content: string }[] }): string[] =>
 
 describe('P2 аудита 28.11', () => {
   it('#11: во время отмены нет «Отправлено», есть подсказка отмены', () => {
-    const s = { ...initialState(), screen: 'sending' as const, undoing: true }
+    const card = seed(new Date('2026-11-26T15:05:00+05:00')).incoming
+    const s = {
+      ...initialState(),
+      queue: [card],
+      screen: 'sending' as const,
+      cardId: card.id,
+      undoing: true,
+    }
     const joined = texts(sendingScreen(s)).join('|')
+    expect(joined).toMatch(/Undo|Отмена/) // адресат на месте: заголовок не пустой
     expect(joined).not.toMatch(/Sent:|Отправлено:/)
     expect(joined).toMatch(/Undoing|Отменяю/)
   })
