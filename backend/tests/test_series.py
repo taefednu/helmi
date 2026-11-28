@@ -514,8 +514,7 @@ def test_inbox_work_does_not_open_the_thinking_screen(make_series: Callable[...,
 
 def test_inject_goes_through_the_series(make_series: Callable[..., Series]) -> None:
     env = make_series()
-    r = env.client.post(f"/api/dev/inject?token={env.token}", json={"chat": "7", "text": "hey"})
-    assert r.status_code == 202
+    env.client.portal.call(env.ingest.inject, "7", "hey", None)  # type: ignore[union-attr]  # the HTTP door is closed in live (T14)
     assert env.queue() == []
     env.clock.t = 25
     env.close()
@@ -601,12 +600,7 @@ def test_inject_without_telegram_still_closes_the_series(
     make_series: Callable[..., Series],
 ) -> None:
     env = make_series(run_loop=True, no_tg=True, series_silence_seconds=0.1)
-    assert (
-        env.client.post(
-            f"/api/dev/inject?token={env.token}", json={"chat": "7", "text": "hey"}
-        ).status_code
-        == 202
-    )
+    env.client.portal.call(env.ingest.inject, "7", "hey", None)  # type: ignore[union-attr]  # T14
     assert env.status()["incoming"] == 1
     env.clock.t = 1
     for _ in range(100):
