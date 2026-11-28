@@ -112,6 +112,16 @@ export const AgentTile = z.object({
   display_mode: DisplayMode.optional(),
   /** Ключ героя из persona (characters.md §3); нет = по типу агента. */
   character: z.string().optional(),
+  /** persona.avatar как есть (F31b-1): герой или собранное лицо (`parts` → GET /api/characters/built.png). */
+  avatar: z
+    .object({
+      kind: z.enum(['hero', 'built']),
+      key: z.string().nullish(),
+      parts: z.record(z.string(), z.union([z.string(), z.number()])).optional(),
+      seed: z.number().optional(),
+    })
+    .passthrough()
+    .optional(),
 })
 
 const Scope = z.object({

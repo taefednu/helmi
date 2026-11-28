@@ -1149,6 +1149,39 @@ def test_persona_patch_changes_the_tile_character(make_series: Callable[..., Ser
         assert next(t for t in tiles if t["id"] == aid).get("character") is None
 
 
+# tz: F31b-1 (the tile carries the built face, the glasses draw it on every screen)
+def test_the_tile_carries_the_built_avatar_parts(make_series: Callable[..., Series]) -> None:
+    s = make_series()
+    _login(s)
+    c = s.client
+    _hub(s).ctl.builder = builder(draft_json())[0]
+    aid = _create(s)
+    with s.ws() as ws:
+        ws.receive_json()  # hello
+        face = {"kind": "built", "parts": {"head": "a", "eyes": "b"}, "seed": 3}
+        body = {"persona": {"avatar": face, "temper": "business"}}
+        assert c.patch(f"/m/api/agents/{aid}", json=body).status_code == 200
+        tiles = frames_until(ws, "agents")[-1]["payload"]["agents"]
+    mine = next(t for t in tiles if t["id"] == aid)
+    assert mine["avatar"]["parts"] == {"head": "a", "eyes": "b"} and mine["avatar"]["seed"] == 3
+
+
+def test_the_tile_avatar_has_no_nulls_on_the_wire(make_series: Callable[..., Series]) -> None:
+    """Optional means absent: a null in avatar fails the plugin zod and drops the frame."""
+    s = make_series()
+    _login(s)
+    c = s.client
+    _hub(s).ctl.builder = builder(draft_json())[0]
+    aid = _create(s)
+    with s.ws() as ws:
+        ws.receive_json()  # hello
+        hero = {"avatar": {"kind": "hero", "key": "scout"}, "temper": "business"}
+        assert c.patch(f"/m/api/agents/{aid}", json={"persona": hero}).status_code == 200
+        tiles = frames_until(ws, "agents")[-1]["payload"]["agents"]
+    mine = next(t for t in tiles if t["id"] == aid)
+    assert None not in mine["avatar"].values()
+
+
 # tz: F30-4 (gatekeeper gate C: the glasses path swallowed a failed trial and hired anyway)
 @pytest.mark.parametrize(
     ("telegram", "reason"), [(False, "telegram_off"), (True, "model"), (True, "empty")]

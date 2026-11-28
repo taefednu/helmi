@@ -1,11 +1,11 @@
-import type { Item } from '../../api/types'
+import type { AgentTile, Item } from '../../api/types'
 import { copy } from '../../copy'
 import { bigTextSupported } from '../../lib/bigtext'
 import { agentItems, displayModeOf, type AppState } from '../../state/machine'
 import { ICON_NAMES, type IconName } from '../icons'
-import { characterOf } from '../characters'
+import { builtOf, characterOf } from '../characters'
 import { COLS, heroPage, innerPx, type Block } from './layout'
-import { TONE, heroImage, join, type PageSpec } from './page'
+import { TONE, heroImage, join, type ImageSpec, type PageSpec } from './page'
 
 /** Дел на экране: 2 строки каждое, 3 дела = 192 px (glasses-ux-v2 §3 S6). */
 export const ITEMS_ON_SCREEN = 3
@@ -32,11 +32,17 @@ export function nameFor(s: AppState, id: string | null): string {
 export const tileOf = (
   s: AppState,
   id: string,
-): { id: string; icon_key: string; character?: string } =>
+): { id: string; icon_key: string; character?: string; avatar?: AgentTile['avatar'] } =>
   s.agents.find((a) => a.id === id) ?? {
     id,
     icon_key: ICON_NAMES.find((n) => n === id) ?? 'generic',
   }
+
+/** Картинка персонажа агента экрана: собранное лицо плитки, а без него (или без сети) — герой (`heroOf`). */
+export function heroImageOf(s: AppState, card?: { agent_id?: string }): ImageSpec {
+  const agent = (card ? (card.agent_id ?? 'inbox') : s.agentId) ?? 'inbox'
+  return heroImage(heroOf(s, card), 'idle', 'bright', builtOf(tileOf(s, agent)))
+}
 
 /**
  * Персонаж агента экрана: один на всех экранах (`characterOf`): герой агента, Входящие — Почтальон, Поручения — Переговорщик.
@@ -69,7 +75,6 @@ export const windowStart = (index: number, total: number, size: number = ITEMS_O
 /** S6' пустой список (шаблон A): «Всё сделано» тусклее, «Скрыл N» крупно картинкой в колонке, подсказка 1. */
 function emptyScreen(s: AppState): PageSpec {
   const hidden = s.agentId === 'inbox' ? (s.status.hidden_today ?? 0) : 0
-  const hero = heroOf(s)
   // Число крупно двумя тайлами колонки (canvas) или то же предложением текстом; нет скрытых — блока нет.
   const stat: Block[] =
     hidden <= 0
@@ -94,7 +99,7 @@ function emptyScreen(s: AppState): PageSpec {
     {
       head: nameOf(s),
       nowMs: s.nowMs,
-      hero: { image: heroImage(hero), label: heroLabelOf(s) },
+      hero: { image: heroImageOf(s), label: heroLabelOf(s) },
     },
     {
       blocks: [...stat, { name: 'item1', content: copy.agent.empty, tone: TONE.body, rows: 1 }],
@@ -128,12 +133,11 @@ export function agentScreen(s: AppState): PageSpec {
       rows: compact ? 1 : 2,
     }
   })
-  const hero = heroOf(s)
   const page = heroPage(
     {
       head: nameOf(s),
       nowMs: s.nowMs,
-      hero: { image: heroImage(hero), label: heroLabelOf(s) },
+      hero: { image: heroImageOf(s), label: heroLabelOf(s) },
     },
     { blocks, hint: copy.agent.hint.list },
   )
