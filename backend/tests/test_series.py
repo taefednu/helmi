@@ -859,12 +859,21 @@ def test_forbidden_chat_canary_leaves_no_trace(
         return await permits(chat, archived)
 
     env.ingest.hub.rules.permits = spy  # type: ignore[method-assign]
+    count = env.ingest.hub.rules.count
+    counted: list[str] = []
+
+    async def count_spy(chat_id: str, *a: Any) -> None:
+        counted.append(chat_id)
+        await count(chat_id, *a)
+
+    env.ingest.hub.rules.count = count_spy  # type: ignore[method-assign]
     allowed, no = f"allowed {CANARY}", f"forbidden {CANARY}"
     env.deliver(msg(msg_id=1, text=allowed))  # chat 7: the positive pair
     env.deliver(msg(msg_id=2, text=no, chat=ChatInfo("private", 8, 8, ("rustam",))))  # blocklist
     env.deliver(msg(msg_id=3, text=no, chat=ChatInfo("group", 9, -9, ("team",))))  # not allowlisted
     env.deliver(msg(msg_id=4, text=no, chat=ChatInfo("bot", 10, 10)))
     assert seen == [7, 8, -9, 10]  # every update reached the cutoff: the test is not vacuous
+    assert counted == ["7"]  # the cutoff is the FIRST line: a forbidden chat is not even counted
     env.clock.t = 10_000
     env.close()
     assert len(env.rt.users) == 1 and allowed in env.rt.users[0]  # the allowed marker IS seen
