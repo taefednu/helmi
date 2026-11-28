@@ -100,11 +100,11 @@ TEXT = {
         "tg_lead": "Helmi sees new messages to prepare replies. It sends only after your tap "
         "in the glasses.",
         "does_h": "What it does",
-        "does": "Reads new private messages and your own replies (for promises), prepares "
-        "drafts, sends only after your tap.",
+        "does": "Reads new private messages, the groups you allow and your own replies (for "
+        "promises), prepares drafts, sends only after your tap.",
         "doesnt_h": "What it does not do",
-        "doesnt": "Does not store your chats, does not send photos to the AI, does not see "
-        "excluded chats.",
+        "doesnt": "Does not store your chats, sends a photo to the AI only when you ask, does "
+        "not see excluded chats.",
         "open_tg": "Open Telegram and allow",
         "other_device": "Telegram on another device?",
         "tg_connected": "Telegram is connected",
@@ -510,10 +510,11 @@ TEXT = {
         "tg_lead": "Helmi видит новые сообщения, чтобы готовить ответы. Отправляет только "
         "после твоего тапа в очках.",
         "does_h": "Что делает",
-        "does": "Читает новые личные сообщения и твои ответы (для обещаний), готовит "
-        "черновики, отправляет только после тапа.",
+        "does": "Читает новые личные сообщения, разрешённые группы и твои ответы (для "
+        "обещаний), готовит черновики, отправляет только после тапа.",
         "doesnt_h": "Чего не делает",
-        "doesnt": "Не хранит переписку, не отправляет фото в ИИ, не видит чаты-исключения.",
+        "doesnt": "Не хранит переписку, фото отправляет в ИИ только по твоей просьбе, не видит "
+        "чаты-исключения.",
         "open_tg": "Открыть Telegram и разрешить",
         "other_device": "Telegram на другом устройстве?",
         "tg_connected": "Telegram подключён",
