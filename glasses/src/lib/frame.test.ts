@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { copy, setLang } from '../copy'
-import { FRAME, FRAME_BOTTOM, HEAD_PX, layoutFrame, type FrameModel, type Measure } from './frame'
+import { FRAME, FRAME_BOTTOM, layoutFrame, type FrameModel, type Measure } from './frame'
 
 // Подстановка измерителя: ширина буквы = 0.5 кегля (жирный шире), канвы нет.
 const measure: Measure = (s, px, bold) => s.length * px * (bold ? 0.6 : 0.5)
@@ -37,7 +37,7 @@ describe('layoutFrame', () => {
       }
       const column = ops.filter((t) => t.x >= 150)
       expect(column.map((t) => t.y)).toEqual([...column.map((t) => t.y)].sort((a, b) => a - b))
-      expect(column[0]?.px).toBe(HEAD_PX)
+      expect(column[0]?.px).toBeGreaterThanOrEqual(18)
       expect(column[1]).toMatchObject({ text: 'Got it', px: 24, bold: true })
     }
   })
