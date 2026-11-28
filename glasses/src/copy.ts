@@ -60,6 +60,8 @@ const en = {
       `Done: ${doneToday} · Telegram ${tgOk ? '●' : '○'} · Calendar ${calOk ? '●' : '○'}`,
     /** Вместо тихой строки серии, пока движок агента не подключён (integrations.ai = down). */
     aiDown: 'AI not connected',
+    /** Ожидающий пользователь (live): Telegram ещё не подключён, вход — на телефоне. */
+    tgDown: 'Sign in to Telegram on your phone',
     /** Строка плитки S1: курсор ▶ у выбранной, имя и фраза статуса; всё в BUDGET.line. */
     tile: (selected: boolean, name: string, line: string, px: number): string => {
       const head = `${mark(selected)}${fit(name, 20)} · `
@@ -479,6 +481,7 @@ const ru: Copy = {
     footer: (doneToday, tgOk, calOk) =>
       `Сделано: ${doneToday} · Telegram ${tgOk ? '●' : '○'} · Календарь ${calOk ? '●' : '○'}`,
     aiDown: 'ИИ не подключён',
+    tgDown: 'Войди в Telegram на телефоне',
     tile: en.idle.tile,
     more: (n) => `Ещё ${n}`,
     cursor: en.idle.cursor,
@@ -818,3 +821,23 @@ export const setLang = (lang: Lang): void => {
 export const copy: Copy = new Proxy({} as Copy, {
   get: (_, key: string | symbol) => byLang(current)[key as keyof Copy],
 })
+
+/** Тексты телефонного экрана плагина (не очков: бюджеты строк очков к ним не относятся). */
+type PhoneCopy = Record<'loadFailed' | 'retry' | 'signinBusy' | 'signinFull', string>
+const phoneDicts: Record<'en' | 'ru', PhoneCopy> = {
+  en: {
+    loadFailed: "Couldn't load the page. Check your connection.",
+    retry: 'Try again',
+    signinBusy: 'Too many sign-ins right now. Wait a minute and open Helmi again.',
+    signinFull: "Helmi can't take new users today. Try again tomorrow.",
+  },
+  ru: {
+    loadFailed: 'Не удалось загрузить страницу. Проверь связь.',
+    retry: 'Повторить',
+    signinBusy: 'Сейчас слишком много входов. Подожди минуту и открой Helmi снова.',
+    signinFull: 'Сегодня Helmi не берёт новых пользователей. Попробуй завтра.',
+  },
+}
+
+/** Словарь телефонного экрана текущего языка (`xx` — как en). */
+export const phoneCopy = (): PhoneCopy => phoneDicts[current === 'ru' ? 'ru' : 'en']

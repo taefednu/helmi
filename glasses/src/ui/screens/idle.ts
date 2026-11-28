@@ -59,10 +59,13 @@ export function idleScreen(s: AppState): PageSpec {
     row: frame,
     toast,
     hint:
-      integrations.ai === 'down'
-        ? copy.idle.aiDown
-        : toast
-          ? copy.idle.incoming(incoming, incoming_from)
-          : copy.idle.hint,
+      // live и Telegram не подключён: пользователь только вошёл из плагина, вход — на телефоне.
+      s.status.mode === 'live' && integrations.telegram === 'down'
+        ? copy.idle.tgDown
+        : integrations.ai === 'down'
+          ? copy.idle.aiDown
+          : toast
+            ? copy.idle.incoming(incoming, incoming_from)
+            : copy.idle.hint,
   })
 }

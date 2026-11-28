@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { withShim } from './index'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { phoneCopy } from '../copy'
+import { createPhone, messageHtml, openGoogle, withShim } from './index'
 
 describe('withShim', () => {
   it('puts base and the shim hook first in <head>, before any page script', () => {
@@ -13,5 +14,101 @@ describe('withShim', () => {
 
   it('a page without <head> still gets the hook first', () => {
     expect(withShim('<p>hi</p>', 'https://a.test').startsWith('<base ')).toBe(true)
+  })
+})
+
+describe('phone screen', () => {
+  const frame = { style: { cssText: '' }, srcdoc: 'old page' }
+  beforeEach(() => {
+    frame.srcdoc = 'old page'
+    vi.stubGlobal('document', { createElement: () => frame })
+    vi.stubGlobal('window', { open: vi.fn() })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const make = (fetch: (url: string) => Promise<Response>, open = vi.fn()) =>
+    createPhone({
+      apiUrl: 'https://a.test',
+      mount: { append: () => undefined } as unknown as HTMLElement,
+      fetch: fetch as typeof globalThis.fetch,
+      open,
+    })
+  const settle = () => new Promise((r) => setTimeout(r, 0))
+
+  it('a failed page load shows the text and a retry button, not the old page', async () => {
+    const phone = make(() => Promise.reject(new Error('net')))
+    phone.start('tok')
+    await settle()
+    expect(frame.srcdoc).toContain(phoneCopy().loadFailed)
+    expect(frame.srcdoc).toContain(phoneCopy().retry)
+    expect(frame.srcdoc).not.toContain('old page')
+  })
+
+  it('a 5xx from the tunnel is a load error too', async () => {
+    const phone = make(() => Promise.resolve(new Response('bad gateway', { status: 502 })))
+    phone.start('tok')
+    await settle()
+    expect(frame.srcdoc).toContain(phoneCopy().loadFailed)
+  })
+
+  it('a user without Telegram starts at the Telegram sign-in, a connected one at /m', async () => {
+    const urls: string[] = []
+    const run = async (telegram: boolean): Promise<string | undefined> => {
+      urls.length = 0
+      make((u) => {
+        urls.push(u)
+        return Promise.resolve(
+          u.endsWith('/m/api/status')
+            ? new Response(JSON.stringify({ telegram, google: false }))
+            : new Response('<p>page</p>'),
+        )
+      }).start('tok')
+      await settle()
+      return urls.at(-1)
+    }
+    expect(await run(false)).toBe('https://a.test/m/telegram')
+    expect(await run(true)).toBe('https://a.test/m')
+  })
+
+  it('say() puts one phrase on the screen; reset() empties it and a late page cannot come back', async () => {
+    let release: (r: Response) => void = () => undefined
+    const phone = make((u) =>
+      u.endsWith('/m/api/status')
+        ? Promise.resolve(new Response(JSON.stringify({ telegram: true, google: false })))
+        : new Promise<Response>((r) => (release = r)),
+    )
+    phone.start('tok')
+    await settle()
+    phone.say('Too <many>')
+    expect(frame.srcdoc).toContain('Too &#60;many&#62;')
+    phone.reset()
+    expect(frame.srcdoc).toBe('')
+    release(new Response('<p>late page of the old user</p>'))
+    await settle()
+    expect(frame.srcdoc).toBe('')
+  })
+})
+
+describe('Google from the plugin', () => {
+  it('asks the backend for a one-time link with the token and opens it in the browser', async () => {
+    const open = vi.fn()
+    const fetch = vi.fn(() =>
+      Promise.resolve(
+        new Response(JSON.stringify({ url: 'https://a.test/m?k=1&next=/google/start' })),
+      ),
+    )
+    await openGoogle(fetch as never, open)
+    expect(fetch).toHaveBeenCalledWith('/m/api/google/link')
+    expect(open).toHaveBeenCalledWith('https://a.test/m?k=1&next=/google/start')
+  })
+
+  it('a refused link opens nothing', async () => {
+    const open = vi.fn()
+    await openGoogle(() => Promise.resolve(new Response('', { status: 401 })), open)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('messageHtml escapes the phrase', () => {
+    expect(messageHtml('<b>')).not.toContain('<b>')
   })
 })

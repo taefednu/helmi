@@ -7,6 +7,7 @@ import { createMockApi } from './api/mock'
 import { createMic } from './audio/mic'
 import { createPhone } from './phone'
 import { MENU_BACKGROUND_GRACE_MS, TICK_MS, config } from './config'
+import { phoneCopy } from './copy'
 import { now } from './lib/clock'
 import { seedReceipts } from './mocks/seed'
 import { lenientMic, previewEvents, previewMic, previewStart } from './mocks/preview'
@@ -57,9 +58,20 @@ const api: NodApi = preview
         mode: config.mode,
         apiUrl: config.apiUrl,
         wsUrl: config.wsUrl,
+        // Внутри Even (есть телефонный экран): без токена вход без кода; отказ 429 — текст на телефоне, код остаётся.
+        ...(phone &&
+          config.pluginSignin && {
+            signin: {
+              onRefused: (reason) =>
+                phone.say(reason === 'full' ? phoneCopy().signinFull : phoneCopy().signinBusy),
+            },
+          }),
         tokens: {
           loadToken: () => realStore.loadToken(),
-          clearToken: () => realStore.clearToken(),
+          clearToken: async () => {
+            await realStore.clearToken()
+            phone?.reset() // токен сброшен: телефонный экран не держит чужой пользователь
+          },
           saveToken: async (t) => {
             await realStore.saveToken(t)
             phone?.start(t) // свежее спаривание: телефонный экран открывается сразу

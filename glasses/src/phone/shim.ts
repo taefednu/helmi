@@ -7,6 +7,8 @@ export interface PhoneHost {
   reload(): void
   /** Внешний адрес (браузер): Google и прочее вне `/m`. */
   open(url: string): void
+  /** Вход в Google: системный браузер по одноразовой ссылке с бэкенда. */
+  google(): void
   apiUrl: string
 }
 
@@ -41,6 +43,9 @@ export function installShim(win: ShimWindow, host: PhoneHost): void {
     if (isPhonePath(href)) {
       e.preventDefault()
       host.go(href)
+    } else if (href.startsWith('/google/')) {
+      e.preventDefault()
+      host.google()
     } else if (external(href)) {
       e.preventDefault()
       host.open(href.startsWith('/') ? `${host.apiUrl}${href}` : href)

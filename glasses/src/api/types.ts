@@ -382,6 +382,7 @@ export const WsEvent = z.discriminatedUnion('type', [
 
 /** REST-тела (не WS). */
 export const PairStart = z.object({ pair_id: z.string(), code: z.string().regex(/^\d{6}$/) })
+export const PluginSignin = z.object({ token: z.string().min(1) })
 export const PairConfirmRequest = z.object({ code: z.string().regex(/^\d{6}$/) })
 export const PairStatus = z.discriminatedUnion('status', [
   z.object({ status: z.literal('waiting') }),

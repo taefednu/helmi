@@ -1,7 +1,15 @@
 import { z } from 'zod'
 import { AUDIO_SAMPLE_RATE, NET } from '../config'
 import type { NodApi, PairingInfo } from './client'
-import { Card, PairStart, PairStatus, Receipt, ServerEvent, type ClientEvent } from './types'
+import {
+  Card,
+  PairStart,
+  PairStatus,
+  PluginSignin,
+  Receipt,
+  ServerEvent,
+  type ClientEvent,
+} from './types'
 
 /** Срез WebSocket, нужный клиенту; тесты подсовывают фейк. */
 export interface WsLike {
@@ -27,6 +35,11 @@ export interface LiveOptions {
   tokens: LiveTokenStore
   createSocket?: (url: string) => WsLike
   fetch?: (url: string, init?: RequestInit) => Promise<Response>
+  /**
+   * Плагин внутри Even с телефонным экраном: без токена вход без кода (`POST /api/plugin/signin`).
+   * Отказ сервера (429: лимит) — в `onRefused`, дальше как раньше: код сопряжения (S20).
+   */
+  signin?: { onRefused(reason: 'rate_limited' | 'full' | 'other'): void }
   /** Серверное время из каждого hello (часы replay). */
   onServerNow?: (iso: string) => void
 }
@@ -208,10 +221,25 @@ export function createLiveApi(o: LiveOptions): NodApi {
     if (pairing) return
     pairing = true
     let fails = 0
+    let signin = o.signin
     try {
       while (!stopped) {
         onPair?.({ code: null, url: pairUrl })
         try {
+          if (signin) {
+            const res = await doFetch(`${o.apiUrl}/api/plugin/signin`, { method: 'POST' })
+            if (res.status === 201) {
+              token = PluginSignin.parse(await res.json()).token
+              await o.tokens.saveToken(token)
+              open()
+              return
+            }
+            if (res.status !== 429) throw new Error('signin')
+            const body: unknown = await res.json().catch(() => null)
+            const code = (body as { code?: unknown } | null)?.code
+            signin.onRefused(code === 'full' ? 'full' : 'rate_limited')
+            signin = undefined // дальше — код сопряжения
+          }
           const started = await doFetch(`${o.apiUrl}/api/pair/start`, { method: 'POST' })
           if (!started.ok) throw new Error('pair start')
           const { pair_id, code } = PairStart.parse(await started.json())

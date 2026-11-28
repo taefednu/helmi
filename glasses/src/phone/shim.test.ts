@@ -15,6 +15,7 @@ function setup() {
     go: vi.fn(),
     reload: vi.fn(),
     open: vi.fn(),
+    google: vi.fn(),
     apiUrl: 'https://api.test',
   }
   installShim(win, host)
@@ -49,10 +50,17 @@ describe('phone shim', () => {
     expect(host.go).toHaveBeenCalledWith('/m/memory')
   })
 
+  it('a click on a /google/ link asks for the one-time browser link, not the bare address', () => {
+    const { host, click } = setup()
+    expect(click('/google/start').prevented).toBe(true)
+    expect(host.google).toHaveBeenCalledOnce()
+    expect(host.open).not.toHaveBeenCalled()
+  })
+
   it('a click on a link outside /m opens the browser; helmi has go/reload/open', () => {
     const { win, host, click } = setup()
-    click('/google/start')
-    expect(host.open).toHaveBeenCalledWith('https://api.test/google/start')
+    click('/somewhere/else')
+    expect(host.open).toHaveBeenCalledWith('https://api.test/somewhere/else')
     click('https://drive.google.com/x')
     expect(host.open).toHaveBeenCalledWith('https://drive.google.com/x')
     const h = win.helmi as { go(u: string): void; reload(): void }

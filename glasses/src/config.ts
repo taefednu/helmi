@@ -104,6 +104,8 @@ const schema = z.object({
   VITE_NOD_MODE: z.enum(['mock', 'live', 'replay']).default('mock'),
   VITE_NOD_API_URL: z.string().url().default(DEV_API),
   VITE_NOD_WS_URL: z.string().url().default(DEV_WS),
+  /** off: плагин без токена показывает код сопряжения (очки + браузер /m, стенд владельца), а не входит сам. */
+  VITE_NOD_PLUGIN_SIGNIN: z.enum(['on', 'off']).default('on'),
   VITE_NOD_DEMO_NOW: z.string().datetime({ offset: true }).default('2026-11-26T15:05:00+05:00'),
 })
 
@@ -122,6 +124,7 @@ export const config = {
   mode: parsed.VITE_NOD_MODE,
   apiUrl: parsed.VITE_NOD_API_URL,
   wsUrl: parsed.VITE_NOD_WS_URL,
+  pluginSignin: parsed.VITE_NOD_PLUGIN_SIGNIN === 'on',
   demoNow: new Date(parsed.VITE_NOD_DEMO_NOW),
   preview: parsed.VITE_NOD_MODE === 'mock' ? preview : undefined,
 } as const
