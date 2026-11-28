@@ -239,19 +239,17 @@ def test_key_form_and_shown_key_are_styled_and_copyable(tmp_path: Path, lang: st
 
 # tz: F21-1
 @pytest.mark.parametrize("lang", ["en", "ru"])
-def test_bottom_row_starts_with_the_knowledge_base_and_the_card_is_not_a_duplicate(
-    tmp_path: Path, lang: str
-) -> None:
+def test_bottom_menu_is_agents_privacy_memory_connections(tmp_path: Path, lang: str) -> None:
     x = TEXT[lang]
     c = phone(tmp_path, ui_lang=lang)
     try:
         set_tg(c, "connected")
-        nav = re.search(r"<nav>(.*?)</nav>", c.get("/m").text)
+        nav = re.search(r"<nav[^>]*>(.*?)</nav>", c.get("/m").text)
     finally:
         c.__exit__(None, None, None)
     assert nav is not None
     labels = re.findall(r">([^<]+)</a>", nav.group(1))
-    assert labels == [x["kb"], x["connections"], x["exclusions"], x["privacy"]]
+    assert labels == [x["nav_agents"], x["nav_privacy"], x["nav_memory"], x["nav_connections"]]
 
 
 def test_main_page_shows_the_tile_character_and_png_route_checks_key_and_size(
