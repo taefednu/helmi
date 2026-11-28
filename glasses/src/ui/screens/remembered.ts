@@ -1,6 +1,6 @@
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
-import { characterOf } from '../characters'
+import { builtOf, characterOf } from '../characters'
 import { tileOf } from './agent'
 import { COLS, GRID, bigPhrase, brand, messagePage, rowY } from './layout'
 import { glyphSlot } from './page'
@@ -10,16 +10,20 @@ import type { ImageSpec, PageSpec } from './page'
 function handoffImages(s: AppState, from: string, to: string): ImageSpec[] {
   const size = 64
   const y = rowY(1)
-  const chars: ImageSpec[] = [from, to].map((agent, k) => ({
-    id: 7 + k,
-    name: k === 0 ? 'from' : 'to',
-    x: COLS.full.x + size * k,
-    y,
-    w: size,
-    h: size,
-    character: { name: characterOf(tileOf(s, agent)), frame: 'idle' as const, size: 64 as const },
-    tone: 'bright' as const,
-  }))
+  const chars: ImageSpec[] = [from, to].map((agent, k) => {
+    const built = builtOf(tileOf(s, agent))
+    return {
+      id: 7 + k,
+      name: k === 0 ? 'from' : 'to',
+      x: COLS.full.x + size * k,
+      y,
+      w: size,
+      h: size,
+      character: { name: characterOf(tileOf(s, agent)), frame: 'idle' as const, size: 64 as const },
+      ...(built && { built }),
+      tone: 'bright' as const,
+    }
+  })
   // Стрелка по центру пары, строкой ниже (3 картинки на странице).
   const arrow = glyphSlot(40, 'handoff', {
     x: COLS.full.x + size - 10,

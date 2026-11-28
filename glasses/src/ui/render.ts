@@ -15,7 +15,7 @@ import type { AppState } from '../state/machine'
 import { characterData } from './characters'
 import { renderBigText, type BigText } from '../lib/bigtext'
 import { frameTile, renderFrame } from '../lib/frame'
-import { renderRow } from '../lib/rowframe'
+import { ROW, renderRow, type AgentCol } from '../lib/rowframe'
 import { glyphData } from './glyphs'
 import { iconData } from './icons'
 import { fitPage } from './fit'
@@ -95,6 +95,21 @@ export function createRenderer(
   let shown: { page: PageSpec; key: string } | null = null
   let latest: AppState | null = null
   let queue: Promise<void> = Promise.resolve()
+  /** PNG собранных лиц по ключу «детали + размер + яркость» (F31b-1): уходим в сеть один раз, свайп и возврат на экран не тянут повторно. Неудачу не кэшируем: следующая страница попробует снова. */
+  const faces = new Map<string, string>()
+  const face = async (
+    parts: Record<string, string | number>,
+    size: number,
+    tone: 'bright' | 'dim',
+  ): Promise<string | null> => {
+    if (!built) return null
+    const key = JSON.stringify([parts, size, tone])
+    const hit = faces.get(key)
+    if (hit !== undefined) return hit
+    const got = await built(parts, size, tone).catch(() => null)
+    if (got) faces.set(key, got)
+    return got
+  }
 
   /** Данные картинок шлём только после create/rebuild: контейнеры при создании пустые. сбой не критичен. */
   async function sendImages(page: PageSpec): Promise<void> {
@@ -102,14 +117,13 @@ export function createRenderer(
     const frames = new Map<object, Promise<HTMLCanvasElement | null>>()
     for (const i of page.images ?? []) {
       if (!bridge.updateImageRawData) return
-      const remote = i.built && built ? await built(i.built, i.w, i.tone).catch(() => null) : null
+      const remote = i.built ? await face(i.built, i.w, i.tone) : null
       // Крупный текст и глиф: нечем нарисовать / файла ещё нет — картинку не шлём, контейнер остаётся пустым.
       let tile: string | null | undefined
       if (i.frame && i.tile) {
         const f = i.frame
         const make = async (): Promise<HTMLCanvasElement | null> => {
-          const remote =
-            f.char.built && built ? await built(f.char.built, 96, i.tone).catch(() => null) : null
+          const remote = f.char.built ? await face(f.char.built, 96, i.tone) : null
           return renderFrame(f, remote ?? characterData(f.char.ref, i.tone)).catch(() => null)
         }
         const job = frames.get(f) ?? make()
@@ -119,15 +133,25 @@ export function createRenderer(
       }
       if (i.row && i.tile) {
         const r = i.row
-        const job =
-          frames.get(r) ??
-          renderRow(r, (c) => {
+        const make = async (): Promise<HTMLCanvasElement | null> => {
+          // Лица колонок тянем заранее (png() у ряда синхронный); нет лица — герой колонки.
+          const got = new Map<AgentCol, string>()
+          await Promise.all(
+            r.cols.map(async (c) => {
+              const png =
+                c.kind === 'agent' && c.built ? await face(c.built, ROW.size, c.tone) : null
+              if (c.kind === 'agent' && png) got.set(c, png)
+            }),
+          )
+          return renderRow(r, (c) => {
             try {
-              return characterData(c.char, c.tone)
+              return got.get(c) ?? characterData(c.char, c.tone)
             } catch {
               return null
             }
           }).catch(() => null)
+        }
+        const job = frames.get(r) ?? make()
         frames.set(r, job)
         const full = await job
         tile = full ? frameTile(full, i.tile.x, i.tile.y, i.w, i.h) : null
