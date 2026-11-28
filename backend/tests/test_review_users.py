@@ -1,3 +1,4 @@
+# ruff: noqa: F811
 # pyright: reportUnusedImport=false
 """Night-27 review fixes: sockets and files of an erased hub, bot-waiting user + plugin sign-in,
 spend rows, mid-sign-in purge. Same live-on-fakes world as test_plugin_signin."""
