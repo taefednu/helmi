@@ -154,7 +154,10 @@ describe('S7 on the v4 grid: the gist as a bold one-line picture', () => {
   )
 
   it.each([
-    ['en', 'Alina suggests moving our Saturday meeting with the whole team to Thursday evening. Free later.'],
+    [
+      'en',
+      'Alina suggests moving our Saturday meeting with the whole team to Thursday evening. Free later.',
+    ],
     ['ru', 'Alina предлагает перенести субботнюю встречу на четверг вечером. Свободен позже.'],
   ] as const)(
     '%s: a gist cut with «…» is not repeated in the detail, which goes on from the cut',

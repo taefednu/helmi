@@ -140,8 +140,7 @@ export function itemScreen(s: AppState): PageSpec {
     if (!fitRows(gist, CARD_LINE, CARD_BIG.minPx, CARD_BIG.minPx, 2, boldWidth).cut) twoLines = true
     else {
       // Нет запятой, где можно разрезать: картинка покажет начало с «…», деталь продолжает с того же слова.
-      const seen =
-        fitRows(gist, CARD_LINE, CARD_BIG.px, CARD_BIG.minPx, 1, boldWidth).rows[0] ?? ''
+      const seen = fitRows(gist, CARD_LINE, CARD_BIG.px, CARD_BIG.minPx, 1, boldWidth).rows[0] ?? ''
       const rest = src
         .split(/\s+/)
         .join(SPACE)
