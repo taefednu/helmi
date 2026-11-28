@@ -55,6 +55,9 @@ export const COLS = {
   side: { x: 156, w: 408 },
 } as const
 
+/** Ширина текста внутри колонки (без полей): бюджет строк списка по реальной ширине, а не по числу знаков. */
+export const innerPx = (col: { w: number }): number => col.w - 2 * GRID.pad
+
 /** y контейнера блока, начинающегося с k-й строки тела, и его высота на n строк. */
 export const rowY = (k: number): number => GRID.bodyY + GRID.step * k
 export const boxH = (n: number): number => GRID.step * n + 2 * GRID.pad

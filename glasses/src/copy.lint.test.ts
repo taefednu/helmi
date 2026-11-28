@@ -8,6 +8,14 @@ import { CARD_LINE, REPLY_LINE } from './ui/reply'
 const seg = new Intl.Segmenter()
 const len = (s: string): number => Array.from(seg.segment(s)).length
 
+/** Ширина колонки строк списка, px (innerPx в layout.ts), как в SAMPLES. */
+const ROW_PX: Record<string, number> = {
+  'idle.tile': 544,
+  'agent.row': 400,
+  'agent.rowLine': 400,
+  'people.row': 544,
+}
+
 /** Вызов каждой функции-строки с типичными аргументами; новая функция без записи здесь краснит тест. */
 const SAMPLES: Record<string, unknown[]> = {
   'idle.header': [false],
@@ -46,7 +54,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'sending.toPage': ['Alina', 2, 3],
   'sending.countdown': [5],
   'sending.late': [1],
-  'idle.tile': [true, 'Поручения · errands name 20', 'Alina replied, needs your ok today please'],
+  'idle.tile': [true, 'Поручения · errands name 20', 'Alina replied, needs your ok today please', 544],
   'idle.more': [12],
   'idle.name': ['Переговорщик и ещё слова'],
   'idle.status': ['Alina replied, needs your ok today please'],
@@ -58,8 +66,8 @@ const SAMPLES: Record<string, unknown[]> = {
   'failed.reason': ['Telegram is down'],
   'pairing.open': ['nod.example.com/pair'],
   'pairing.code': ['AB12CD'],
-  'agent.row': [true, '★', 'Meeting with Alina on Saturday'],
-  'agent.rowLine': ['Alina replied, needs your ok'],
+  'agent.row': [true, '★', 'Meeting with Alina on Saturday', 400],
+  'agent.rowLine': ['Alina replied, needs your ok', 400],
   'agent.itemHeader': ['Errands', 'Meeting with Alina on Saturday'],
   'agent.chain': ['Inbox', 'Errands', 4],
   'agent.act': ['Offer 16:30'],
@@ -76,7 +84,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'agent.hiddenToday': [37],
   'menu.importance': [true],
   'menu.people': [false],
-  'people.row': [true, 'Farrukhbek Ismoilkhujaev', 'Meeting on Thursday about the pilot project'],
+  'people.row': [true, 'Farrukhbek Ismoilkhujaev', 'Meeting on Thursday about the pilot project', 544],
 }
 
 function leaves(v: unknown, path: string, out: [string, string][]): [string, string][] {
@@ -129,6 +137,12 @@ describe.each(['en', 'ru'] as const)('copy lint (%s)', (lang) => {
       // S6 «Сегодня скрыл N сообщений…» дословно из glasses-ux-v2: две строки в контейнере 64 px.
       // S11': пробный прогон — акцентная строка в две строки колонки 408 px.
       if (path === 'agent.hiddenToday' || path === 'newAgent.trial') continue
+      // Строки списков режутся по ширине колонки (px), а не по знакам.
+      const px = ROW_PX[path]
+      if (px !== undefined) {
+        expect(textPx(s), `${path}: ${s}`).toBeLessThanOrEqual(px)
+        continue
+      }
       expect(len(s), `${path}: ${s}`).toBeLessThanOrEqual(
         isHeader(path) ? BUDGET.header : BUDGET.line,
       )

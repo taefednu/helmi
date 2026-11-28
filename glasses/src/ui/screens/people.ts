@@ -1,7 +1,7 @@
 import { copy } from '../../copy'
 import { peopleOf, type AppState } from '../../state/machine'
 import { COMPACT_ON_SCREEN, windowStart } from './agent'
-import { listPage } from './layout'
+import { COLS, innerPx, listPage } from './layout'
 import type { PageSpec } from './page'
 
 /** S4 (glasses-ux-v2): Входящие по людям. Список текстом по сетке v4: шапка, до 5 отправителей по строке, подсказка. */
@@ -14,6 +14,6 @@ export function peopleScreen(s: AppState): PageSpec {
       ? [copy.agent.empty]
       : people
           .slice(start, start + COMPACT_ON_SCREEN)
-          .map((p, k) => copy.people.row(start + k === at, p.from, p.gist))
+          .map((p, k) => copy.people.row(start + k === at, p.from, p.gist, innerPx(COLS.full)))
   return listPage({ head: copy.people.title, nowMs: s.nowMs }, rows, copy.people.hint, true)
 }

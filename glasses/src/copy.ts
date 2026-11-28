@@ -1,4 +1,4 @@
-import { BUDGET, fit, fitWords, graphemes } from './lib/budget'
+import { BUDGET, blankLike, fit, fitPx, fitWords, graphemes, textPx } from './lib/budget'
 import { config } from './config'
 
 /** Русская форма по числу: 1 минута, 2 минуты, 5 минут. */
@@ -12,9 +12,12 @@ const plural = (n: number, one: string, few: string, many: string): string => {
 
 /** Имя в строке `who` (отправитель и получатель + метки укладываются в BUDGET.line). */
 const WHO_NAME = 14
-/** Список дел по-русски: колонка 408 px вмещает ≈ 32 знака кириллицы с отступом (английский влезает в BUDGET.line). */
-const ROW_TITLE_RU = 28
-const ROW_LINE_RU = 29
+/** Курсор строки списка: ▶ у выбранной, у остальных пробелы той же ширины (текст всех строк на одном x). */
+const MARK = '▶ '
+const mark = (selected: boolean): string => (selected ? MARK : blankLike(MARK))
+/** Слот знака дела ★: у строк без знака тот же отступ. Текст и деталь дела стоят после `mark + slot`. */
+const STAR = '★ '
+const rowIndent = (): string => blankLike(MARK + STAR)
 
 /** Получатель уже назван в `from` («Dev chat (group)» → чат «Dev chat»): «To:» не повторяем. */
 const sameChat = (from: string, to: string | null): boolean =>
@@ -58,9 +61,9 @@ const en = {
     /** Вместо тихой строки серии, пока движок агента не подключён (integrations.ai = down). */
     aiDown: 'AI not connected',
     /** Строка плитки S1: курсор ▶ у выбранной, имя и фраза статуса; всё в BUDGET.line. */
-    tile: (selected: boolean, name: string, line: string): string => {
-      const head = `${selected ? '▶ ' : '   '}${fit(name, 20)} · `
-      return head + fit(line, BUDGET.line - head.length)
+    tile: (selected: boolean, name: string, line: string, px: number): string => {
+      const head = `${mark(selected)}${fit(name, 20)} · `
+      return head + fitPx(line, px - textPx(head))
     },
     /** Строка «Ещё N» на S1: открывает список остальных агентов. */
     more: (n: number): string => `${n} more`,
@@ -295,10 +298,13 @@ const en = {
     /** Знак дела: только ★ «нужен ты»; остальные без знака — выбор отмечает один ▶, яркость у строк одинаковая. */
     glyph: { needs_you: '★', failed: '★', working: '', waiting: '', done: '' },
     /** Первая строка дела: курсор ▶ у выбранного, у остальных отступ той же ширины. */
-    row: (selected: boolean, glyph: string, title: string): string =>
-      `${selected ? '▶ ' : '   '}${glyph || ' '} ${fit(title, BUDGET.line - 13)}`,
-    /** Вторая строка дела: одна фраза агента под знаком состояния. */
-    rowLine: (line: string): string => `   ${fit(line, BUDGET.line - 11)}`,
+    row: (selected: boolean, glyph: string, title: string, px: number): string => {
+      const head = mark(selected) + (glyph ? glyph + ' ' : blankLike(STAR))
+      return head + fitPx(title, px - textPx(head))
+    },
+    /** Вторая строка дела: одна фраза агента, на том же x, что и название. */
+    rowLine: (line: string, px: number): string =>
+      rowIndent() + fitPx(line, px - textPx(rowIndent())),
     empty: 'All done. Nothing new.',
     /** S6' пустые Входящие: число крупно, справа подпись и мелкая строка под ней (refs/v4/inbox_empty.png). */
     hiddenCaption: 'hidden today',
@@ -425,9 +431,11 @@ const en = {
   people: {
     title: 'Inbox · by people',
     /** Строка отправителя: курсор ▶, имя и одна фраза сути; всё в BUDGET.line. */
-    row: (selected: boolean, name: string, gist: string): string => {
-      const head = `${selected ? '▶ ' : '   '}${fit(name, 20)} — `
-      return head + fit(gist, BUDGET.line - head.length)
+    row: (selected: boolean, name: string, gist: string, px: number): string => {
+      // Суть, что начинается с имени («Sam спрашивает…»), имя не повторяет.
+      const named = gist.toLowerCase().startsWith(name.toLowerCase())
+      const head = mark(selected) + (named ? '' : `${fit(name, 20)} — `)
+      return head + fitPx(gist, px - textPx(head))
     },
     hint: 'Tap — open · Hold — mode',
   },
@@ -619,9 +627,8 @@ const ru: Copy = {
       generic: 'Агент',
     },
     glyph: en.agent.glyph,
-    row: (selected, glyph, title) =>
-      `${selected ? '▶ ' : '   '}${glyph || ' '} ${fit(title, ROW_TITLE_RU)}`,
-    rowLine: (line) => `   ${fit(line, ROW_LINE_RU)}`,
+    row: en.agent.row,
+    rowLine: en.agent.rowLine,
     empty: 'Всё сделано. Новых дел нет.',
     hiddenCaption: 'скрыл сегодня',
     hiddenSub: 'не требуют тебя',

@@ -99,7 +99,7 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
     const rows = (idx: number) =>
       pageFor(list('errands', idx))
         .containers.filter((c) => c.name.startsWith('item'))
-        .map((c) => c.content.startsWith(copy.agent.row(true, '', '').slice(0, 1)))
+        .map((c) => c.content.startsWith(copy.agent.row(true, '', '', 400).slice(0, 1)))
     expect(rows(0)).toEqual([true, false, false])
     expect(rows(2)).toEqual([false, false, true])
   })
@@ -159,10 +159,28 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
       pageFor(list('errands', idx, many)).containers.filter((c) => c.name.startsWith('item'))
     expect(at(0)).toHaveLength(3)
     expect(at(7).map((c) => c.content.split('\n')[0])).toEqual([
-      '   ★ Дело 5',
-      '   ★ Дело 6',
+      '     ★ Дело 5',
+      '     ★ Дело 6',
       '▶ ★ Дело 7',
     ])
+  })
+
+  it('list rows: one text x for every row and detail, cut only what does not fit', () => {
+    const t = 'Нужно твоё решение'
+    const l = 'Alina пока не ответила'
+    const x = (line: string, text: string) => textPx(line.slice(0, line.indexOf(text)))
+    const a = copy.agent.row(true, '★', t, 400)
+    const b = copy.agent.row(false, '', t, 400)
+    const c = copy.agent.row(false, '★', t, 400)
+    expect([x(a, t), x(b, t), x(c, t)]).toEqual([50, 50, 50])
+    expect(x(copy.agent.rowLine(l, 400), l)).toBe(50)
+    // влезает целиком — без «…»
+    expect(a.endsWith(t)).toBe(true)
+    expect(copy.agent.rowLine(l, 400).endsWith(l)).toBe(true)
+    // не влезает — режется по ширине колонки
+    const long = copy.agent.row(false, '', t.repeat(3), 400)
+    expect(long.endsWith('…')).toBe(true)
+    expect(textPx(long)).toBeLessThanOrEqual(400)
   })
 
   it('empty state: the phrase, no rows, back hint', () => {
@@ -349,11 +367,16 @@ describe('S4: Inbox by people', () => {
     const get = (n: string) => p.containers.find((c) => c.name === n)?.content
     expect(get('hdr')).toBe(copy.people.title)
     expect(get('lines')?.split('\n')).toEqual([
-      '   Sam — gist of Sam',
+      '     Sam — gist of Sam',
       '▶ Client X — gist of Client X',
-      '   Alina — gist of Alina',
+      '     Alina — gist of Alina',
     ])
     expect(get('hint')).toBe(copy.people.hint)
+  })
+  it('the sender name is not repeated when the gist starts with it', () => {
+    expect(copy.people.row(false, 'Sam', 'Sam спрашивает про счёт', 544)).toBe(
+      '     Sam спрашивает про счёт',
+    )
   })
   it('no people: the empty phrase', () => {
     const p = pageFor({ ...s, queue: [] })

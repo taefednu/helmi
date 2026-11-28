@@ -78,6 +78,10 @@ export function fitWords(text: string, max: number): string {
 /** Ширина строки шрифтом очков, px (замер @evenrealities/pretext, как рисует прошивка). */
 export const textPx = (t: string): number => getTextWidth(t)
 
+/** Пробелы шириной с `text` (±полпробела): отступ под маркер ▶ или ★ без зигзага при пропорциональном шрифте. */
+export const blankLike = (text: string): string =>
+  ' '.repeat(Math.max(0, Math.round(textPx(text) / textPx(' '))))
+
 /** Как `fitWords`, но по ширине в px: строка ≤ maxPx, режется по слову, `…` входит в ширину. */
 export function fitPx(text: string, maxPx: number): string {
   const t = display(text)

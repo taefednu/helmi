@@ -108,7 +108,7 @@ const LIMITS: Record<string, number> = {
   cnt: 8,
   toast: 60,
   title: BUDGET.line,
-  lines: 6 * BUDGET.line,
+  lines: 7 * BUDGET.line, // список на всю ширину колонки: до 7 строк
   rule: 60,
   t1: BUDGET.line,
   t2: BUDGET.line,

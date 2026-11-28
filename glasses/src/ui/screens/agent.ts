@@ -4,7 +4,7 @@ import { bigTextSupported } from '../../lib/bigtext'
 import { agentItems, displayModeOf, type AppState } from '../../state/machine'
 import { ICON_NAMES, type IconName } from '../icons'
 import { characterOf } from '../characters'
-import { heroPage, type Block } from './layout'
+import { COLS, heroPage, innerPx, type Block } from './layout'
 import { TONE, heroImage, join, type PageSpec } from './page'
 
 /** Дел на экране: 2 строки каждое, 3 дела = 192 px (glasses-ux-v2 §3 S6). */
@@ -119,10 +119,11 @@ export function agentScreen(s: AppState): PageSpec {
       start + k === s.itemIndex,
       copy.agent.glyph[item.state],
       item.title,
+      innerPx(COLS.side),
     )
     return {
       name: 'item' + (k + 1),
-      content: compact ? first : join(first, copy.agent.rowLine(item.line)),
+      content: compact ? first : join(first, copy.agent.rowLine(item.line, innerPx(COLS.side))),
       tone: TONE.draft,
       rows: compact ? 1 : 2,
     }
