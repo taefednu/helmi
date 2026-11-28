@@ -1,26 +1,13 @@
 import type { AgentDraft } from '../../api/types'
 import { copy } from '../../copy'
 import type { AppState } from '../../state/machine'
-import { config } from '../../config'
 import { bigTextSupported } from '../../lib/bigtext'
 import { FRAME, FRAME_BOTTOM, FRAME_CHAR, type FrameModel } from '../../lib/frame'
 import { fit, fitWords, graphemes } from '../../lib/budget'
 import { avatarOf, heroCharacter } from '../characters'
 import { CARD_LINE, wrapLines } from '../reply'
-import { bigPhrase, brand, heroPage } from './layout'
-import {
-  TONE,
-  COL,
-  bigText,
-  heroImage,
-  heroLabel,
-  join,
-  menuRow,
-  BIG_MAX,
-  type ContainerSpec,
-  type ImageSpec,
-  type PageSpec,
-} from './page'
+import { bigPhrase, brand, heroPage, type Frame, type HeroSpec } from './layout'
+import { TONE, heroImage, join, menuRow, type PageSpec } from './page'
 
 type Assumed = AgentDraft['assumed'][number]
 
@@ -51,45 +38,24 @@ function row(text: string, mark: string): string {
 }
 
 /** Новенький с «?» слева на вопросах анкеты; после «Понял так» — персонаж самого агента. */
-const rookie = (): ImageSpec => heroImage('rookie')
+const rookieHero = (): HeroSpec => ({
+  image: heroImage('rookie'),
+  label: copy.characters.rookie,
+})
 
 /** Строки списка: ▶ на выбранной; меняется только текст (textContainerUpgrade, картинка не пересылается). */
 const list = (labels: string[], at: number): string =>
   join(...labels.map((l, k) => copy.newAgent.pick(k === at, l)))
 
-/** Верх меню найма в текстовой версии (в кадре картинкой меню стоит на линии FRAME_BOTTOM, где кадр кончается). */
-const MENU_Y = 244
-
-/** Наименьшая высота картинки с крупным прогоном (288 × 96); свободное место до меню она занимает целиком. */
-const BIG_H = 96
-
-const BOX = { ...COL, padding: 1, capture: false } as const
-
 /** Меню найма: без пробного прогона «Нанять» нет (F30-4). */
 const hireLabels = (d: AppState['draft']): string[] =>
   d?.trial_error ? copy.newAgent.hireNoTrial : copy.newAgent.hire
 
-/** Шапка колонки: «Новый агент · «имя»». */
-const header = (s: AppState): ContainerSpec => ({
-  ...BOX,
-  id: 1,
-  name: 'hdr',
-  y: 6,
-  h: 30,
-  content: copy.newAgent.header(s.draft?.spec.name ?? ''),
-  brightness: TONE.head,
-})
-
-/** Подсказка внизу колонки; ловит ввод на шагах без меню. */
-const hint = (content: string): ContainerSpec => ({
-  ...BOX,
-  id: 4,
-  name: 'hint',
-  y: 250,
-  h: 30,
-  content,
-  capture: true,
-  brightness: TONE.hint,
+/** Шапка кадра: «Новый агент · «имя»» и часы. */
+const frame = (s: AppState, hero: HeroSpec): Frame & { hero: HeroSpec } => ({
+  head: copy.newAgent.header(s.draft?.spec.name ?? ''),
+  nowMs: s.nowMs,
+  hero,
 })
 
 /** S11': вопрос анкеты — персонаж слева, вопрос и варианты списком, «Пропустить», «Хватит, делай». */
@@ -100,52 +66,30 @@ function askScreen(s: AppState): PageSpec {
     copy.newAgent.skip,
     copy.newAgent.enough,
   ]
-  return {
-    menu: false,
-    images: [rookie()],
-    containers: [
-      header(s),
-      { ...BOX, id: 2, name: 'lead', y: 36, h: 60, content: q?.text ?? '', brightness: TONE.body },
-      // до 5 строк (3 варианта + «Пропустить» + «Хватит, делай») по ≈ 27 px
+  return heroPage(frame(s, rookieHero()), {
+    // вопрос в две строки, ниже до пяти строк (3 варианта + «Пропустить» + «Хватит, делай»)
+    blocks: [
+      { name: 'lead', content: q?.text ?? '', tone: TONE.body, rows: 2 },
       {
-        ...BOX,
-        id: 3,
         name: 'body',
-        y: 98,
-        h: 150,
         content: list(labels, s.interview?.cursor ?? 0),
-        brightness: TONE.draft,
+        tone: TONE.draft,
+        rows: 'fill',
       },
-      heroLabel(copy.characters.rookie),
-      hint(copy.newAgent.askHint),
     ],
-  }
+    hint: copy.newAgent.askHint,
+  })
 }
 
 /** S11': после 3-го вопроса (F30-3) — «Остальное додумаю. Хочешь — уточни на телефоне». */
-function restScreen(s: AppState): PageSpec {
-  return {
-    menu: false,
-    images: [rookie()],
-    containers: [
-      header(s),
-      {
-        ...BOX,
-        id: 3,
-        name: 'body',
-        y: 60,
-        h: 112,
-        content: join(...copy.newAgent.rest),
-        brightness: TONE.body,
-      },
-      heroLabel(copy.characters.rookie),
-      hint(copy.newAgent.restHint),
-    ],
-  }
-}
+const restScreen = (s: AppState): PageSpec =>
+  heroPage(frame(s, rookieHero()), {
+    blocks: [{ name: 'body', content: join(...copy.newAgent.rest), tone: TONE.body, rows: 'fill' }],
+    hint: copy.newAgent.restHint,
+  })
 
 /**
- * ЭКСПЕРИМЕНТ (`?s11=img`): «Понял так» одним кадром 576×288 (персонаж, шапка, пункты, прогон), который режется
+ * S11' с canvas: «Понял так» одним кадром 576×288 (персонаж, шапка, пункты, прогон), который режется
  * на 4 тайла 288×144 (предел SDK). Меню найма — обычные текстовые контейнеры поверх нижних тайлов: низ кадра
  * (y ≥ 224) чёрный. Порядок чтения сверху вниз; тексты и «~» те же, что в текстовой версии.
  */
@@ -171,12 +115,11 @@ export function hireImageScreen(s: AppState): PageSpec {
       ...(av.built && { built: av.built }),
     },
   }
-  const tiles = [
-    { x: 0, y: 0 },
-    { x: FRAME.tile.w, y: 0 },
-    { x: 0, y: FRAME.tile.h },
-    { x: FRAME.tile.w, y: FRAME.tile.h },
-  ]
+  // Четыре тайла кадра: два ряда по два.
+  const tiles = [0, 1, 2, 3].map((k) => ({
+    x: (k % 2) * FRAME.tile.w,
+    y: Math.floor(k / 2) * FRAME.tile.h,
+  }))
   return {
     menu: false,
     images: tiles.map((tile, k) => ({
@@ -196,14 +139,14 @@ export function hireImageScreen(s: AppState): PageSpec {
 }
 
 /**
- * S11': «Понял так» без заголовка и без шапки. Слева персонаж агента (герой или собранный аватар) и под ним тусклая
- * сноска про «~»; справа три строки (додуманное с «~» в конце), акцентом — пробный прогон по последним
- * сообщениям (если бэкенд его посчитал), внизу меню найма.
+ * S11' без canvas: шапка с часами, слева персонаж агента, справа три строки (додуманное с «~» в конце), ниже одна
+ * строка пробного прогона («4 из 20 последних — сработал бы») или причина, почему его нет; внизу меню найма.
+ * С canvas экран один кадром-картинкой (hireImageScreen).
  */
 export function newAgentScreen(s: AppState): PageSpec {
   if (s.interview?.step === 'ask') return askScreen(s)
   if (s.interview?.step === 'rest') return restScreen(s)
-  if (config.s11Img && bigTextSupported()) return hireImageScreen(s)
+  if (bigTextSupported()) return hireImageScreen(s)
   const d = s.draft
   const av = avatarOf(d?.persona)
   const rows = (['where', 'does', 'calls'] as const).map((k) =>
@@ -212,44 +155,30 @@ export function newAgentScreen(s: AppState): PageSpec {
       BEHIND[k].some((a) => d?.assumed.includes(a) === true) ? copy.newAgent.assumed : '',
     ),
   )
-  const body = join(...rows)
-  const bodyH = 27 * body.split('\n').length + 3
   const noTrial = d?.trial_error ? copy.newAgent.noTrial[d.trial_error] : ''
   const trial = d?.trial ? copy.newAgent.trial(d.trial.count, d.trial.scanned) : noTrial
-  // Прогон крупно картинкой (canvas), если она влезает под пункты до меню; иначе обычный текст.
-  const leadY = 8 + bodyH
-  const imgFits = d?.trial !== undefined && bigTextSupported() && leadY + BIG_H <= MENU_Y
-  const trialH = trial === '' ? 0 : imgFits ? Math.min(BIG_MAX.h, MENU_Y - leadY) : 57
-  const lead: ContainerSpec = {
-    ...BOX,
-    id: 2,
-    name: 'lead',
-    y: leadY,
-    h: trialH,
-    content: trial,
-    brightness: noTrial === '' ? TONE.body : TONE.hint,
-  }
-  const big = imgFits
-    ? bigText(
-        { id: 31, name: 'trial', x: COL.x, y: leadY, w: 288, h: trialH, content: trial, px: 36 },
-        'bright',
-        lead,
-      )
-    : { container: lead }
-  return {
-    menu: false,
-    images: [
-      heroImage(av.character, 'idle', 'bright', av.built),
-      ...('image' in big ? [big.image] : []),
-    ],
-    containers: [
-      { ...BOX, id: 3, name: 'body', y: 8, h: bodyH, content: body, brightness: TONE.draft },
-      ...(trial !== '' && 'container' in big ? [big.container] : []),
-      // Под картинкой имя нанимаемого агента: шапки «Новый агент · …» в колонке нет, строк не хватает на прогон.
-      heroLabel(fit(d?.spec.name ?? '', 16)),
-      ...menuRow(hireLabels(d), s.interview?.cursor ?? 0),
-    ],
-  }
+  return heroPage(
+    frame(s, {
+      image: heroImage(av.character, 'idle', 'bright', av.built),
+      label: fit(d?.spec.name ?? '', 16),
+    }),
+    {
+      blocks: [
+        { name: 'body', content: join(...rows), tone: TONE.draft },
+        ...(trial === ''
+          ? []
+          : [
+              {
+                name: 'lead',
+                content: trial,
+                tone: noTrial === '' ? TONE.body : TONE.hint,
+                rows: 1,
+              },
+            ]),
+      ],
+      menu: menuRow(hireLabels(d), s.interview?.cursor ?? 0),
+    },
+  )
 }
 
 /** Тост после найма: персонаж, который достался агенту (радостный кадр, если есть), и «<имя> в команде». */
