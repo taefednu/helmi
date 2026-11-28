@@ -17,6 +17,9 @@ const $ = (id) => document.getElementById(id);
 const go = (u, swap) => window.helmi ? window.helmi.go(u)
   : swap ? location.replace(u) : location.assign(u);
 const reload = () => window.helmi ? window.helmi.reload() : location.reload();
+// The plugin signs in by number or QR; the tg:// redirect cannot be followed inside the iframe.
+if (window.helmi)
+  document.querySelectorAll('a[href$="/telegram/open"]').forEach((a) => a.remove());
 """
 
 GOOGLE_POLL_MS = 3000  # how often a plugin page asks whether Google got connected

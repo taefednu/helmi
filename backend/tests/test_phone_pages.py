@@ -275,3 +275,16 @@ def test_phone_characters_are_green_not_grey(tmp_path: Path) -> None:
         im = Image.open(io.BytesIO(c.get("/m/characters/owl.png").content)).convert("RGB")
     r, g, _ = im.split()
     assert ImageChops.subtract(g, r).getbbox() is not None  # green outshines red: tinted, not grey
+
+
+@pytest.mark.parametrize("page", ["/m/telegram", "/m/onboarding/1"])
+def test_plugin_hides_the_telegram_app_button_its_tg_redirect_cannot_open(
+    tmp_path: Path, page: str
+) -> None:
+    with phone(tmp_path) as c:
+        html = c.get(page).text
+    link = html.index('href="/m/telegram/open"')
+    hide = html.index('a[href$="/telegram/open"]')
+    assert html.index("window.helmi", hide - 80) < hide  # only in the plugin
+    assert hide > link  # the script runs after the button exists
+    assert "a.remove()" in html[hide:]
