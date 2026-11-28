@@ -9,7 +9,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from nod.db import OWNER_ID
-from tests.test_plugin_signin import OWNER_TG, World, sessions_of
+from tests.test_plugin_signin import OWNER_TG, World, make, sessions_of  # noqa: F401
 
 
 def _later(w: World) -> None:
@@ -118,3 +118,17 @@ def test_purge_skips_a_user_who_is_typing_the_code(make: Any) -> None:
     _later(w)
     w.signin()
     assert w.user_of(tok) == uid
+
+
+def test_mid_signin_is_spared_only_for_the_grace(make: Any) -> None:
+    w: World = make(plugin_pending_ttl_min=60, plugin_pending_grace_min=15)
+    tok = w.signin()
+    uid = w.user_of(tok)
+    assert uid is not None
+    assert w.post(uid, "/m/api/telegram/phone", {"phone": "+10000000002"}).status_code == 204
+    w.clock.t += timedelta(minutes=70)  # type: ignore[attr-defined]  # past TTL, inside grace
+    w.signin()
+    assert w.user_of(tok) == uid
+    w.clock.t += timedelta(minutes=10)  # type: ignore[attr-defined]  # 80 > 60 + 15
+    w.signin()
+    assert w.user_of(tok) is None

@@ -76,6 +76,8 @@ class Settings(BaseSettings):
     # does not include them) and minutes a waiting plugin user may stay before it is erased
     plugin_signins_per_day: int | None = Field(None, validation_alias="NOD_PLUGIN_SIGNINS_PER_DAY")
     plugin_pending_ttl_min: int = Field(60, validation_alias="NOD_PLUGIN_PENDING_TTL_MIN")
+    # extra minutes past the TTL a user who is mid sign-in (code or password awaited) is spared
+    plugin_pending_grace_min: int = Field(15, validation_alias="NOD_PLUGIN_PENDING_GRACE_MIN")
     spend_limit_tokens_day_total: int = Field(
         50_000_000, validation_alias="NOD_SPEND_LIMIT_TOKENS_DAY_TOTAL"
     )

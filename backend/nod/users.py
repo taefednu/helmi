@@ -262,17 +262,23 @@ class Users:
     async def purge_stale_plugin_users(self) -> int:
         """Plugin-born waiting users (no Telegram id) that did not finish signing in within the TTL
         go with their tokens, rows, hub and temporary session file. Returns how many."""
+        grace = self._s.plugin_pending_grace_min
         cutoff = _ts(self._now() - timedelta(minutes=self._s.plugin_pending_ttl_min))
         async with self._conn.execute(
-            "SELECT id FROM users WHERE pending=1 AND tg_user_id IS NULL AND id != ? "
+            "SELECT id, created_at FROM users WHERE pending=1 AND tg_user_id IS NULL AND id != ? "
             "AND created_at < ?",
             (OWNER_ID, cutoff),
         ) as cur:
-            ids = [r["id"] for r in await cur.fetchall()]
+            rows = [(r["id"], r["created_at"]) for r in await cur.fetchall()]
+        spared = _ts(self._now() - timedelta(minutes=self._s.plugin_pending_ttl_min + grace))
         n = 0
-        for uid in ids:
+        for uid, created in rows:
             async with self._lock:  # not while hub() builds one, not mid-sign-in
-                if (h := self._hubs.get(uid)) is not None and h.link.mid_signin:
+                if (
+                    (h := self._hubs.get(uid)) is not None
+                    and h.link.mid_signin
+                    and created > spared
+                ):
                     continue
                 await self.discard(uid)
                 n += 1
