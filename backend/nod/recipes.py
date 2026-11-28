@@ -5,15 +5,18 @@ temper; never chats, memory, exceptions or history (F24-1). It is public by its 
 no owner name either. Importing makes an ordinary agent in the importer's own hub: the agent only
 proposes and the executor sends only an approved card, whatever the instruction says (F24-3)."""
 
+import io
 import secrets
 from datetime import UTC, datetime
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 from weakref import WeakKeyDictionary
 
 import aiosqlite
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
+from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict, Field
 
 from nod.agent.factory import FactoryDraft, Persona, load_parts, make_persona, reroll
@@ -81,6 +84,15 @@ class RecipeView(RecipePayload):
 class ShareOut(BaseModel):
     code: str
     link: str
+
+
+@cache
+def _green(f: Path) -> bytes:
+    """The glasses PNGs are greyscale (the display makes them green); the phone has no such
+    display, so the same levels are tinted with the accent #3DDC6A."""
+    out = io.BytesIO()
+    ImageOps.colorize(Image.open(f).convert("L"), "#000000", "#3DDC6A").save(out, "PNG")
+    return out.getvalue()
 
 
 def payload_of(agent: AgentDetail) -> RecipePayload:
@@ -257,10 +269,10 @@ def build_recipes_router() -> APIRouter:
         return RecipeView(**got.model_dump(), code=code)
 
     @r.get("/m/characters/{key}.png")
-    async def character(key: str, size: int = 96) -> FileResponse:  # pyright: ignore[reportUnusedFunction]
+    async def character(key: str, size: int = 96) -> Response:  # pyright: ignore[reportUnusedFunction]
         f = CHARACTERS / f"{key}.idle.bright.{size}.png"
         if key not in CHARACTER_KEYS or size not in (64, 96, 128) or not f.is_file():
             raise HTTPException(404)
-        return FileResponse(f, media_type="image/png")
+        return Response(_green(f), media_type="image/png")
 
     return r
