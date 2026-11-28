@@ -1,4 +1,4 @@
-import { characterOf } from '../characters'
+import { builtOf, characterOf } from '../characters'
 import { needYouTotal, tileRows, type AppState } from '../../state/machine'
 import { copy } from '../../copy'
 import { bigTextSupported } from '../../lib/bigtext'
@@ -25,6 +25,7 @@ export function idleScreen(s: AppState): PageSpec {
       const hot = row.tile.needs_you > 0
       return {
         character: { name: characterOf(row.tile), frame: 'idle', size: 96 },
+        built: builtOf(row.tile),
         tone: hot ? 'bright' : 'dim',
         lines: [
           copy.idle.name(row.tile.name),
