@@ -10,13 +10,13 @@ import {
   type AppState,
   type ItemAct,
 } from '../../state/machine'
-import { heroImageOf, heroLabelOf, nameFor, nameOf } from './agent'
+import { heroLabelOf, heroOf, nameFor, nameOf } from './agent'
 import { overflows } from '../fit'
 import { CARD_BIG, bigTextSupported, boldWidth, fitRows } from '../../lib/bigtext'
 import { fitPx } from '../../lib/budget'
 import { CARD_LINE, wrapLines } from '../reply'
 import { COLS, GRID, foot, heroPage, messagePage, type Block } from './layout'
-import { SPACE, TONE, menuRow, type ContainerSpec, type PageSpec } from './page'
+import { SPACE, TONE, heroImage, menuRow, type ContainerSpec, type PageSpec } from './page'
 
 /** Меньше этой ширины правее выбранного пункта «остальные» не показываем. */
 const REST_MIN = 60
@@ -191,11 +191,12 @@ export function itemScreen(s: AppState): PageSpec {
           ? [{ name: 'now', content: withAsk(nowSrc), tone: done ? TONE.dim : TONE.draft }]
           : []),
       ]
+  const hero = heroOf(s)
   return heroPage(
     {
       head: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
       nowMs: s.nowMs,
-      hero: { image: heroImageOf(s), label: heroLabelOf(s) },
+      hero: { image: heroImage(hero), label: heroLabelOf(s) },
     },
     { blocks, menu },
   )

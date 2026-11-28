@@ -51,14 +51,6 @@ export function characterOf(tile: {
   return BY_ICON[tile.icon_key] ?? 'rookie'
 }
 
-/** Детали собранного лица плитки (F31b-1); нет — агент в герое. Персонаж и лицо читаются из одной плитки. */
-export function builtOf(tile: {
-  avatar?:
-    { kind: 'hero' | 'built'; parts?: Record<string, string | number> | undefined } | undefined
-}): Record<string, string | number> | undefined {
-  return tile.avatar?.kind === 'built' ? tile.avatar.parts : undefined
-}
-
 /** Аватар агента из `persona.avatar`: герой — локальный персонаж; собранный — детали для PNG бэкенда + запасной rookie. */
 export interface Avatar {
   character: CharacterKey

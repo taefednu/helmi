@@ -411,8 +411,6 @@ const TILE = { w: 134, image: 96, row: 5 } as const
 export interface TileCol {
   /** Персонаж над подписью; нет — колонка только текстовая («Ещё N», «+ Новый агент»). */
   character?: CharacterRef
-  /** Собранное лицо агента: вместо героя `character`, если PNG пришёл. */
-  built?: Record<string, string | number>
   tone?: IconBrightness
   /** Строки подписи: первая — имя (с курсором), остальные — статус и «скрыто N». */
   lines: string[]
@@ -443,12 +441,7 @@ export function tilesPage(f: TilesFrame): PageSpec {
     const model: RowModel = {
       cols: f.cols.map((c): RowCol =>
         c.character
-          ? {
-              kind: 'agent',
-              char: c.character,
-              ...(c.built && { built: c.built }),
-              tone: c.tone ?? 'dim',
-            }
+          ? { kind: 'agent', char: c.character, tone: c.tone ?? 'dim' }
           : { kind: c.kind === 'more' ? 'more' : 'new' },
       ),
     }
@@ -480,7 +473,6 @@ export function tilesPage(f: TilesFrame): PageSpec {
         w: TILE.image,
         h: TILE.image,
         character: c.character,
-        ...(c.built && { built: c.built }),
         tone: c.tone ?? 'dim',
       })
     const lines = c.lines.map((l, i) =>

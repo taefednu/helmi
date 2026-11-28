@@ -4,13 +4,7 @@
 import type { CharacterRef } from '../ui/characters'
 
 /** Колонка ряда: агент (спрайт), «плюс» или «стопка»; `tone` — яркость спрайта агента. */
-export type AgentCol = {
-  kind: 'agent'
-  char: CharacterRef
-  /** Собранное лицо (F31b-1): PNG бэкенда вместо героя `char`. */
-  built?: Record<string, string | number>
-  tone: 'bright' | 'dim'
-}
+export type AgentCol = { kind: 'agent'; char: CharacterRef; tone: 'bright' | 'dim' }
 export type RowCol = AgentCol | { kind: 'new' } | { kind: 'more' }
 
 export interface RowModel {

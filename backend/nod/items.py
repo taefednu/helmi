@@ -11,7 +11,6 @@ from typing import Any, Literal
 
 import aiosqlite
 
-from nod.agent.factory import Avatar
 from nod.db import UserDb
 from nod.schemas import AgentTile, IconKey, Item, Receipt
 
@@ -179,15 +178,14 @@ class AgentStore:
         async with self._db.execute(
             "SELECT key, value FROM prefs WHERE user_id=? AND key LIKE 'persona:%'", (self._db.uid,)
         ) as cur:
-            avatars = {
-                p["key"].removeprefix("persona:"): Avatar.model_validate(
-                    json.loads(p["value"]).get("avatar", {})
-                )
+            heroes = {
+                p["key"].removeprefix("persona:"): a["key"]
                 for p in await cur.fetchall()
+                if (a := json.loads(p["value"]).get("avatar", {})).get("kind") == "hero"
+                and a.get("key")
             }
         out: list[AgentTile] = []
         for r in rows:
-            av = avatars.get(r["id"])
             mine = [i for i in items if i.agent_id == r["id"] and i.state == "needs_you"]
             cards = 0 if r["id"] == "errands" else pending.get(r["id"], 0)
             n = cards + len(mine)
@@ -201,8 +199,7 @@ class AgentStore:
                 AgentTile(
                     id=r["id"], name=r["name"], icon_key=r["icon_key"], line=line, needs_you=n,
                     paused=True if r["paused"] else None, display_mode=r["display_mode"],
-                    character=av.key if av and av.kind == "hero" else None,
-                    avatar=av.model_dump() if av else None,
+                    character=heroes.get(r["id"]),
                 )
             )  # fmt: skip
         return out
