@@ -111,6 +111,7 @@ border-radius:18px;padding:16px 18px;margin:14px 0}
 .today b{font-weight:800;font-size:28px;color:#3DDC6A;margin-right:8px}
 .today small{color:#A8C9B2;font-size:12px}
 .tile{display:flex;gap:12px;align-items:center;padding:10px 14px}
+.hint{font-size:12px;margin:-.3rem .2rem .6rem}
 .tile.off{opacity:.7}.tile.off .ch{filter:grayscale(1)}
 .hero{display:flex;gap:14px;align-items:center;margin:12px 0}
 .hero h1{margin:0}.hero small{display:block;color:#9AA39E;font-size:13px;margin-top:2px}
