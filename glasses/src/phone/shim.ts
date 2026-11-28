@@ -40,7 +40,9 @@ export function installShim(win: ShimWindow, host: PhoneHost): void {
     const a = (e.target as Element | null)?.closest?.('a[href]')
     const href = a?.getAttribute('href')
     if (!href || e.defaultPrevented) return
-    if (isPhonePath(href)) {
+    if (href.startsWith('#')) {
+      e.preventDefault() // с <base> такая ссылка увела бы iframe на корень бэкенда; обработчики страницы сработают сами
+    } else if (isPhonePath(href)) {
       e.preventDefault()
       host.go(href)
     } else if (href.startsWith('/google/')) {

@@ -44,6 +44,13 @@ describe('phone shim', () => {
     expect(raw).toHaveBeenCalledOnce()
   })
 
+  it('a click on a "#" link navigates nowhere: with <base> it would leave for the backend root', () => {
+    const { host, click } = setup()
+    expect(click('#').prevented).toBe(true)
+    expect(host.go).not.toHaveBeenCalled()
+    expect(host.open).not.toHaveBeenCalled()
+  })
+
   it('a click on a /m link navigates through the plugin', () => {
     const { host, click } = setup()
     expect(click('/m/memory').prevented).toBe(true)

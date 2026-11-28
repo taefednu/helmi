@@ -19,6 +19,8 @@ export interface NodApi {
   ): () => void
   /** Возврат на передний план: проверить сокет (ping/переподключение). */
   probe?(): void
+  /** Бэкенд телефонных страниц ответил 401: токен недействителен, стереть и спариться заново. */
+  tokenInvalid?(): void
   /** Перечитать очередь (все активные: thinking, pending, approved, executing): `Refresh` в меню и возврат из фона. */
   fetchQueue(): Promise<Card[]>
   decide(
