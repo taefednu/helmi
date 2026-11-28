@@ -433,6 +433,26 @@ async function tick() {
   form.hidden = s.state !== "password";
   if (s.state === "login" || s.state === "password") setTimeout(tick, 2000);
 }
+async function step(path, body) {
+  const r = await fetch(path, {method: "POST",
+    headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  $("e").textContent = r.status === 204 ? "" : (TG_E[(await r.json()).message] || TG_E.failed);
+  return r.status === 204;
+}
+$("ph_a").onclick = (e) => { e.preventDefault(); $("ph").hidden = false; };
+$("ph").onsubmit = async (e) => {
+  e.preventDefault();
+  if (await step("/m/api/telegram/phone", {phone: $("n").value})) {
+    $("ph").hidden = true; $("cd").hidden = false;
+  }
+};
+$("cd").onsubmit = async (e) => {
+  e.preventDefault();
+  const ok = await step("/m/api/telegram/code", {phone: $("n").value, code: $("c").value});
+  $("c").value = "";
+  if (!ok) return;
+  $("n").value = ""; $("cd").hidden = true; tick();
+};
 $("qr_a").onclick = async (e) => {
   e.preventDefault();
   const r = await fetch("/m/api/telegram/qr", {method: "POST"});
@@ -450,6 +470,9 @@ tick();
 """
 
 
+_TG_ERRORS = ("bad_phone", "wrong_code", "expired", "flood", "failed")
+
+
 def telegram_page(lang: str, connected: bool) -> str:
     x = TEXT[lang]
     if connected:
@@ -464,12 +487,20 @@ def telegram_page(lang: str, connected: bool) -> str:
             f'<a href="/m/telegram/open"><button>{x["open_tg"]}</button></a>'
             f'<p class="dim">{x["other_device"]} <a href="#" id="qr_a">{x["show_qr"]}</a></p>'
             f'<div id="qr"></div>'
+            f'<p><a href="#" id="ph_a">{x["tgw_alt"]}</a></p>'
+            f'<form id="ph" hidden><p>{x["tgw_phone"]}</p><input id="n" type="tel" '
+            f'autocomplete="off" required><button>{x["tgw_send_code"]}</button></form>'
+            f'<form id="cd" hidden><p>{x["tgw_code"]}</p><input id="c" inputmode="numeric" '
+            f'autocomplete="off" required><button>{x["tgw_sign_in"]}</button></form>'
             f'<form id="pw" hidden><p>{x["pw_prompt"]}</p>'
             f'<input id="p" type="password" autocomplete="off" required>'
             f"<button>{x['pw_send']}</button></form>"
         )
     body += '<p id="e" class="dim"></p>'
-    consts = {"NO_TG": x["no_tg"], "PW_BAD": x["pw_bad"]}
+    consts = {
+        "NO_TG": x["no_tg"], "PW_BAD": x["pw_bad"],
+        "TG_E": {k: x[f"tgw_e_{k}"] for k in _TG_ERRORS},
+    }  # fmt: skip
     return _doc(lang, x["tg"], body, "" if connected else _TG_JS, consts, here="/m/connections")
 
 
