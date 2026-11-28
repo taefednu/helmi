@@ -28,13 +28,15 @@ export function sendingScreen(s: AppState): PageSpec {
       title:
         to === null
           ? ''
-          : pages.length > 1
-            ? copy.sending.toPage(to, at + 1, pages.length)
-            : copy.sending.to(to),
+          : s.undoing
+            ? copy.sending.cancelling(to, at + 1, pages.length)
+            : pages.length > 1
+              ? copy.sending.toPage(to, at + 1, pages.length)
+              : copy.sending.to(to),
       glyph: 'clock',
       lines: showPage(pages[at] ?? ''),
       hint: countdown,
-      hintTone: TONE.draft,
+      hintTone: s.undoing ? TONE.body : TONE.draft,
     },
   )
 }

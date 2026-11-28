@@ -52,6 +52,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'done.when': ['Sat', '16:30'],
   'sending.to': ['Alina'],
   'sending.toPage': ['Alina', 2, 3],
+  'sending.cancelling': ['Alina', 2, 3],
   'sending.countdown': [5],
   'sending.late': [1],
   'idle.tile': [

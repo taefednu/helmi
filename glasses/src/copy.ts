@@ -226,6 +226,9 @@ const en = {
     /** Ответ длинный и листается: страница рядом с адресатом, отсчёт остаётся в `hint`. */
     toPage: (chat: string, page: number, total: number): string =>
       `■ Sent: ${fit(chat, BUDGET.from)} · ${page}/${total}`,
+    /** Заголовок окна, пока идёт отмена: «Отмена» вместо «Sent», та же страница ответа. */
+    cancelling: (chat: string, page = 0, total = 0): string =>
+      `■ Cancelling: ${fit(chat, BUDGET.from)}${total > 1 ? ` · ${page}/${total}` : ''}`,
     /** Цифра — секунды до отправки, обновляется textContainerUpgrade (F4-1). */
     countdown: (n: number): string => `Tap — undo · ${n}`,
     /** Последняя секунда окна: отменять уже нельзя (запас на сеть), счёт доходит до 1. */
@@ -282,6 +285,8 @@ const en = {
   offline: {
     title: '○ No connection to Helmi',
     retrying: 'Reconnecting…',
+    /** Двойной тап на офлайне закрывает плагин (machine: shutdown). */
+    hint: 'Double tap — close',
   },
   /** S20 (glasses-ux-v3): до сопряжения — только просьба и код цифрами с пробелами (INV-10d: больше ничего). */
   pairing: {
@@ -409,7 +414,7 @@ const en = {
     promises: 'Promises',
   },
   remembered: {
-    title: (name: string): string => `Remembered for “${fit(name, BUDGET.line - 16)}”`,
+    title: (name: string): string => `Remembered for “${fit(name, BUDGET.line - 22)}”`,
     /** Фраза бэкенда ≤ 46. */
     what: (text: string): string => fit(text, BUDGET.line),
   },
@@ -591,6 +596,8 @@ const ru: Copy = {
   sending: {
     to: (chat) => `■ Отправлено: ${fit(chat, BUDGET.from)}`,
     toPage: (chat, page, total) => `■ Отправлено: ${fit(chat, BUDGET.from)} · ${page}/${total}`,
+    cancelling: (chat, page = 0, total = 0) =>
+      `■ Отмена: ${fit(chat, BUDGET.from)}${total > 1 ? ` · ${page}/${total}` : ''}`,
     countdown: (n) => `Тап — отменить · ${n}`,
     late: (n) => `Отправляю… ${n}`,
     now: 'Отправляю…',
@@ -635,6 +642,7 @@ const ru: Copy = {
   offline: {
     title: '○ Нет связи с Helmi',
     retrying: 'Переподключаюсь…',
+    hint: 'Двойной тап — закрыть',
   },
   pairing: {
     ask: 'Открой Helmi на телефоне и введи код',
@@ -725,7 +733,7 @@ const ru: Copy = {
     promises: 'Обещания',
   },
   remembered: {
-    title: (name) => `«${fit(name, BUDGET.line - 16)}» запомнил`,
+    title: (name) => `Запомнил для «${fit(name, BUDGET.line - 22)}»`,
     what: en.remembered.what,
   },
   receipt: {

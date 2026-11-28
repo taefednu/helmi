@@ -135,11 +135,7 @@ function header(f: Frame, col: Col): { containers: ContainerSpec[]; images: Imag
   const need = f.signal ?? 0
   const sig = need > 0 ? glyphSlot(60, 'waiting', { x: SIGNAL.glyphX, y: GRID.head.y + 8 }) : null
   const countX = sig && 'image' in sig ? SIGNAL.countX : SIGNAL.glyphX
-  const labelEnd = sig
-    ? SIGNAL.glyphX
-    : f.noClock && !f.pos
-      ? COLS.full.x + COLS.full.w
-      : CLOCK.x - 8
+  const labelEnd = sig ? SIGNAL.glyphX : CLOCK.x - 8
   const head = (id: number, name: string, x: number, w: number, content: string, tone: number) =>
     ({
       ...text(id, name, x, GRID.head.y, w, 1, content, tone),
@@ -149,10 +145,9 @@ function header(f: Frame, col: Col): { containers: ContainerSpec[]; images: Imag
     images: sig && 'image' in sig ? [sig.image] : [],
     containers: [
       head(90, 'hdr', col.x, labelEnd - col.x, f.head, TONE.head),
-      ...(f.noClock
-        ? f.pos
-          ? [head(91, 'pos', CLOCK.x, CLOCK.w, flushRight(f.pos, CLOCK.w), TONE.hint)]
-          : []
+      // Справа счётчик, а без него — часы: одно правило на всех карточках (аудит 28.11 #9).
+      ...(f.noClock && f.pos
+        ? [head(91, 'pos', CLOCK.x, CLOCK.w, flushRight(f.pos, CLOCK.w), TONE.hint)]
         : [head(91, 'time', CLOCK.x, CLOCK.w, copy.idle.clock(new Date(f.nowMs)), TONE.hint)]),
       ...(sig
         ? [
@@ -349,10 +344,12 @@ function column(f: Frame, b: Body, col: Col): PageSpec {
   if (f.hero) containers.push(heroName(f.hero.label))
   if (b.hint !== undefined) containers.push(foot(b.hint, true, b.hintTone))
   if (b.menu) containers.push(...b.menu)
+  // Лимит SDK 8 текстов: часы шапки уступают место телу (аудит #9: часы везде, где они помещаются).
+  const crowded = containers.length + head.containers.length > 8
   return {
     menu: b.platformMenu ?? false,
     images: [...(f.hero ? [f.hero.image] : []), ...head.images, ...images],
-    containers: [...containers, ...head.containers],
+    containers: [...containers, ...head.containers.filter((c) => !(crowded && c.name === 'time'))],
   }
 }
 

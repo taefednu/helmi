@@ -33,10 +33,12 @@ export interface FrameText {
 
 export const FRAME = { w: 576, h: 288, tile: { w: 288, h: 144 } } as const
 /** Ниже этой линии кадр чёрный: меню найма — текстовые контейнеры поверх тайлов. */
-export const FRAME_BOTTOM = 232
-export const FRAME_CHAR = { x: 24, y: 20, size: 96 } as const
-const COL_X = 150
-const COL_W = 418
+export const FRAME_BOTTOM = 244
+/** Персонаж 96 по центру левой линии (x 12–140). */
+export const FRAME_CHAR = { x: 28, y: 20, size: 96 } as const
+/** Сетка v4: текст колонки на x=160 (контейнер 156 + поле 4), до правого края 564. */
+const COL_X = 160
+const COL_W = 404
 const LEFT_W = 140
 const LEADING = 1.2
 /** Шапка кадра: кегль как у шапок остальных экранов (шрифт очков ≈ 18–20 px), не мельче. */
@@ -104,7 +106,7 @@ export function layoutFrame(m: FrameModel, measure: Measure): FrameText[] {
   const area = FRAME_BOTTOM - 4 - reserve - top
   const GAP = 5
   // Кегль уменьшаем, пока пункты не влезут; на минимуме — по одной строке с «…».
-  let px = 16
+  let px = 20
   let rows: string[][] = []
   const lay = (): void => {
     const maxW = COL_W - measure(m.bullet + ' ', px, false)
@@ -143,12 +145,12 @@ export function layoutFrame(m: FrameModel, measure: Measure): FrameText[] {
 
   // Левая колонка: имя под персонажем, по центру.
   const cx = FRAME_CHAR.x + FRAME_CHAR.size / 2
-  const label = ellipsize(m.name, LEFT_W, w(12))
+  const label = ellipsize(m.name, LEFT_W, w(16))
   put(
     label,
-    Math.max(4, cx - measure(label, 12, false) / 2),
+    Math.max(4, cx - measure(label, 16, false) / 2),
     FRAME_CHAR.y + FRAME_CHAR.size + 6,
-    12,
+    16,
     'dim',
   )
   return out

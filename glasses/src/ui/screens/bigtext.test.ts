@@ -98,15 +98,15 @@ describe("S11' hire screen as one frame in 4 tiles", () => {
         [0, 0, 288, 144],
         [288, 0, 288, 144],
         // нижний ряд — до меню: картинка поверх текста прятала «Нанять» в симуляторе (замер 27.11)
-        [0, 144, 288, 88],
-        [288, 144, 288, 88],
+        [0, 144, 288, 100],
+        [288, 144, 288, 100],
       ])
       expect(p.images?.map((i) => i.tile)).toEqual(p.images?.map((i) => ({ x: i.x, y: i.y })))
       expect(new Set(p.images?.map((i) => i.frame)).size).toBe(1)
       expect(p.images?.[0]?.frame?.trial?.n).toBe('4')
       expect(p.images?.[0]?.frame?.trial?.caption).toBe(copy.newAgent.trialOf(20))
       expect(p.containers.map((c) => c.name)).toEqual(['sel', 'rest'])
-      expect(p.containers.every((c) => c.y >= 232)).toBe(true)
+      expect(p.containers.every((c) => c.y >= 244)).toBe(true)
       limits(p, 's11img')
     },
   )
