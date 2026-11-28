@@ -32,3 +32,34 @@ describe('pairLoop without a backend', () => {
     vi.useRealTimers()
   })
 })
+
+describe('tunnel header', () => {
+  it('every request carries ngrok-skip-browser-warning (free ngrok serves browsers an HTML warning page)', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(() =>
+      Promise.reject(new Error('down')),
+    )
+    const api = createLiveApi({
+      mode: 'live',
+      apiUrl: 'http://x',
+      wsUrl: 'ws://x',
+      tokens: {
+        loadToken: () => Promise.resolve(null),
+        saveToken: () => Promise.resolve(),
+        clearToken: () => Promise.resolve(),
+      },
+      fetch,
+    })
+    const stop = api.connect(
+      () => undefined,
+      () => undefined,
+      () => undefined,
+    )
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect(fetch.mock.calls.length).toBeGreaterThan(0)
+    for (const [, init] of fetch.mock.calls)
+      expect((init?.headers as Record<string, string>)['ngrok-skip-browser-warning']).toBe('1')
+    stop()
+    vi.useRealTimers()
+  })
+})

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NET } from '../config'
 import { seed } from '../mocks/seed'
-import { createLiveApi, type LiveTokenStore, type WsLike } from './live'
+import { TUNNEL_HEADERS, createLiveApi, type LiveTokenStore, type WsLike } from './live'
 import type { ServerEvent } from './types'
 
 class FakeWs implements WsLike {
@@ -344,7 +344,7 @@ describe('CP2: client.state, retry, receipts', () => {
     await flush()
     expect(await t.api.receipt('r1')).toEqual(r)
     expect(t.fetchFn).toHaveBeenCalledWith('http://api.test/api/receipts/r1', {
-      headers: { Authorization: 'Bearer tok' },
+      headers: { ...TUNNEL_HEADERS, Authorization: 'Bearer tok' },
     })
     await expect(t.api.receipt('nope')).rejects.toThrow()
     t.stop()
@@ -398,7 +398,7 @@ describe('REST and 401', () => {
     await flush()
     expect(await t.api.fetchQueue()).toHaveLength(s.queue.length)
     expect(t.fetchFn).toHaveBeenCalledWith('http://api.test/api/queue', {
-      headers: { Authorization: 'Bearer tok' },
+      headers: { ...TUNNEL_HEADERS, Authorization: 'Bearer tok' },
     })
     t.stop()
   })
@@ -499,7 +499,7 @@ describe('pairing', () => {
       '128',
       'bright',
     ])
-    expect(init).toEqual({ headers: { Authorization: 'Bearer tok' } })
+    expect(init).toEqual({ headers: { ...TUNNEL_HEADERS, Authorization: 'Bearer tok' } })
     expect(await t.api.builtAvatar?.(parts, 64, 'dim')).toBeNull()
     t.stop()
   })

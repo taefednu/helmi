@@ -39,9 +39,18 @@ type Decide = Extract<ClientEvent, { type: 'card.decide' }>
 // В логи — только факт: сообщения сервера содержат переписку.
 const warn = (what: string): void => console.warn('[nod]', what)
 
+export const TUNNEL_HEADERS = { 'ngrok-skip-browser-warning': '1' } as const
+
 export function createLiveApi(o: LiveOptions): NodApi {
   const live = o.mode === 'live'
-  const doFetch = o.fetch ?? ((url, init) => fetch(url, init))
+  const rawFetch = o.fetch ?? ((url, init) => fetch(url, init))
+  // Бесплатный ngrok отдаёт браузерам (WebView очков) HTML-страницу предупреждения вместо API; заголовок её снимает,
+  // другим хостам он безвреден (CORS бэкенда разрешает любые заголовки).
+  const doFetch: typeof rawFetch = (url, init) =>
+    rawFetch(url, {
+      ...init,
+      headers: { ...TUNNEL_HEADERS, ...(init?.headers as Record<string, string>) },
+    })
   const openSocket = o.createSocket ?? ((url) => new WebSocket(url) as unknown as WsLike) // структурно совместим, типы обработчиков DOM шире
   const pairUrl = `${o.apiUrl}/pair`
 
