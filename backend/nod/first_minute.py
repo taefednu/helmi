@@ -136,7 +136,7 @@ def spec_of(key: Key, lang: str) -> AgentSpec:
         name=x[f"onb5_s_{key}"],
         icon_key=ICON[key],
         scope=Scope(kind="all_private") if key == "clients" else topic,
-        triggers=["schedule"] if key == "groups" else ["message"],
+        triggers=["message"],  # no schedules yet
         instruction=x[f"onb5_i_{key}"],
         allowed_actions=["reply"],
         when_to_call=x[f"onb5_c_{key}"],
