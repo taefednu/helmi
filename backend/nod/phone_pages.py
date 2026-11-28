@@ -176,13 +176,14 @@ def main_page(
         + f"<span><b>{escape(str(t['name']))}</b>"
         f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
         f"</small></span></a>"
-        + (  # its runs have no per-agent pause: no switch that would flip back
-            f'<small class="dim">{x["no_pause"]}</small>'
+        + (  # its runs have no per-agent pause: no switch, the hint goes under the tile
+            ""
             if t["id"] == "errands"
             else f'<input type="checkbox" class="pause" data-id="{escape(str(t["id"]))}" '
             f'aria-label="{x["pause_one"]}"{"" if t.get("paused") else " checked"}>'
         )
         + "</div>"
+        + (f'<p class="dim hint">{x["no_pause"]}</p>' if t["id"] == "errands" else "")
         for t in tiles or []
     )
     needs = sum(int(t.get("needs_you", 0)) for t in tiles or [])
