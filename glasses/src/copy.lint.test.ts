@@ -54,7 +54,12 @@ const SAMPLES: Record<string, unknown[]> = {
   'sending.toPage': ['Alina', 2, 3],
   'sending.countdown': [5],
   'sending.late': [1],
-  'idle.tile': [true, 'Поручения · errands name 20', 'Alina replied, needs your ok today please', 544],
+  'idle.tile': [
+    true,
+    'Поручения · errands name 20',
+    'Alina replied, needs your ok today please',
+    544,
+  ],
   'idle.more': [12],
   'idle.name': ['Переговорщик и ещё слова'],
   'idle.status': ['Alina replied, needs your ok today please'],
@@ -84,7 +89,12 @@ const SAMPLES: Record<string, unknown[]> = {
   'agent.hiddenToday': [37],
   'menu.importance': [true],
   'menu.people': [false],
-  'people.row': [true, 'Farrukhbek Ismoilkhujaev', 'Meeting on Thursday about the pilot project', 544],
+  'people.row': [
+    true,
+    'Farrukhbek Ismoilkhujaev',
+    'Meeting on Thursday about the pilot project',
+    544,
+  ],
 }
 
 function leaves(v: unknown, path: string, out: [string, string][]): [string, string][] {
@@ -242,8 +252,9 @@ describe.each(['en', 'ru', 'xx'] as const)('copy widths in px (%s)', (lang) => {
   const all = leaves(dictOf(lang), '', [])
 
   // xx (+40 %) переносит длинные фразы на 2 строки, это законно; одной строкой обязаны влезать en и ru.
-  it.skipIf(lang === 'xx')('every line fits the full-width text box (568 px)', () => {
-    for (const [path, s] of all)
+  it.skipIf(lang === 'xx')('every line fits the full-width text box (544 px)', () => {
+    // «Сегодня скрыл N…» — две строки колонки 408 px, не на всю ширину.
+    for (const [path, s] of all.filter(([p]) => p !== 'agent.hiddenToday'))
       for (const line of s.split('\n'))
         expect(textPx(line), `${path}: ${line}`).toBeLessThanOrEqual(REPLY_LINE)
   })

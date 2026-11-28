@@ -3,8 +3,8 @@ import { copy } from '../copy'
 import { graphemes, renderable, textPx } from '../lib/budget'
 import { CARD_BIG, bigTextSupported, boldWidth, fitRows } from '../lib/bigtext'
 
-/** Ширина строки во всю ширину экрана, px: 576 минус padding 4 с двух сторон. Строк на странице — REPLY_LINES. */
-export const REPLY_LINE = 568
+/** Ширина строки в колонке на всю ширину (x 12–564), px: 552 минус padding 4 с двух сторон (innerPx(COLS.full)); как в контейнере, иначе он переносит иначе нас. */
+export const REPLY_LINE = 544
 /** Ширина строки колонки справа от персонажа на S2', px: COL.w 408 минус padding до 4 с двух сторон. */
 export const CARD_LINE = 400
 export const REPLY_LINES = 3
