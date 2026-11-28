@@ -421,8 +421,11 @@ class Errands:
             else:
                 f["card_id"] = None
             ask = out.patch.get("ask") or (self._t["remind"] if state == "waiting" else None)
+            act = out.patch.get("act") if out.patch.get("ask") else None
             await self.hub.item_put(
-                item.model_copy(update={**f, "state": state, "ask": ask, "updated_at": now})
+                item.model_copy(
+                    update={**f, "state": state, "ask": ask, "act": act, "updated_at": now}
+                )
             )
             if state == "waiting" and item.state != "waiting":
                 await self.store.start_waiting(e.item_id, now)
@@ -462,12 +465,14 @@ class Errands:
             return False
         silence = inp.event == "silence"
         ask = out.patch.get("ask") or (self._t["remind"] if silence else None)
+        act = out.patch.get("act") if out.patch.get("ask") else None
         await self.hub.item_put(
             item.model_copy(
                 update={
                     **f,
                     "state": "needs_you",  # a nudge card needs the user too: tile and bot count it
                     "ask": ask,
+                    "act": act,
                     "card_id": card.id,
                     "updated_at": now,
                 }
@@ -505,6 +510,7 @@ class Errands:
                         "line": _cut(msg, LINE_MAX),
                         "now": msg,
                         "ask": None if res.retry else self._t["remind"],
+                        "act": None,
                         "card_id": item.card_id if res.retry else None,
                         "updated_at": now,
                     }
@@ -532,6 +538,7 @@ class Errands:
                 update={
                     **upd,
                     "ask": None if deal else self._t["remind"],  # S7 waiting: an action to tap
+                    "act": None,
                     "card_id": None,
                     "receipt_id": res.receipt_id,
                     "updated_at": now,
@@ -579,6 +586,7 @@ class Errands:
                 update={
                     "state": "waiting",
                     "ask": self._t["remind"],
+                    "act": None,
                     "card_id": None,
                     "updated_at": self.hub.now(),
                 }

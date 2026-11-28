@@ -93,6 +93,7 @@ class ItemSpec(_Rec):
     was: str
     now: str
     ask: str | None = None
+    act: str | None = None
     card_id: str | None = None
     on_done: DoneSpec | None = None  # replay only: how the item ends when its card is sent
 
@@ -454,10 +455,23 @@ class ReplayIngest:
             return
         end = self._on_done.get(item.id)
         if res.ok and end is not None:
-            upd = {"state": "done", "line": end.line, "now": end.now, "ask": None, "card_id": None}
+            upd = {
+                "state": "done",
+                "line": end.line,
+                "now": end.now,
+                "ask": None,
+                "act": None,
+                "card_id": None,
+            }
             upd["receipt_id"] = res.receipt_id
         else:
-            upd = {"state": "failed", "line": res.error[:46], "now": res.error, "ask": None}
+            upd = {
+                "state": "failed",
+                "line": res.error[:46],
+                "now": res.error,
+                "ask": None,
+                "act": None,
+            }
         await self.hub.item_put(item.model_copy(update={**upd, "updated_at": self.hub.now()}))
 
     async def _publish(self, specs: list[CardSpec], ids: list[str], source: Any) -> None:

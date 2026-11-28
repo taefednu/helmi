@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS items (
     was         TEXT NOT NULL,
     now         TEXT NOT NULL,
     ask         TEXT,
+    act         TEXT,
     card_id     TEXT,
     receipt_id  TEXT,
     updated_at  TEXT NOT NULL,
@@ -416,6 +417,8 @@ async def _migrate(db: aiosqlite.Connection) -> None:
         )
     if "reader_langs" not in await _cols(db, "users"):  # F33
         await db.execute("ALTER TABLE users ADD COLUMN reader_langs TEXT")
+    if "act" not in await _cols(db, "items"):  # a database made before the short act label
+        await db.execute("ALTER TABLE items ADD COLUMN act TEXT")
     chain_cols = (("chain_id", "TEXT"), ("chain_step", "INTEGER"), ("handed_from_agent", "TEXT"))
     for col, kind in chain_cols:
         if col not in await _cols(db, "items"):  # a database made before F23

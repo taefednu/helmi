@@ -108,7 +108,12 @@ IconKey = Literal[
 ]
 
 
-ITEM_TITLE_MAX, ITEM_LINE_MAX, ITEM_WITH_MAX = 46, 46, 20  # UTF-16 units, as zod counts
+ITEM_TITLE_MAX, ITEM_LINE_MAX, ITEM_WITH_MAX, ITEM_ACT_MAX = (
+    46,
+    46,
+    20,
+    24,
+)  # UTF-16 units, as zod counts
 
 
 class Item(_Model):
@@ -124,6 +129,7 @@ class Item(_Model):
     was: str
     now: str
     ask: str | None = None
+    act: str | None = None  # short verb label of the S7 menu item ("Offer 16:30"), <= 24
     card_id: str | None = None
     receipt_id: str | None = None
     updated_at: datetime
@@ -132,12 +138,15 @@ class Item(_Model):
     chain_step: int | None = None
     handed_from_agent: str | None = None
 
-    @field_validator("title", "line", "with_")
+    @field_validator("title", "line", "with_", "act")
     @classmethod
     def _fits(cls, v: str | None, info: ValidationInfo) -> str | None:
-        n = {"title": ITEM_TITLE_MAX, "line": ITEM_LINE_MAX, "with_": ITEM_WITH_MAX}[
-            str(info.field_name)
-        ]
+        n = {
+            "title": ITEM_TITLE_MAX,
+            "line": ITEM_LINE_MAX,
+            "with_": ITEM_WITH_MAX,
+            "act": ITEM_ACT_MAX,
+        }[str(info.field_name)]
         if v is not None and utf16_len(v) > n:
             raise ValueError(f"{info.field_name} is over {n} UTF-16 units")
         return v

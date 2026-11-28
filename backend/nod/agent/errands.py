@@ -33,6 +33,7 @@ from nod.agent.runtime import (
 from nod.memory import Memory, memory_tools
 from nod.schemas import (
     GLASSES_REPLY_MAX,
+    ITEM_ACT_MAX,
     ITEM_LINE_MAX,
     ITEM_TITLE_MAX,
     PREVIEW_MAX,
@@ -59,6 +60,7 @@ _LIMITS = {
     "was": ITEM_TEXT_MAX,
     "now": ITEM_TEXT_MAX,
     "ask": ITEM_TEXT_MAX,
+    "act": ITEM_ACT_MAX,
 }
 
 
@@ -138,7 +140,8 @@ a role, a project), call it once in your own words. Otherwise do not.
 update_item sets what the user reads on the errand screen, in {lang}, short: title (the errand), \
 line (one phrase for the list), was (what the user asked), now (what happened or what the person \
 said, in your words, never a quote), ask (the question the tap answers, e.g. "Offer 16:30 and \
-add it to the calendar?"). Never copy the person's message into these fields. state is needs_you \
+add it to the calendar?"), act (the same tap as a verb label, at most 24 characters, e.g. \
+"Offer 16:30"). Never copy the person's message into these fields. state is needs_you \
 (waits for the user), waiting (waits for the person) or done.
 
 gist and proposal (finish) are for a small screen, in {lang}: gist says what happened, proposal is \
