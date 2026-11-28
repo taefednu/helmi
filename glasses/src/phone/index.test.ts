@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { PHONE_RETRY_MS } from '../config'
 import { phoneCopy } from '../copy'
 import { createPhone, messageHtml, openGoogle, withShim } from './index'
 
@@ -68,6 +69,29 @@ describe('phone screen', () => {
     }
     expect(await run(false)).toBe('https://a.test/m/telegram')
     expect(await run(true)).toBe('https://a.test/m')
+  })
+
+  it('the error screen retries on its own: the backend comes back, the page follows', async () => {
+    vi.useFakeTimers()
+    try {
+      let up = false
+      make((u) =>
+        !up
+          ? Promise.reject(new Error('net'))
+          : Promise.resolve(
+              u.endsWith('/m/api/status')
+                ? new Response(JSON.stringify({ telegram: false, google: false }))
+                : new Response('<p>sign in</p>'),
+            ),
+      ).start('tok')
+      await vi.advanceTimersByTimeAsync(0)
+      expect(frame.srcdoc).toContain(phoneCopy().loadFailed)
+      up = true
+      await vi.advanceTimersByTimeAsync(PHONE_RETRY_MS)
+      expect(frame.srcdoc).toContain('sign in')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('say() puts one phrase on the screen; reset() empties it and a late page cannot come back', async () => {

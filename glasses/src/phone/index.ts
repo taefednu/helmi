@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { createPhoneFetch, type PhoneFetch } from '../api/phone'
+import { PHONE_RETRY_MS } from '../config'
 import { phoneCopy } from '../copy'
 import { installShim, type PhoneHost, type ShimWindow } from './shim'
 
@@ -22,7 +23,10 @@ export function messageHtml(text: string, retry?: string): string {
   const tag = (name: string, attrs: string, inner: string): string =>
     `<${name} ${attrs}>${inner}</${name}>`
   const css = 'font-family:system-ui;font-size:16px;background:#111;color:#eee;padding:24px'
-  const btn = retry ? tag('button', `onclick="parent.${RETRY}()"`, esc(retry)) : ''
+  // тот же вид, что у кнопок страниц /m (backend/nod/pages.py)
+  const bcss =
+    'background:#3DDC6A;color:#06120A;border:0;border-radius:12px;padding:.7rem 1.2rem;font-size:16px;font-weight:600'
+  const btn = retry ? tag('button', `style="${bcss}" onclick="parent.${RETRY}()"`, esc(retry)) : ''
   return tag('body', `style="${css};text-align:center"`, `<p>${esc(text)}</p>${btn}`)
 }
 
@@ -70,18 +74,26 @@ export function createPhone(o: PhoneOptions): Phone {
 
   let url = HOME
   let seq = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  /** Экран ошибки: кнопка и таймер повторяют то, что не загрузилось. */
+  const fail = (mine: number, again: () => void): void => {
+    if (mine !== seq) return
+    frame.srcdoc = messageHtml(phoneCopy().loadFailed, phoneCopy().retry)
+    win[RETRY] = again
+    clearTimeout(timer)
+    timer = setTimeout(() => mine === seq && again(), PHONE_RETRY_MS)
+  }
   const show = async (to: string, host: PhoneHost): Promise<void> => {
     const mine = ++seq
     url = to
-    let html: string
     try {
       const res = await host.fetch(to)
       if (res.status >= 500) throw new Error('http')
-      html = withShim(await res.text(), o.apiUrl)
+      const html = withShim(await res.text(), o.apiUrl)
+      if (mine === seq) frame.srcdoc = html
     } catch {
-      html = messageHtml(phoneCopy().loadFailed, phoneCopy().retry)
+      fail(mine, () => void show(to, host))
     }
-    if (mine === seq) frame.srcdoc = html
   }
 
   return {
@@ -96,26 +108,32 @@ export function createPhone(o: PhoneOptions): Phone {
         apiUrl: o.apiUrl,
       }
       win[HOOK] = (w: ShimWindow) => installShim(w, host)
-      win[RETRY] = () => host.reload()
-      const mine = ++seq
-      // Ожидающий пользователь (Telegram не подключён) начинает со входа в Telegram.
-      void (async () => {
-        let home = HOME
+      // Ожидающий пользователь (Telegram не подключён) начинает со входа в Telegram;
+      // статус недоступен (бэкенд лежит) — экран ошибки, повтор начинает заново со статуса.
+      const boot = async (): Promise<void> => {
+        const mine = ++seq
+        let res: Response
         try {
-          const st = Status.parse(await (await fetcher('/m/api/status')).json())
-          if (!st.telegram) home = TELEGRAM
+          res = await fetcher('/m/api/status')
+          if (res.status >= 500) throw new Error('http')
         } catch {
-          // статус недоступен: обычная главная, ошибку загрузки покажет show
+          fail(mine, () => void boot())
+          return
         }
+        const st = Status.safeParse(await res.json().catch(() => null))
+        const home = st.success && !st.data.telegram ? TELEGRAM : HOME
         if (mine === seq) void show(home, host)
-      })()
+      }
+      void boot()
     },
     say(text) {
       seq++
+      clearTimeout(timer)
       frame.srcdoc = messageHtml(text)
     },
     reset() {
       seq++
+      clearTimeout(timer)
       win[HOOK] = undefined
       win[RETRY] = undefined
       frame.srcdoc = ''
