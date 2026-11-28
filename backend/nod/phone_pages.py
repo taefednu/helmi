@@ -10,6 +10,15 @@ from urllib.parse import quote
 from nod.pages import phone_head
 from nod.phone_text import TEXT
 
+# Shared head of every /m page script. In the Even plugin ``window.helmi`` navigates (the page is a
+# srcdoc iframe); in a browser it is plain ``location``.
+BASE_JS = """
+const $ = (id) => document.getElementById(id);
+const go = (u, swap) => window.helmi ? window.helmi.go(u)
+  : swap ? location.replace(u) : location.assign(u);
+const reload = () => window.helmi ? window.helmi.reload() : location.reload();
+"""
+
 
 def _js(v: object) -> str:
     """A JS literal that cannot close the <script> tag, whatever the data holds."""
@@ -50,11 +59,7 @@ def _doc(
     return (
         phone_head(f"Helmi: {title}", lang)
         + f"{top}{head if head is not None else f'<h1>{title}</h1>'}{body}{nav_html(lang, here)}"
-        + (
-            f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
-            if script
-            else ""
-        )
+        + (f"<script>\n{BASE_JS}{js}{script}</script>" if script else "")
         + "</body></html>\n"
     )
 
@@ -124,7 +129,7 @@ _LANG_JS = """
 document.querySelectorAll("[data-lang]").forEach((b) => { b.onclick = async () => {
   const r = await fetch("/m/api/lang", {method: "PUT",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify({lang: b.dataset.lang})});
-  if (r.ok) location.reload();
+  if (r.ok) reload();
 }; });
 const rl = document.getElementById("rl");
 if (rl) fetch("/m/api/reader_langs").then((r) => r.json()).then((d) => {
@@ -429,7 +434,7 @@ _TG_JS = """
 const form = $("pw");
 async function tick() {
   const s = await (await fetch("/m/api/telegram/state")).json();
-  if (s.state === "connected") { location.reload(); return; }
+  if (s.state === "connected") { reload(); return; }
   form.hidden = s.state !== "password";
   if (s.state === "login" || s.state === "password") setTimeout(tick, 2000);
 }
@@ -464,7 +469,7 @@ form.onsubmit = async (e) => {
   const r = await fetch("/m/api/telegram/password", {method: "POST",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify({password: $("p").value})});
   $("p").value = "";
-  if (r.status === 204) location.reload(); else $("e").textContent = PW_BAD;
+  if (r.status === 204) reload(); else $("e").textContent = PW_BAD;
 };
 tick();
 """
@@ -565,7 +570,7 @@ $("erase").onclick = async () => {
   if (!confirm(ASK)) return;
   const r = await fetch("/m/api/open-texts", {method: "POST"});
   if (!r.ok) { $("erase-msg").textContent = ERR; return; }
-  location.reload();
+  reload();
 };
 """
 
@@ -672,7 +677,7 @@ try { localStorage.setItem("helmi_onb_step", String(STEP)); } catch {}
 if (RESUME) {
   let s = 1;
   try { s = +localStorage.getItem("helmi_onb_step") || 1; } catch {}
-  if (s > 1 && s <= STEPS) location.replace("/m/onboarding/" + s);
+  if (s > 1 && s <= STEPS) go("/m/onboarding/" + s, true);
 }
 """
 
@@ -680,7 +685,7 @@ _ONB1_JS = """
 async function tick() {
   try {
     const r = await fetch("/m/api/telegram/state");
-    if (r.ok && (await r.json()).state === "connected") { location.reload(); return; }
+    if (r.ok && (await r.json()).state === "connected") { reload(); return; }
   } catch {}
   setTimeout(tick, 3000);
 }
@@ -714,7 +719,7 @@ $("go").onclick = async () => {
       headers: {"Content-Type": "application/json"}, body: JSON.stringify({keys: [...SEL]})});
     if (!r.ok) { $("e").textContent = ERR; return; }
   }
-  location.href = NEXT;
+  go(NEXT);
 };
 (async () => {
   let r;
@@ -830,12 +835,12 @@ async function stop(c) {
   if (!confirm(ASK.replace("{t}", c.title))) return;
   const r = await fetch("/m/api/chats/" + encodeURIComponent(c.chat_id) + "/stop-reading",
     {method: "POST"});
-  if (r.ok) location.reload(); else $("e").textContent = ERR;
+  if (r.ok) reload(); else $("e").textContent = ERR;
 }
 async function setPause(paused) {
   const r = await fetch("/m/api/pause", {method: "PUT",
     headers: {"Content-Type": "application/json"}, body: JSON.stringify({paused})});
-  if (r.ok) location.reload(); else $("e").textContent = ERR;
+  if (r.ok) reload(); else $("e").textContent = ERR;
 }
 function row(cls, left, right, extra) {
   const d = document.createElement("div"); d.className = "o-row " + cls;
@@ -902,7 +907,7 @@ def _onb_doc(
     return (
         phone_head(f"Helmi: {title}", lang)
         + f"<style>{_ONB_CSS}</style>{shell}"
-        + f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{_ONB_JS}{script}"
+        + f"<script>\n{BASE_JS}{js}{_ONB_JS}{script}"
         + "</script></body></html>\n"
     )
 
@@ -1071,6 +1076,6 @@ def seen_page(lang: str) -> str:
     return (
         phone_head(f"Helmi: {x['seen_h']}", lang)
         + f'<style>{_ONB_CSS}</style><div class="onb">{body}{nav_html(lang, "/m/privacy")}</div>'
-        + f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{_SEEN_JS}</script>"
+        + f"<script>\n{BASE_JS}{js}{_SEEN_JS}</script>"
         + "</body></html>\n"
     )

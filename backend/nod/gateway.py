@@ -1101,8 +1101,15 @@ def _bearer(header: str | None) -> str | None:
 # ── CORS: preflight 204 per contract ─────────────────────────────────────────
 class Cors204(CORSMiddleware):
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if scope["type"] in ("http", "websocket") and scope["path"].startswith("/m/"):
-            return await self.app(scope, receive, send)  # phone routes: same-origin, no CORS
+        path: str = scope.get("path", "")
+        if scope["type"] in ("http", "websocket") and (path == "/m" or path.startswith("/m/")):
+            h = Headers(scope=scope)
+            # the plugin (other origin) reads /m* with the glasses token; browsers are same-origin
+            if (
+                "authorization" not in h
+                and "authorization" not in h.get("access-control-request-headers", "").lower()
+            ):
+                return await self.app(scope, receive, send)
         await super().__call__(scope, receive, send)
 
     def preflight_response(self, request_headers: Headers) -> Response:

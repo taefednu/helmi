@@ -5,6 +5,7 @@ import type { NodApi } from './api/client'
 import { createLiveApi } from './api/live'
 import { createMockApi } from './api/mock'
 import { createMic } from './audio/mic'
+import { createPhone } from './phone'
 import { MENU_BACKGROUND_GRACE_MS, TICK_MS, config } from './config'
 import { now } from './lib/clock'
 import { seedReceipts } from './mocks/seed'
@@ -40,6 +41,12 @@ const quietApi: NodApi = {
   audioCancel: () => undefined,
 }
 const mock = config.mode === 'mock'
+// Телефонный экран плагина: страницы /m бэкенда с токеном очков (phone-in-plugin.md §2).
+const phoneMount = document.getElementById('app')
+const phone =
+  phoneMount && config.mode === 'live' && !config.preview
+    ? createPhone({ apiUrl: config.apiUrl, mount: phoneMount })
+    : null
 const preview = config.preview
 const realStore = createStore(bridge)
 const api: NodApi = preview
@@ -50,7 +57,14 @@ const api: NodApi = preview
         mode: config.mode,
         apiUrl: config.apiUrl,
         wsUrl: config.wsUrl,
-        tokens: realStore,
+        tokens: {
+          loadToken: () => realStore.loadToken(),
+          clearToken: () => realStore.clearToken(),
+          saveToken: async (t) => {
+            await realStore.saveToken(t)
+            phone?.start(t) // свежее спаривание: телефонный экран открывается сразу
+          },
+        },
         onServerNow: (iso) => now.sync(iso),
       })
 
@@ -129,5 +143,8 @@ if (!preview)
   }, TICK_MS)
 
 await app.start()
+// Токен уже есть (не первый запуск): телефонный экран открывается сразу; нет токена — после спаривания.
+const phoneToken = phone ? await realStore.loadToken() : null
+if (phoneToken) phone?.start(phoneToken)
 if (preview) for (const e of previewEvents(preview, config.demoNow)) await app.dispatch(e)
 if (created) console.log('[nod] ready')
