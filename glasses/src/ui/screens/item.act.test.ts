@@ -56,3 +56,20 @@ describe('S7 menu: the short act of the item', () => {
     expect(p.containers.find((c) => c.name === 'rest')).toBeDefined()
   })
 })
+
+describe('S7 ask is not repeated when the menu already says the action', () => {
+  it.each(['en', 'ru'] as const)(
+    '%s: with act no ask in the body; without, the whole ask in 2 lines',
+    (lang) => {
+      setBigTextSupport(true)
+      setLang(lang)
+      const ask = 'Предложить шестнадцать тридцать и поставить встречу в календарь?'
+      const detail = (act?: string) =>
+        fitPage(itemScreen(open({ act, ask }))).containers.find((c) => c.name === 'detail')?.content
+      expect(detail('Offer 16:30')).not.toContain('Предложить')
+      const d = detail(undefined) ?? ''
+      expect(d).toContain('календарь?')
+      expect(d).not.toContain('…')
+    },
+  )
+})

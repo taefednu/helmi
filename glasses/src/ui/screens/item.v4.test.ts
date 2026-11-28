@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { config } from '../../config'
 import { copy, setLang, type Lang } from '../../copy'
 import { CARD_BIG, boldWidth, fitRows, setBigTextSupport } from '../../lib/bigtext'
-import { fitPx } from '../../lib/budget'
 import { CARD_LINE } from '../reply'
 import { seedAgents, seedItems } from '../../mocks/seed'
 import { initialState, promptChunks, reduce, type AppState } from '../../state/machine'
@@ -86,10 +85,7 @@ describe('S7 on the v4 grid: the gist as a bold one-line picture', () => {
     expect((a?.x ?? 0) + (a?.w ?? 0)).toBe(b?.x)
     expect((b?.x ?? 0) + (b?.w ?? 0)).toBe(564)
     expect(a?.bigText?.content).toBe('Alina suggests Saturday 14:00')
-    expect(by(p, 'detail')?.content).toBe(
-      'But you have the gym then. You are free after\n16:00.\n' +
-        fitPx(items.find((i) => i.id === 'seed-item-errands-alina')?.ask ?? '', CARD_LINE),
-    ) // последняя строка — вопрос агента
+    expect(by(p, 'detail')?.content).toBe('But you have the gym then. You are free after\n16:00.') // act есть — меню называет действие, вопрос в деталь не дублируется
     expect(by(p, 'hdr')?.content).toBe('Errands · Alina')
     expect(by(p, 'chain')).toBeDefined()
     expect(by(p, 'was')).toBeUndefined()

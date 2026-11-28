@@ -219,7 +219,7 @@ describe('S7: the item (F6-3)', () => {
       ).containers.find((c) => c.name === 'now')?.content
     // Перенос по ширине шрифта (400 px колонки), по слову: «16:00» не рвётся.
     const long = 'x'.repeat(34)
-    expect(now(long + ' 16:00 ok')?.startsWith(long + ' 16:00 ok\n')).toBe(true) // дальше строка вопроса
+    expect(now(long + ' 16:00 ok')).toBe(long + ' 16:00 ok') // у дела есть act: вопрос меню не дублирует
   })
 
   it('done: «now» starts with ■ and the action is the receipt', () => {

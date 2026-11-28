@@ -70,6 +70,17 @@ function detailText(text: string): string {
   ].join('\n')
 }
 
+/** Вопрос агента: до ASK_LINES строк колонки, хвост режется «…». */
+const ASK_LINES = 2
+function askText(text: string): string {
+  const rows = wrapLines(text, CARD_LINE).map((l) => l.trimEnd())
+  if (rows.length <= ASK_LINES) return rows.join('\n')
+  return [
+    ...rows.slice(0, ASK_LINES - 1),
+    fitPx(rows.slice(ASK_LINES - 1).join('\n'), CARD_LINE),
+  ].join('\n')
+}
+
 /** Подпись пункта меню дела. */
 function itemLabel(act: ItemAct, item: Item | undefined): string {
   if (act === 'say') return copy.card.act.edit
@@ -131,8 +142,10 @@ export function itemScreen(s: AppState): PageSpec {
       .trim()
     detail = rest === '' ? detail : (rest[0] ?? '').toUpperCase() + rest.slice(1)
   }
-  // Вопрос агента — последней строкой тела (меню несёт короткую подпись `act`); контейнеров не прибавляем: их потолок 8. У сделанного дела вопроса нет.
-  const askRows = item?.ask !== undefined && !done ? [fitPx(item.ask, CARD_LINE)] : []
+  // Вопрос агента — последними строками тела, только если меню не называет действие сам (нет `act`): иначе вопрос
+  // дублирует пункт и режется на длинном. Контейнеров не прибавляем: их потолок 8. У сделанного дела вопроса нет.
+  const askRows =
+    item?.ask !== undefined && item.act === undefined && !done ? askText(item.ask).split('\n') : []
   const withAsk = (text: string): string => [text, ...askRows].join('\n')
   const blocks: Block[] = bigTextSupported()
     ? [
