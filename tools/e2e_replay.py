@@ -148,10 +148,7 @@ def walk(r: Run, restart_backend: Callable[[], None], kill_backend: Callable[[],
     f.frame("idle_start")
     r.until("idle, 0 waiting", lambda st, q: st["waiting"] == 0 and st["done_today"] == 0)
 
-    text = "are we still on for Thursday at 3?"
-    if lang == "ru":
-        text = "встречаемся в четверг в 15:00?"
-    r.inject("100200300", text=text)  # Sam
+    r.inject("100200300", text="встретимся в четверг в 3?")  # Sam
     f.wait_change(10)
     f.frame("thinking_sam")
     r.inject_done()
