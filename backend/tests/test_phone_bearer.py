@@ -6,6 +6,7 @@ from typing import cast
 
 from fastapi.testclient import TestClient
 
+from nod.db import OWNER_ID
 from nod.gateway import Hub
 from nod.phone import COOKIE
 from nod.users import Users
@@ -18,12 +19,12 @@ NOPE = {"Authorization": "Bearer nope"}
 def _only_tok(c: TestClient) -> None:
     """mock mode maps every token to the owner; make an unknown one unknown, like live."""
     users = cast(Users, c.app.state.users)  # type: ignore[attr-defined]
-    real = users.hub_for_token
 
     async def only(token: str | None) -> Hub | None:
-        return await real(token) if token == "tok" else None
+        return await users.hub(OWNER_ID) if token == "tok" else None
 
     users.hub_for_token = only  # type: ignore[method-assign]
+    c.app.state.settings.mode = "live"  # type: ignore[attr-defined]  # a token is trusted in live only
 
 
 def test_bearer_opens_pages_and_api(tmp_path: Path) -> None:
@@ -122,3 +123,9 @@ def test_google_note_is_there_before_the_button(tmp_path: Path) -> None:
         for path in ("/m/connections", "/m/memory"):
             html = c.get(path, headers=OK).text
             assert html.index("data-inapp") < html.index('href="/google/start"'), path
+
+
+def test_mock_bearer_is_not_for_the_tunnel(tmp_path: Path) -> None:
+    """mock maps any token to the owner, so a token over the tunnel (x-forwarded-for) is refused."""
+    with make(tmp_path) as c:
+        assert c.get("/m", headers=OK).status_code == 401  # the test client's host is the tunnel's

@@ -133,3 +133,69 @@ def test_mid_signin_is_spared_only_for_the_grace(make: Any) -> None:
     w.clock.t += timedelta(minutes=10)  # type: ignore[attr-defined]  # 80 > 60 + 15
     w.signin()
     assert w.user_of(tok) is None
+
+
+def test_send_code_is_limited_per_user(make: Any) -> None:
+    w: World = make(plugin_send_code_per_user=2)
+    uid = w.user_of(w.signin())
+    assert uid is not None
+    codes = [w.post(uid, "/m/api/telegram/phone", {"phone": "+10000000002"}) for _ in range(3)]
+    assert [r.status_code for r in codes] == [204, 204, 429]
+
+
+def test_send_code_is_limited_per_minute_over_all(make: Any) -> None:
+    w: World = make(plugin_send_code_per_minute=2)
+    ids = [w.user_of(w.signin()) for _ in range(3)]
+    got = [
+        w.post(u, "/m/api/telegram/phone", {"phone": "+10000000002"}).status_code
+        for u in ids
+        if u is not None
+    ]
+    assert got == [204, 204, 429]
+
+
+def test_waiting_plugin_user_cannot_call_the_model(make: Any) -> None:
+    w: World = make(account=555)
+    uid = w.user_of(w.signin())
+    assert uid is not None
+    paths = ("/m/api/agents/draft", "/m/api/agents/factory/start", "/m/api/agents/factory/trial")
+    for path in paths:
+        assert w.post(uid, path, {"text": "x"}).status_code == 403, path
+    w.post(uid, "/m/api/telegram/phone", {"phone": "+10000000002"})
+    w.post(uid, "/m/api/telegram/code", {"phone": "+10000000002", "code": "12345"})
+    for path in paths[:2]:  # signed in: past the gate (the model is off in the test)
+        assert w.post(uid, path, {"text": "x"}).status_code != 403, path
+
+
+def test_credential_wins_over_the_laptop(make: Any) -> None:
+    from fastapi import Depends, Request
+
+    from nod.phone import require_local_or_phone
+
+    w: World = make(account=555)
+
+    async def who(request: Request) -> str:
+        return str(request.state.hub.user_id)
+
+    w.c.app.add_api_route("/_who", who, dependencies=[Depends(require_local_or_phone)])  # type: ignore[attr-defined]
+    uid = w.user_of(w.signin())
+    assert uid is not None
+    assert w.c.get("/_who").text == f'"{OWNER_ID}"'  # no credential: the laptop is the owner's
+    assert w.c.get("/_who", headers=w.cookie(uid)).text == f'"{uid}"'  # a session: that user's
+
+
+async def test_account_label_does_not_hang(monkeypatch: pytest.MonkeyPatch) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from nod import phone
+
+    async def stuck() -> tuple[str, list[str]]:
+        await asyncio.sleep(30)
+        return "", []
+
+    orig = asyncio.timeout
+    monkeypatch.setattr(phone.asyncio, "timeout", lambda _s: orig(0.01))  # pyright: ignore
+    client = SimpleNamespace(my_profile=stuck)
+    hub = SimpleNamespace(user_id="u1", link=SimpleNamespace(connected=True, client=client))
+    assert await phone.account_label(hub) == "u1"  # type: ignore[arg-type]

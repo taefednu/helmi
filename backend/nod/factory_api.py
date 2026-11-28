@@ -5,13 +5,14 @@ the draft and the answers, so a restart loses nothing. Include it in the phone r
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from nod.agent.factory import FactoryDraft, Finished, Persona, finish, reroll, start
 from nod.agent.runtime import AgentError
 from nod.agent.spec import CUSTOM_ICONS, AgentSpec
 from nod.agents import AgentDetail
+from nod.phone import require_signed_in
 from nod.trial import TrialResult, trial_for
 
 if TYPE_CHECKING:
@@ -42,13 +43,14 @@ class CreateBody(BaseModel):
 
 def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
     r = APIRouter(prefix="/agents/factory")
+    signed_in = Depends(require_signed_in)  # the model is called: a signed-in user only
 
     def ai(hub: "Hub") -> "Hub":
         if hub.ctl.builder is None:
             raise HTTPException(503, "ai_off")
         return hub
 
-    @r.post("/start", response_model_exclude_none=True)
+    @r.post("/start", response_model_exclude_none=True, dependencies=[signed_in])
     async def begin(body: StartBody, request: Request) -> FactoryDraft:
         hub = ai(hub_of(request))
         assert hub.ctl.builder is not None
@@ -77,7 +79,7 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
         hub.ctl.trialed.add(spec.model_dump_json())
         return res
 
-    @r.post("/trial")
+    @r.post("/trial", dependencies=[signed_in])
     async def try_out(body: TrialBody, request: Request) -> TrialResult:
         return await run_trial(hub_of(request), body.spec)
 
@@ -87,7 +89,7 @@ def build_factory_router(hub_of: "Callable[[Request], Hub]") -> APIRouter:
         heroes, faces = await hub_of(request).book.taken()
         return reroll(body.persona, heroes, faces)
 
-    @r.post("/create", status_code=201)
+    @r.post("/create", status_code=201, dependencies=[signed_in])
     async def create(body: CreateBody, request: Request) -> AgentDetail:
         hub = hub_of(request)
         if body.spec.icon_key not in CUSTOM_ICONS:
