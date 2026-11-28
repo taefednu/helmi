@@ -10,7 +10,7 @@ import {
   type AppState,
   type ItemAct,
 } from '../../state/machine'
-import { heroOf, iconOf, nameFor, nameOf } from './agent'
+import { heroLabelOf, heroOf, iconOf, nameFor, nameOf } from './agent'
 import { overflows } from '../fit'
 import { CARD_BIG, bigTextSupported, boldWidth, fitRows } from '../../lib/bigtext'
 import { fitPx } from '../../lib/budget'
@@ -202,7 +202,7 @@ export function itemScreen(s: AppState): PageSpec {
     {
       head: item ? copy.agent.itemHeader(nameOf(s), item.with) : '',
       nowMs: s.nowMs,
-      hero: { image: heroImage(hero), label: copy.characters[hero] },
+      hero: { image: heroImage(hero), label: heroLabelOf(s) },
     },
     { blocks, menu },
   )

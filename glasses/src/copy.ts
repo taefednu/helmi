@@ -465,7 +465,7 @@ const ru: Copy = {
   },
   characters: {
     postman: 'Почтальон',
-    negotiator: 'Переговорщик',
+    negotiator: 'Дипломат',
     seller: 'Продажник',
     owl: 'Сводчик',
     scout: 'Разведчик',

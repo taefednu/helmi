@@ -27,7 +27,7 @@ import {
   showCardPage,
   whoOf,
 } from '../reply'
-import { heroOf, nameOf } from './agent'
+import { heroLabelOf, heroOf, nameOf } from './agent'
 import { COLS, GRID, HEAD_WITH_POS, heroPage, type Block } from './layout'
 import { bigLead } from './lead'
 import { TONE, COL, heroImage, heroLabel, menuRow, type ContainerSpec, type PageSpec } from './page'
@@ -137,7 +137,7 @@ function actScreen(s: AppState, now: Date): PageSpec {
       nowMs: s.nowMs,
       noClock: true,
       pos,
-      hero: { image: heroImage(hero), label: copy.characters[hero] },
+      hero: { image: heroImage(hero), label: heroLabelOf(s, card) },
     },
     {
       blocks,
@@ -160,7 +160,7 @@ function catchUpScreen(s: AppState, card: Card, hint: string, now: Date): PageSp
       nowMs: s.nowMs,
       noClock: true,
       pos: copy.card.posShort(s.index + 1, visibleCards(s).length),
-      hero: { image: heroImage(hero), label: copy.characters[hero] },
+      hero: { image: heroImage(hero), label: heroLabelOf(s, card) },
     },
     {
       blocks: [
@@ -265,7 +265,7 @@ export function cardScreen(s: AppState, now: Date = clockNow()): PageSpec {
         content: showCardPage(pages[at.reply] ?? ''),
         brightness: TONE.draft,
       },
-      heroLabel(copy.characters[hero]),
+      heroLabel(heroLabelOf(s, card)),
       {
         ...box,
         id: 6,
