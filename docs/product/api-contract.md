@@ -136,6 +136,20 @@ interface Status {
 
 Очки: `POST /api/pair/start` → показывают `code` и адрес `<backend>/pair`, опрашивают `GET /api/pair/{pair_id}`. Пользователь на ноутбуке открывает `/pair`, вводит код → `POST /api/pair/confirm`. Опрос возвращает `paired` + `token` один раз (32 случайных байта, urlsafe, без срока; отзыв — удалить строку в БД). `mock` и `replay` спаривание пропускают.
 
+## Вход из плагина Even без кода сопряжения (29.11)
+
+| Метод | Путь | Ответ |
+|---|---|---|
+| POST | `/api/plugin/signin` | публичный (через туннель), без тела → `201 {"token": "..."}`: токен очков ожидающего пользователя со своей связью Telegram. `429 {"code": "rate_limited"}`: больше `NOD_PLUGIN_SIGNIN_PER_MINUTE` (10) вызовов в минуту на всех. `429 {"code": "full"}`: достигнут `NOD_NEW_USERS_PER_DAY` (общий с ботом) |
+| POST | `/m/api/telegram/phone` `{phone}` | `204` код отправлен; `400 {"message": bad_phone\|flood\|failed}` |
+| POST | `/m/api/telegram/code` `{phone, code}` | `204` вошёл (или дальше облачный пароль: `GET /m/api/telegram/state` → `password`); `400 {"message": wrong_code\|expired\|flood\|failed}` |
+| POST | `/m/api/telegram/password` `{password}` | `204` / `400` (уже был) |
+| GET | `/m/api/telegram/state` | `{"state": login\|password\|connected\|error}` |
+
+Плагин открывает `/m/telegram` (страницу входа; форма «Войти по номеру телефона») с `Authorization: Bearer <token>`. Все `/m/api/telegram/*` работают на связи пользователя этого токена, не владельца; `/api/telegram/*` по-прежнему только локально. Номер, код и пароль не пишутся в лог и не хранятся.
+
+Аккаунт Telegram уже принадлежит пользователю (владелец): после входа тот же токен переходит к нему, ожидающий дубль стирается со всеми строками, временная сессия закрывается на стороне Telegram (`log_out`) и её файл удаляется. Если аккаунт принадлежит ещё не вошедшему пользователю бота, вход отклоняется (`state: error`).
+
 ## Идемпотентность и гонки
 
 - `approve` дважды → второй раз 200 без повторного выполнения (статус уже не `pending`).
