@@ -352,7 +352,7 @@ export function seed(now: Date = clockNow()) {
     commandSteps: pick(['расшифровываю', 'ищу контакты'], ['transcribing', 'finding contacts']),
     editSteps: pick(['применяю правку'], ['applying your edit']),
     pairing: { code: '482915', url: '/pair' },
-    failedReason: pick('Telegram не отвечает', 'Telegram is unreachable'),
+    failedReason: pick('Telegram недоступен', 'Telegram unavailable'),
     doneSummary: pick(['Ответ отправлен Madina'], ['Reply sent to Madina']),
     editedReply: pick(
       'Мне подходит, но давай на 30 минут?',

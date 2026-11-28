@@ -20,6 +20,7 @@ import {
 } from '../config'
 import { copy, setLang } from '../copy'
 import { chunkText } from '../lib/budget'
+import { failReason } from '../lib/failReason'
 import { SEND_LINES, cardView, paginate, readPages, replyPages } from '../ui/reply'
 import type { AppEvent, Effect, MenuAction } from './events'
 
@@ -1378,7 +1379,10 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
               { ...mine, status: 'failed', version },
             ],
           }
-        next = transient(next, r.card_id, 'failed', (x) => ({ ...x, failureText: r.error }))
+        next = transient(next, r.card_id, 'failed', (x) => ({
+          ...x,
+          failureText: failReason(r.error),
+        }))
         if (mine && version !== undefined)
           next = { ...next, retryIds: [...next.retryIds, r.card_id] }
         if (mine && version !== undefined && next.screen === 'failed')
@@ -1481,7 +1485,7 @@ function server(s: AppState, ev: Extract<AppEvent, { kind: 'server' }>['event'])
     case 'card.failed': {
       const out = transient(s, ev.payload.card_id, 'failed', (x) => ({
         ...x,
-        failureText: ev.payload.error,
+        failureText: failReason(ev.payload.error),
       }))
       if (ev.payload.retry !== true) return out
       const known = { ...out, retryIds: [...out.retryIds, ev.payload.card_id] }

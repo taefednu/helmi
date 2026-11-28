@@ -383,7 +383,7 @@ describe('screens', () => {
   it('failed with empty reason falls back', () => {
     const p = pageFor({ ...stateOf('failed', [], false), failureText: '' })
     expect(p.containers.find((x) => x.name === 'title')?.content).toBe('Failed')
-    expect(p.containers.find((x) => x.name === 'lines')?.content).toBe('Something went wrong')
+    expect(p.containers.find((x) => x.name === 'lines')?.content).toBe('Failed, try again')
   })
 })
 

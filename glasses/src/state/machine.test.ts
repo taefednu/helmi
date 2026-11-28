@@ -884,7 +884,7 @@ describe('done and failed', () => {
       srv({ type: 'card.failed', payload: { card_id: '1', error: 'boom' } }),
     ).s
     expect(s.screen).toBe('failed')
-    expect(s.failureText).toBe('boom')
+    expect(s.failureText).toBe(copy.failed.unknown)
     const n = run(s, tick(TIMERS.failedMs)).s
     expect(n.screen).toBe('card')
     expect(n.cardId).toBe('2')
@@ -896,7 +896,7 @@ describe('done and failed', () => {
     expect(d.queue).toEqual(s.queue)
     const f = run(s, srv({ type: 'card.failed', payload: { card_id: 'zz', error: 'x' } })).s
     expect(f.screen).toBe('failed')
-    expect(f.failureText).toBe('x')
+    expect(f.failureText).toBe(copy.failed.unknown)
   })
 })
 
@@ -1135,7 +1135,7 @@ describe('hello.recent', () => {
   it('shows FAILED for an executing card', () => {
     const s = hello(sent('executing'), [{ card_id: '1', ok: false, summary: [], error: 'boom' }])
     expect(s.screen).toBe('failed')
-    expect(s.failureText).toBe('boom')
+    expect(s.failureText).toBe(copy.failed.unknown)
   })
   it('ignores results for cards the client did not send', () => {
     const r = [{ card_id: '1', ok: true, summary: ['Sent'], error: '' }]

@@ -399,3 +399,24 @@ export type WsEvent = z.infer<typeof WsEvent>
 export const PHOTO_UNAVAILABLE = 'Photo unavailable'
 /** Текст `error`, когда Split недоступен: `parts` < 2, перезапуск бэкенда или пауза (gateway.SPLIT_UNAVAILABLE). */
 export const SPLIT_UNAVAILABLE = 'Split unavailable'
+
+/**
+ * Причины `card.failed.error`: бэкенд шлёт кода нет, только готовую фразу на языке пользователя
+ * (backend/nod/phrases.py, executor.py `_SEND_*`). Узнаём по устойчивому началу фразы, en и ru.
+ * Ключ = `copy.failed.reasons[key]`.
+ */
+export const FAIL_SIGNS = [
+  ['tgUnavailable', /^(Telegram unavailable|Telegram недоступен)$/],
+  ['tgOff', /^(Telegram isn't connected|Telegram не подключён)$/],
+  ['googleOff', /^(Google isn't connected|Google не подключён)$/],
+  ['chatNotAllowed', /^(Chat not allowed|Чат не разрешён)$/],
+  ['calFailed', /^(Calendar failed|Календарь не ответил)$/],
+  ['notSupported', /^(Not supported|Не поддерживается)$/],
+  ['sendFailed', /^(Couldn't send to|Не получилось отправить)/],
+  ['sendUnsure', /^(Not sure it reached|Не знаю, ушло ли|Unknown result|Результат неизвестен)/],
+  ['sentPart', /^(Sent part;|Часть отправлена;)/],
+  ['aiOff', /^(Agent|Агент): (ai_off|telegram_off)$/],
+  ['paused', /^(Agent|Агент): paused$/],
+  ['aiDown', /^(Agent|Агент): (model_unavailable|model_error|refusal)$/],
+  ['timeout', /^(Agent|Агент): timeout$/],
+] as const
