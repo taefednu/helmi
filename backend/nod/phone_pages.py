@@ -195,7 +195,6 @@ def main_page(
         + today
         + (rows or f'<p class="dim">{x["agents_none"]}</p>')
         + f'<a class="card" href="/m/agents/new"><b>{x["new_agent"]}</b></a>'
-        + _soon(lang, x["templates"], info=False)
         + f'<a class="card row" href="/m/memory"><span>{x["mem_recent"]}</span>'
         + (f'<span class="ok">{facts}</span>' if facts else "")
         + "</a>"

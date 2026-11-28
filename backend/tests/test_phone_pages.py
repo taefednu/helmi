@@ -119,9 +119,7 @@ def test_main_page_unready_parts_are_greyed_and_first_run_shows_steps(tmp_path: 
         main = c.get("/m").text
     assert main.count('class="pause"') == 2 and "Inbox" in main  # one switch per agent
     assert f'<a class="card" href="/m/agents/new"><b>{x["new_agent"]}</b>' in main
-    tpl = re.escape(x["templates"])
-    assert re.search(rf'<span class="card grey row"><span>{tpl}</span>', main)
-    assert not re.search(rf"<a[^>]*>[^<]*{tpl}", main)  # templates are not a link yet
+    assert "Templates" not in main and "Шаблон" not in main
 
 
 # tz: F16-2
