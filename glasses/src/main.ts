@@ -5,6 +5,7 @@ import type { NodApi } from './api/client'
 import { createLiveApi } from './api/live'
 import { createMockApi } from './api/mock'
 import { createMic } from './audio/mic'
+import { createPhone } from './phone'
 import { MENU_BACKGROUND_GRACE_MS, TICK_MS, config } from './config'
 import { now } from './lib/clock'
 import { seedReceipts } from './mocks/seed'
@@ -129,5 +130,10 @@ if (!preview)
   }, TICK_MS)
 
 await app.start()
+// Телефонный экран плагина: страницы /m бэкенда с токеном очков (phone-in-plugin.md §2). Нет токена — пока пусто.
+const phoneMount = document.getElementById('app')
+const phoneToken = !preview && !mock ? await realStore.loadToken() : null
+if (phoneMount && phoneToken)
+  createPhone({ apiUrl: config.apiUrl, mount: phoneMount }).start(phoneToken)
 if (preview) for (const e of previewEvents(preview, config.demoNow)) await app.dispatch(e)
 if (created) console.log('[nod] ready')
