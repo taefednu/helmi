@@ -7,7 +7,7 @@ from html import escape
 from typing import Any
 from urllib.parse import quote
 
-from nod.phone_pages import _doc, char_img, character_of  # pyright: ignore[reportPrivateUsage]
+from nod.phone_pages import _HEROES, _doc, char_img, character_of  # pyright: ignore[reportPrivateUsage]
 from nod.phone_text import TEXT
 
 SECTIONS = ("about", "style", "people", "projects", "agents")
@@ -131,7 +131,7 @@ function look() {
   const show = () => {
     const a = persona.avatar;
     who.textContent = (LANG === "ru" ? persona.name_ru : persona.name_en) + " · "
-      + (a.kind === "hero" ? a.key : Object.values(a.parts || {}).join(" "));
+      + (HERO[a.kind === "hero" ? a.key : "rookie"] || HERO.rookie);
   };
   other.className = "ghost"; other.textContent = CH.other;
   other.onclick = async () => {
@@ -208,6 +208,7 @@ def new_agent_page(lang: str) -> str:
         "TR": {"h": x["p2_trial_h"], "run": x["p2_trial_run"], "t": x["p2_trial_t"],
                "none": x["p2_trial_none"], "empty": x["p2_trial_empty"],
                "err": x["p2_trial_err"], "again": x["p2_trial_again"], "note": x["p2_trial_note"]},
+        "HERO": {k: x["hero_" + k] for k in _HEROES},
         "CH": {"h": x["p2_char_h"], "other": x["p2_other"], "temper": x["p2_temper_h"],
                "note": x["p2_temper_note"],
                "tempers": {k: x["temper_" + k] for k in ("business", "friendly", "grumpy")}},

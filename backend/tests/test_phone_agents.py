@@ -272,3 +272,13 @@ def test_new_agent_page_carries_the_soon_note(tmp_path: Path) -> None:
     with phone(tmp_path) as c:
         html = c.get("/m/agents/new").text
     assert "draft.soon" in html and TEXT["en"]["p2_soon"] in html
+
+
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_character_card_shows_the_hero_name_in_the_page_language_not_the_key(
+    tmp_path: Path, lang: str
+) -> None:
+    with phone(tmp_path, lang) as c:
+        html = c.get("/m/agents/new").text
+    assert f'"seller": {json.dumps(TEXT[lang]["hero_seller"])}' in html  # the name map is sent
+    assert "Object.values(a.parts" not in html  # the raw role key is no longer printed
