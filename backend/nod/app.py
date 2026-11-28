@@ -32,7 +32,7 @@ from nod.live import Digest, LiveIngest, Route, Triage
 from nod.mcp import build_mcp_router
 from nod.memory import Memory
 from nod.notify import Notifier
-from nod.phone import build_phone_router, public_base
+from nod.phone import build_phone_router
 from nod.phone_api import build_phone_api_router
 from nod.phrases import t
 from nod.promises import Detect, Direction, PromiseFound, detect_promise
@@ -361,11 +361,11 @@ def create_app(
 
 
 def _cors_origins(s: Settings) -> list[str]:
-    """Explicit NOD_CORS_ORIGINS, else the public tunnel's origin (T14), else "*" (local dev)."""
-    if s.cors_origins:
-        return s.cors_origins
-    base = public_base(s)
-    return [base] if base else ["*"]
+    """Explicit NOD_CORS_ORIGINS, else "*". The plugin runs in the Even app WebView (and the
+    simulator on localhost); its origin is unknown. The API is bearer-token only (no cookies, no
+    allow_credentials), so "*" exposes nothing a token does not already allow. 28.11: reverts the
+    T14 public-URL default, which blocked the simulator and would block real glasses."""
+    return s.cors_origins or ["*"]
 
 
 async def _own_account(users: Users, hub: Hub, client: TgClient) -> bool:

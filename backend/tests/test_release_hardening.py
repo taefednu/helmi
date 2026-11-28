@@ -53,9 +53,7 @@ def bot_app(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Callab
 
     def make(**kw: Any) -> tuple[TestClient, Api]:
         api = Api()
-        s = _s(
-            "live", telegram_bot_token="T", bot_callback_secret=SECRET, public_url=PUBLIC, **kw
-        )
+        s = _s("live", telegram_bot_token="T", bot_callback_secret=SECRET, public_url=PUBLIC, **kw)
         c = TestClient(create_app(s, bot_transport=httpx.MockTransport(api)))
         c.__enter__()
         stack.append(c)
@@ -95,15 +93,18 @@ def test_live_closes_dev_doors_and_replay_keeps_inject() -> None:
         assert r.status_code == 202
 
 
-def test_cors_follows_the_public_url_not_a_star() -> None:
+def test_cors_any_origin_by_default_explicit_list_when_set() -> None:
+    """The plugin's origin (Even app WebView, simulator on localhost) is unknown: a public URL alone
+    must not lock it out. An explicit NOD_CORS_ORIGINS still narrows it."""
     with TestClient(create_app(_s("mock", public_url=PUBLIC))) as c:
-        h = c.get("/api/status", headers={"Origin": PUBLIC}).headers
-        assert h.get("access-control-allow-origin") == PUBLIC
-        h = c.get("/api/status", headers={"Origin": "https://evil.example"}).headers
-        assert "access-control-allow-origin" not in h
+        h = c.get("/api/status", headers={"Origin": "http://localhost:5141"}).headers
+        assert h.get("access-control-allow-origin") == "*"
+        assert "access-control-allow-credentials" not in h
     with TestClient(create_app(_s("mock", cors_origins=["https://a.example"]))) as c:
         h = c.get("/api/status", headers={"Origin": "https://a.example"}).headers
         assert h.get("access-control-allow-origin") == "https://a.example"
+        h = c.get("/api/status", headers={"Origin": "https://evil.example"}).headers
+        assert "access-control-allow-origin" not in h
 
 
 def test_51st_start_in_a_day_makes_no_user_and_gets_a_polite_answer(
