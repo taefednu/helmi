@@ -8,6 +8,7 @@ reach a log line (``k=`` is redacted in gateway.RedactTokenFilter).
 
 import asyncio
 import re
+from html import escape
 from typing import Annotated, Any
 from urllib.parse import quote, urlsplit
 
@@ -42,8 +43,9 @@ from nod.tg_web import PasswordRequest, qr_svg
 from nod.users import sha256_hex
 
 COOKIE = "helmi_phone"
+_GOOGLE_NEXT = "/google/start"
 # where a sign-in link may send on: F24 bot button, Google sign-in opened from the plugin
-_NEXT = re.compile(r"/m/import/[\w-]+|/google/start")
+_NEXT = re.compile(rf"/m/import/[\w-]+|{_GOOGLE_NEXT}")
 
 
 _h = sha256_hex
@@ -190,26 +192,63 @@ def build_phone_router() -> APIRouter:
             import_page(lang(request), code, recipe, hub is not None), 200 if recipe else 404
         )
 
+    async def signed_in(request: Request, k: str, nxt: str) -> Response:
+        session = await request.app.state.users.redeem_link(k)
+        if session is None:
+            return note(request, "bad_link", 403)
+        # drops k= from the address bar; ``next`` only to a page of ours
+        resp = RedirectResponse(nxt if _NEXT.fullmatch(nxt) else "/m", 303)
+        resp.set_cookie(
+            COOKIE,
+            session,
+            max_age=request.app.state.settings.phone_session_days * 86400,
+            httponly=True,
+            secure=True,
+            samesite="lax",
+        )
+        return resp
+
+    async def google_confirm(request: Request, k: str) -> Response:
+        """A link that leads to Google sign-in is not followed on sight: anyone can send one, and
+        the Google account would join the sender's Helmi. Names the account, waits for a tap."""
+        users = request.app.state.users
+        uid = await users.peek_link(k)
+        owner = None if uid is None else await users.hub(uid)
+        if owner is None:
+            return note(request, "bad_link", 403)
+        who = uid or ""
+        if owner.link.connected and owner.link.client is not None:
+            username, names = await owner.link.client.my_profile()
+            who = f"@{username}" if username else (names[0] if names else who)
+        x = TEXT[lang(request)]
+        mine = await phone_hub(request)
+        warn = f"<p>{x['g_confirm_other']}</p>" if mine and mine.user_id != uid else ""
+        action = f"/m/link/confirm?k={quote(k, safe='')}&next={quote(_GOOGLE_NEXT, safe='')}"
+        return HTMLResponse(
+            phone_head("Helmi", lang(request))
+            + f"<h2>{x['g_confirm'].format(who=escape(who))}</h2><p class='dim'>"
+            f"{x['g_confirm_hint']}</p>{warn}"
+            f'<form method="post" action="{action}"><button>{x["g_confirm_btn"]}</button></form>'
+            "</body></html>"
+        )
+
+    @r.post("/m/link/confirm")
+    async def link_confirm(  # pyright: ignore[reportUnusedFunction]
+        request: Request, k: str = "", nxt: Annotated[str, Query(alias="next")] = ""
+    ) -> Response:
+        origin = request.headers.get("origin")  # a form on another site cannot send ours
+        if origin is None or urlsplit(origin).netloc != request.headers.get("host", ""):
+            return note(request, "bad_link", 403)
+        return await signed_in(request, k, nxt)
+
     @r.get("/m")
     async def landing(  # pyright: ignore[reportUnusedFunction]
         request: Request, k: str = "", nxt: Annotated[str, Query(alias="next")] = ""
     ) -> Response:
-        users = request.app.state.users
+        if k and nxt == _GOOGLE_NEXT:
+            return await google_confirm(request, k)
         if k:
-            session = await users.redeem_link(k)
-            if session is None:
-                return note(request, "bad_link", 403)
-            # drops k= from the address bar; ``next`` only to an import page of ours
-            resp = RedirectResponse(nxt if _NEXT.fullmatch(nxt) else "/m", 303)
-            resp.set_cookie(
-                COOKIE,
-                session,
-                max_age=request.app.state.settings.phone_session_days * 86400,
-                httponly=True,
-                secure=True,
-                samesite="lax",
-            )
-            return resp
+            return await signed_in(request, k, nxt)
         hub = await phone_hub(request)
         if hub is None:
             return note(request, "no_session", 401)

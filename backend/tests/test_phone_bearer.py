@@ -1,5 +1,6 @@
 """The Even plugin shows /m with the glasses token (phone-in-plugin.md §2). No network."""
 
+import re
 from pathlib import Path
 from typing import cast
 
@@ -85,10 +86,21 @@ def test_google_from_the_plugin_by_a_one_time_link(tmp_path: Path) -> None:
         # google/start itself accepts Bearer (503: this test stand has no client id, not 403)
         assert c.get("/google/start", headers=OK).status_code == 503
         assert c.get("/google/start").status_code == 403
-        r = c.get(url.removeprefix(PUBLIC))  # the browser: no header, the link is the key
-        assert r.status_code == 303 and r.headers["location"] == "/google/start"
-        assert COOKIE in r.cookies
-        assert c.get(url.removeprefix(PUBLIC)).status_code == 403  # one time
+        path = url.removeprefix(PUBLIC)
+        # the browser opens the link: a page naming the account that waits; no redirect, no session
+        page = c.get(path)
+        assert page.status_code == 200 and "location" not in page.headers
+        assert COOKIE not in page.cookies and 'action="/m/link/confirm?k=' in page.text
+        assert page.text.count("<form") == 1 and "Connect Google" in page.text
+        action = re.search(r'action="([^"]+)"', page.text).group(1).replace("&amp;", "&")  # type: ignore[union-attr]
+        # a form on another site cannot confirm for the victim
+        evil = {"Origin": "https://evil.example"}
+        assert c.post(action, headers=evil).status_code == 403
+        assert c.post(action).status_code == 403  # no Origin at all
+        ok = c.post(action, headers={"Origin": PUBLIC})
+        assert ok.status_code == 303 and ok.headers["location"] == "/google/start"
+        assert COOKIE in ok.cookies
+        assert c.post(action, headers={"Origin": PUBLIC}).status_code == 403  # one time
 
 
 def test_google_note_is_there_before_the_button(tmp_path: Path) -> None:

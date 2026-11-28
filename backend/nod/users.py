@@ -251,6 +251,15 @@ class Users:
         await self._conn.commit()
         return token
 
+    async def peek_link(self, token: str) -> str | None:
+        """Whose a live link is, without using it up (the confirm page names the account)."""
+        async with self._conn.execute(
+            "SELECT user_id FROM phone_links WHERE hash=? AND expires_at > ?",
+            (sha256_hex(token), _ts(self._now())),
+        ) as cur:
+            row = await cur.fetchone()
+        return None if row is None else row["user_id"]
+
     async def redeem_link(self, token: str) -> str | None:
         """Single use: the row is deleted by the same statement that checks it. Returns the
         session secret; the session belongs to the user the link was made for."""
