@@ -109,11 +109,12 @@ class Flow:
             time.sleep(0.15)
         return False
 
-    def settle(self, quiet_s: float = 2.0) -> list[tuple[Image.Image, bytes]]:
-        """Wait until the screen has not changed for quiet_s; return every distinct frame seen."""
+    def settle(self, quiet_s: float = 2.0, max_s: float = 30.0) -> list[tuple[Image.Image, bytes]]:
+        """Wait until the screen has not changed for quiet_s (at most max_s: a screen that keeps
+        moving must not hang the run); return every distinct frame seen."""
         seen = [self.shot()]
-        since = time.monotonic()
-        while time.monotonic() - since < quiet_s:
+        since = start = time.monotonic()
+        while time.monotonic() - since < quiet_s and time.monotonic() - start < max_s:
             time.sleep(0.1)
             shot = self.shot()
             if shot[1] != seen[-1][1]:
