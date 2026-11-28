@@ -85,7 +85,7 @@ describe.each(['en', 'ru'] as const)('grid of the prototype screens (%s)', (lang
 
 describe('no coordinates outside the layout (design-system §5)', () => {
   // Экраны, ещё не переведённые на шаблоны (или переведённые частично: карточка без меню, суфлёр, компактный список).
-  const PENDING = ['remembered', 'more', 'people', 'card', 'agent', 'item'].map((n) => n + '.ts')
+  const PENDING = ['more', 'people', 'agent', 'item'].map((n) => n + '.ts')
   const dir = new URL('./', import.meta.url)
   const files = Object.keys(import.meta.glob('./*.ts', { eager: false, query: '?raw' }))
     .map((f) => f.slice(2))
