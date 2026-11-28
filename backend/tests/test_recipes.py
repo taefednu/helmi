@@ -114,7 +114,7 @@ def rworld(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[RWorld]
         yield w
 
 
-def mk_agent(w: World, uid: str, **over: Any) -> str:
+def mk_agent(w: World, uid: str, avatar: Avatar | None = None, **over: Any) -> str:
     """An agent of ``uid`` straight in the store: the owner's own CANARY-bearing configuration."""
     spec = AgentSpec.model_validate({
         "name": "Клиенты", "icon_key": "clients", "scope": {"kind": "all_private"},
@@ -123,7 +123,7 @@ def mk_agent(w: World, uid: str, **over: Any) -> str:
         **over,
     })  # fmt: skip
     h = w.hub(uid)
-    persona = Persona(avatar=Avatar(kind="hero", key="seller"), temper="friendly")
+    persona = Persona(avatar=avatar or Avatar(kind="hero", key="seller"), temper="friendly")
 
     async def go() -> str:
         a = await h.book.create(spec, "phone", w.clock(), persona)
@@ -339,6 +339,22 @@ def test_a_known_user_gets_the_card_with_a_sign_in_link_and_a_plain_start_is_unc
     assert len(sent) == 1 and sent[0]["chat_id"] == 888
     assert w.run(bot.username) == BOT_NAME
     assert _BOT_NAME[w.users] == BOT_NAME
+
+
+# tz: F31b-3 (the parts of a built face travel with the recipe; a worn face is changed)
+def test_import_carries_the_built_parts_and_changes_a_taken_face(
+    rworld: RWorld, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    w = rworld
+    trial_runs(monkeypatch)
+    two_users(w)
+    parts = {"head": "a", "eyes": "b"}
+    face = Avatar(kind="built", parts=parts, seed=7)
+    code = share(w, OWNER_ID, mk_agent(w, OWNER_ID, face))["code"]
+    got = hire(w, "u2", code)
+    assert got["persona"]["avatar"]["parts"] == parts  # nobody of theirs wears it: the same face
+    again = post(w, "u2", f"/m/api/recipes/{code}/import", {"scope": {"kind": "all_private"}})
+    assert again.json()["persona"]["avatar"]["parts"] != parts  # now the importer wears it
 
 
 # tz: F24-2 (import: choice of where, names, characters)

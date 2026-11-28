@@ -1,7 +1,7 @@
 """Pydantic models mirroring docs/product/api-contract.md (v1); sync with glasses types.ts."""
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationInfo, field_validator
 
@@ -161,6 +161,8 @@ class AgentTile(_Model):
     paused: Literal[True] | None = None
     display_mode: Literal["cards", "compact", "prompter"] = "cards"  # F14, v2 CP4
     character: str | None = None  # hero key from persona (characters.md §3); None = by agent type
+    # persona.avatar as is (F31b): a hero or a built face (``parts``) for the glasses to draw
+    avatar: dict[str, Any] | None = None
 
 
 class Receipt(_Model):
