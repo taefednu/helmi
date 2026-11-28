@@ -148,18 +148,18 @@ function look() {
   }
   const tn = document.createElement("small"); tn.className = "dim"; tn.textContent = CH.note;
   show(); box.append(h, who, other, th, segs, tn); out.append(box);
-  const go = document.createElement("button"); go.textContent = CREATE.split("{name}").join(spec.name);
-  go.onclick = async () => {
-    go.disabled = true;
+  const mk = document.createElement("button"); mk.textContent = CREATE.split("{name}").join(spec.name);
+  mk.onclick = async () => {
+    mk.disabled = true;
     const r = await post("create", {spec, persona});
     if (r.status === 201) { go("/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"); return; }
-    go.disabled = false; bubble("bot", await why(r));
+    mk.disabled = false; bubble("bot", await why(r));
     if ((await r.clone().json().catch(() => ({}))).detail === "trial_required") {
       const b = document.createElement("button"); b.textContent = TR.again;
       b.onclick = () => { b.remove(); trial(true); }; out.append(b);
     }
   };
-  out.append(go);
+  out.append(mk);
 }
 $("f").onsubmit = async (e) => {
   e.preventDefault();
