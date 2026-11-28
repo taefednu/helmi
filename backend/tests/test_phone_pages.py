@@ -264,3 +264,14 @@ def test_main_page_shows_the_tile_character_and_png_route_checks_key_and_size(
                     "/m/characters/zzz.png", "/m/characters/rookie.png?size=../96"):  # fmt: skip
             assert c.get(bad).status_code in (404, 422), bad
         assert c.get("/m/characters/owl.png?size=32").status_code == 404
+
+
+def test_phone_characters_are_green_not_grey(tmp_path: Path) -> None:
+    import io
+
+    from PIL import Image, ImageChops
+
+    with phone(tmp_path) as c:
+        im = Image.open(io.BytesIO(c.get("/m/characters/owl.png").content)).convert("RGB")
+    r, g, _ = im.split()
+    assert ImageChops.subtract(g, r).getbbox() is not None  # green outshines red: tinted, not grey

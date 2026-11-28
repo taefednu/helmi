@@ -154,7 +154,8 @@ document.querySelectorAll("[data-lang]").forEach((b) => { b.onclick = async () =
 }; });
 const rl = document.getElementById("rl");
 if (rl) fetch("/m/api/reader_langs").then((r) => r.json()).then((d) => {
-  rl.append(rl.dataset.label + ": ");
+  const h = document.createElement("span");
+  h.className = "rl-h"; h.textContent = rl.dataset.label + ":"; rl.append(h);
   d.all.forEach((c) => {
     const l = document.createElement("label"), b = document.createElement("input");
     b.type = "checkbox"; b.checked = d.langs.includes(c); l.append(b, " " + d.names[c] + " ");
@@ -211,15 +212,15 @@ def main_page(
         )
         + f"<span><b>{escape(str(t['name']))}</b>"
         f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
-        f"</small></span></a>"
-        + (  # its runs have no per-agent pause: no switch, the hint goes under the tile
+        + (f'<br>{x["no_pause"]}' if t["id"] == "errands" else "")  # the hint sits in its tile
+        + "</small></span></a>"
+        + (  # its runs have no per-agent pause: no switch
             ""
             if t["id"] == "errands"
             else f'<input type="checkbox" class="pause" data-id="{escape(str(t["id"]))}" '
             f'aria-label="{x["pause_one"]}"{"" if t.get("paused") else " checked"}>'
         )
         + "</div>"
-        + (f'<p class="dim hint">{x["no_pause"]}</p>' if t["id"] == "errands" else "")
         for t in tiles or []
     )
     needs = sum(int(t.get("needs_you", 0)) for t in tiles or [])

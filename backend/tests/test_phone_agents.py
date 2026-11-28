@@ -141,7 +141,7 @@ def test_errands_has_no_pause_switch_and_says_why(tmp_path: Path) -> None:
         main, one = c.get("/m").text, c.get("/m/agents/errands").text
     assert main.count('class="pause"') == 1 and 'data-id="errands"' not in main
     assert x["no_pause"] in main and x["no_pause"] in one and 'id="pz"' not in one
-    assert f'<p class="dim hint">{x["no_pause"]}</p>' in main  # under the tile, full width
+    assert f"<br>{x['no_pause']}</small>" in main  # a caption inside its tile, as the line
 
 
 def test_main_page_with_no_agents_still_renders(tmp_path: Path) -> None:
