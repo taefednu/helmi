@@ -16,7 +16,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 
 from nod.db import OWNER_ID
-from nod.gateway import Hub, require_local
+from nod.gateway import (
+    Hub,
+    _bearer,  # pyright: ignore[reportPrivateUsage]
+    require_local,
+)
 from nod.pages import phone_head
 from nod.phone_agents import agent_page, new_agent_page
 from nod.phone_pages import (
@@ -72,15 +76,26 @@ def redirect_uri_for(request: Request, s: Settings) -> str:
     return s.google_redirect_uri
 
 
+async def phone_hub(request: Request) -> Hub | None:
+    """The user's hub from the glasses token (``Authorization: Bearer``, how the Even plugin shows
+    these pages) or, without that header, from the session cookie."""
+    users = request.app.state.users
+    auth = request.headers.get("authorization")
+    if auth is not None:
+        return await users.hub_for_token(_bearer(auth))
+    return await users.hub_for_session(request.cookies.get(COOKIE))
+
+
 async def require_phone(request: Request) -> None:
-    """The session cookie names the user; ``request.state.hub`` is that user's hub (F25)."""
-    hub = await request.app.state.users.hub_for_session(request.cookies.get(COOKIE))
+    """``request.state.hub`` is the caller's hub (F25)."""
+    hub = await phone_hub(request)
     if hub is None:
         raise HTTPException(status_code=401)
     request.state.hub = hub
     origin = request.headers.get("origin")  # CSRF guard: a write from another site is refused
     if (
-        request.method not in ("GET", "HEAD", "OPTIONS")
+        "authorization" not in request.headers  # a foreign site cannot set Authorization
+        and request.method not in ("GET", "HEAD", "OPTIONS")
         and origin is not None
         and urlsplit(origin).netloc != request.headers.get("host", "")
     ):
@@ -105,7 +120,7 @@ async def _api_get(request: Request, path: str) -> Any | None:
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=request.app),
         base_url=f"{request.url.scheme}://{request.headers.get('host', 'localhost')}",
-        headers={"cookie": request.headers.get("cookie", "")},
+        headers={k: v for k in ("cookie", "authorization") if (v := request.headers.get(k))},
     ) as c:
         resp = await c.get(path)
     return resp.json() if resp.status_code == 200 else None
@@ -167,7 +182,7 @@ def build_phone_router() -> APIRouter:
     @r.get("/m/import/{code}")
     async def import_view(request: Request, code: str) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
         """Public by the code; adding needs a session (the bot's button brings one)."""
-        hub = await request.app.state.users.hub_for_session(request.cookies.get(COOKIE))
+        hub = await phone_hub(request)
         request.state.hub = hub
         recipe = await _api_get(request, f"/m/api/recipes/{quote(code, safe='')}")
         return HTMLResponse(
@@ -194,7 +209,7 @@ def build_phone_router() -> APIRouter:
                 samesite="lax",
             )
             return resp
-        hub = await users.hub_for_session(request.cookies.get(COOKIE))
+        hub = await phone_hub(request)
         if hub is None:
             return note(request, "no_session", 401)
         request.state.hub = hub

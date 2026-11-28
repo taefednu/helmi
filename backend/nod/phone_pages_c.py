@@ -13,6 +13,7 @@ from nod.pages import phone_head
 from nod.phone_pages import (
     _ICON_OK,  # pyright: ignore[reportPrivateUsage]
     _ONB_CSS,  # pyright: ignore[reportPrivateUsage]
+    JS_BASE,
     _js,  # pyright: ignore[reportPrivateUsage]
     back_link,
     glyph,
@@ -171,11 +172,7 @@ def _doc(lang: str, title: str, body: str, consts: dict[str, Any], script: str =
     return (
         phone_head(f"Helmi: {escape(title)}", lang)  # title may be another user's recipe name
         + f'<style>{_ONB_CSS}{_CSS}</style><div class="onb">{body}{nav_html(lang, "/m")}</div>'
-        + (
-            f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
-            if script
-            else ""
-        )
+        + (f"<script>\n{JS_BASE}{js}{script}</script>" if script else "")
         + "</body></html>\n"
     )
 
@@ -292,7 +289,7 @@ if ($("add")) $("add").onclick = async () => {
       need = false; $("mk").textContent = mkText;
     }
     const c = await call("/m/api/agents/factory/create", {spec: j.spec, persona: j.persona});
-    if (c && c.ok) { location.href = "/m/agents/" + encodeURIComponent((await c.json()).id) + "?new=1"; return; }
+    if (c && c.ok) { go("/m/agents/" + encodeURIComponent((await c.json()).id) + "?new=1"); return; }
     $("e").textContent = await why(c);
     if (c && !c.ok && (await code(c)) === "trial_required") { need = true; $("mk").textContent = X.imp_run_trial; }
   };

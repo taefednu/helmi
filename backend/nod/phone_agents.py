@@ -152,7 +152,7 @@ function look() {
   go.onclick = async () => {
     go.disabled = true;
     const r = await post("create", {spec, persona});
-    if (r.status === 201) { location.href = "/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"; return; }
+    if (r.status === 201) { go("/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"); return; }
     go.disabled = false; bubble("bot", await why(r));
     if ((await r.clone().json().catch(() => ({}))).detail === "trial_required") {
       const b = document.createElement("button"); b.textContent = TR.again;
@@ -222,7 +222,7 @@ async function call(method, url, body) {
   if (!r.ok) $("e").textContent = ERR;
   return r.ok ? r : null;
 }
-const patch = async (b) => { if (await call("PATCH", A, b)) location.reload(); };
+const patch = async (b) => { if (await call("PATCH", A, b)) reload(); };
 const rules = () => [...document.querySelectorAll("[data-rule]")].map((e) => e.dataset.rule);
 const show = (id, on) => { $(id).hidden = !on; };
 setTimeout(() => { const t = $("toast"); if (t) t.remove(); }, 4000);
@@ -239,14 +239,14 @@ document.querySelectorAll("[data-sec]").forEach((b) => {
   b.onchange = () => patch({access: [...document.querySelectorAll("[data-sec]:checked")].map((e) => e.dataset.sec)});
 });
 document.querySelectorAll("[data-back]").forEach((b) => { b.onclick = async () => {
-  if (await call("POST", A + "/rollback/" + encodeURIComponent(b.dataset.back))) location.reload();
+  if (await call("POST", A + "/rollback/" + encodeURIComponent(b.dataset.back))) reload();
 }; });
 if ($("pz")) $("pz").onchange = () => patch({paused: $("pz").checked});
 const del = $("del");
 if (del) {
   del.onclick = () => { show("delq", true); del.hidden = true; };
   $("delno").onclick = () => { show("delq", false); del.hidden = false; };
-  $("delyes").onclick = async () => { if (await call("DELETE", A)) location.href = "/m"; };
+  $("delyes").onclick = async () => { if (await call("DELETE", A)) go("/m"); };
 }
 """  # noqa: E501
 
