@@ -156,5 +156,6 @@ def test_every_suggestion_is_a_valid_agent_with_texts(lang: str) -> None:
         spec = spec_of(key, lang)
         assert spec.instruction.strip() and spec.when_to_call
         assert spec.allowed_actions == ["reply"]  # propose only: the agent never sends (INV-1)
+        assert spec.triggers == ["message"]  # nothing fires a schedule yet
     s = suggest(Counts(), lang)
     assert len(s) == 2 and "0" in s[0].why

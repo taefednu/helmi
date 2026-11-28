@@ -249,3 +249,26 @@ def test_home_and_agent_show_the_character_and_working_buttons(tmp_path: Path, l
     assert 'href="/m/share/clients"' in one and 'href="/m"' in one and 'id="other"' in one
     assert 'id="other"' not in inbox and "/m/characters/postman.png" in inbox
     assert pngs == [200, 200]  # the pictures the pages point at exist
+
+
+# an old agent saved with a schedule (no scheduler exists): the page says «soon», not a promise
+def test_agent_page_marks_schedule_and_command_soon_but_not_the_errands_command(
+    tmp_path: Path,
+) -> None:
+    x = TEXT["en"]
+    old = detail("old")
+    old["spec"]["triggers"] = ["message", "schedule", "command"]
+    errands = detail("errands", name="Errands", kind="base")
+    errands["spec"]["triggers"] = ["command"]
+    with phone(tmp_path, agents=[old, errands]) as c:
+        page, base = c.get("/m/agents/old").text, c.get("/m/agents/errands").text
+    assert f"{x['trg_schedule']} ({x['soon']})" in page
+    assert f"{x['trg_command']} ({x['soon']})" in page
+    assert f"{x['trg_message']} ·" in page  # message stays plain
+    assert x["trg_command"] in base and f"{x['trg_command']} ({x['soon']})" not in base
+
+
+def test_new_agent_page_carries_the_soon_note(tmp_path: Path) -> None:
+    with phone(tmp_path) as c:
+        html = c.get("/m/agents/new").text
+    assert "draft.soon" in html and TEXT["en"]["p2_soon"] in html

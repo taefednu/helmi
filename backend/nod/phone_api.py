@@ -144,9 +144,7 @@ class AgentPatch(BaseModel):
     access: list[Section] | None = None
     paused: bool | None = None
     scope: Scope | None = None
-    triggers: list[Literal["message", "command", "schedule"]] | None = Field(
-        default=None, min_length=1
-    )
+    triggers: list[Literal["message"]] | None = Field(default=None, min_length=1)
     when_to_call: str | None = Field(default=None, max_length=120)
     persona: Persona | None = None  # F30/F31b: "Другой" on the agent page
 

@@ -25,7 +25,7 @@ from nod.chat_policy import ChatInfo
 from nod.db import OWNER_ID
 from nod.live import LiveIngest
 from nod.phone_pages_c import chain_page, share_page
-from nod.recipes import _BOT_NAME, recipes_of, set_bot_name  # pyright: ignore
+from nod.recipes import _BOT_NAME, RecipePayload, recipes_of, set_bot_name, spec_of  # pyright: ignore
 from nod.schemas import Item
 from nod.settings import Settings
 from tests.fake_tg import FakeTg
@@ -563,3 +563,11 @@ def test_the_recipe_follows_the_live_agent_and_dies_with_it(rworld: RWorld) -> N
     assert w.c.delete(f"/m/api/agents/{aid}", headers=cookie).status_code == 204
     assert w.c.get(f"/m/api/recipes/{code}").status_code == 404
     assert aid not in table(w)  # the row is gone too
+
+
+def test_a_recipe_with_a_schedule_imports_as_a_message_agent() -> None:
+    p = RecipePayload(
+        name="Сводка", icon_key="digest", instruction="Собери.", triggers=["schedule"],
+        when_to_call="никогда",
+    )  # fmt: skip
+    assert spec_of(p, Scope(kind="all_private"), "Сводка").triggers == ["message"]

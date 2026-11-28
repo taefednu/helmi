@@ -203,6 +203,13 @@ class PersonaHint(_M):
     name_en: str = Field(default="", max_length=NAME_MAX)
 
 
+def message_only(spec: AgentSpec) -> AgentSpec:
+    """Nothing fires an agent on a schedule or a command yet: a new agent reacts to messages."""
+    if spec.triggers == ["message"]:
+        return spec
+    return spec.model_copy(update={"triggers": ["message"]})
+
+
 class FactoryRaw(_M):
     """What the model returns for the interview; ``factory.start`` turns it into a FactoryDraft
     (slots filtered by ``assumed``, sorted, capped, persona picked in code)."""
@@ -247,7 +254,8 @@ reads «Когда звать тебя?».
 - icon_key: the closest of clients, pitcher, digest, post, calendar, star, generic.
 - scope: all_private (all personal chats), chats (named chats: put the names in chat_names), or \
 topic (messages about a subject: put it in topic, at most 60 characters).
-- triggers: message (a new incoming message), command (the user asks by voice), schedule (a time).
+- triggers: always ["message"] (a new incoming message). Schedules and voice commands are not \
+built yet: if the phrase asks for them, still return ["message"].
 - instruction: the system prompt of the agent, second person, concrete: what to answer, what to \
 check, what tone. Do not fix a language for replies to people: they follow each chat's language. \
 At most 2000 characters. rules: short extra rules (at most 10, 120 characters).
@@ -435,7 +443,8 @@ class Builder:
         if not out.spec.instruction.strip():
             raise AgentError("bad_output")
         icon = out.spec.icon_key if out.spec.icon_key in CUSTOM_ICONS else "generic"
-        spec = out.spec.model_copy(update={"access": [], "icon_key": icon})  # access: user's own
+        # access: the user's own
+        spec = message_only(out.spec.model_copy(update={"access": [], "icon_key": icon}))
         understood = understood_of(self._lang, spec, out.understood.does)
         return AgentDraft(
             spec=spec, understood=understood, assumed=out.assumed,

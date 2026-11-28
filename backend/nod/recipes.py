@@ -195,7 +195,7 @@ class ImportBody(BaseModel):
 
 def spec_of(p: RecipePayload, scope: Scope, name: str) -> AgentSpec:
     return AgentSpec(
-        name=name, icon_key=p.icon_key, scope=scope, triggers=p.triggers,  # pyright: ignore[reportArgumentType]
+        name=name, icon_key=p.icon_key, scope=scope, triggers=["message"],  # pyright: ignore[reportArgumentType]  # no schedules yet
         instruction=p.instruction, rules=p.rules, allowed_actions=p.allowed_actions,
         when_to_call=p.when_to_call, display_mode=p.display_mode,
     )  # fmt: skip
