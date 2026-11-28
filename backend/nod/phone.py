@@ -42,7 +42,8 @@ from nod.tg_web import PasswordRequest, qr_svg
 from nod.users import sha256_hex
 
 COOKIE = "helmi_phone"
-_NEXT = re.compile(r"/m/import/[\w-]+")  # where a sign-in link may send on (F24 bot button)
+# where a sign-in link may send on: F24 bot button, Google sign-in opened from the plugin
+_NEXT = re.compile(r"/m/import/[\w-]+|/google/start")
 
 
 _h = sha256_hex
@@ -299,6 +300,15 @@ def build_phone_router() -> APIRouter:
     @guarded.get("/m/seen")
     async def seen(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
         return HTMLResponse(seen_page(lang(request)))
+
+    @guarded.get("/m/api/google/link")
+    async def google_link(request: Request) -> Response:  # pyright: ignore[reportUnusedFunction]
+        """The plugin opens Google in the system browser, which has no Authorization header:
+        a one-time sign-in link of this user that lands on /google/start."""
+        hub: Hub = request.state.hub
+        base = public_base(request.app.state.settings) or str(request.base_url).rstrip("/")
+        k = await request.app.state.users.issue_link(hub.user_id)
+        return JSONResponse({"url": f"{base}/m?k={k}&next=/google/start"})
 
     @guarded.get("/m/api/telegram/state")
     async def tg_state(request: Request) -> dict[str, str]:  # pyright: ignore[reportUnusedFunction]

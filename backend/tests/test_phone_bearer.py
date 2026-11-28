@@ -6,8 +6,9 @@ from typing import cast
 from fastapi.testclient import TestClient
 
 from nod.gateway import Hub
+from nod.phone import COOKIE
 from nod.users import Users
-from tests.test_phone import issue, make
+from tests.test_phone import PUBLIC, issue, make
 
 OK = {"Authorization": "Bearer tok"}
 NOPE = {"Authorization": "Bearer nope"}
@@ -70,3 +71,29 @@ def test_cors_for_phone_routes_only_with_authorization(tmp_path: Path) -> None:
         assert pre.status_code == 204 and "access-control-allow-origin" in pre.headers
         assert "access-control-allow-origin" in c.get("/m", headers={**o, **OK}).headers
         assert "access-control-allow-origin" not in c.get("/m/memory", headers=o).headers
+
+
+def test_google_from_the_plugin_by_a_one_time_link(tmp_path: Path) -> None:
+    """The browser has no Authorization: the plugin asks for a one-time link to /google/start."""
+    with make(tmp_path) as c:
+        _only_tok(c)
+        assert c.get("/m/api/google/link").status_code == 401
+        assert c.get("/m/api/google/link", headers=NOPE).status_code == 401
+        url = c.get("/m/api/google/link", headers=OK).json()["url"]
+        assert url.startswith("https://quiet-fox.trycloudflare.com/m?k=")
+        assert url.endswith("&next=/google/start")
+        # google/start itself accepts Bearer (503: this test stand has no client id, not 403)
+        assert c.get("/google/start", headers=OK).status_code == 503
+        assert c.get("/google/start").status_code == 403
+        r = c.get(url.removeprefix(PUBLIC))  # the browser: no header, the link is the key
+        assert r.status_code == 303 and r.headers["location"] == "/google/start"
+        assert COOKIE in r.cookies
+        assert c.get(url.removeprefix(PUBLIC)).status_code == 403  # one time
+
+
+def test_google_note_is_there_before_the_button(tmp_path: Path) -> None:
+    with make(tmp_path) as c:
+        _only_tok(c)
+        for path in ("/m/connections", "/m/memory"):
+            html = c.get(path, headers=OK).text
+            assert html.index("data-inapp") < html.index('href="/google/start"'), path

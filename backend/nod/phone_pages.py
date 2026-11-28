@@ -19,6 +19,27 @@ const go = (u, swap) => window.helmi ? window.helmi.go(u)
 const reload = () => window.helmi ? window.helmi.reload() : location.reload();
 """
 
+GOOGLE_POLL_MS = 3000  # how often a plugin page asks whether Google got connected
+# Inside the plugin Google opens in the browser; the page then picks the connection up by itself.
+_GOOGLE_WATCH = """<script>
+if (window.helmi) {
+  const note = document.querySelector("[data-inapp]");
+  note.hidden = false;
+  const t = setInterval(async () => {
+    try {
+      const s = await (await fetch("/m/api/status")).json();
+      if (s.google) { clearInterval(t); window.helmi.reload(); }
+    } catch (e) { /* no network: the next tick */ }
+  }, %d);
+}
+</script>"""
+
+
+def google_note(lang: str) -> str:
+    """The line before «Connect Google»; shown (and the status polled) only in the plugin."""
+    note = TEXT[lang]["g_inapp"]
+    return f'<p class="dim" data-inapp hidden>{note}</p>' + _GOOGLE_WATCH % GOOGLE_POLL_MS
+
 
 def _js(v: object) -> str:
     """A JS literal that cannot close the <script> tag, whatever the data holds."""
@@ -172,7 +193,8 @@ def main_page(
     if not tg:  # first run: three steps instead of the list
         steps = (
             f'<a class="card" href="/m/telegram">{x["step1"]}</a>'
-            f'<a class="card" href="/google/start">{x["step2"]}</a>'
+            + google_note(lang)
+            + f'<a class="card" href="/google/start">{x["step2"]}</a>'
             f'<span class="card">{x["step3"]}</span>'
             f'<a class="card" href="/m/onboarding"><b>{x["onb_start"]}</b></a>'
         )
@@ -362,7 +384,8 @@ def memory_page(
             f'<small class="dim">{x["files_drop"]}</small></div><div id="files"></div>'
         )
     else:
-        tree = f'<a class="card" href="/google/start"><b>{x["mem_connect"]}</b></a>'
+        tree = google_note(lang)
+        tree += f'<a class="card" href="/google/start"><b>{x["mem_connect"]}</b></a>'
         link = ""
     link += _ai_block(x, mcp_url)
     cards = "".join(
@@ -411,7 +434,8 @@ def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
         f'<a class="card row" href="/m/telegram"><span>{x["tg"]}<br><small class="dim">'
         f"{x['excl_count'].format(n=excluded)}</small></span>"
         f'<span class="{"ok" if tg else "dim"}">{_dot(tg)} {x["on" if tg else "off"]}</span></a>'
-        f'<div class="card row"><span>{x["google"]}<br><small class="dim">{x["google_sub"]}'
+        + ("" if google else google_note(lang))
+        + f'<div class="card row"><span>{x["google"]}<br><small class="dim">{x["google_sub"]}'
         f"</small></span>{g_state}</div>"
         f"<h2>{x['more_h']}</h2>"
         + "".join(_soon(lang, x[k]) for k in ("web", "gmail", "notion", "mcp"))
