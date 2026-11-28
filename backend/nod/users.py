@@ -13,6 +13,7 @@ import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import aiosqlite
@@ -36,6 +37,14 @@ def _ts(dt: datetime) -> str:
 def sha256_hex(secret: str) -> str:
     """Links, sessions and MCP keys are stored only as this hash."""
     return hashlib.sha256(secret.encode()).hexdigest()
+
+
+def user_session_path(base: Path, uid: str) -> Path:
+    return base.with_name(f"{uid}.session")
+
+
+def user_google_path(base: Path, uid: str) -> Path:
+    return base.with_name(f"google_token_{uid}.json")
 
 
 @dataclass(frozen=True)
@@ -176,10 +185,18 @@ class Users:
             await self._conn.commit()
             return True
         other = await self.by_tg_user(tg_user_id)
+        bot_chat = None
         if other is not None and other.id != user_id:
-            return False
+            if not (other.pending and u.pending):
+                return False
+            # the account wrote /start to the bot before it signed in from the plugin: that
+            # waiting user is the same person; its bot chat moves here, the duplicate goes
+            bot_chat = other.bot_chat_id
+            await self.discard(other.id)
         await self._conn.execute(
-            "UPDATE users SET tg_user_id=?, pending=0 WHERE id=?", (tg_user_id, user_id)
+            "UPDATE users SET tg_user_id=?, pending=0, bot_chat_id=COALESCE(?, bot_chat_id) "
+            "WHERE id=?",
+            (tg_user_id, bot_chat, user_id),
         )
         await self._conn.commit()
         return True
@@ -214,6 +231,8 @@ class Users:
         async with db.execute("SELECT name FROM sqlite_master WHERE type='table'") as cur:
             tables = [r["name"] for r in await cur.fetchall()]
         for tb in tables:
+            if tb == "spend":  # the daily ceiling counts what was spent, whoever is gone now
+                continue
             async with db.execute(f'PRAGMA table_info("{tb}")') as cur:
                 cols = {r["name"] for r in await cur.fetchall()}
             if "user_id" in cols:
@@ -222,24 +241,48 @@ class Users:
         await db.commit()
         return self._hubs.pop(user_id, None)
 
+    def erase_files(self, user_id: str) -> None:
+        """The user's Telegram session (and journal) and Google token: deleted, never read."""
+        sess = user_session_path(self._s.telegram_session_path, user_id)
+        for f in (
+            sess,
+            sess.with_name(sess.name + "-journal"),
+            user_google_path(self._s.google_token_path, user_id),
+        ):
+            f.unlink(missing_ok=True)
+
+    async def discard(self, user_id: str) -> None:
+        """Erase a user for good: rows, hub (its sockets get "unauthorized"), files."""
+        if (h := await self._erase(user_id)) is not None:
+            await h.close_clients(unauthorized=True)
+            await h.close()
+            await h.link.close()
+        self.erase_files(user_id)
+
     async def purge_stale_plugin_users(self) -> int:
         """Plugin-born waiting users (no Telegram id) that did not finish signing in within the TTL
         go with their tokens, rows, hub and temporary session file. Returns how many."""
+        grace = self._s.plugin_pending_grace_min
         cutoff = _ts(self._now() - timedelta(minutes=self._s.plugin_pending_ttl_min))
         async with self._conn.execute(
-            "SELECT id FROM users WHERE pending=1 AND tg_user_id IS NULL AND id != ? "
+            "SELECT id, created_at FROM users WHERE pending=1 AND tg_user_id IS NULL AND id != ? "
             "AND created_at < ?",
             (OWNER_ID, cutoff),
         ) as cur:
-            ids = [r["id"] for r in await cur.fetchall()]
-        for uid in ids:
-            if (h := await self._erase(uid)) is not None:
-                await h.close()
-                await h.link.close()
-                path = h.settings.telegram_session_path
-                for f in (path, path.with_name(path.name + "-journal")):
-                    f.unlink(missing_ok=True)
-        return len(ids)
+            rows = [(r["id"], r["created_at"]) for r in await cur.fetchall()]
+        spared = _ts(self._now() - timedelta(minutes=self._s.plugin_pending_ttl_min + grace))
+        n = 0
+        for uid, created in rows:
+            async with self._lock:  # not while hub() builds one, not mid-sign-in
+                if (
+                    (h := self._hubs.get(uid)) is not None
+                    and h.link.mid_signin
+                    and created > spared
+                ):
+                    continue
+                await self.discard(uid)
+                n += 1
+        return n
 
     def take_plugin_signin(self) -> bool:
         """One more plugin sign-in today? Counted here, not in the table: a purged waiting user

@@ -55,6 +55,15 @@ class TelegramLink:
     def connected(self) -> bool:
         return self.state == "connected"
 
+    @property
+    def mid_signin(self) -> bool:
+        """A code or a 2FA password is awaited, or the QR flow runs: the user is mid sign-in."""
+        return (
+            self.state == "password"
+            or self._code_hash is not None
+            or (self._task is not None and not self._task.done())
+        )
+
     async def start(self) -> None:
         """Connect; an already signed-in session goes straight to ``connected``."""
         if self.client is None:

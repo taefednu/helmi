@@ -57,7 +57,11 @@ def same_origin(request: Request) -> bool:
 async def account_label(hub: Hub) -> str:
     """Who this Helmi account is, for a confirm page: the Telegram name, else the id."""
     if hub.link.connected and hub.link.client is not None:
-        username, names = await hub.link.client.my_profile()
+        try:
+            async with asyncio.timeout(3):  # a stuck Telegram call must not hang the page
+                username, names = await hub.link.client.my_profile()
+        except Exception:  # TimeoutError included
+            return hub.user_id
         if username or names:
             return f"@{username}" if username else names[0]
     return hub.user_id
@@ -100,6 +104,11 @@ async def phone_hub(request: Request) -> Hub | None:
     users = request.app.state.users
     auth = request.headers.get("authorization")
     if auth is not None:
+        if request.app.state.settings.mode != "live":
+            try:  # mock/replay map every token to the owner: only the laptop may show it
+                await require_local(request)
+            except HTTPException:
+                return None
         return await users.hub_for_token(_bearer(auth))
     return await users.hub_for_session(request.cookies.get(COOKIE))
 
@@ -120,16 +129,27 @@ async def require_phone(request: Request) -> None:
         raise HTTPException(status_code=403)
 
 
+async def require_signed_in(request: Request) -> None:
+    """Routes that call the model: a waiting plugin user (no Telegram yet) has not earned tokens."""
+    u = await request.app.state.users.get(request.state.hub.user_id)
+    if u is not None and u.pending and u.tg_user_id is None:
+        raise HTTPException(status_code=403, detail="signin_required")
+
+
 async def require_local_or_phone(request: Request) -> None:
-    """The laptop, or a phone with a session (Google pages are opened from either)."""
-    try:
-        await require_local(request)
-        request.state.hub = await request.app.state.users.hub(OWNER_ID)  # the laptop is the owner's
-    except HTTPException:
+    """The laptop, or a phone with a session (Google pages are opened from either). Whoever
+    shows a session or token is that user, also from the laptop: the credential comes first."""
+    if request.headers.get("authorization") or request.cookies.get(COOKIE):
         try:
             await require_phone(request)
+            return
         except HTTPException:
-            raise HTTPException(status_code=403) from None
+            pass
+    try:
+        await require_local(request)
+    except HTTPException:
+        raise HTTPException(status_code=403) from None
+    request.state.hub = await request.app.state.users.hub(OWNER_ID)  # the laptop is the owner's
 
 
 async def _api_get(request: Request, path: str) -> Any | None:

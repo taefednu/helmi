@@ -44,7 +44,7 @@ from nod.settings import Settings, get_settings
 from nod.spend import MeteredClient, Spend
 from nod.stt import make_stt
 from nod.tg_web import build_tg_router
-from nod.users import Users
+from nod.users import Users, user_google_path, user_session_path
 
 log = logging.getLogger(__name__)
 
@@ -189,10 +189,8 @@ def create_app(
             update={
                 "chat_blocklist": [],
                 "group_allowlist": [],
-                "telegram_session_path": pristine.telegram_session_path.with_name(f"{uid}.session"),
-                "google_token_path": pristine.google_token_path.with_name(
-                    f"google_token_{uid}.json"
-                ),
+                "telegram_session_path": user_session_path(pristine.telegram_session_path, uid),
+                "google_token_path": user_google_path(pristine.google_token_path, uid),
             }
         )
 
@@ -395,9 +393,7 @@ async def _own_account(users: Users, hub: Hub, client: TgClient) -> bool:
         except Exception as e:
             log.error("user %s: duplicate session not logged out: %s", uid, type(e).__name__)
         await hub.close()
-        path = hub.settings.telegram_session_path
-        for f in (path, path.with_name(path.name + "-journal")):
-            f.unlink(missing_ok=True)
+        users.erase_files(uid)
         return False
     log.warning("user %s: signed in with another Telegram account: refused", uid)
     hub.link.state = "error"

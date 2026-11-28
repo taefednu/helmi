@@ -28,7 +28,7 @@ from nod.factory_api import build_factory_router
 from nod.first_minute import SuggestedChat, build_first_minute_router, suggested_chats
 from nod.gateway import Hub
 from nod.handoff import Chain
-from nod.phone import public_base, require_phone
+from nod.phone import public_base, require_phone, require_signed_in
 from nod.phone_text import TEXT
 from nod.recipes import (
     ImportBody,
@@ -368,7 +368,11 @@ def build_phone_api_router() -> APIRouter:
             ],
         )
 
-    @r.post("/agents/draft", response_model_exclude_none=True)
+    @r.post(
+        "/agents/draft",
+        response_model_exclude_none=True,
+        dependencies=[Depends(require_signed_in)],
+    )
     async def draft(body: DraftBody, request: Request) -> AgentDraft:
         try:
             return await hub_of(request).ctl.draft(body.text)
