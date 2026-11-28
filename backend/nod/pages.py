@@ -73,6 +73,7 @@ a{color:#3DDC6A;text-decoration:none}
 .card{background:#151917;border-radius:14px;padding:.9rem 1rem;margin:.6rem 0;display:block;
 color:#EDEFEE}
 .row{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.nw{white-space:nowrap}.tree .row{padding:.3rem 0}
 .dim{color:#9AA39E}.grey{color:#6F7873}.ok{color:#3DDC6A}
 button{background:#3DDC6A;color:#06120A;border:0;border-radius:12px;padding:.7rem 1.2rem;
 font:inherit;font-weight:700;width:100%;margin:.4rem 0}
@@ -95,7 +96,8 @@ button.small{width:auto;padding:.3rem .8rem}
 button.danger{background:#E5484D;color:#fff}
 button:disabled{opacity:.5}
 .segs{display:flex;gap:.4rem}
-.segs .seg{flex:1;min-width:0;margin:0;background:#151917;color:#EDEFEE}
+.segs .seg{flex:1;min-width:0;margin:0;padding:.7rem 0;font-size:11.5px;
+background:#151917;color:#EDEFEE}
 .segs .seg.on{background:#3DDC6A;color:#06120A}
 .preview{background:#000;border:1px solid #1F5A33;border-radius:12px;color:#3DDC6A;
 aspect-ratio:2/1;padding:12px 14px;margin:.6rem 0;font-family:ui-monospace,Menlo,Consolas,monospace;

@@ -366,11 +366,17 @@ def memory_page(
     """P6: the tree of Helmi Memory, what Helmi learned recently (✓/✗), the Drive link."""
     x = TEXT[lang]
     if google:
-        tree = "".join(
-            f'<div class="card row"><span>{x["sec_" + s]}</span>'
-            + (f'<span class="dim">{n}</span>' if n is not None else "")
+        # a tree to read, not buttons: the sections have no pages of their own (only the Drive root)
+        tree = (
+            '<div class="card tree">'
+            + "".join(
+                f'<div class="row dim"><span>{"└" if i == len(counts) - 1 else "├"} '
+                f"{x['sec_' + s]}</span>"
+                + (f"<span>{n}</span>" if n is not None else "")
+                + "</div>"
+                for i, (s, n) in enumerate(counts.items())
+            )
             + "</div>"
-            for s, n in counts.items()
         )
         link = (
             f'<a href="https://drive.google.com/drive/folders/{escape(root)}">'
@@ -426,7 +432,7 @@ $("pf").onsubmit = async (e) => {
 def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
     x = TEXT[lang]
     g_state = (
-        f'<span class="ok">{_dot(True)} {x["on"]}</span>'
+        f'<span class="ok nw">{_dot(True)} {x["on"]}</span>'
         if google
         else f'<a href="/google/start"><b>{x["connect"]}</b></a>'
     )
@@ -434,7 +440,7 @@ def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
         f"<h2>{x['main_h']}</h2>"
         f'<a class="card row" href="/m/telegram"><span>{x["tg"]}<br><small class="dim">'
         f"{x['excl_count'].format(n=excluded)}</small></span>"
-        f'<span class="{"ok" if tg else "dim"}">{_dot(tg)} {x["on" if tg else "off"]}</span></a>'
+        f'<span class="nw {"ok" if tg else "dim"}">{_dot(tg)} {x["on" if tg else "off"]}</span></a>'
         + ("" if google else google_note(lang))
         + f'<div class="card row"><span>{x["google"]}<br><small class="dim">{x["google_sub"]}'
         f"</small></span>{g_state}</div>"
@@ -625,7 +631,7 @@ body{background:#0B0D0C;color:#EDEFEE;font-family:system-ui,sans-serif;max-width
 .onb{box-sizing:border-box;min-height:100vh;padding:28px 24px;display:flex;flex-direction:column}
 .onb h1{font-family:system-ui,sans-serif;font-weight:800;font-size:30px;line-height:1.15;
 margin:8px 0 0}
-.onb a{color:#3DDC6A}
+.onb a{color:#3DDC6A}.onb nav a{color:#6F7873}.onb nav a.on{color:#3DDC6A}
 .o-bar{display:flex;gap:6px}.o-bar i{flex:1;height:4px;border-radius:2px;background:#262B28}
 .o-bar i.on{background:#3DDC6A}
 .o-top{display:flex;justify-content:space-between;align-items:center;margin:18px 0 0}
