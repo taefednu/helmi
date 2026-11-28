@@ -4,7 +4,7 @@ import { seedAgents } from '../mocks/seed'
 import { textPx } from './budget'
 import { marqueeWindow } from './marquee'
 
-const T = { marqueePauseMs: 1500, marqueeStepMs: 250 }
+const T = { marqueePauseMs: 1500, marqueeStepMs: 250, marqueeLoops: 2 }
 const W = 126 // колонка 134 − 2·padding
 const LONG = 'Alina ответила — нужно твоё ок'
 
@@ -29,6 +29,10 @@ describe('marqueeWindow', () => {
     const period = 2 * 1500 + last * 250
     expect(at(period)).toBe(at(0))
     expect(at(period - 1)).toBe(end)
+    // после marqueeLoops проходов строка стоит в начале: экран затихает, BLE молчит
+    expect(at(2 * period - 1)).toBe(end)
+    for (const t of [2 * period, 2 * period + 1500 + 250 * last, 10 * period])
+      expect(at(t)).toBe(at(0))
   })
 
   it('no frame is wider than the container, all mock statuses, en and ru', () => {
