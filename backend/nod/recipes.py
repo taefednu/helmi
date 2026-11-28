@@ -16,7 +16,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from nod.agent.factory import FactoryDraft, Persona, make_persona, reroll
+from nod.agent.factory import FactoryDraft, Persona, load_parts, make_persona, reroll
 from nod.agent.spec import (
     NAME_MAX,
     ActionKind,
@@ -228,8 +228,9 @@ async def import_into(hub: "Hub", p: RecipePayload, scope: Scope) -> ImportDraft
     spec, _ = await hub.ctl.resolve(spec_of(p, scope, name))
     heroes, faces = await hub.book.taken()
     persona = p.persona or make_persona(PersonaHint(), name, heroes, faces)
-    if persona.avatar.kind == "hero" and persona.avatar.key in heroes:
-        persona = reroll(persona, heroes, faces)
+    a = persona.avatar
+    if (a.kind == "hero" and a.key in heroes) or (a.parts and a.parts in faces):
+        persona = reroll(persona, heroes, faces, load_parts())
     draft = FactoryDraft(
         spec=spec, understood=understood_of(hub.settings.ui_lang, spec, card_about(p)),
         assumed=[], complexity="simple", questions=[], persona=persona,
