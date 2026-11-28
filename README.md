@@ -140,6 +140,8 @@ What is live, replay or soon, as of 28.11 (live means run on a real Telegram acc
 | Inbox: a burst of messages and voice notes becomes one card, the reply is sent on tap | live |
 | Google sign-in from the laptop and from the phone | live |
 | Phone page opened on a phone through a tunnel | live |
+| Phone pages inside the Even plugin: the plugin loads `/m` with its own token and shows it on its phone screen, no pairing code (added 29.11) | Even Hub simulator only, against a live backend. Not tried in the Even app on a real phone: we do not know yet whether its WebView opens an outside browser for Google |
+| Telegram sign-in from inside the plugin (phone number, code, cloud password or QR) | tests and the simulator; a live sign-in has not been run yet |
 | Voice on the glasses: hold, speak, the backend transcribes it (Windows simulator with a real microphone) | live, transport and transcription |
 | Undo window, bot notifications, the errand with a calendar event, promises, the meeting card, knowledge base on Drive, agents made by voice, pause and exclusions | replay and tests; live run not recorded yet |
 | Real G2 glasses | not tested: the simulator only |
