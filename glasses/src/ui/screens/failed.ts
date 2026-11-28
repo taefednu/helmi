@@ -14,6 +14,8 @@ export function failedScreen(s: AppState): PageSpec {
         s.retryId !== null && copy.failed.retry,
         s.retryId !== null && copy.failed.retryHint,
       ),
+      // С повтором подсказка уже в строках; без него — как уйти (двойной тап → главный).
+      ...(s.retryId === null && { hint: copy.done.hint }),
     },
   )
 }
