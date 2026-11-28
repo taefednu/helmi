@@ -52,7 +52,7 @@ describe('S7 on the v4 grid: the gist as a bold one-line picture', () => {
         for (const i of tiles) {
           expect(i.w).toBeLessThanOrEqual(BIG_MAX.w)
           expect(i.h).toBeLessThanOrEqual(BIG_MAX.h)
-          expect(i.bigText?.maxLines).toBe(1)
+          expect(i.bigText?.maxLines).toBeLessThanOrEqual(2)
         }
         const over = p.containers.filter((c) => c.content !== '' && imgs.some((i) => hit(c, i)))
         expect(
@@ -113,9 +113,49 @@ describe('S7 on the v4 grid: the gist as a bold one-line picture', () => {
     expect(by(b, 'sel')?.content).not.toBe(by(a, 'sel')?.content)
   })
 
+  it.each(['en', 'ru'] as const)(
+    '%s: a gist that does not fit one line takes two, so the time is not lost',
+    (lang) => {
+      setBigTextSupport(true)
+      setLang(lang)
+      const now = 'Alina предлагает встречу в субботу в 14:00 в спортзале. Свободен позже.'
+      const long = items.map((i) => ({ ...i, now }))
+      const p = itemScreen(open('seed-item-errands-alina', { items: long }))
+      const tiles = (p.images ?? []).filter((i) => i.bigText)
+      expect(tiles[0]?.bigText?.content).toContain('14:00')
+      expect(tiles[0]?.bigText?.content).not.toContain('…')
+      expect(tiles[0]?.bigText?.maxLines).toBe(2)
+      const lines = fitRows(
+        tiles[0]?.bigText?.content ?? '',
+        CARD_LINE,
+        CARD_BIG.minPx,
+        CARD_BIG.minPx,
+        2,
+        boldWidth,
+      )
+      expect(lines.cut).toBe(false)
+      // две строки кегля minPx не вылезают за картинку
+      expect(Math.ceil(2 * CARD_BIG.minPx * 1.15)).toBeLessThanOrEqual(tiles[0]?.h ?? 0)
+      expect(p.containers.filter(overflows)).toEqual([])
+    },
+  )
+
+  it.each(['en', 'ru'] as const)(
+    '%s: a failed item has a short title and the reason in the detail',
+    (lang) => {
+      setBigTextSupport(true)
+      setLang(lang)
+      const p = itemScreen(open('seed-item-clients-invoice', { items: seedItems(NOW) }))
+      const gist = (p.images ?? []).find((i) => i.bigText)?.bigText?.content
+      expect(gist).toBe(lang === 'en' ? 'Could not send' : 'Не получилось отправить')
+      expect(by(p, 'detail')?.content).toContain('Telegram')
+      expect(by(p, 'detail')?.content).not.toContain(':')
+    },
+  )
+
   it.each([
-    ['en', 'Alina suggests moving our Saturday meeting to Thursday evening. Free later.'],
-    ['ru', 'Alina предлагает перенести нашу субботнюю встречу на четверг вечером. Свободен позже.'],
+    ['en', 'Alina suggests moving our Saturday meeting with the whole team to Thursday evening. Free later.'],
+    ['ru', 'Alina предлагает перенести субботнюю встречу на четверг вечером. Свободен позже.'],
   ] as const)(
     '%s: a gist cut with «…» is not repeated in the detail, which goes on from the cut',
     (lang, now) => {

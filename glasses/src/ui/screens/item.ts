@@ -126,21 +126,29 @@ export function itemScreen(s: AppState): PageSpec {
   const whole = (t: string): boolean =>
     !fitRows(t, CARD_LINE, CARD_BIG.px, CARD_BIG.minPx, 1, boldWidth).cut
   let { gist, detail } = splitGist(src, item?.now ? was : '')
-  // Предложение не влезло в строку: суть — до первой запятой, остаток (с заглавной) — деталью.
-  const comma = /,\s+/.exec(gist)
-  if (!whole(gist) && comma && whole(gist.slice(0, comma.index))) {
+  // Не получилось отправить: заголовок короткий, причина (после двоеточия) — деталью.
+  // Иначе, если предложение не влезло в строку: суть — до первой запятой, остаток (с заглавной) — деталью.
+  const colon = item?.state === 'failed' ? /:\s+/.exec(gist) : null
+  const comma = colon ?? /,\s+/.exec(gist)
+  // Две строки кегля minPx (картинка 2 строки сетки = 54 px вмещает их): решающая деталь, например время, не теряется.
+  let twoLines = false
+  if (comma && (colon || (!whole(gist) && whole(gist.slice(0, comma.index))))) {
     const tail = src.slice(comma.index + comma[0].length)
     detail = (tail[0] ?? '').toUpperCase() + tail.slice(1)
     gist = gist.slice(0, comma.index)
   } else if (!whole(gist)) {
-    // Нет запятой, где можно разрезать: картинка покажет начало с «…», деталь продолжает с того же слова.
-    const seen = fitRows(gist, CARD_LINE, CARD_BIG.px, CARD_BIG.minPx, 1, boldWidth).rows[0] ?? ''
-    const rest = src
-      .split(/\s+/)
-      .join(SPACE)
-      .slice(seen.length - 1)
-      .trim()
-    detail = rest === '' ? detail : (rest[0] ?? '').toUpperCase() + rest.slice(1)
+    if (!fitRows(gist, CARD_LINE, CARD_BIG.minPx, CARD_BIG.minPx, 2, boldWidth).cut) twoLines = true
+    else {
+      // Нет запятой, где можно разрезать: картинка покажет начало с «…», деталь продолжает с того же слова.
+      const seen =
+        fitRows(gist, CARD_LINE, CARD_BIG.px, CARD_BIG.minPx, 1, boldWidth).rows[0] ?? ''
+      const rest = src
+        .split(/\s+/)
+        .join(SPACE)
+        .slice(seen.length - 1)
+        .trim()
+      detail = rest === '' ? detail : (rest[0] ?? '').toUpperCase() + rest.slice(1)
+    }
   }
   // Вопрос агента — последними строками тела, только если меню не называет действие сам (нет `act`): иначе вопрос
   // дублирует пункт и режется на длинном. Контейнеров не прибавляем: их потолок 8. У сделанного дела вопроса нет.
@@ -156,8 +164,11 @@ export function itemScreen(s: AppState): PageSpec {
                 name: 'msg',
                 content: gist,
                 tone: TONE.body,
-                rows: 2,
-                big: { ...CARD_BIG, maxLines: 1 },
+                // Две строки с цепочкой над ними: картинка короче на поле (8 px), ей нужна третья строка сетки.
+                rows: twoLines && chain !== '' ? 3 : 2,
+                big: twoLines
+                  ? { px: CARD_BIG.minPx, minPx: CARD_BIG.minPx, maxLines: 2 }
+                  : { ...CARD_BIG, maxLines: 1 },
               },
             ]
           : []),
