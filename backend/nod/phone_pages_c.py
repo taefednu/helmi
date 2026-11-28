@@ -170,7 +170,7 @@ def _doc(lang: str, title: str, body: str, consts: dict[str, Any], script: str =
     js = "".join(f"const {k} = {_js(v)};\n" for k, v in consts.items())
     return (
         phone_head(f"Helmi: {escape(title)}", lang)  # title may be another user's recipe name
-        + f'<style>{_ONB_CSS}{_CSS}</style><div class="onb">{body}{nav_html(lang)}</div>'
+        + f'<style>{_ONB_CSS}{_CSS}</style><div class="onb">{body}{nav_html(lang, "/m")}</div>'
         + (
             f"<script>\nconst $ = (id) => document.getElementById(id);\n{js}{script}</script>"
             if script

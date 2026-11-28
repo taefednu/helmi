@@ -212,7 +212,7 @@ def new_agent_page(lang: str) -> str:
                "note": x["p2_temper_note"],
                "tempers": {k: x["temper_" + k] for k in ("business", "friendly", "grumpy")}},
     }  # fmt: skip
-    return _doc(lang, x["new_agent"].lstrip("+ "), body, _NEW_JS, consts)
+    return _doc(lang, x["new_agent"].lstrip("+ "), body, _NEW_JS, consts, here="/m")
 
 
 _AGENT_JS = """
@@ -360,4 +360,4 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
         f"<div><h1>{name}</h1><small>{escape(sub)}</small>{other}</div></div>"
     )
     consts = {"ID": d["id"], "ERR": x["err_gen"], "PERSONA": persona}
-    return _doc(lang, name, body, _AGENT_JS + _OTHER_JS, consts, head, back=None)
+    return _doc(lang, name, body, _AGENT_JS + _OTHER_JS, consts, head, back=None, here="/m")

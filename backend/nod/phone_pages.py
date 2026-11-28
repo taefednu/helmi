@@ -16,11 +16,20 @@ def _js(v: object) -> str:
     return json.dumps(v).replace("<", "\\u003c")
 
 
+_ICONS = {
+    "/m": '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+    "/m/privacy": '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/>',
+    "/m/memory": '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/>',
+    "/m/connections": '<path d="M9 7V3m6 4V3M7 7h10v5a5 5 0 0 1-10 0z"/><path d="M12 17v4"/>',
+}
+
+
 def nav_html(lang: str, here: str = "") -> str:
-    """The bottom menu of Home.dc: Agents, Privacy, Memory, Connections; ``here`` is lit."""
+    """The fixed tab bar of Home.dc: Agents, Privacy, Memory, Connections; ``here`` is lit."""
     x = TEXT[lang]
     items = "".join(
-        f'<a href="{href}"{" class=on" if href == here else ""}>{x[k]}</a>'
+        f'<a href="{href}"{" class=on" if href == here else ""}>'
+        f'<svg viewBox="0 0 24 24" aria-hidden="true">{_ICONS[href]}</svg>{x[k]}</a>'
         for k, href in (("nav_agents", "/m"), ("nav_privacy", "/m/privacy"),
                         ("nav_memory", "/m/memory"), ("nav_connections", "/m/connections"))
     )  # fmt: skip
@@ -402,7 +411,7 @@ def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
         f"<h2>{x['more_h']}</h2>"
         + "".join(_soon(lang, x[k]) for k in ("web", "gmail", "notion", "mcp"))
         + f'<h2>{x["pair_title"]}</h2><form id="pf"><p>{x["pair_lead"]}</p>'
-        f'<input id="pc" inputmode="numeric" maxlength="6" autocomplete="off" '
+        f'<input id="pc" class="code" inputmode="numeric" maxlength="6" autocomplete="off" '
         f'placeholder="{x["pair_code"]}" required><button>{x["pair_btn"]}</button></form>'
         '<p id="pm"></p>'
     )  # no web-search tool in nod/agent yet, so it is «soon» like the rest (F15-1)
@@ -461,7 +470,7 @@ def telegram_page(lang: str, connected: bool) -> str:
         )
     body += '<p id="e" class="dim"></p>'
     consts = {"NO_TG": x["no_tg"], "PW_BAD": x["pw_bad"]}
-    return _doc(lang, x["tg"], body, "" if connected else _TG_JS, consts)
+    return _doc(lang, x["tg"], body, "" if connected else _TG_JS, consts, here="/m/connections")
 
 
 _EXCL_JS = """
@@ -517,7 +526,7 @@ def exclusions_page(lang: str) -> str:
         "NONE": x["excl_none"],
         "LOAD_ERR": x["load_err"],
     }
-    return _doc(lang, x["exclusions"], body, _EXCL_JS, consts)
+    return _doc(lang, x["exclusions"], body, _EXCL_JS, consts, here="/m/privacy")
 
 
 _ERASE_JS = """

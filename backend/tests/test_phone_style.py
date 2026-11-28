@@ -48,3 +48,21 @@ def test_every_phone_page_has_one_look_a_way_back_and_the_menu(tmp_path: Path, l
     )
     assert '<a href="/m"' in re.search(r"<nav[^>]*>(.*?)</nav>", got["/m"])[1]  # type: ignore[index]
     assert x["home_link"] in got["/m?k=bad"] and x["home_link"] in got["no session"]
+
+
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_tab_bar_has_four_links_one_lit_and_the_code_field_is_styled(
+    tmp_path: Path, lang: str
+) -> None:
+    got = pages(tmp_path, lang)
+    css = got["/m"].split("<style>")[1].split("</style>")[0]
+    assert "nav{position:fixed" in css and "bottom:0" in css and "safe-area-inset-bottom" in css
+    assert "body:has(nav)" in css and "input.code{" in css
+    for name, html in got.items():
+        menu = re.search(r"<nav[^>]*>(.*?)</nav>", html)
+        if name.startswith(NO_MENU) or not menu:
+            continue
+        assert len(re.findall(r"<a href=", menu[1])) == 4, name
+        assert len(re.findall(r"<svg", menu[1])) == 4, name
+        assert menu[1].count("class=on") == 1, name
+    assert re.search(r'<input id="pc" class="code" inputmode="numeric"', got["/m/connections"])
