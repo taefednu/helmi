@@ -134,7 +134,11 @@ def _brain(
             client, settings.triage_model, prompt, settings.triage_timeout_seconds
         )
 
-    runtime = ClaudeRuntime(client, settings.agent_model)
+    runtime = ClaudeRuntime(
+        client,
+        settings.agent_model,
+        settings.web_search_max_uses if settings.web_search_enabled else 0,
+    )
     return runtime, run_triage, run_route, run_detect, run_digest
 
 

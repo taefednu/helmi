@@ -207,3 +207,40 @@ async def test_nf5_usage_log_has_agent_model_tokens_and_no_texts(
     assert "agent=errands" in line and "model=m-test" in line
     assert "in=10" in line and "out=5" in line and "ms=" in line
     assert SECRET not in caplog.text
+
+
+# F15: web search is Anthropic's server tool; offered only when asked, never a write tool
+async def test_web_search_tool_is_in_the_request_only_when_enabled() -> None:
+    on = FakeClient(reply(use("finish", gist="g", proposal="p")))
+    await ClaudeRuntime(on, "m", web_search_max_uses=2).run(
+        system="S", user="U", tools=[PROPOSE], limits=LIMITS
+    )
+    call = on.messages.calls[0]
+    ws = [t for t in call["tools"] if t.get("name") == "web_search"]
+    assert ws == [{"type": "web_search_20250305", "name": "web_search", "max_uses": 2}]
+    assert "never put names" in call["system"][0]["text"]  # the privacy rule rides along
+    off = FakeClient(reply(use("finish", gist="g", proposal="p")))
+    await rt(off).run(system="S", user="U", tools=[PROPOSE], limits=LIMITS)
+    assert all(t.get("name") != "web_search" for t in off.messages.calls[0]["tools"])
+    assert "web_search" not in off.messages.calls[0]["system"][0]["text"]
+
+
+async def test_pause_turn_is_sent_back_and_the_loop_goes_on() -> None:
+    c = FakeClient(
+        reply(text("searching"), stop="pause_turn"),
+        reply(use("propose", "b", text="yo"), use("finish", "c", gist="g", proposal="p")),
+    )
+    d = await ClaudeRuntime(c, "m", web_search_max_uses=1).run(
+        system="S", user="U", tools=[PROPOSE], limits=LIMITS
+    )
+    assert d is not None and d.gist == "g"
+    assert c.messages.calls[1]["messages"][-1]["role"] == "assistant"
+
+
+def test_web_search_enabled_only_in_live_mode() -> None:
+    from nod.settings import Settings
+
+    assert Settings(mode="live").web_search_enabled  # type: ignore[call-arg]
+    assert not Settings(mode="replay").web_search_enabled  # type: ignore[call-arg]
+    assert not Settings(mode="mock").web_search_enabled  # type: ignore[call-arg]
+    assert not Settings(mode="live", web_search=False).web_search_enabled  # type: ignore[call-arg]

@@ -9,6 +9,7 @@ from urllib.parse import quote
 
 from nod.pages import phone_head
 from nod.phone_text import TEXT
+from nod.settings import get_settings
 
 # Shared head of every /m page script. In the Even plugin ``window.helmi`` navigates (the page is a
 # srcdoc iframe); in a browser it is plain ``location``.
@@ -432,8 +433,18 @@ $("pf").onsubmit = async (e) => {
 """
 
 
-def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
+def connections_page(
+    lang: str, tg: bool, google: bool, excluded: int, web: bool | None = None
+) -> str:
     x = TEXT[lang]
+    if web is None:  # F15: the same switch the agent engine uses (NOD_WEB_SEARCH)
+        web = get_settings().web_search_enabled
+    web_row = (
+        f'<div class="card row"><span>{x["web"]}</span>'
+        f'<span class="ok nw">{_dot(True)} {x["web_on"]}</span></div>'
+        if web
+        else _soon(lang, x["web"])
+    )
     g_state = (
         f'<span class="ok nw">{_dot(True)} {x["on"]}</span>'
         if google
@@ -448,12 +459,13 @@ def connections_page(lang: str, tg: bool, google: bool, excluded: int) -> str:
         + f'<div class="card row"><span>{x["google"]}<br><small class="dim">{x["google_sub"]}'
         f"</small></span>{g_state}</div>"
         f"<h2>{x['more_h']}</h2>"
-        + "".join(_soon(lang, x[k]) for k in ("web", "gmail", "notion", "mcp"))
+        + web_row
+        + "".join(_soon(lang, x[k]) for k in ("gmail", "notion", "mcp"))
         + f'<h2>{x["pair_title"]}</h2><form id="pf"><p>{x["pair_lead"]}</p>'
         f'<input id="pc" class="code" inputmode="numeric" maxlength="6" autocomplete="off" '
         f'placeholder="{x["pair_code"]}" required><button>{x["pair_btn"]}</button></form>'
         '<p id="pm"></p>'
-    )  # no web-search tool in nod/agent yet, so it is «soon» like the rest (F15-1)
+    )  # web search is on when the engine offers it (F15); the rest is «soon» (F15-1)
     return _doc(
         lang,
         x["connections"],
