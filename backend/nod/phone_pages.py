@@ -780,7 +780,10 @@ _SEEN_JS = """
 const day = new Date().toLocaleDateString("sv");
 async function get(url) {
   // null = the route is missing (404, «soon»); undefined = it failed (an error)
-  try { const r = await fetch(url); return r.ok ? await r.json() : r.status === 404 ? null : undefined; }
+  try {
+    const r = await fetch(url);
+    return r.ok ? await r.json() : r.status === 404 ? null : undefined;
+  }
   catch { return undefined; }
 }
 async function stop(c) {
@@ -980,7 +983,8 @@ def onboarding_page(lang: str, step: int, tg: bool = False, resume: bool = False
     elif step == 2:
         body, script = _onb2(x)
         consts = {
-            "LANG": lang, "ERR": x["onb_save_err"], "NONE": x["onb2_none"], "LOAD_ERR": x["load_err"],
+            "LANG": lang, "ERR": x["onb_save_err"], "NONE": x["onb2_none"],
+            "LOAD_ERR": x["load_err"],
             "SUGG_N": x["onb2_sugg_n"], "SUGG_DONE": x["onb2_sugg_done"],
             "N_CHATS": {k: x["n_chats_" + k] for k in ("one", "few", "many", "other")},
             "TITLES": {m: x["onb_l_" + m] for m in PRIVACY_MODES},

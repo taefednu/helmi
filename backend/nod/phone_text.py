@@ -352,7 +352,8 @@ TEXT = {
         "only numbers.",
         "onb5_off": "Connect Telegram first: Helmi counts the first minute on your real chats.",
         "onb5_fail": "Could not count the first minute now. Try again a bit later.",
-        "onb5_none": "There are no recent messages in the allowed chats yet, so there is nothing to count.",
+        "onb5_none": "There are no recent messages in the allowed chats yet, "
+        "so there is nothing to count.",
         "onb5_cta_on": "Turn on agents: {n}",
         "onb5_s_clients": "Clients",
         "onb5_s_meetings": "Meetings",
