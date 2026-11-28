@@ -132,8 +132,8 @@ describe('S20 pairing', () => {
 })
 
 describe('S4 hint and pseudo-locale', () => {
-  it('S4 hint follows glasses-ux-v2: tap opens, tap and hold switches the mode', () => {
-    expect(dictOf('en').people.hint).toBe('Tap — open · Tap and hold — mode')
+  it('S4 hint follows glasses-ux-v2: tap opens, hold switches the mode', () => {
+    expect(dictOf('en').people.hint).toBe('Tap — open · Hold — mode')
     expect(dictOf('ru').people.hint).toBe('Тап — открыть · Тап с удержанием — режим')
   })
   it('xx wraps and lengthens phrases by 40 %, keeps clock and data', () => {

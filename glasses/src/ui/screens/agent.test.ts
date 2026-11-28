@@ -104,10 +104,10 @@ describe('S6: one component renders any agent from Item[] (F6-1)', () => {
     expect(rows(2)).toEqual([false, false, true])
   })
 
-  it('v4: the row tone does not depend on the cursor or the state (a swipe must not rebuild); the state is the glyph', () => {
+  it('v4: the row tone does not depend on the cursor or the state (a swipe must not rebuild); only ★ marks «needs you»', () => {
     const b = pageFor(list('errands')).containers.filter((c) => c.name.startsWith('item'))
     expect(b.map((c) => c.brightness)).toEqual([3, 3, 3])
-    expect(b.map((c) => c.content.match(/[★◐■]/)?.[0])).toEqual(['★', '◐', '■'])
+    expect(b.map((c) => c.content.match(/[★◐■]/u)?.[0])).toEqual(['★', undefined, undefined])
   })
 
   it('every row has two lines; header is the icon plus the agent name, without «Helmi» (F6-4)', () => {

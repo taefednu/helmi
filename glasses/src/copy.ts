@@ -292,11 +292,11 @@ const en = {
       pitcher: 'Pitcher',
       generic: 'Agent',
     },
-    /** Знак состояния дела: ★ нужен ты, ◐ в работе или ждём, ■ сделано. */
-    glyph: { needs_you: '★', failed: '★', working: '◐', waiting: '◐', done: '■' },
+    /** Знак дела: только ★ «нужен ты»; остальные без знака — выбор отмечает один ▶, яркость у строк одинаковая. */
+    glyph: { needs_you: '★', failed: '★', working: '', waiting: '', done: '' },
     /** Первая строка дела: курсор ▶ у выбранного, у остальных отступ той же ширины. */
     row: (selected: boolean, glyph: string, title: string): string =>
-      `${selected ? '▶ ' : '   '}${glyph} ${fit(title, BUDGET.line - 13)}`,
+      `${selected ? '▶ ' : '   '}${glyph || ' '} ${fit(title, BUDGET.line - 13)}`,
     /** Вторая строка дела: одна фраза агента под знаком состояния. */
     rowLine: (line: string): string => `   ${fit(line, BUDGET.line - 11)}`,
     empty: 'All done. Nothing new.',
@@ -429,7 +429,7 @@ const en = {
       const head = `${selected ? '▶ ' : '   '}${fit(name, 20)} — `
       return head + fit(gist, BUDGET.line - head.length)
     },
-    hint: 'Tap — open · Tap and hold — mode',
+    hint: 'Tap — open · Hold — mode',
   },
 }
 
@@ -446,7 +446,7 @@ const ru: Copy = {
     incoming: (n, from) =>
       n <= 0 ? '' : n === 1 && from ? `${fit(from, BUDGET.from)} пишет…` : `Входящих: ${n}`,
     tapToReview: '▶ Тап — разобрать',
-    holdToCommand: 'Удерживай — сказать агенту',
+    holdToCommand: 'Держи — сказать агенту',
     footer: (doneToday, tgOk, calOk) =>
       `Сделано: ${doneToday} · Telegram ${tgOk ? '●' : '○'} · Календарь ${calOk ? '●' : '○'}`,
     aiDown: 'ИИ не подключён',
@@ -620,7 +620,7 @@ const ru: Copy = {
     },
     glyph: en.agent.glyph,
     row: (selected, glyph, title) =>
-      `${selected ? '▶ ' : '   '}${glyph} ${fit(title, ROW_TITLE_RU)}`,
+      `${selected ? '▶ ' : '   '}${glyph || ' '} ${fit(title, ROW_TITLE_RU)}`,
     rowLine: (line) => `   ${fit(line, ROW_LINE_RU)}`,
     empty: 'Всё сделано. Новых дел нет.',
     hiddenCaption: 'скрыл сегодня',
@@ -644,7 +644,7 @@ const ru: Copy = {
     receipt: 'Тап — показать, что ушло',
     hint: {
       list: 'Тап — открыть · Держи — сказать агенту',
-      act: 'Тап — да · Удерживай — сказать иначе',
+      act: 'Тап — да · Держи — сказать иначе',
       back: 'Двойной тап — назад',
       note: 'Тап — понял',
       unavailable: 'Пока недоступно',
@@ -653,7 +653,7 @@ const ru: Copy = {
       pos: (n, total) => `${n} из ${total}`,
       head: (label, n, total) => `${label} · ${n} из ${total}`,
       hint: (last) =>
-        last ? 'Удерживай — репетиция вслух' : 'Свайп — дальше · Удерживай — репетиция вслух',
+        last ? 'Держи — репетиция вслух' : 'Свайп — дальше · Держи — репетиция вслух',
     },
   },
   newAgent: {
@@ -718,7 +718,7 @@ const ru: Copy = {
   people: {
     title: 'Входящие · по людям',
     row: en.people.row,
-    hint: 'Тап — открыть · Тап с удержанием — режим',
+    hint: 'Тап — открыть · Держи — режим',
   },
 }
 

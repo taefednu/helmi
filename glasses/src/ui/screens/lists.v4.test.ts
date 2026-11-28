@@ -105,6 +105,18 @@ describe("list screens on the v4 grid: S6', S4, «More»", () => {
     },
   )
 
+  it.each(['en', 'ru', 'xx'] as const)(
+    '%s: no state glyphs ◐ ■ in any list, one ▶ at most per list',
+    (lang: Lang) => {
+      setLang(lang)
+      for (const [name, s] of Object.entries(screens)) {
+        const rows = pageFor(s).containers.filter((c) => /^(item|row)/.test(c.name))
+        for (const c of rows) expect(c.content, name + ' ' + c.name).not.toMatch(/[◐■]/)
+        expect(rows.filter((c) => c.content.includes('▶')).length, name).toBeLessThanOrEqual(1)
+      }
+    },
+  )
+
   it('the rows start at y=44 on the 27 px step, right of the character at x=160', () => {
     const p = pageFor(screens.errands as AppState)
     const rows = p.containers.filter((c) => c.name.startsWith('item'))

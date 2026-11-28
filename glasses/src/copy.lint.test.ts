@@ -151,6 +151,11 @@ describe.each(['en', 'ru'] as const)('copy lint (%s)', (lang) => {
         expect(g, `${path}: ${s}`).toMatch(RENDERED)
   })
 
+  it('one word for the long press: no «Удерживай», no «Тап с удержанием», no «Tap and hold»', () => {
+    for (const [path, s] of all)
+      expect(s, path).not.toMatch(/Удерживай|Тап с удержанием|[Tt]ap and hold/)
+  })
+
   it('no ✓ ✕ ʻ', () => {
     for (const [path, s] of all) expect(s, path).not.toMatch(/[✓✕ʻ]/)
   })

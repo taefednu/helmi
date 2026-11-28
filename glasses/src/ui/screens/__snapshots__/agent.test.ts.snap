@@ -22,8 +22,8 @@ time b1: "15:05""
 exports[`S6: one component renders any agent from Item[] (F6-1) > errands 1`] = `
 "[img char 128x128 undefined/bright]
 item1 b3: "▶ ★ Meet Alina on Saturday\\n   Alina replied — needs your OK"
-item2 b3: "   ◐ Acts from Client X\\n   Wrote at 11:30, not read yet"
-item3 b3: "   ■ Invoice for Sam\\n   Sent at 10:01, Sam read it"
+item2 b3: "     Acts from Client X\\n   Wrote at 11:30, not read yet"
+item3 b3: "     Invoice for Sam\\n   Sent at 10:01, Sam read it"
 cname b2: "   Negotiator"
 hint b1 ★input: "Tap — open · Hold — tell the agent"
 hdr b2: "Errands"
@@ -32,9 +32,9 @@ time b1: "15:05""
 
 exports[`S6: one component renders any agent from Item[] (F6-1) > pitcher 1`] = `
 "[img char 128x128 undefined/bright]
-item1 b3: "▶ ◐ Letters to investors\\n   Preparing a list of five funds"
-item2 b3: "   ◐ Intro to Dilnoza\\n   Wrote yesterday, no reply yet"
-item3 b3: "   ■ Pitch for the fund\\n   Three-minute text, ready"
+item1 b3: "▶   Letters to investors\\n   Preparing a list of five funds"
+item2 b3: "     Intro to Dilnoza\\n   Wrote yesterday, no reply yet"
+item3 b3: "     Pitch for the fund\\n   Three-minute text, ready"
 cname b2: "       Scout"
 hint b1 ★input: "Tap — open · Hold — tell the agent"
 hdr b2: "Pitcher"
