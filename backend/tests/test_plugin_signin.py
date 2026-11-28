@@ -5,6 +5,7 @@ Live mode on fakes; session files under tmp_path, the real ``secrets/`` is never
 """
 
 from collections.abc import Callable, Generator
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -86,8 +87,9 @@ def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Callable[
             sessions[uid] = st.telegram_session_path
             return tg
 
+        clock = Clock()
         app = create_app(
-            s, Clock(), ingest_factory=lambda hub: LiveIngest(hub, None), tg_client=tgs[OWNER_ID],
+            s, clock, ingest_factory=lambda hub: LiveIngest(hub, None), tg_client=tgs[OWNER_ID],
             tg_factory=factory, bot_transport=httpx.MockTransport(BotApi()),
         )  # fmt: skip
         c = TestClient(app, base_url="http://localhost:8787", client=("127.0.0.1", 50000))
@@ -95,6 +97,7 @@ def make(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[Callable[
         clients.append(c)
         w = World(c, tgs)
         w.sessions = sessions  # type: ignore[attr-defined]
+        w.clock = clock  # type: ignore[attr-defined]
         return w
 
     yield build
@@ -123,10 +126,54 @@ def test_per_minute_limit(make: Callable[..., World]) -> None:
     assert len([u for u in w.rows() if u.pending]) == 2  # the refused call made nobody
 
 
-def test_daily_limit_is_the_bots_one(make: Callable[..., World]) -> None:
+def test_plugin_has_its_own_daily_limit(make: Callable[..., World]) -> None:
+    w = make(new_users_per_day=5, plugin_signins_per_day=1)
+    w.signin()
+    r = w.c.post("/api/plugin/signin")
+    assert (r.status_code, r.json()) == (429, {"code": "full"})
+    assert w.run(w.users.new_today) == 0  # the bot's room is untouched
+
+
+def test_plugin_limit_defaults_to_the_bots_number(make: Callable[..., World]) -> None:
     w = make(new_users_per_day=1)
     w.signin()
     assert w.c.post("/api/plugin/signin").status_code == 429
+
+
+def test_signed_in_plugin_user_counts_for_the_bot(make: Callable[..., World]) -> None:
+    w = make(account=555)
+    uid = w.user_of(w.signin())
+    assert uid is not None
+    w.run(w.users.claim_tg_user, uid, 555)  # signed in: no longer waiting
+    assert w.run(w.users.new_today) == 1
+
+
+def test_abandoned_waiting_user_is_erased_with_its_token(make: Callable[..., World]) -> None:
+    w = make(plugin_pending_ttl_min=60)
+    old = w.signin()
+    uid = w.user_of(old)
+    assert uid is not None
+    session = sessions_of(w)[uid]
+    w.clock.t += timedelta(minutes=61)  # type: ignore[attr-defined]
+    fresh = w.signin()  # the next sign-in sweeps
+    r = w.c.get("/m/api/chats", headers={"Authorization": f"Bearer {old}"})
+    assert r.status_code == 401
+    assert w.user_of(old) is None
+    assert w.run(w.users.hub, uid) is None
+    assert not session.exists()
+    assert w.user_of(fresh) is not None  # a fresh waiting user lives
+    assert len(w.rows()) == 2  # the owner and the fresh one
+
+
+def test_signed_in_user_is_not_erased(make: Callable[..., World]) -> None:
+    w = make(account=555)
+    token = w.signin()
+    uid = w.user_of(token)
+    assert uid is not None
+    w.run(w.users.claim_tg_user, uid, 555)
+    w.clock.t += timedelta(minutes=300)  # type: ignore[attr-defined]
+    w.signin()
+    assert w.user_of(token) == uid
 
 
 def test_phone_and_code_go_to_the_new_users_link(make: Callable[..., World]) -> None:

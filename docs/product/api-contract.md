@@ -140,7 +140,7 @@ interface Status {
 
 | Метод | Путь | Ответ |
 |---|---|---|
-| POST | `/api/plugin/signin` | публичный (через туннель), без тела → `201 {"token": "..."}`: токен очков ожидающего пользователя со своей связью Telegram. `429 {"code": "rate_limited"}`: больше `NOD_PLUGIN_SIGNIN_PER_MINUTE` (10) вызовов в минуту на всех. `429 {"code": "full"}`: достигнут `NOD_NEW_USERS_PER_DAY` (общий с ботом) |
+| POST | `/api/plugin/signin` | публичный (через туннель), без тела → `201 {"token": "..."}`: токен очков ожидающего пользователя со своей связью Telegram. `429 {"code": "rate_limited"}`: больше `NOD_PLUGIN_SIGNIN_PER_MINUTE` (10) вызовов в минуту на всех. `429 {"code": "full"}`: достигнут `NOD_PLUGIN_SIGNINS_PER_DAY` (свой, по умолчанию = `NOD_NEW_USERS_PER_DAY`; бота не уменьшает). Брошенный вход старше `NOD_PLUGIN_PENDING_TTL_MIN` (60) стирается |
 | POST | `/m/api/telegram/phone` `{phone}` | `204` код отправлен; `400 {"message": bad_phone\|flood\|failed}` |
 | POST | `/m/api/telegram/code` `{phone, code}` | `204` вошёл (или дальше облачный пароль: `GET /m/api/telegram/state` → `password`); `400 {"message": wrong_code\|expired\|flood\|failed}` |
 | POST | `/m/api/telegram/password` `{password}` | `204` / `400` (уже был) |

@@ -72,6 +72,10 @@ class Settings(BaseSettings):
     new_users_per_day: int = Field(50, validation_alias="NOD_NEW_USERS_PER_DAY")
     # sign-ins the Even plugin may start per minute, all callers together (the endpoint is public)
     plugin_signin_per_minute: int = Field(10, validation_alias="NOD_PLUGIN_SIGNIN_PER_MINUTE")
+    # plugin sign-ins per local day (0 = no limit, unset = NOD_NEW_USERS_PER_DAY; the bot's count
+    # does not include them) and minutes a waiting plugin user may stay before it is erased
+    plugin_signins_per_day: int | None = Field(None, validation_alias="NOD_PLUGIN_SIGNINS_PER_DAY")
+    plugin_pending_ttl_min: int = Field(60, validation_alias="NOD_PLUGIN_PENDING_TTL_MIN")
     spend_limit_tokens_day_total: int = Field(
         50_000_000, validation_alias="NOD_SPEND_LIMIT_TOKENS_DAY_TOTAL"
     )

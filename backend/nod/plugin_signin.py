@@ -32,8 +32,8 @@ def build_plugin_signin_router() -> APIRouter:
         if len(stamps) >= s.plugin_signin_per_minute:
             return JSONResponse({"code": "rate_limited"}, 429)
         stamps.append(now)
-        cap = s.new_users_per_day
-        if cap > 0 and await users.new_today() >= cap:  # the bot's daily limit, shared
+        await users.purge_stale_plugin_users()  # abandoned sign-ins go before the limits count
+        if not users.take_plugin_signin():  # the plugin's own daily limit, not the bot's
             return JSONResponse({"code": "full"}, 429)
         uid = await users.create_pending(None, None)
         return JSONResponse({"token": await users.issue_token(uid)}, 201)

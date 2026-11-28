@@ -12,7 +12,7 @@ import logging
 import secrets
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING
 
 import aiosqlite
@@ -61,6 +61,7 @@ class Users:
         self._conn, self._s, self._now, self._make = conn, settings, now, make_hub
         self._hubs: dict[str, Hub] = {}
         self._lock = asyncio.Lock()
+        self._plugin_day: tuple[date, int] = (date.min, 0)
 
     # ── hubs ─────────────────────────────────────────────────────────────
     async def hub(self, user_id: str) -> "Hub | None":
@@ -131,9 +132,11 @@ class Users:
         return uid
 
     async def new_today(self) -> int:
-        """Users created on today's local date (the bot's daily signup limit)."""
+        """Users created on today's local date (the bot's daily signup limit); plugin waiting users
+        (no Telegram id yet) are not counted, they have their own limit."""
         async with self._conn.execute(
-            "SELECT COUNT(*) FROM users WHERE created_at >= ? AND id != ?",
+            "SELECT COUNT(*) FROM users WHERE created_at >= ? AND id != ? "
+            "AND NOT (pending=1 AND tg_user_id IS NULL)",  # plugin waiting users: their own limit
             (_ts(self._now().replace(hour=0, minute=0, second=0, microsecond=0)), OWNER_ID),
         ) as cur:
             row = await cur.fetchone()
@@ -200,8 +203,14 @@ class Users:
             return None
         if other is None or other.pending or other.id == user_id:
             return None
+        await self._conn.execute("UPDATE tokens SET user_id=? WHERE user_id=?", (other.id, user_id))
+        await self._erase(user_id)
+        return other.id
+
+    async def _erase(self, user_id: str) -> "Hub | None":
+        """The user row and every row that has a user_id of this user; returns their hub, which the
+        caller closes."""
         db = self._conn
-        await db.execute("UPDATE tokens SET user_id=? WHERE user_id=?", (other.id, user_id))
         async with db.execute("SELECT name FROM sqlite_master WHERE type='table'") as cur:
             tables = [r["name"] for r in await cur.fetchall()]
         for tb in tables:
@@ -211,8 +220,39 @@ class Users:
                 await db.execute(f'DELETE FROM "{tb}" WHERE user_id=?', (user_id,))
         await db.execute("DELETE FROM users WHERE id=?", (user_id,))
         await db.commit()
-        self._hubs.pop(user_id, None)
-        return other.id
+        return self._hubs.pop(user_id, None)
+
+    async def purge_stale_plugin_users(self) -> int:
+        """Plugin-born waiting users (no Telegram id) that did not finish signing in within the TTL
+        go with their tokens, rows, hub and temporary session file. Returns how many."""
+        cutoff = _ts(self._now() - timedelta(minutes=self._s.plugin_pending_ttl_min))
+        async with self._conn.execute(
+            "SELECT id FROM users WHERE pending=1 AND tg_user_id IS NULL AND id != ? "
+            "AND created_at < ?",
+            (OWNER_ID, cutoff),
+        ) as cur:
+            ids = [r["id"] for r in await cur.fetchall()]
+        for uid in ids:
+            if (h := await self._erase(uid)) is not None:
+                await h.close()
+                await h.link.close()
+                path = h.settings.telegram_session_path
+                for f in (path, path.with_name(path.name + "-journal")):
+                    f.unlink(missing_ok=True)
+        return len(ids)
+
+    def take_plugin_signin(self) -> bool:
+        """One more plugin sign-in today? Counted here, not in the table: a purged waiting user
+        must not give its place back. ponytail: forgotten on restart, the per-minute limit holds."""
+        day = self._now().date()
+        if self._plugin_day[0] != day:
+            self._plugin_day = (day, 0)
+        cap = self._s.plugin_signins_per_day
+        cap = self._s.new_users_per_day if cap is None else cap
+        if cap > 0 and self._plugin_day[1] >= cap:
+            return False
+        self._plugin_day = (day, self._plugin_day[1] + 1)
+        return True
 
     async def authorize(self, user_id: str, card_id: str) -> bool:
         """INV-10c: may this user act on this card? Every action that arrives with a user id of
