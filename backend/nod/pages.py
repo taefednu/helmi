@@ -227,6 +227,20 @@ padding:18px 20px}
 .today b{font-size:44px;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;
 margin-right:10px}
 .today small{font-size:13px}
+.today>small:first-child{font-size:11px;font-weight:650;letter-spacing:.13em;text-transform:uppercase;
+color:#7FB792}
+.today a{display:block;margin-top:14px;padding-top:12px;border-top:1px solid var(--acc-ln);
+font-weight:600;font-size:15px}
+.segs{background:var(--s1);box-shadow:0 0 0 1px var(--ln);border-radius:14px;padding:4px;gap:4px}
+.segs .seg{background:none;color:var(--tx2);border-radius:10px;box-shadow:none;min-height:40px;
+font-weight:600;transition:background-color .2s var(--ease),color .2s var(--ease)}
+.segs .seg.on{background:#3DDC6A;color:#06120A}
+.hero .ch{border-radius:22px;box-shadow:0 0 0 1px var(--ln)}
+.hero h1{font-size:32px;letter-spacing:-.035em}
+.top a.share{background:var(--s1);box-shadow:0 0 0 1px var(--ln);border-radius:999px;
+padding:7px 14px;font-weight:600}
+.preview{background:#050706;border:0;box-shadow:inset 0 0 0 1px var(--acc-ln),
+inset 0 12px 24px rgba(61,220,106,.04);border-radius:16px;padding:14px 16px}
 .hm-top b{font-size:26px;letter-spacing:-.035em}
 .hm-pill,.chip,.tag{background:var(--s1);box-shadow:0 0 0 1px var(--ln);border-radius:999px;
 padding:5px 10px}
@@ -240,8 +254,7 @@ nav a{font-size:11px;gap:4px;letter-spacing:0}
 nav a svg{padding:4px 18px;border-radius:999px;transition:background-color .2s var(--ease)}
 nav a.on{font-weight:650}nav a.on svg{background:var(--acc-bg)}
 button{border-radius:14px;letter-spacing:-.005em}
-button:not(.ghost):not(.lnk):not(.wz-opt):not(.wz-skip):not(.danger):not(.out):not(
-.ag-del):not(.seg){box-shadow:inset 0 1px 0 rgba(255,255,255,.28),
+button:not([class]),button.wz-main{box-shadow:inset 0 1px 0 rgba(255,255,255,.28),
 inset 0 -1px 0 rgba(0,0,0,.12)}
 button.ghost{background:var(--s1);border:0;box-shadow:0 0 0 1px var(--ln2)}
 button.wz-main{padding:17px}
