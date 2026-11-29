@@ -204,14 +204,15 @@ const en = {
     },
     /** Составная карточка (2+ действий одному человеку): `proposal` и строки `preview`. */
     kind: {
-      'tg.send_message': 'reply',
+      'tg.send_message': 'message',
       'tg.send_link': 'link',
-      'cal.create_event': 'event',
+      'cal.create_event': 'meeting',
       'gmail.send': 'email',
       'reminder.create': 'reminder',
     },
     composite: (kinds: string[]): string => `${kinds.length} actions: ${kinds.join(', ')}`,
-    actionLine: (kind: string, body: string): string => `${kind}: ${body}`,
+    actionLine: (kind: string, body: string): string =>
+      `${kind.charAt(0).toUpperCase()}${kind.slice(1)}: ${body}`,
   },
   listening: {
     title: '● Listening…',
@@ -582,7 +583,7 @@ const ru: Copy = {
       day: (n) => `${n} ${plural(n, 'день', 'дня', 'дней')} назад`,
     },
     kind: {
-      'tg.send_message': 'ответ',
+      'tg.send_message': 'сообщение',
       'tg.send_link': 'ссылка',
       'cal.create_event': 'встреча',
       'gmail.send': 'письмо',
