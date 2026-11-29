@@ -28,6 +28,44 @@ Most G2 apps do one job: triage your inbox, brief you before a meeting, catch a 
 
 ---
 
+## Three ways to run Helmi
+
+| Path | Time | What you need | What you get |
+|---|---|---|---|
+| 1. Demo mode (replay) | 2 min | Nothing — one command | Full product on recorded data, every screen |
+| 2. Self-host — your Telegram + your Google | ~15 min | Anthropic key, Telegram API id/hash, your own Google OAuth client (step-by-step below) | Everything live on your own accounts |
+| 3. Install helmi.ehpk on G2 | 1 min | Even app in Developer Mode | Connects to the hosted Helmi server: Telegram live. Google connects through your own self-hosted instance (path 2) |
+
+New to Helmi? Start with path 1 — it shows the whole product in two minutes.
+
+<a id="try-it"></a>
+### Path 1: demo mode in 2 minutes (no keys)
+
+Replay mode plays a recorded scenario: real plugin, real backend, real queue and executor. Telegram, Calendar and the model answers come from `tools/replay/cp-5.en.jsonl`; a "sent" message goes to a log.
+
+You need Node 22 + pnpm 10, Python 3.12 + [uv](https://docs.astral.sh/uv/), and the Even Hub simulator:
+
+```bash
+npm i -g @evenrealities/evenhub-cli @evenrealities/evenhub-simulator
+git clone <this repo> helmi && cd helmi
+pnpm install
+uv run --directory tools python e2e_replay.py --scenario cp-5 --lang en --demo
+```
+
+The backend, Vite and the simulator start together, and the scenario's messages arrive on their own.
+
+- Drive the glasses with the buttons under the simulator window: Up, Down, Click, Double Click.
+- Open **Inbox**, tap the card, watch the 5-second countdown and the receipt.
+- Go to **Errands**: one tap sends the reply and books the slot.
+- The phone pages open from the link at `http://127.0.0.1:8799/m/link`.
+- Close the simulator or press Ctrl+C to stop everything.
+
+<p align="center"><img src="docs/readme/try_replay.png" alt="Helmi in replay mode in the simulator" width="576"></p>
+
+Want it fully hands-free? Drop `--demo` and the script walks every scene itself, saves the glasses frames to `tools/out/e2e/` and ends with `RESULT: ok`. Russian: `--lang ru`.
+
+---
+
 ## Hire an agent with one sentence
 
 **What if the agent you need doesn't exist yet? Say it.**
@@ -60,7 +98,7 @@ flowchart LR
 | | Agent | What it does |
 |---|---|---|
 | <img src="docs/readme/avatar_postman.png" width="64"> | **Inbox** · Postman | reads people who wrote to you and drafts the reply in your voice |
-| <img src="docs/readme/avatar_negotiator.png" width="64"> | **Errands** · Negotiator | agrees on times, checks your calendar, proposes a slot plus an event |
+| <img src="docs/readme/avatar_negotiator.png" width="64"> | **Errands** · Diplomat | agrees on times, checks your calendar, proposes a slot plus an event |
 | <img src="docs/readme/avatar_owl.png" width="64"> | **Digest** · Digest Owl | turns a noisy group into a short digest of what concerns you |
 | <img src="docs/readme/avatar_seller.png" width="64"> | **Clients** · Seller | answers prices and deadlines by your rules |
 | <img src="docs/readme/avatar_secretary.png" width="64"> | **Promises** | catches "I'll send it tomorrow" and brings it back when it is due |
@@ -177,38 +215,8 @@ A new agent needs no new screen: every agent is a list of items, one item, one r
 
 ---
 
-<a id="try-it"></a>
-## Try it in 2 minutes (no keys)
-
-**One command. No accounts. The whole demo path.**
-
-Replay mode plays a recorded scenario: real plugin, real backend, real queue and executor. Telegram, Calendar and the model answers come from `tools/replay/cp-5.en.jsonl`; a "sent" message goes to a log.
-
-You need Node 22 + pnpm 10, Python 3.12 + [uv](https://docs.astral.sh/uv/), and the Even Hub simulator:
-
-```bash
-npm i -g @evenrealities/evenhub-cli @evenrealities/evenhub-simulator
-git clone <this repo> helmi && cd helmi
-pnpm install
-uv run --directory tools python e2e_replay.py --scenario cp-5 --lang en --demo
-```
-
-The backend, Vite and the simulator start together, and the scenario's messages arrive on their own.
-
-- Drive the glasses with the buttons under the simulator window: Up, Down, Click, Double Click.
-- Open **Inbox**, tap the card, watch the 5-second countdown and the receipt.
-- Go to **Errands**: one tap sends the reply and books the slot.
-- The phone pages open from the link at `http://127.0.0.1:8799/m/link`.
-- Close the simulator or press Ctrl+C to stop everything.
-
-<p align="center"><img src="docs/readme/try_replay.png" alt="Helmi in replay mode in the simulator" width="576"></p>
-
-Want it fully hands-free? Drop `--demo` and the script walks every scene itself, saves the glasses frames to `tools/out/e2e/` and ends with `RESULT: ok`. Russian: `--lang ru`.
-
----
-
 <a id="live-setup"></a>
-## Live setup: your Telegram, your Google
+## Path 2: self-host with your Telegram and your Google
 
 **From clone to your first approved reply.**
 
@@ -264,7 +272,7 @@ Every other setting has a working default; the full list is in `backend/nod/sett
 
 1. [Google Cloud Console](https://console.cloud.google.com/) → create a project.
 2. APIs & Services → Library → enable **Gmail API**, **Google Calendar API**, **Google Drive API**.
-3. OAuth consent screen → External → add yourself under Test users. Scopes:
+3. OAuth consent screen → External. Add your Google account to Test users on the OAuth consent screen — Google requires this for apps in testing mode. Scopes:
    `calendar.events`, `calendar.readonly`, `drive.file`, `gmail.readonly`, `gmail.send` (all under `https://www.googleapis.com/auth/`).
 4. Credentials → Create OAuth client ID → Web application. Authorized redirect URIs:
    - `http://localhost:8787/google/callback`
