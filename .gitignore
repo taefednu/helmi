@@ -42,3 +42,8 @@ tools/bin/
 # sandbox mount stubs created when commands run from tools/
 tools/.claude/
 tools/.mcp.json
+
+# tokens, databases, archives (never publish)
+google_token*
+*.sqlite*
+*.zip
