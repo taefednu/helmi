@@ -285,7 +285,7 @@ const en = {
     reason: (text: string): string => fit(text, BUDGET.error),
   },
   offline: {
-    title: '○ No connection to Helmi',
+    title: '○ No connection',
     retrying: 'Reconnecting…',
     /** Двойной тап на офлайне закрывает плагин (machine: shutdown). */
     hint: 'Double tap — close',
@@ -643,7 +643,7 @@ const ru: Copy = {
     reason: en.failed.reason,
   },
   offline: {
-    title: '○ Нет связи с Helmi',
+    title: '○ Нет связи',
     retrying: 'Переподключаюсь…',
     hint: 'Двойной тап — закрыть',
   },
