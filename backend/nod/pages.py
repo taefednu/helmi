@@ -85,7 +85,7 @@ input[type=checkbox]:not(:checked){appearance:none;border:2px solid #3A403C;bord
 background:#151917}
 summary{cursor:pointer;list-style:none}
 #qr svg{display:block;width:260px;height:260px;margin:1rem 0;background:#fff}
-[hidden]{display:none}
+[hidden]{display:none!important}
 .drop{border:2px dashed #262B28;border-radius:12px;padding:1rem;margin:.6rem 0;text-align:center}
 .drop.over{border-color:#3DDC6A}
 .grow{flex:1;color:#EDEFEE}.glyph{color:#3DDC6A}.pre{white-space:pre-wrap;overflow-wrap:anywhere}

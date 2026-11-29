@@ -66,3 +66,10 @@ def test_tab_bar_has_four_links_one_lit_and_the_code_field_is_styled(
         assert len(re.findall(r"<svg", menu[1])) == 4, name
         assert menu[1].count("class=on") == 1, name
     assert re.search(r'<input id="pc" class="code" inputmode="numeric"', got["/m/connections"])
+
+
+def test_hidden_wins_over_the_button_classes(tmp_path: Path) -> None:
+    """`.o-btn{display:block}` outranked `[hidden]` and showed the second button on Import."""
+    with phone(tmp_path, "en") as c:
+        css = c.get("/m").text.split("<style>")[1].split("</style>")[0]
+    assert "[hidden]{display:none!important}" in css
