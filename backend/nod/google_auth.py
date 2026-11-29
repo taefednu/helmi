@@ -23,8 +23,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 from nod.adapters.ports import PortNotConnected
 from nod.gateway import Hub
-from nod.pages import page_head
+from nod.pages import phone_head
 from nod.phone import account_label, redirect_uri_for, require_local_or_phone, same_origin
+from nod.phone_pages import back_link
 from nod.phone_text import TEXT
 from nod.phrases import t
 from nod.settings import Settings
@@ -47,16 +48,31 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 _EARLY = 60  # seconds: refresh this long before the access token expires
 
 
-def _page(lang: str, body_key: str, cls: str = "") -> str:
+def _shell(lang: str, title: str, lead: str = "", action: str = "") -> str:
+    """The look of /m: back link, one heading, a grey line, one green button."""
     x = TEXT[lang]
-    return page_head(f"Helmi: {x['google']}", lang) + f"<p{cls}>{x[body_key]}</p>"
+    return (
+        phone_head(f"Helmi: {x['google']}", lang)
+        + back_link(lang, "/m/connections")
+        + f"<h1>{title}</h1>"
+        + (f'<p class="dim">{lead}</p>' if lead else "")
+        + f"{action}</body></html>\n"
+    )
+
+
+def _page(lang: str, body_key: str) -> str:
+    """An error page: what happened, then the way to try again (nothing for «not set up»)."""
+    x = TEXT[lang]
+    again = f'<a href="/google/start"><button>{x["g_confirm_btn"]}</button></a>'
+    return _shell(lang, x[body_key], action="" if body_key == "g_off" else again)
 
 
 def done_page(lang: str) -> str:
-    return (
-        _page(lang, "g_done", ' class="big"')
-        + f'<p class="dim">{TEXT[lang]["g_close"]}</p></body></html>\n'
-    )
+    x = TEXT[lang]
+    return _shell(
+        lang, x["g_done"], x["g_close"],
+        f'<a href="/m/connections"><button>{x["g_back"]}</button></a>',
+    )  # fmt: skip
 
 
 def _write_token(settings: Settings, data: dict[str, Any]) -> None:
@@ -186,12 +202,17 @@ def build_google_router() -> APIRouter:
         if not s.google_client_id:
             return HTMLResponse(_page(s.ui_lang, "g_off"), 503)
         x = TEXT[s.ui_lang]
-        who = escape(await account_label(request.state.hub))
+        hub: Hub = request.state.hub
+        label = await account_label(hub)  # the Telegram name; the bare user id is not shown
+        who = f"{x['g_who'].format(who=escape(label))} " if label != hub.user_id else ""
         return HTMLResponse(
-            page_head("Helmi", s.ui_lang)
-            + f"<h2>{x['g_confirm'].format(who=who)}</h2><p class='dim'>{x['g_confirm_hint']}</p>"
-            f'<form method="post" action="/google/start"><button>{x["g_confirm_btn"]}</button>'
-            "</form></body></html>\n"
+            _shell(
+                s.ui_lang,
+                x["g_confirm"],
+                who + x["g_confirm_hint"],
+                f'<form method="post" action="/google/start"><button>{x["g_confirm_btn"]}</button>'
+                "</form>",
+            )
         )
 
     @router.post("/google/start", dependencies=guard)

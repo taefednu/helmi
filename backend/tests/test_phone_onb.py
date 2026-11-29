@@ -142,6 +142,22 @@ def test_open_texts_line_keeps_the_button_in_the_same_row(tmp_path: Path) -> Non
         c.__exit__(None, None, None)
     row = re.search(r'<div class="card row"><span id="open-n">.*?</button></div>', html, re.S)
     assert row is not None and 'id="erase"' in row[0] and "white-space:nowrap" in row[0]
+    assert 'class="out small" id="erase"' in row[0]  # an outline, not a fill among the text
+
+
+def test_privacy_page_order_link_first_then_answers_then_off_then_the_danger_zone(
+    tmp_path: Path,
+) -> None:
+    """Critic 29.11 #7."""
+    x = TEXT["en"]
+    c = phone(tmp_path)
+    try:
+        html = c.get("/m/privacy").text
+    finally:
+        c.__exit__(None, None, None)
+    order = [html.index(m) for m in ('href="/m/seen"', x["p_read_h"], x["p_off_h"], x["p_danger"])]
+    assert order == sorted(order) and html.index('id="erase"') > html.index(x["p_danger"])
+    assert all(f'href="{h}"' in html for h in ("/m/exclusions", "/m/telegram"))
 
 
 # tz: F29-2
@@ -184,3 +200,20 @@ def test_step6_pro_has_no_payment_only_the_beta(tmp_path: Path, lang: str) -> No
     assert "<form" not in low and "<input" not in low and 'method="post"' not in low
     assert "stripe" not in low and "checkout" not in low and "/pay" not in low
     assert "fetch(" not in html  # nothing is sent anywhere from this page
+
+
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_onboarding_dead_ends_and_small_defects_of_critic_29(tmp_path: Path, lang: str) -> None:
+    """#8: step 5 without Telegram offers «Connect» and «Skip» and hides «Next»; the step 4
+    bubble is not cut; each Pro feature is its own line with a tick."""
+    x = TEXT[lang]
+    c = phone(tmp_path, ui_lang=lang)
+    try:
+        s4, s5, s6 = (c.get(f"/m/onboarding/{n}").text for n in (4, 5, 6))
+    finally:
+        c.__exit__(None, None, None)
+    off = s5.split('id="off"')[1].split("</div></div>")[0] if 'id="off"' in s5 else ""
+    assert x["onb5_off"] in off and 'href="/m/telegram"' in off and x["skip"] in off
+    assert '$("go").hidden = off' in s5
+    assert "16px 16px 16px 4px" in s4 and "16px 16px 4px 16px" not in s4
+    assert s6.count('class="o-ls"') >= 7 and " · " not in s6.split("o-plan")[-1].split("</div>")[0]

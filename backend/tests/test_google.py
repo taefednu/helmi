@@ -76,7 +76,7 @@ def test_get_start_is_a_confirm_page_not_a_redirect_to_google(tmp_path: Path) ->
         r = c.get("/google/start")
     assert r.status_code == 200 and "location" not in r.headers
     assert "accounts.google.com" not in r.text and 'method="post"' in r.text
-    assert "Helmi account" in r.text and "u1" in r.text  # names the account (no Telegram: its id)
+    assert "your Helmi" in r.text and "u1" not in r.text  # no Telegram: no name, never the id
 
 
 def test_post_start_needs_our_own_origin(tmp_path: Path) -> None:
@@ -286,3 +286,14 @@ def test_redirect_uri_follows_the_host_and_exchange_uses_it(tmp_path: Path) -> N
             "http://localhost:8787/google/callback"
         ]
     assert quote(f"{PUBLIC}/google/callback", safe="") in google.requests[0].content.decode()
+
+
+def test_google_pages_use_the_phone_look_and_show_no_paths() -> None:
+    from nod.google_auth import _page, done_page  # pyright: ignore[reportPrivateUsage]
+    from nod.phone_text import TEXT
+
+    for lang in ("en", "ru"):
+        for html in (done_page(lang), *(_page(lang, k) for k in ("g_off", "g_retry", "g_denied"))):
+            assert "#0B0D0C" in html and "<header>" not in html  # /m look, not the laptop one
+            assert "/m/connections" in html
+        assert all("/google" not in TEXT[lang][k] for k in ("g_off", "g_retry", "g_denied"))

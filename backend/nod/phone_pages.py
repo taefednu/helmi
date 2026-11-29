@@ -176,15 +176,27 @@ if (rl) fetch("/m/api/reader_langs").then((r) => r.json()).then((d) => {
 
 
 def _lang_row(lang: str) -> str:
-    """F21-1: the language switch at the bottom of P1; each name is in its own tongue."""
+    """F21-1: the language switch at the bottom of P1, one folded line; each name is in its own
+    tongue. Inside: the two languages and the languages the user reads without translation."""
+    names = (("ru", "Русский"), ("en", "English"))
     pick = " · ".join(
-        f"<b>{n}</b>" if code == lang else f'<a href="#" data-lang="{code}">{n}</a>'
-        for code, n in (("ru", "Русский"), ("en", "English"))
+        f"<b>{n}</b>" if code == lang else f'<a class="tap" href="#" data-lang="{code}">{n}</a>'
+        for code, n in names
     )
     return (
-        f'<p class="dim">{TEXT[lang]["lang_label"]}: {pick}</p>'
-        f'<p class="dim" id="rl" data-label="{TEXT[lang]["reader_langs_label"]}"></p>'
+        f'<div class="ag-g"><details class="ag-f"><summary><span>{TEXT[lang]["lang_label"]}</span>'
+        f'<span class="dim">{dict(names)[lang]}<i class="ag-chev">›</i></span></summary>'
+        f'<div class="ag-fb"><p>{pick}</p>'
+        f'<p class="dim" id="rl" data-label="{TEXT[lang]["reader_langs_label"]}"></p></div>'
+        "</details></div>"
     )
+
+
+def _tile_line(x: dict[str, str], t: dict[str, Any]) -> str:
+    """The grey line of a tile: «paused», what waits for the user, else what the agent does."""
+    if t.get("paused"):
+        return x["paused"]
+    return escape(str(t["line"])) if int(t.get("needs_you", 0)) else x["tile_idle"]
 
 
 def main_page(
@@ -212,7 +224,7 @@ def main_page(
         )
     rows = "".join(
         f'<div class="card row tile{" off" if t.get("paused") else ""}">'
-        f'<a class="grow row" style="justify-content:flex-start;gap:14px" '
+        f'<a class="grow row tg" '
         f'href="/m/agents/{quote(str(t["id"]), safe="")}">'
         + char_img(
             character_of(str(t["id"]), str(t["icon_key"]), None, t.get("character")),
@@ -220,11 +232,9 @@ def main_page(
         )
         + f"<span><b>{escape(str(t['name']))}</b>"
         + ('<i class="hm-dot"></i>' if int(t.get("needs_you", 0)) and not t.get("paused") else "")
-        + f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
-        + (f"<br>{x['no_pause']}" if t["id"] == "errands" else "")  # the hint sits in its tile
-        + "</small></span></a>"
-        + (  # its runs have no per-agent pause: no switch
-            ""
+        + f'<small class="dim tl">{_tile_line(x, t)}</small></span></a>'
+        + (  # its runs have no per-agent pause: no switch, a chip says so
+            f'<span class="chip">{x["always_on"]}</span>'
             if t["id"] == "errands"
             else f'<input type="checkbox" class="pause" data-id="{escape(str(t["id"]))}" '
             f'aria-label="{x["pause_one"]}"{"" if t.get("paused") else " checked"}>'
@@ -242,9 +252,12 @@ def main_page(
         + f"<h2>{x['agents']}</h2>"
         + (rows or f'<p class="dim">{x["agents_none"]}</p>')
         + f'<a class="hm-new" href="/m/agents/new">{x["new_agent"]}</a>'
-        + f'<a class="card row" href="/m/memory"><span>{x["mem_recent"]}</span>'
-        + (f'<span class="ok">{facts}</span>' if facts else "")
-        + "</a>"
+        + (  # only when there is something to look at
+            f'<a class="card row" href="/m/memory"><span>{x["mem_recent"]}</span>'
+            f'<span class="ok">{facts}</span></a>'
+            if facts
+            else ""
+        )
         + _lang_row(lang)
     )
     return _doc(
@@ -355,18 +368,23 @@ loadKeys();
 
 
 def _ai_block(x: dict[str, str], mcp_url: str | None) -> str:
-    """Keys for the user's other AIs (MCP): the key itself appears once, in the answer of
-    «Create a key»; the list holds only names."""
-    url = f"<code>{escape(mcp_url)}/mcp</code>" if mcp_url else x["ai_nourl"]
+    """Keys for the user's other AIs (MCP), folded away: the key itself appears once, in the answer
+    of «Create a key»; the list holds only names. Without a public address there is nothing to
+    connect to, so the block is not shown at all."""
+    if not mcp_url:
+        return ""
     return (
-        f'<h2>{x["ai_h"]}</h2><p class="dim">{x["ai_lead"]}</p>'
-        f'<p>{x["ai_url"]}: {url}</p><p class="dim">{x["ai_how"]}</p>'
+        f'<div class="ag-g"><details class="ag-f" id="ai"><summary><span>{x["ai_h"]}</span>'
+        '<span class="dim"><i class="ag-chev">›</i></span></summary><div class="ag-fb">'
+        f'<p class="dim">{x["ai_lead"]}</p>'
+        f'<p>{x["ai_url"]}: <code>{escape(mcp_url)}/mcp</code></p><p class="dim">{x["ai_how"]}</p>'
         f'<div class="row"><input id="lbl" type="text" maxlength="40" style="flex:1;min-width:0" '
         f'placeholder="{x["ai_label"]}">'
         f'<button id="mk" style="width:auto;white-space:nowrap">{x["ai_create"]}</button></div>'
         f'<p class="dim">{x["ai_once"]}</p><pre id="made" class="pre" hidden></pre>'
         f'<button id="cp" class="ghost" hidden>{x["ai_copy"]}</button> '
         f'<small id="cpd" class="ok" hidden>{x["ai_copied"]}</small><div id="keys"></div>'
+        "</div></details></div>"
     )
 
 
@@ -381,15 +399,14 @@ def memory_page(
     """P6: the tree of Helmi Memory, what Helmi learned recently (✓/✗), the Drive link."""
     x = TEXT[lang]
     if google:
-        # a tree to read, not buttons: the sections have no pages of their own (only the Drive root)
+        # a list to read, not buttons: the sections have no pages of their own (only the Drive root)
         tree = (
-            '<div class="card tree">'
+            '<div class="ag-g">'
             + "".join(
-                f'<div class="row dim"><span>{"└" if i == len(counts) - 1 else "├"} '
-                f"{x['sec_' + s]}</span>"
-                + (f"<span>{n}</span>" if n is not None else "")
+                f'<div class="ag-r"><span>{x["sec_" + sec]}</span>'
+                + (f'<span class="dim">{n or x["mem_empty"]}</span>' if n is not None else "")
                 + "</div>"
-                for i, (s, n) in enumerate(counts.items())
+                for sec, n in counts.items()
             )
             + "</div>"
         )
@@ -409,7 +426,7 @@ def memory_page(
         tree = google_note(lang)
         tree += f'<a class="card" href="/google/start"><b>{x["mem_connect"]}</b></a>'
         link = ""
-    link += _ai_block(x, mcp_url)
+    ai = _ai_block(x, mcp_url)
     cards = "".join(
         f'<div class="card" data-fact="{escape(fid)}"><b>{escape(text)}</b><br>'
         f'<small class="dim">{x["sec_" + sec]} · {x.get("src_" + src, "")}'
@@ -421,11 +438,11 @@ def memory_page(
     body = (
         f'<p class="dim">{x["mem_lead"]}</p>{tree}{link}<h2>{x["mem_recent"]}</h2>'
         + (cards or f'<p class="dim">{x["mem_none"]}</p>')
-        + '<p id="e" class="dim"></p>'
+        + f'<p id="e" class="dim"></p>{ai}'
     )
     return _doc(
         lang, x["kb"], body,
-        (_MEM_JS if facts else "") + (_FILES_JS if google else "") + _KEYS_JS,
+        (_MEM_JS if facts else "") + (_FILES_JS if google else "") + (_KEYS_JS if ai else ""),
         {"ERR": x["mem_err"], "NONE": x["files_none"], "KEYS_NONE": x["ai_none"],
          "REVOKE": x["ai_revoke"], "LANG": lang, "USED": x["ai_used"], "UNUSED": x["ai_unused"]},
         here="/m/memory",
@@ -649,16 +666,26 @@ $("erase").onclick = async () => {
 
 
 def privacy_page(lang: str, open_texts: int) -> str:
+    """The main link first, three short answers, three ways to turn it off, and the one
+    destructive button alone in its own zone at the bottom."""
     x = TEXT[lang]
-    body = "".join(
-        f'<div class="card"><b>{x[k + "_h"]}</b><br>{x[k]}</div>'
-        for k in ("p_read", "p_goes", "p_not", "p_off")
+    answers = "".join(
+        f'<div class="pv"><b>{x[k + "_h"]}</b><p>{x[k]}</p></div>'
+        for k in ("p_read", "p_goes", "p_not")
     )
-    body += (
+    off = "".join(
+        f'<a class="ag-r" href="{href}"><span>{x[k]}</span><span class="dim">›</span></a>'
+        for k, href in (("p_off_pause", "/m"), ("p_off_excl", "/m/exclusions"),
+                        ("p_off_tg", "/m/telegram"))
+    )  # fmt: skip
+    body = (
+        f'<a class="card row" href="/m/seen"><b>{x["seen_h"]}</b><span class="ok">→</span></a>'
+        f'<div class="card">{answers}</div>'
+        f'<h2>{x["p_off_h"]}</h2><div class="ag-g">{off}</div>'
+        f'<h2>{x["p_danger"]}</h2>'
         f'<div class="card row"><span id="open-n">{x["p_open"].format(n=open_texts)}</span>'
-        f'<button class="danger small" id="erase" style="white-space:nowrap">{x["p_erase"]}'
+        f'<button class="out small" id="erase" style="white-space:nowrap">{x["p_erase"]}'
         '</button></div><p id="erase-msg" class="dim"></p>'
-        f'<a class="card" href="/m/seen"><b>{x["seen_h"]}</b></a>'
     )
     consts = {"ASK": x["p_erase_ask"], "ERR": x["p_erase_err"]}
     return _doc(lang, x["privacy"], body, _ERASE_JS, consts, here="/m/privacy")
@@ -701,8 +728,9 @@ border-radius:50%;background:#fff}
 .o-glass{background:#000;border:1px solid #1F5A33;border-radius:12px;padding:12px 14px;
 font-family:monospace;color:#3DDC6A;font-size:13px;line-height:1.5}
 .o-glass .dim{color:#9AA39E}
-.o-bubble{background:#16492A;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:14px;
-line-height:1.4;margin-top:8px}
+.o-bubble{background:#16492A;border-radius:16px 16px 16px 4px;padding:10px 14px;font-size:14px;
+line-height:1.4;margin-top:8px;align-self:flex-start;max-width:100%;box-sizing:border-box}
+.o-item svg{flex-shrink:0}
 .o-fill{height:6px;border-radius:3px;background:#3DDC6A;margin-top:6px}
 .o-row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#151917;
 border-radius:14px;padding:12px 16px;margin:8px 0;font-size:15px}
@@ -719,7 +747,8 @@ font-weight:400}
 .o-plan span{display:flex;justify-content:space-between;align-items:baseline}
 .o-plan b{font-size:17px}.o-plan i{font-style:normal;font-family:system-ui,sans-serif;
 font-weight:800;font-size:20px}
-.o-plan small{white-space:pre-line;margin-top:6px;line-height:1.5;font-size:13.5px}
+.o-plan small{display:flex;flex-direction:column;gap:6px;margin-top:8px;line-height:1.4;font-size:13px}
+.o-ls{display:flex;gap:8px}.o-ls i{font-style:normal;color:#3DDC6A;font-size:13px}
 .o-beta{display:flex;gap:10px;align-items:center;background:#0F2A18;border-radius:12px;
 padding:11px 14px;font-size:13.5px;color:#BDEBC9;margin-top:14px}
 """
@@ -799,7 +828,8 @@ $("go").onclick = async () => {
   try { r = await fetch("/m/api/onboarding/first-minute"); } catch { r = null; }
   if (!r || !r.ok) {
     const j = r ? await r.json().catch(() => ({})) : {};
-    $(j.detail === "telegram_off" ? "off" : "fail").hidden = false; return;
+    const off = j.detail === "telegram_off";
+    $(off ? "off" : "fail").hidden = false; $("go").hidden = off; return;
   }
   const d = await r.json();
   if (!d.total) { $("none").hidden = false; return; }
@@ -1062,7 +1092,9 @@ def _onb5(x: dict[str, str]) -> tuple[str, str]:
     )
     body = (
         f'<p class="o-lead">{x["onb5_sub"]}</p>'
-        f'<p class="o-lead" id="off" hidden>{x["onb5_off"]}</p>'
+        f'<div id="off" hidden><div class="o-item"><span class="o-grow">{x["onb5_off"]}</span></div>'
+        f'<a class="o-btn" href="/m/telegram">{x["onb5_connect"]}</a>'
+        f'<a class="o-ghost" href="/m/onboarding/6">{x["skip"]}</a></div>'
         f'<p class="o-lead" id="fail" hidden>{x["onb5_fail"]}</p>'
         f'<p class="o-lead" id="none" hidden>{x["onb5_none"]}</p>'
         f'<div id="body" hidden><div class="o-stats">{stats}</div>'
@@ -1074,13 +1106,19 @@ def _onb5(x: dict[str, str]) -> tuple[str, str]:
     return body, _ONB5_JS
 
 
+def _ticks(text: str) -> str:
+    """One line per feature with a tick: the list texts hold newlines and « · » separators."""
+    items = [i for line in text.split("\n") for i in line.split(" · ")]
+    return "".join(f'<span class="o-ls"><i>✓</i><span>{i}</span></span>' for i in items)
+
+
 def _onb6(x: dict[str, str]) -> tuple[str, str]:
     """Onb6: Free / Pro, design only. No payment (F29-3) and nothing to choose in the beta
     (everyone has Pro), so the cards are not buttons and one button leads home."""
     plans = "".join(
         f'<div class="o-plan o-item{" sel" if p == "pro" else ""}">'
         f"<span><b>{x[f'onb6_{p}']}</b><i>{x[f'onb6_{p}_price']}</i></span>"
-        f"<small>{x[f'onb6_{p}_list']}</small></div>"
+        f"<small>{_ticks(x[f'onb6_{p}_list'])}</small></div>"
         for p in ("free", "pro")
     )
     body = (

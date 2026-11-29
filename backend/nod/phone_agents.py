@@ -70,12 +70,18 @@ function field(k) {
   e.value = spec[key];
   return [[e], () => { spec[key] = e.value.trim(); setV(k, spec[key]); }];
 }
+// The phone shows the whole text; fin.understood is cut to the glasses' 46 characters.
+function shown(k, understood) {
+  if (k === "rules") return spec.rules.join("; ") || RULES_NONE;
+  if (k === "does") return spec.instruction || understood;
+  if (k === "calls") return spec.when_to_call || understood;
+  return understood;
+}
 function anketa(fin) {
   const node = $("an").content.cloneNode(true);
   node.querySelectorAll("[data-k]").forEach((row) => {
     const k = row.dataset.k, keys = ROWS.find((r) => r[0] === k)[1];
-    row.querySelector(".v").textContent = k === "rules"
-      ? (spec.rules.join("; ") || RULES_NONE) : fin.understood[k];
+    row.querySelector(".v").textContent = shown(k, fin.understood[k]);
     row.querySelector(".tag").hidden = !keys.some((a) => fin.assumed.includes(a));
     const form = row.querySelector(".form"), ed = row.querySelector(".ed");
     if (k === "rules") { ed.hidden = true; return; }
@@ -197,14 +203,16 @@ def new_agent_page(lang: str) -> str:
     run and one «Create»). The anketa rows are a <template>; the draft fills them in."""
     x = TEXT[lang]
     row = (
-        '<div class="wz-card an" data-k="{k}"><div class="wz-k">'
-        f'<span>{{label}} <small class="tag ok" hidden>{x["assumed"]}</small></span>'
+        '<div class="wz-row an" data-k="{k}"><div class="wz-k">'
+        f'<span>{{label}} <small class="tag" hidden>{x["assumed"]}</small></span>'
         f'<a href="#" class="ed">{x["edit"]}</a></div>'
         '<div class="wz-v v"></div><div class="form"></div></div>'
     )
-    tpl = (
-        "".join(row.format(k=k, label=x["an_" + k]) for k in ("where", "does", "calls", "rules"))
-        + f'<p class="dim"><small><b>{x["an_never"]}.</b> {x["an_never_v"]}</small></p>'
+    tpl = (  # one card, rows split by lines; «Never» is fixed by the product, so it has no edit
+        '<div class="wz-card wz-rows">'
+        + "".join(row.format(k=k, label=x["an_" + k]) for k in ("where", "does", "calls", "rules"))
+        + f'<div class="wz-row"><div class="wz-k"><span>{x["an_never"]}</span></div>'
+        f'<div class="wz-v">{x["an_never_v"]}</div></div></div>'
     )
     body = (
         '<div class="wz"><div id="s0">'
@@ -265,7 +273,7 @@ document.querySelectorAll("[data-sec]").forEach((b) => {
 document.querySelectorAll("[data-back]").forEach((b) => { b.onclick = async () => {
   if (await call("POST", A + "/rollback/" + encodeURIComponent(b.dataset.back))) reload();
 }; });
-if ($("pz")) $("pz").onchange = () => patch({paused: $("pz").checked});
+if ($("pz")) $("pz").onchange = () => patch({paused: !$("pz").checked});
 const del = $("del");
 if (del) {
   del.onclick = () => { show("delq", true); del.hidden = true; };
@@ -374,8 +382,8 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
     pause = (
         f'<p class="dim">{x["no_pause"]}</p>'
         if d["id"] == "errands"
-        else f'<label class="ag-r"><span>{x["pause"]}</span><input type="checkbox" id="pz"'
-        f"{' checked' if d['paused'] else ''}></label>"
+        else f'<label class="ag-r"><span>{x["ag_active"]}</span><input type="checkbox" id="pz"'
+        f"{'' if d['paused'] else ' checked'}></label>"
     )
     body = (
         (f'<div id="toast" class="toast">{x["toast_new"]}</div>' if new else "")
