@@ -131,7 +131,10 @@ async def require_phone(request: Request) -> None:
 
 async def require_signed_in(request: Request) -> None:
     """Routes that call the model: a waiting plugin user (no Telegram yet) has not earned tokens."""
-    u = await request.app.state.users.get(request.state.hub.user_id)
+    users = getattr(request.app.state, "users", None)
+    if users is None:  # a one-hub app (no user store) has no plugin sign-ins to hold back
+        return
+    u = await users.get(request.state.hub.user_id)
     if u is not None and u.pending and u.tg_user_id is None:
         raise HTTPException(status_code=403, detail="signin_required")
 
