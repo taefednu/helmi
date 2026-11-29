@@ -55,6 +55,20 @@ describe("S1' row frame (canvas present)", () => {
     },
   )
 
+  it('ru: the selected tile keeps the whole name, the cursor never cuts it (bug hunt 29.11)', () => {
+    setBigTextSupport(true)
+    setLang('ru')
+    const names = ['Входящие', 'Поручения']
+    const agents = names.map((n, i) => ({ ...tile('a' + i), name: n }))
+    for (let at = 0; at <= 2; at++) {
+      const p = pageFor(home(2, { agents, tileIndex: at }))
+      const t = Object.fromEntries(p.containers.map((c) => [c.name, c.content]))
+      for (const [k, n] of names.entries()) expect(t['t' + (k + 1)], `${at}/${n}`).toContain(n)
+      expect(t.t3).toContain('Новый агент') // целиком, не «Новый…»
+      expect(t.t3).not.toContain('…')
+      if (at === 2) expect(t.t3).toContain('▶')
+    }
+  })
   it('«Новый агент» and «Ещё N» are captions under the row (N from data), the plus and the stack are drawn', () => {
     setBigTextSupport(true)
     const p = pageFor(home(5))

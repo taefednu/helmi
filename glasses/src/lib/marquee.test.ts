@@ -4,7 +4,7 @@ import { seedAgents } from '../mocks/seed'
 import { textPx } from './budget'
 import { marqueeWindow } from './marquee'
 
-const T = { marqueePauseMs: 1500, marqueeStepMs: 250, marqueeLoops: 2 }
+const T = { marqueePauseMs: 1500, marqueeLoops: 2 }
 const W = 126 // колонка 134 − 2·padding
 const LONG = 'Alina ответила — нужно твоё ок'
 
@@ -13,26 +13,24 @@ describe('marqueeWindow', () => {
     for (const t of [0, 1700, 99_999]) expect(marqueeWindow('Sam ждёт', W, t, T)).toBe('Sam ждёт')
   })
 
-  it('pause at the start, one character per step, pause at the end, then again', () => {
+  it('whole words only: each window holds one pause, then moves one word; no half letters', () => {
     expect(textPx(LONG)).toBeGreaterThan(W)
     const at = (t: number) => marqueeWindow(LONG, W, t, T)
+    const words = LONG.split(' ')
     expect(at(0)).toBe(at(1499))
-    expect(LONG.startsWith(at(0))).toBe(true)
-    expect(at(1500 + 250)).toBe(LONG.slice(1).slice(0, at(1500 + 250).length))
-    let last = 0
-    while (textPx(LONG.slice(last)) > W) last++
-    const end = LONG.slice(last)
-    expect(at(1500 + 250 * last)).toBe(end) // сдвиг дошёл до конца и стоит
-    expect(at(1500 + 250 * (last + 5))).toBe(end)
-    expect(at(0)).not.toBe(end)
-    // цикл замкнулся
-    const period = 2 * 1500 + last * 250
-    expect(at(period)).toBe(at(0))
-    expect(at(period - 1)).toBe(end)
+    for (const t of [0, 1500, 3000, 4500]) {
+      const w = at(t)
+      expect(
+        w.split(' ').every((x) => words.includes(x)),
+        w,
+      ).toBe(true) // только целые слова
+    }
+    expect(at(0)).not.toBe(at(1500))
+    // последнее окно — конец строки
+    const end = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => at(1500 * k)).find((w) => LONG.endsWith(w))
+    expect(end).toBeDefined()
     // после marqueeLoops проходов строка стоит в начале: экран затихает, BLE молчит
-    expect(at(2 * period - 1)).toBe(end)
-    for (const t of [2 * period, 2 * period + 1500 + 250 * last, 10 * period])
-      expect(at(t)).toBe(at(0))
+    expect(at(10 * 60_000)).toBe(at(0))
   })
 
   it('no frame is wider than the container, all mock statuses, en and ru', () => {

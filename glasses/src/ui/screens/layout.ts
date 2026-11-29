@@ -101,11 +101,13 @@ export const HEAD_WITH_POS = CLOCK.x - 8 - COLS.side.x
 
 /** Строка по центру колонки; курсор встаёт левее текста, текст остаётся на месте. */
 export function centered(text: string, inner: number, marker = ''): string {
-  const t = fitPx(text, inner - (marker ? textPx(marker) : 0))
+  // Курсор не режет имя: не помещается с пробелом — встаёт вплотную, не помещается и так — имя режется «…».
+  const mk = marker && textPx(text) + textPx(marker) > inner ? marker.trimEnd() : marker
+  const t = fitPx(text, inner - (mk ? textPx(mk) : 0))
   const space = textPx(SPACE)
   const left = Math.max(0, (inner - textPx(t)) / 2)
-  const n = Math.max(0, Math.round((left - (marker ? textPx(marker) : 0)) / space))
-  return SPACE.repeat(n) + marker + t
+  const n = Math.max(0, Math.round((left - (mk ? textPx(mk) : 0)) / space))
+  return SPACE.repeat(n) + mk + t
 }
 
 const text = (
@@ -480,11 +482,17 @@ export function tilesPage(f: TilesFrame): PageSpec {
         ...(c.built && { built: c.built }),
         tone: c.tone ?? 'dim',
       })
+    // Подпись без статуса, куда курсор не влезает даже вплотную («Новый агент»): курсор строкой ниже, имя целиком.
+    const cursorBelow =
+      c.selected &&
+      c.lines.length === 1 &&
+      textPx(c.lines[0] ?? '') + textPx(copy.idle.cursor.trimEnd()) > inner
     const lines = c.lines.map((l, i) =>
       i === 1 && c.selected && c.runMs !== undefined && textPx(l) > inner
-        ? marqueeWindow(l, inner, c.runMs)
-        : centered(l, inner, i === 0 && c.selected ? copy.idle.cursor : ''),
+        ? centered(marqueeWindow(l, inner, c.runMs), inner)
+        : centered(l, inner, i === 0 && c.selected && !cursorBelow ? copy.idle.cursor : ''),
     )
+    if (cursorBelow) lines.push(centered(copy.idle.cursor.trimEnd(), inner))
     return text(
       7 + k,
       't' + (k + 1),
