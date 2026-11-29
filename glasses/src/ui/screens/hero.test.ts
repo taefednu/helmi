@@ -118,7 +118,7 @@ describe('S17 handoff toast: two small characters', () => {
     },
   })
   const p = pageFor(s)
-  it('64×64 for each agent (Postman → Negotiator), inside the frame, <= 4 images', () => {
+  it('64×64 for each agent (Postman → Diplomat), inside the frame, <= 4 images', () => {
     expect(p.images?.map((i) => [i.w, i.h, i.character?.name])).toEqual([
       [64, 64, 'postman'],
       [64, 64, 'negotiator'],

@@ -10,10 +10,9 @@ import html
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 from zoneinfo import ZoneInfo
 
-from nod.adapters.ports import CalEvent
 from nod.agent.inbox import (
     ChatReader,
     InboxInput,
@@ -47,7 +46,23 @@ from nod.settings import Settings
 ITEM_TEXT_MAX = 200  # was / now / ask are shown on a small screen: one or two short sentences
 PATCH_STATES = ("needs_you", "working", "waiting", "done")
 Busy = Callable[[datetime, datetime], Awaitable[list[tuple[datetime, datetime]]]]
-Upcoming = Callable[[datetime, datetime], Awaitable[list[CalEvent]]]
+
+
+class _Event(Protocol):
+    """A calendar event as free_busy reads it (nod.adapters.ports.CalEvent fits; the agent
+    package must not import adapters)."""
+
+    @property
+    def title(self) -> str: ...
+    @property
+    def start(self) -> datetime: ...
+    @property
+    def end(self) -> datetime: ...
+    @property
+    def attendees(self) -> list[str]: ...
+
+
+Upcoming = Callable[[datetime, datetime], Awaitable[Sequence[_Event]]]
 Event = Literal["start", "reply", "instruction", "silence"]
 
 
@@ -202,7 +217,8 @@ def build_errand_tools(
             return ToolOutput("no events: the user is free in this range")
         lines = [f"busy {x.astimezone(zone):%a %H:%M}-{y.astimezone(zone):%H:%M}" for x, y in slots]
         try:  # titles tell "busy with something else" from "already meeting this very person"
-            for ev in await upcoming(a, b) if upcoming else []:  # same window as the busy list
+            events: Sequence[_Event] = await upcoming(a, b) if upcoming else ()
+            for ev in events:  # same window as the busy list
                 who = ", ".join(_clean(w, 40) for w in ev.attendees[:5])
                 lines.append(
                     f'<event start="{ev.start.astimezone(zone):%a %H:%M}" '

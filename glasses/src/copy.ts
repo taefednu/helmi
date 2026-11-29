@@ -111,7 +111,7 @@ const en = {
   /** Имена персонажей (glossary.md «Персонажи»): подпись под картинкой и шапка карточки. */
   characters: {
     postman: 'Postman',
-    negotiator: 'Negotiator',
+    negotiator: 'Diplomat',
     seller: 'Seller',
     owl: 'Digest Owl',
     scout: 'Scout',

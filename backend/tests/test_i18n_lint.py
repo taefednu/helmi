@@ -24,6 +24,7 @@ ALLOW_NAMES = {
     "_NO_MEMORY",  # tool result, read by the model
     "VOICE_LOST",  # placeholder in the agent's input, read by the model
     "_LETTERS",  # regex: Latin + Cyrillic letters
+    "_LAT",  # groups.py: Cyrillic -> Latin table for matching names, not UI text
     "PHOTO_UNAVAILABLE",  # machine error message: the code goes to the glasses,
     "SPLIT_UNAVAILABLE",  # the message is for developers
 }

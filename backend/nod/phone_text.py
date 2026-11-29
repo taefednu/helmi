@@ -198,7 +198,7 @@ TEXT = {
         "p2_char_h": "Character",
         "p2_other": "Another one",
         "hero_postman": "Postman",
-        "hero_negotiator": "Negotiator",
+        "hero_negotiator": "Diplomat",
         "hero_seller": "Seller",
         "hero_owl": "Digest Owl",
         "hero_scout": "Scout",

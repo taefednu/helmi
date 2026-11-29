@@ -25,7 +25,7 @@ const SAMPLES: Record<string, unknown[]> = {
   'idle.footer': [99, true, false],
   'card.meta': [9, 9, 'Alina', '59 minutes ago'],
   'card.hintMore': [2, 3],
-  'card.heroHeader': ['Negotiator', 'Errands', '59 minutes ago', '12/12'],
+  'card.heroHeader': ['Diplomat', 'Errands', '59 minutes ago', '12/12'],
   'card.posShort': [9, 9],
   'card.reply': ['Yes, Thursday at 3 pm works'],
   'card.replyQuote': ['Yes, Thursday at 3 pm works'],
