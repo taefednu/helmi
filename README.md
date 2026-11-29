@@ -75,7 +75,7 @@ Want it fully hands-free? Drop `--demo` and the script walks every scene itself,
 | <img src="docs/readme/create_prompt.png" width="180"> | <img src="docs/readme/question.png" width="180"> | <img src="docs/readme/trial_run.png" width="180"> | <img src="docs/readme/hire.png" width="180"> | <img src="docs/readme/agent_saved.png" width="180"> |
 | "Answer clients about prices and deadlines" | on the glasses: swipe to pick, tap to answer — or tap "Enough, do it" | how many of your recent messages it would have acted on | "Got it" shows exactly what the agent understood | a new tile with its own pixel character |
 
-- **Adaptive questions.** Tired of answering? Tap "Enough, do it" right on the glasses. Helmi fills the gaps and marks what it assumed.
+- **Adaptive questions.** Tired of answering? Tap "Enough, do it" right on the glasses. Helmi fills the gaps itself and marks what it assumed.
 - **A trial run is mandatory.** Before the agent touches anyone, it runs on your last messages and shows what it would have done.
 - **Edit with one phrase.** "No apologies" rewrites the agent's rules and the open draft.
 - **Every edit is kept.** Full edit history, and any version rolls back with one tap.
@@ -211,7 +211,7 @@ A new agent needs no new screen: every agent is a list of items, one item, one r
 - "What Helmi read today" shows counters per chat, never text.
 - Pause any time from the glasses, the bot or the phone.
 - Telegram through the official user API (Telethon), with paced sends and no bulk actions.
-- No keys in the repository or in the plugin package; gitleaks scan is clean.
+- No keys in the repository or in the plugin package; a secret scan of the full history is clean.
 
 ---
 
@@ -382,7 +382,7 @@ The queue lives in SQLite, so cards survive a backend restart and a sleeping Web
 | Glasses plugin | vitest | 1233 tests |
 | End to end | replay of the whole demo path in the simulator, EN and RU | `RESULT: ok` × 2 |
 | Types and lint | `tsc` strict + `noUncheckedIndexedAccess`, eslint, prettier, ruff, pyright | 0 errors |
-| Secrets | gitleaks over the full history | 0 findings |
+| Secrets | secret scan over the full history | 0 findings |
 | CI | GitHub Actions on every push | passing |
 
 ```bash
