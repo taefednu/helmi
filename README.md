@@ -5,7 +5,7 @@
 <img src="https://img.shields.io/badge/Even%20Hub%20SDK-0.0.16-3DFF8A?labelColor=000" alt="Even Hub SDK">
 <img src="https://img.shields.io/badge/TypeScript-strict-3DFF8A?labelColor=000" alt="TypeScript strict">
 <img src="https://img.shields.io/badge/Python-3.12-3DFF8A?labelColor=000" alt="Python 3.12">
-<img src="https://img.shields.io/badge/tests-<<TESTS_BACKEND>>%20%2B%201233%20passing-3DFF8A?labelColor=000" alt="tests passing">
+<img src="https://img.shields.io/badge/tests-1086%20%2B%201233%20passing-3DFF8A?labelColor=000" alt="tests passing">
 <img src="https://img.shields.io/badge/e2e-EN%20%2B%20RU-3DFF8A?labelColor=000" alt="e2e EN + RU">
 <img src="https://img.shields.io/badge/CI-passing-3DFF8A?labelColor=000" alt="CI passing">
 <img src="https://img.shields.io/badge/license-MIT-3DFF8A?labelColor=000" alt="MIT">
@@ -378,7 +378,7 @@ The queue lives in SQLite, so cards survive a backend restart and a sleeping Web
 
 | Area | How it's verified | Number |
 |---|---|---|
-| Backend | pytest | <<TESTS_BACKEND>> tests |
+| Backend | pytest | 1086 tests |
 | Glasses plugin | vitest | 1233 tests |
 | End to end | replay of the whole demo path in the simulator, EN and RU | `RESULT: ok` × 2 |
 | Types and lint | `tsc` strict + `noUncheckedIndexedAccess`, eslint, prettier, ruff, pyright | 0 errors |
@@ -401,7 +401,7 @@ uv run --directory backend ruff check . && uv run --directory backend pyright &&
 |---|---|---|---|
 | Usefulness on G2 | 30% | everyday moments (client chats, meeting negotiation, group noise) solved in a glance | [A team, not a bot](#a-team-not-a-bot), [video](<<VIDEO_URL>>) |
 | Read & write | 25% | one sentence creates an agent; one tap sends a reply **and** books the meeting; drafts in your voice | [Hire an agent](#hire-an-agent-with-one-sentence) |
-| Technical | 20% | own multi-agent runtime, executor-only writes, <<TESTS_BACKEND>> + 1233 tests, e2e EN/RU, CI | [How it works](#how-it-works), [Quality](#quality) |
+| Technical | 20% | own multi-agent runtime, executor-only writes, 1086 + 1233 tests, e2e EN/RU, CI | [How it works](#how-it-works), [Quality](#quality) |
 | UX | 15% | one card = one decision, pixel characters, hold to speak | [Built for a glance](#built-for-a-glance) |
 | Business & safety | 10% | approve-before-send, folder boundary, growth through shared agents | [Business](#business), [Trust](#trust--privacy) |
 | **Best Telegram integration** | | your own account through the user API, a bot for cards without glasses, Telegram folders as agent scope, group quote-replies, agents shared by link | [What it does](#what-it-does) |
