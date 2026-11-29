@@ -141,7 +141,7 @@ More: `docs/product/architecture.md`, `docs/product/spec-v2.md`.
 
 Replay exists so the demo path runs the same way every time and so tests need no network. Nothing in `live` is faked: a feature that is not ready is marked "soon" in the interface.
 
-What is live, replay or soon, as of 28.11 (live means run on a real Telegram account with real models; the last live run on record is 26.11):
+What is live, replay or soon, as of 29.11 (live means run on a real Telegram account with real models; the last live run on record is 29.11):
 
 | Feature | Status |
 |---|---|
@@ -152,8 +152,10 @@ What is live, replay or soon, as of 28.11 (live means run on a real Telegram acc
 | Gmail: a new mail from a person becomes a card with a draft reply; the reply goes out on tap, in the same thread (added 29.11) | tests with a fake Gmail only. Needs Google to be connected again (new scopes) and the Gmail API switched on in the Google Cloud project. Not run against a real mailbox yet |
 | Phone pages inside the Even plugin: the plugin loads `/m` with its own token and shows it on its phone screen, no pairing code (added 29.11) | Even Hub simulator only, against a live backend. Not tried in the Even app on a real phone: we do not know yet whether its WebView opens an outside browser for Google |
 | Telegram sign-in from inside the plugin (phone number, code, cloud password or QR) | tests and the simulator; a live sign-in has not been run yet |
-| Voice on the glasses: hold, speak, the backend transcribes it (Windows simulator with a real microphone) | live, transport and transcription |
-| Undo window, bot notifications, the errand with a calendar event, promises, the meeting card, knowledge base on Drive, agents made by voice, pause and exclusions | replay and tests; live run not recorded yet |
+| Voice on the glasses: hold, speak, the backend transcribes it (Windows simulator with a real microphone) | live on 26.11. On 29.11 the same laptop's simulator sent only background noise, so the run fell back to the phone |
+| Undo window: tap, cancel, tap again, the reply arrives in Telegram | live (29.11) |
+| An agent made on the phone: one question at a time, a trial run on your recent chats, then «Create» | live (29.11) |
+| Bot notifications, the errand with a calendar event, promises, the meeting card, knowledge base on Drive, agents made by voice, pause and exclusions | replay and tests; live run not recorded yet |
 | Real G2 glasses | not tested: the simulator only |
 | Hosting for other people | soon: the backend runs on the author's laptop behind a tunnel |
 | Demo video | soon |
