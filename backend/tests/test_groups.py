@@ -117,8 +117,10 @@ def test_reply_carries_source_message_id() -> None:
 # tz: F28 (the profile name is «Илианчик Петров 🥐», people write «Илиан,»)
 def test_profile_name_with_emoji_and_suffix_matches_the_short_name() -> None:
     me = Me("1", None, ("Илианчик Петров 🥐",))
+
     def msg(t: str) -> GroupMessage:
         return GroupMessage("-1", 1, "2", "Кристина", t, datetime(2026, 11, 29, tzinfo=UTC))
+
     assert classify(msg("Илиан, ты завтра сможешь созвониться?"), me) == "card"
     assert classify(msg(" илиан, ты завтра сможешь?"), me) == "card"
     assert classify(msg("Или ты завтра сможешь?"), me) == "digest"  # 'или' is 3 letters
