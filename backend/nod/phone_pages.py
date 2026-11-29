@@ -757,6 +757,21 @@ font-weight:800;font-size:20px}
 .o-ls{display:flex;gap:8px}.o-ls i{font-style:normal;color:#3DDC6A;font-size:13px}
 .o-beta{display:flex;gap:10px;align-items:center;background:#0F2A18;border-radius:12px;
 padding:11px 14px;font-size:13.5px;color:#BDEBC9;margin-top:14px}
+.onb h1{letter-spacing:-.03em;text-wrap:balance}
+.o-step{font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.o-item,.o-row,.o-stat,.o-plan,.a-txt,.a-card,.a-link,.a-chats label{background:var(--s1);
+border:0;box-shadow:var(--hl),0 0 0 1px var(--ln)}
+button.o-item.sel,.o-plan.sel{background:#0E1A12;box-shadow:var(--hl),0 0 0 1.5px var(--acc)}
+.o-stat.hi{background:#0E1A12;box-shadow:var(--hl),0 0 0 1px var(--acc-ln)}
+.o-stat b{letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.o-btn{box-shadow:inset 0 1px 0 rgba(255,255,255,.28);padding:17px;
+transition:transform .16s var(--ease)}
+.o-btn:active{transform:scale(.97)}
+.o-glass{background:#050706;box-shadow:inset 0 0 0 1px rgba(61,220,106,.25);border:0;
+border-radius:14px}
+.o-item,.o-row{animation:rise .32s var(--ease) both}
+.o-list>:nth-child(2){animation-delay:40ms}.o-list>:nth-child(3){animation-delay:80ms}
+.o-list>:nth-child(n+4){animation-delay:120ms}
 """
 
 _ICON_OK = (

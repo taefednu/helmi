@@ -210,8 +210,66 @@ button.ag-del{background:none;color:#E5484D;border:1px solid #4A2326;margin-top:
 button.lnk{min-height:44px}.segs .seg{font-size:13px}
 #files:not(:has(*)),#keys:not(:has(*)),#list:not(:has(*)),#read:not(:has(*)),#off:not(:has(*)){
 color:#9AA39E;font-size:14px;padding:4px 0}
+:root{--s1:#131715;--s2:#1A1F1C;--ln:rgba(237,239,238,.07);--ln2:rgba(237,239,238,.12);
+--tx2:#9AA39E;--acc:#3DDC6A;--acc-bg:rgba(61,220,106,.09);--acc-ln:rgba(61,220,106,.3);
+--hl:inset 0 1px 0 rgba(255,255,255,.035);--ease:cubic-bezier(.23,1,.32,1)}
+body{-webkit-font-smoothing:antialiased;letter-spacing:-.006em;padding-top:24px}
+h1{font-size:28px;line-height:1.12;letter-spacing:-.028em;text-wrap:balance}
+h2{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:650;letter-spacing:.13em;
+color:#7F8883;margin:30px 0 10px}
+h2::after{content:"";flex:1;height:1px;background:var(--ln)}
+.card,.wz-card,.ag-g,.tile{background:var(--s1);border-radius:18px;box-shadow:var(--hl),
+0 0 0 1px var(--ln)}
+.ag-g{background:var(--ln);gap:1px}.ag-r,.ag-f{background:var(--s1)}
+.wz-card.trial{background:#0E1A12;box-shadow:var(--hl),0 0 0 1px var(--acc-ln)}
+.today{background:#0E1A12;border:0;box-shadow:var(--hl),0 0 0 1px var(--acc-ln);border-radius:20px;
+padding:18px 20px}
+.today b{font-size:44px;line-height:1;letter-spacing:-.04em;font-variant-numeric:tabular-nums;
+margin-right:10px}
+.today small{font-size:13px}
+.hm-top b{font-size:26px;letter-spacing:-.035em}
+.hm-pill,.chip,.tag{background:var(--s1);box-shadow:0 0 0 1px var(--ln);border-radius:999px;
+padding:5px 10px}
+.tile{gap:14px;padding:8px 16px 8px 8px}.tile b{font-size:17px;letter-spacing:-.015em}
+.tile .ch{box-shadow:0 0 0 1px var(--ln)}
+.hm-new{border:0;background:var(--acc-bg);box-shadow:0 0 0 1px var(--acc-ln);border-radius:18px;
+padding:15px;letter-spacing:-.01em}
+nav{background:rgba(14,17,15,.88);-webkit-backdrop-filter:saturate(1.4) blur(18px);
+backdrop-filter:saturate(1.4) blur(18px);border-top:1px solid var(--ln)}
+nav a{font-size:11px;gap:4px;letter-spacing:0}
+nav a svg{padding:4px 18px;border-radius:999px;transition:background-color .2s var(--ease)}
+nav a.on{font-weight:650}nav a.on svg{background:var(--acc-bg)}
+button{border-radius:14px;letter-spacing:-.005em}
+button:not(.ghost):not(.lnk):not(.wz-opt):not(.wz-skip):not(.danger):not(.out):not(
+.ag-del):not(.seg){box-shadow:inset 0 1px 0 rgba(255,255,255,.28),
+inset 0 -1px 0 rgba(0,0,0,.12)}
+button.ghost{background:var(--s1);border:0;box-shadow:0 0 0 1px var(--ln2)}
+button.wz-main{padding:17px}
+button.wz-opt{display:flex;justify-content:space-between;align-items:center;gap:12px;
+border-radius:16px;border:0;background:var(--s1);box-shadow:var(--hl),0 0 0 1px var(--ln2);
+padding:16px 18px;transition:transform .16s var(--ease),box-shadow .2s,background-color .2s}
+button.wz-opt::after{content:"\\203A";color:var(--tx2);font-size:20px;line-height:1}
+button.wz-opt:active{background:var(--acc-bg);box-shadow:0 0 0 1px var(--acc-ln)}
+.wz-bar i,.o-bar i{height:3px}
+.wz-step{font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+.wz h1{font-size:28px;letter-spacing:-.028em}
+.wz-k{font-size:11px;letter-spacing:.12em;font-weight:600}
+.wz-dock{background:linear-gradient(180deg,rgba(11,13,12,0),#0B0D0C 28%);padding-top:18px}
+input:not([type=checkbox]):not([type=file]),textarea,select{background:var(--s1);border:0;
+box-shadow:0 0 0 1px var(--ln2);border-radius:14px;transition:box-shadow .2s,background-color .2s}
+input:not([type=checkbox]):not([type=file]):focus,textarea:focus,select:focus{outline:0;
+background:var(--s2);box-shadow:0 0 0 1.5px var(--acc)}
+input.pause::after,input[data-sec]::after,input#pz::after{transition:transform .22s var(--ease);
+box-shadow:0 1px 2px rgba(0,0,0,.3)}
+input.pause:checked::after,input[data-sec]:checked::after,input#pz:checked::after{left:3px;
+transform:translateX(18px)}
+.back{font-weight:500}
+@keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.tile,.card,.ag-g,.wz-card,.today,.hm-new{animation:rise .32s var(--ease) both}
+.tile:nth-child(2){animation-delay:40ms}.tile:nth-child(3){animation-delay:80ms}
+.tile:nth-child(n+4){animation-delay:120ms}
 :focus-visible{outline:2px solid #3DDC6A;outline-offset:2px}
-button,a.card,.tile{transition:transform .12s}
+button,a.card,.tile{transition:transform .16s var(--ease)}
 button:active:not(:disabled),a.card:active,.tile:active{transform:scale(.98)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}
 button:active,a.card:active,.tile:active{transform:none!important}}
