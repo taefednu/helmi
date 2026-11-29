@@ -67,12 +67,20 @@ export interface Phone {
 
 /** Телефонный экран плагина: страницы `/m` бэкенда у себя, с токеном очков. */
 export function createPhone(o: PhoneOptions): Phone {
-  const frame = document.createElement('iframe')
-  frame.style.cssText = 'border:0;width:100%;height:100%;display:block'
-  // Скрипты страницы можно, `allow-same-origin` нельзя: иначе мост очков заново цепляется к окну
-  // страницы и ввод очков перестаёт доходить до плагина (живой прогон 29.11), а токен был бы виден странице.
-  frame.setAttribute('sandbox', 'allow-scripts')
-  o.mount.append(frame)
+  // Окно создаётся лениво: iframe, живущий с загрузки плагина (до токена), в Windows-симуляторе
+  // через ~15 с рвёт `fetch` самого плагина (прогон 29.11); без окна опрос сопряжения идёт.
+  let current: HTMLIFrameElement | undefined
+  const frameOf = (): HTMLIFrameElement => {
+    if (current) return current
+    const f = document.createElement('iframe')
+    f.style.cssText = 'border:0;width:100%;height:100%;display:block'
+    // Скрипты страницы можно, `allow-same-origin` нельзя: иначе мост очков заново цепляется к окну
+    // страницы и ввод очков перестаёт доходить до плагина (живой прогон 29.11), а токен был бы виден странице.
+    f.setAttribute('sandbox', 'allow-scripts')
+    o.mount.append(f)
+    current = f
+    return f
+  }
   const open = o.open ?? ((u) => void window.open(u, '_blank'))
 
   let url = HOME
@@ -83,7 +91,7 @@ export function createPhone(o: PhoneOptions): Phone {
   /** Экран ошибки: кнопка и таймер повторяют то, что не загрузилось. */
   const fail = (mine: number, again: () => void, auto = true): void => {
     if (mine !== seq) return
-    frame.srcdoc = messageHtml(phoneCopy().loadFailed, phoneCopy().retry)
+    frameOf().srcdoc = messageHtml(phoneCopy().loadFailed, phoneCopy().retry)
     retry = again
     clearTimeout(timer)
     if (auto) timer = setTimeout(() => mine === seq && again(), PHONE_RETRY_MS)
@@ -99,7 +107,7 @@ export function createPhone(o: PhoneOptions): Phone {
       }
       if (res.status >= 500) throw new Error('http')
       const html = withShim(await res.text(), o.apiUrl)
-      if (mine === seq) frame.srcdoc = html
+      if (mine === seq) frameOf().srcdoc = html
     } catch {
       // Бэкенд отвечает, а страница не открылась (редирект на tg://…): повтор не поможет, только кнопка.
       const online = await h.fetch(STATUS).then(
@@ -112,7 +120,7 @@ export function createPhone(o: PhoneOptions): Phone {
 
   // Сообщения принимаются только от нашего iframe (в песочнице его origin — «null»).
   window.addEventListener('message', (e) => {
-    const target = frame.contentWindow
+    const target = current?.contentWindow
     if (!host || !target || e.source !== target) return
     void handleShimMessage(
       host,
@@ -159,14 +167,15 @@ export function createPhone(o: PhoneOptions): Phone {
     say(text) {
       seq++
       clearTimeout(timer)
-      frame.srcdoc = messageHtml(text)
+      frameOf().srcdoc = messageHtml(text)
     },
     reset() {
       seq++
       clearTimeout(timer)
       host = undefined
       retry = () => undefined
-      frame.srcdoc = ''
+      current?.remove()
+      current = undefined
     },
   }
 }

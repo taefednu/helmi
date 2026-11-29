@@ -28,10 +28,14 @@ describe('phone screen', () => {
       this.attrs[k] = v
     },
     contentWindow: { postMessage: vi.fn() },
+    remove: vi.fn(),
   }
+  const append = vi.fn()
   let onMessage: (e: { source: unknown; data: unknown }) => void = () => undefined
   beforeEach(() => {
     frame.srcdoc = 'old page'
+    frame.remove.mockClear()
+    append.mockClear()
     vi.stubGlobal('document', { createElement: () => frame })
     vi.stubGlobal('window', {
       open: vi.fn(),
@@ -43,7 +47,7 @@ describe('phone screen', () => {
   const make = (fetch: (url: string) => Promise<Response>, open = vi.fn()) =>
     createPhone({
       apiUrl: 'https://a.test',
-      mount: { append: () => undefined } as unknown as HTMLElement,
+      mount: { append } as unknown as HTMLElement,
       fetch: fetch as typeof globalThis.fetch,
       open,
     })
@@ -195,10 +199,21 @@ describe('phone screen', () => {
     phone.say('Too <many>')
     expect(frame.srcdoc).toContain('Too &#60;many&#62;')
     phone.reset()
-    expect(frame.srcdoc).toBe('')
+    expect(frame.remove).toHaveBeenCalledTimes(1)
     release(new Response('<p>late page of the old user</p>'))
     await settle()
-    expect(frame.srcdoc).toBe('')
+    expect(frame.srcdoc).toContain('Too')
+    expect(append).toHaveBeenCalledTimes(1)
+  })
+
+  it('no iframe until a token: a window alive since load kills the plugin fetch in the Windows simulator (29.11)', async () => {
+    const phone = make(() => Promise.resolve(new Response(JSON.stringify({ telegram: true }))))
+    expect(append).not.toHaveBeenCalled()
+    phone.reset()
+    expect(append).not.toHaveBeenCalled()
+    phone.start('tok')
+    await settle()
+    expect(append).toHaveBeenCalledTimes(1)
   })
 })
 
