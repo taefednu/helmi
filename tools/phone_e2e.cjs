@@ -28,7 +28,9 @@ const { chromium } = require(require("path").join(a.modules, "playwright"));
     ok("phone P3: the instruction has the edit", instr.includes(a.instruction), instr.slice(0, 80));
     const hist = await p.locator("[data-back]").count();
     ok("phone P3: a history row", hist >= 1, `rows=${hist}`);
-    ok("phone P3: the history row has the edit", (await p.locator(".card", { hasText: a.toast }).count()) >= 1);
+    // the history is a folded section now: its rows are in the DOM, not necessarily shown
+    const histText = await p.locator("[data-back]").first().evaluate((b) => (b.closest("details, section, .ag-fold, .card") || document.body).textContent);
+    ok("phone P3: the history row has the edit", histText.includes(a.toast), histText.slice(0, 80));
     ok("phone P3: the view segment is chosen", (await p.locator(".seg.on[data-mode]").count()) === 1);
     await p.screenshot({ path: `${a.out}/30_phone_p3.png`, fullPage: true });
     await p.goto(`${a.base}/m/memory`);
