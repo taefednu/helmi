@@ -33,6 +33,13 @@ export const Action = z.discriminatedUnion('kind', [
     end: z.string(),
     attendees: z.array(z.string()).optional(),
   }),
+  z.object({
+    kind: z.literal('gmail.send'),
+    message_id: z.string(),
+    to_name: z.string(),
+    to_email: z.string(),
+    text: z.string(),
+  }),
   z.object({ kind: z.literal('reminder.create'), text: z.string(), at: z.string() }),
 ])
 
@@ -209,7 +216,7 @@ export const AgentDraft = z.object({
 export const Receipt = z.object({
   id: z.string(),
   card_id: z.string(),
-  kind: z.enum(['tg.message', 'cal.event']),
+  kind: z.enum(['tg.message', 'cal.event', 'mail.message']),
   target: z.string().max(24),
   at: z.string(),
   text: z.string().max(4096),

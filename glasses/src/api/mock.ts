@@ -145,7 +145,9 @@ export function createMockApi(opts: MockOptions = {}): MockApi {
       switch (a.kind) {
         case 'tg.send_message':
         case 'tg.send_link':
-          return copy.done.sentTo(a.chat_title) // ≤ 8 + 24 = 32 = BUDGET.step
+          return copy.done.sentTo(a.chat_title)
+        case 'gmail.send':
+          return copy.done.sentTo(a.to_email) // ≤ 8 + 24 = 32 = BUDGET.step
         case 'cal.create_event':
           return copy.done.event(a.title)
         case 'reminder.create':

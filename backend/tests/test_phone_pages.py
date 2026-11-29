@@ -1,6 +1,7 @@
 # ruff: noqa: RUF001  # Cyrillic is the point of the language checks
 """Phone pages (phone-ux-v2 P1, P4, P5, P7, exclusions): text, statuses, language, 2FA."""
 
+import json
 import logging
 import re
 import sqlite3
@@ -13,6 +14,7 @@ from fastapi.testclient import TestClient
 
 from nod.adapters.fake import FakeDrive
 from nod.adapters.telegram import TelegramLink
+from nod.google_auth import SCOPES
 from nod.phone_text import TEXT
 from tests.fake_tg import FakeTg
 from tests.test_live import msg
@@ -101,11 +103,16 @@ def test_connections_statuses_are_real_and_unready_items_are_not_clickable(
         tok.write_text("{}")
         set_tg(c, "connected")
         on = c.get("/m/connections").text
-        assert on.count(x["on"]) == 2 and x["off"] not in on and "/google/start" not in on
-        # Gmail, Notion, own MCP: greyed «soon», no link, no connect button
+        # a token from before Gmail was asked for: Gmail says «reconnect», the same sign-in fixes it
+        assert on.count(x["on"]) == 2 and x["off"] not in on
+        assert x["gmail_reconnect"] in on and "/google/start" in on
+        tok.write_text(json.dumps({"scope": " ".join(SCOPES)}))
+        on = c.get("/m/connections").text
+        assert on.count(x["on"]) == 3 and "/google/start" not in on  # Telegram, Google, Gmail
+        # Notion, own MCP: greyed «soon», no link, no connect button
         soon = re.findall(r'<details class="card grey">(.*?)</details>', on, re.S)
-        assert len(soon) == 3 and all(x["soon"] in s and "href" not in s for s in soon)
-        assert all(x[k] in "".join(soon) for k in ("gmail", "notion", "mcp"))
+        assert len(soon) == 2 and all(x["soon"] in s and "href" not in s for s in soon)
+        assert all(x[k] in "".join(soon) for k in ("notion", "mcp"))
         assert x["web"] not in "".join(soon) and f"● {x['web_on']}" in on  # F15: web search on
         assert on.count("<button") == 1  # only the pairing form; no «soon» item is a button
 

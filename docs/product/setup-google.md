@@ -20,6 +20,7 @@
 1. Меню → **APIs & Services** → **Library**.
 2. В поиске набери `Google Calendar API`, открой его и нажми **Enable**.
 3. Вернись в **Library**, найди `Google Drive API` и тоже нажми **Enable**.
+4. Так же включи `Gmail API` (с 29.11: письма читаются и отправляются через неё).
 
 Что увидишь: после каждого **Enable** откроется страница API с кнопкой **Disable** или **Manage**. Значит, включено.
 
@@ -51,13 +52,15 @@
 ## 5. Разрешения (scopes)
 
 1. Слева **Data access** → **Add or remove scopes**.
-2. Добавь ровно три scope. Найди их в списке через фильтр или вставь вручную в поле внизу окна (поле ручного ввода не подтверждено в документации):
+2. Добавь ровно пять scope. Найди их в списке через фильтр или вставь вручную в поле внизу окна (поле ручного ввода не подтверждено в документации):
    - `https://www.googleapis.com/auth/calendar.events`: смотреть и менять события в календарях;
    - `https://www.googleapis.com/auth/calendar.readonly`: читать календари;
-   - `https://www.googleapis.com/auth/drive.file`: только файлы, которые создал сам Helmi или которые ты сам ему выбрал. Остальной Диск Helmi не видит.
+   - `https://www.googleapis.com/auth/drive.file`: только файлы, которые создал сам Helmi или которые ты сам ему выбрал. Остальной Диск Helmi не видит;
+   - `https://www.googleapis.com/auth/gmail.readonly`: читать новые письма во «Входящих»;
+   - `https://www.googleapis.com/auth/gmail.send`: отправить ответ, только после твоего тапа.
 3. Подтверди выбор кнопкой внизу окна (название кнопки не подтверждено в документации), потом нажми **Save**.
 
-Что увидишь: три scope в таблицах на странице Data access. Drive попадёт в non-sensitive; Calendar, скорее всего, в sensitive (не подтверждено в документации).
+Что увидишь: пять scope в таблицах на странице Data access. Drive попадёт в non-sensitive; Calendar, скорее всего, в sensitive (не подтверждено в документации).
 
 ## 6. Создать OAuth-клиент
 
@@ -98,9 +101,9 @@ GOOGLE_CLIENT_SECRET=вставь_сюда_Client_secret
 ## Проверка
 
 - [ ] Проект `Helmi` выбран вверху консоли.
-- [ ] Calendar API и Drive API в статусе Enabled.
+- [ ] Calendar API, Drive API и Gmail API в статусе Enabled.
 - [ ] Audience: External, Testing, твой Gmail в Test users.
-- [ ] Data access: ровно три scope из шага 5.
+- [ ] Data access: ровно пять scope из шага 5. Вход Google, сделанный до 29.11, надо повторить: у старого токена нет прав Gmail, страница «Подключения» покажет «Переподключить Google».
 - [ ] Clients: `Helmi local`, тип Web application, redirect `http://localhost:8787/google/callback`.
 - [ ] В `backend/.env` две строки `GOOGLE_CLIENT_ID=` и `GOOGLE_CLIENT_SECRET=`.
 

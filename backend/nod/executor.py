@@ -11,10 +11,11 @@ from datetime import UTC, datetime
 from typing import Literal, NamedTuple
 from zoneinfo import ZoneInfo
 
+import httpx
 from ulid import ULID
 
 from nod import display
-from nod.adapters.ports import CalendarPort, PortNotConnected, TelegramPort
+from nod.adapters.ports import CalendarPort, GmailPort, PortNotConnected, TelegramPort
 from nod.display import graphemes
 from nod.items import ReceiptStore
 from nod.phrases import t
@@ -22,6 +23,7 @@ from nod.schemas import (
     PREVIEW_MAX,
     Action,
     Card,
+    GmailSend,
     Receipt,
     TgSendLink,
     TgSendMessage,
@@ -53,6 +55,7 @@ _SEND_UNSURE = {
 class Ports:
     telegram: TelegramPort
     calendar: CalendarPort
+    gmail: GmailPort | None = None  # None: not wired (mock without Gmail); a mail card then fails
 
 
 @dataclass
@@ -96,7 +99,7 @@ class _Fail(Exception):
 
 
 class _Draft(NamedTuple):
-    kind: Literal["tg.message", "cal.event"]
+    kind: Literal["tg.message", "cal.event", "mail.message"]
     target: str
     text: str
     ref: str
@@ -113,6 +116,13 @@ async def _run(action: Action, ports: Ports, key: str, cfg: Settings) -> tuple[s
         )
         return f"Event: {_fmt_time(action.start, cfg)}", _Draft(
             "cal.event", CALENDAR_TARGET, action.title, ref
+        )
+    if isinstance(action, GmailSend):
+        if ports.gmail is None:
+            raise PortNotConnected(_p(cfg, "gmail_off"))
+        ref = await ports.gmail.send_reply(action.message_id, action.to_email, action.text)
+        return _p(cfg, "sent_to", name=action.to_email), _Draft(
+            "mail.message", action.to_email, action.text, ref
         )
     if action.kind == "tg.send_message":
         ref = str(await ports.telegram.send_message(action.chat_id, action.text, action.reply_to))
@@ -166,7 +176,13 @@ async def execute(
             err, retry = str(e), True
         except Exception as e:  # any port failure; no retry inside (sends not idempotent)
             err, retry = _p(cfg, "cal_failed"), True
-            if isinstance(action, TgSendMessage | TgSendLink):
+            if isinstance(action, GmailSend):
+                # a timeout or a 5xx on a send may have gone out: no retry, the user checks Gmail
+                unsure = isinstance(e, TimeoutError | httpx.TransportError) or (
+                    isinstance(e, httpx.HTTPStatusError) and e.response.status_code >= 500
+                )
+                err, retry = _p(cfg, "mail_unsure" if unsure else "mail_failed"), not unsure
+            elif isinstance(action, TgSendMessage | TgSendLink):
                 timed_out = isinstance(e, TimeoutError)  # it may have gone out: no retry
                 err, retry = _send_failed(cfg, action.chat_title, timed_out), not timed_out
             log.error("card %s %s failed: %s", card.id, action.kind, type(e).__name__)

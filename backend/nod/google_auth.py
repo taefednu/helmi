@@ -31,11 +31,16 @@ from nod.settings import Settings
 
 log = logging.getLogger(__name__)
 
-# F8-2: exactly these three, nothing else may be requested.
+# F8-2: exactly these, nothing else may be requested (Gmail added 29.11: read and reply only).
+GMAIL_SCOPES = (
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.send",
+)
 SCOPES = (
     "https://www.googleapis.com/auth/calendar.events",
     "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/drive.file",
+    *GMAIL_SCOPES,
 )
 AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
@@ -120,6 +125,11 @@ class GoogleTokens:
             },
         )
 
+    def gmail_granted(self) -> bool:
+        """The saved token carries both Gmail scopes (an older sign-in does not: reconnect)."""
+        have = set(str(self._load().get("scope", "")).split())
+        return all(sc in have for sc in GMAIL_SCOPES)
+
     async def access_token(self, force: bool = False) -> str:
         """Raises PortNotConnected (shown on the card) when Google is not linked."""
         tok = self._load()
@@ -130,6 +140,7 @@ class GoogleTokens:
                 {"grant_type": "refresh_token", "refresh_token": tok["refresh_token"]}
             )
             fresh.setdefault("refresh_token", tok["refresh_token"])
+            fresh.setdefault("scope", tok.get("scope", ""))  # a refresh may not repeat it
             self._save(fresh)
             tok = self._load()
         return tok["access_token"]

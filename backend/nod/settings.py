@@ -189,6 +189,12 @@ class Settings(BaseSettings):
         Path("./secrets/google_token.json"), validation_alias="GOOGLE_TOKEN_PATH"
     )
     google_calendar_id: str = Field("primary", validation_alias="GOOGLE_CALENDAR_ID")
+    # Gmail (29.11): poll the Inbox for new mail from people; a poll takes at most `limit` mails,
+    # a mail text longer than `body_chars` is cut before it reaches the agent.
+    gmail_poll_seconds: float = Field(60.0, validation_alias="NOD_GMAIL_POLL_SECONDS")
+    gmail_poll_limit: int = Field(5, validation_alias="NOD_GMAIL_POLL_LIMIT")
+    gmail_body_chars: int = Field(4000, validation_alias="NOD_GMAIL_BODY_CHARS")
+    gmail_thread_limit: int = Field(5, validation_alias="NOD_GMAIL_THREAD_LIMIT")
     # F13: the longest memory text an agent gets from one section (the rest is cut)
     memory_read_max_chars: int = Field(8000, validation_alias="MEMORY_READ_MAX_CHARS")
     # F13-4: the longest fact phrase an agent may propose (INV-5: a short phrase, not a message)

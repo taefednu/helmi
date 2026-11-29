@@ -330,7 +330,12 @@ def build_phone_router() -> APIRouter:
     async def connections(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
         rules = await request.state.hub.rules.all()
         blocked = sum(1 for v in rules.values() if v == "block")
-        return HTMLResponse(connections_page(lang(request), *state(request), blocked))
+        tg, google = state(request)
+        hub: Hub = request.state.hub
+        mail = google and (
+            hub.settings.mode == "replay" or (hub.google is not None and hub.google.gmail_granted())
+        )
+        return HTMLResponse(connections_page(lang(request), tg, google, blocked, gmail=mail))
 
     @guarded.get("/m/memory")
     async def memory_view(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]

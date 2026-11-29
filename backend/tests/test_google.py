@@ -56,13 +56,15 @@ class Google:
 TOKEN_OK = (200, {"access_token": ACCESS, "refresh_token": REFRESH, "expires_in": 3600})
 
 
-def test_scopes_are_exactly_the_three() -> None:  # F8-2
+def test_scopes_are_exactly_these_five() -> None:  # F8-2 (+ Gmail read and send, 29.11)
     assert set(SCOPES) == {
         "https://www.googleapis.com/auth/calendar.events",
         "https://www.googleapis.com/auth/calendar.readonly",
         "https://www.googleapis.com/auth/drive.file",
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/gmail.send",
     }
-    assert len(SCOPES) == 3
+    assert len(SCOPES) == 5
 
 
 LOCAL_ORIGIN = {"Origin": "http://localhost:8787"}  # what the browser sends from our own page

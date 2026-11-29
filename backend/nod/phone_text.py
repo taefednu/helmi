@@ -95,6 +95,8 @@ TEXT = {
         "web": "Web search",
         "web_on": "On",
         "gmail": "Gmail",
+        "gmail_sub": "New mail from people; a reply goes out only after your tap",
+        "gmail_reconnect": "Reconnect Google",
         "notion": "Notion",
         "mcp": "Your own MCP server",
         # telegram
@@ -521,6 +523,8 @@ TEXT = {
         "web": "Веб-поиск",
         "web_on": "Вкл",
         "gmail": "Gmail",
+        "gmail_sub": "Новые письма от людей; ответ уходит только после твоего тапа",
+        "gmail_reconnect": "Переподключить Google",
         "notion": "Notion",
         "mcp": "Свой MCP-сервер",
         # telegram

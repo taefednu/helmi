@@ -33,6 +33,16 @@ describe('doneLines: итог на языке интерфейса, а не ан
   it('en', () => {
     expect(doneLines(card([send, ev]), [], 'en')).toEqual(['Sent to Sam', 'Event: Sat 16:30'])
   })
+  it('письмо Gmail: «Отправлено: имя»', () => {
+    const mail = {
+      kind: 'gmail.send',
+      message_id: 'm1',
+      to_name: 'Alina',
+      to_email: 'a@x.com',
+      text: 'ok',
+    } as const
+    expect(doneLines(card([mail]), [], 'ru')).toEqual(['Отправлено: a@x.com'])
+  })
   it('нет карточки: summary сервера как есть', () => {
     expect(doneLines(undefined, ['x'], 'ru')).toEqual(['x'])
   })

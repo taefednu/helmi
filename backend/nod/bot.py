@@ -24,7 +24,7 @@ from nod.live import LiveIngest
 from nod.phone import public_base
 from nod.phrases import t
 from nod.recipes import bot_text, card_about, recipes_of, set_bot_name
-from nod.schemas import Card, TgSendMessage
+from nod.schemas import Card, GmailSend, TgSendMessage
 from nod.settings import Settings
 from nod.users import UserRow, Users
 
@@ -442,7 +442,7 @@ class Bot:
         if await hub.queue.begin_edit(card_id, card.version) is None:
             return None
         actions = [
-            a.model_copy(update={"text": text}) if isinstance(a, TgSendMessage) else a
+            a.model_copy(update={"text": text}) if isinstance(a, TgSendMessage | GmailSend) else a
             for a in card.actions
         ]
         try:

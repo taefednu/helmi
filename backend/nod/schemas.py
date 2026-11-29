@@ -39,6 +39,17 @@ class CalCreateEvent(_Model):
     attendees: list[str] | None = None
 
 
+class GmailSend(_Model):
+    """A reply to one email. Only ids and the user's own text: the recipient, subject and thread
+    come from that mail when the executor sends, so a draft cannot change them (INV-5, INV-8)."""
+
+    kind: Literal["gmail.send"]
+    message_id: str
+    to_name: str  # who it goes to, as the card shows it
+    to_email: str  # the only address the reply is sent to: the sender of that mail
+    text: str
+
+
 class ReminderCreate(_Model):  # stretch
     kind: Literal["reminder.create"]
     text: str
@@ -46,7 +57,8 @@ class ReminderCreate(_Model):  # stretch
 
 
 Action = Annotated[
-    TgSendMessage | TgSendLink | CalCreateEvent | ReminderCreate, Field(discriminator="kind")
+    TgSendMessage | TgSendLink | CalCreateEvent | GmailSend | ReminderCreate,
+    Field(discriminator="kind"),
 ]
 
 
@@ -170,7 +182,7 @@ class Receipt(_Model):
 
     id: str
     card_id: str
-    kind: Literal["tg.message", "cal.event"]
+    kind: Literal["tg.message", "cal.event", "mail.message"]
     target: str = Field(max_length=24)
     at: datetime
     text: str
