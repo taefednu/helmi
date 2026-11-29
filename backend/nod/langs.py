@@ -6,10 +6,23 @@ Only language codes are stored, never a text (INV-5). The code decides, the mode
 import json
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from nod.agent.lang import LangCtx, detect_lang
 from nod.db import UserDb
 from nod.settings import Settings
+
+
+def ui_lang_of(code: str | None) -> Literal["en", "ru"]:
+    """A language code ("ru", "ru-RU", "uk") -> a supported interface language; the rest is en."""
+    return "ru" if (code or "").lower().replace("_", "-").split("-")[0] == "ru" else "en"
+
+
+def accept_lang(header: str | None) -> Literal["en", "ru"] | None:
+    """The first language of an ``Accept-Language`` header; None when the browser sent none."""
+    first = (header or "").split(",")[0].split(";")[0].strip()
+    return ui_lang_of(first) if first and first != "*" else None
+
 
 OWN_LANGS_DAYS = 7  # the languages of the user's own outgoing messages count this long
 

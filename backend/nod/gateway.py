@@ -36,7 +36,7 @@ from nod.executor import ExecResult, Ports, execute
 from nod.handoff import Handoffs
 from nod.ingest import Ingest, Purpose
 from nod.items import AgentStore, ItemStore, ReceiptStore
-from nod.langs import LangStore
+from nod.langs import LangStore, ui_lang_of
 from nod.memory import Memory
 from nod.pages import fill, page_head
 from nod.phone_text import TEXT
@@ -191,6 +191,7 @@ class Hub:
         self.book = AgentBook(db, settings.ui_lang)  # F11/F12: custom agents, history
         self.ctl = AgentCtl(self)
         self.handoffs = Handoffs(self)  # F23: the journal of handoffs between agents
+        self.lang_manual = False  # F33: the language was picked on the phone (see load_lang)
         self.langs = LangStore(db, settings)  # F33: reader_langs and the language of each chat
         # F33: card id -> translation, reply_translation, thread_lang (memory only, like the
         # series text); filled by live/errands before the card is published
@@ -312,7 +313,11 @@ class Hub:
             "SELECT value FROM prefs WHERE user_id=? AND key='lang'", (self.db.uid,)
         ) as cur:
             row = await cur.fetchone()
-        if row is not None and row["value"] in ("en", "ru"):
+        async with self.db.execute(
+            "SELECT 1 FROM prefs WHERE user_id=? AND key='lang_manual'", (self.db.uid,)
+        ) as cur:
+            self.lang_manual = await cur.fetchone() is not None
+        if self.lang_manual and row is not None and row["value"] in ("en", "ru"):
             await self._apply_lang(row["value"])
 
     async def _apply_lang(self, lang: Literal["en", "ru"]) -> None:
@@ -332,9 +337,24 @@ class Hub:
             "ON CONFLICT(user_id, key) DO UPDATE SET value=excluded.value",
             (self.db.uid, lang),
         )
+        await self.db.execute(
+            "INSERT OR IGNORE INTO prefs (user_id, key, value) VALUES (?, 'lang_manual', '1')",
+            (self.db.uid,),
+        )
         await self.db.commit()
+        self.lang_manual = True
         await self._apply_lang(lang)
         await self.push_status()
+
+    async def adopt_lang(self, code: str | None) -> None:
+        """The Telegram account's language code (en/ru, anything else is en) sets the interface
+        until the user picks one on the phone; the choice by hand always wins."""
+        if self.lang_manual or not code:
+            return
+        lang = ui_lang_of(code)
+        if lang != self.settings.ui_lang:
+            await self._apply_lang(lang)
+            await self.push_status()
 
     async def load_pause(self) -> None:
         """Startup: the pause survives a restart (``agents.paused`` of the base ``inbox``)."""

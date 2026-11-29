@@ -22,6 +22,7 @@ from nod.gateway import (
     _bearer,  # pyright: ignore[reportPrivateUsage]
     require_local,
 )
+from nod.langs import accept_lang
 from nod.pages import phone_head
 from nod.phone_agents import agent_page, new_agent_page
 from nod.phone_pages import (
@@ -186,6 +187,9 @@ def build_phone_router() -> APIRouter:
 
     def lang(request: Request) -> str:
         hub: Hub | None = getattr(request.state, "hub", None)
+        if not (hub and hub.lang_manual):  # F33: until picked by hand, the browser decides
+            if (by_browser := accept_lang(request.headers.get("accept-language"))) is not None:
+                return by_browser
         return (hub.settings if hub else request.app.state.settings).ui_lang
 
     def note(request: Request, key: str, status: int) -> HTMLResponse:

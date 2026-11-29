@@ -415,6 +415,12 @@ async def _migrate(db: aiosqlite.Connection) -> None:
             "INSERT OR IGNORE INTO prefs (user_id, key, value) VALUES (?, 'rules_seeded', '1')",
             (OWNER_ID,),
         )
+    # F33: the language counts as chosen by hand only with its 'lang_manual' mark; an older 'lang'
+    # row (an unmarked one) could be a default, so it goes and the language is detected again
+    await db.execute(
+        "DELETE FROM prefs WHERE key='lang' AND user_id NOT IN "
+        "(SELECT user_id FROM prefs WHERE key='lang_manual')"
+    )
     if "reader_langs" not in await _cols(db, "users"):  # F33
         await db.execute("ALTER TABLE users ADD COLUMN reader_langs TEXT")
     if "act" not in await _cols(db, "items"):  # a database made before the short act label

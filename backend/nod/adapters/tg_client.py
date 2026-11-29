@@ -155,6 +155,10 @@ class TgClient(Protocol):
         """The account's username (no @) and the names people call the user by (F28)."""
         ...
 
+    async def my_lang(self) -> str | None:
+        """The language code of the Telegram app of this account (``lang_code``), if it is known."""
+        ...
+
     async def qr_login(self) -> QrSession: ...
     async def sign_in_password(self, password: str) -> None:
         """Raises ``WrongPassword``."""
@@ -309,6 +313,10 @@ class TelethonClient:
         me: Any = await self._c.get_me()
         names = tuple(n for n in (me.first_name, me.last_name) if n)
         return me.username or None, names
+
+    async def my_lang(self) -> str | None:
+        me: Any = await self._c.get_me()
+        return getattr(me, "lang_code", None) or None
 
     async def qr_login(self) -> QrSession:
         return _Qr(await self._c.qr_login(), lambda: lock_session(self._path))

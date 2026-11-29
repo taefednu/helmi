@@ -46,6 +46,7 @@ class FakeTg:
     def __init__(self, authorized: bool = False) -> None:
         self.authorized = authorized
         self.owner_id = 777
+        self.lang_code: str | None = None
         self.logged_out = False
         self.outcomes: asyncio.Queue[str] = asyncio.Queue()  # "timeout" | "password" | "ok"
         self.qr = FakeQr(self.outcomes)
@@ -98,6 +99,9 @@ class FakeTg:
 
     async def my_profile(self) -> tuple[str | None, tuple[str, ...]]:
         return self.profile
+
+    async def my_lang(self) -> str | None:
+        return self.lang_code
 
     async def qr_login(self) -> FakeQr:
         return self.qr
