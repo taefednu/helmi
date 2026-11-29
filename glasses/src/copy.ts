@@ -29,12 +29,12 @@ const nameKey = (s: string): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** Получатель — тот же человек, что прислал (личный чат): имя в Telegram и имя контакта могут отличаться хвостом. */
+/** Получатель — тот же человек, что прислал (личный чат): имя в Telegram и имя контакта могут отличаться регистром и эмодзи. */
 const sameChat = (from: string, to: string | null): boolean => {
   if (to === null || to === from) return true
   const a = nameKey(from)
   const b = nameKey(to)
-  return a !== '' && b !== '' && (a.startsWith(b) || b.startsWith(a))
+  return a !== '' && a === b // равенство, не префикс: группа «Alina team» — не личка Alina
 }
 
 /** Строка `meta` карточки: имя сжимается так, чтобы вся строка влезла в BUDGET.line. */

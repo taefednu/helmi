@@ -96,5 +96,6 @@ describe('card who line (live run 29.11, L8)', () => {
   })
   it('a group still shows where the reply goes', () => {
     expect(dictionaries.ru.card.who('Alina', 'Работа: дизайн', false, false)).toContain('Кому')
+    expect(dictionaries.ru.card.who('Alina', 'Alina team', false, false)).toContain('Кому')
   })
 })
