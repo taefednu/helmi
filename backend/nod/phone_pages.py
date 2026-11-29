@@ -524,7 +524,12 @@ _TG_JS = """
 const form = $("pw");
 async function tick() {
   const s = await (await fetch("/m/api/telegram/state")).json();
-  if (s.state === "connected") { reload(); return; }
+  if (s.state === "connected") {
+    let onb = 0;
+    try { onb = +localStorage.getItem("helmi_onb_step") || 0; } catch {}
+    if (onb && onb < STEPS_ONB) go("/m/onboarding", true); else reload();
+    return;
+  }
   form.hidden = s.state !== "password";
   if (s.state === "login" || s.state === "password") setTimeout(tick, 2000);
 }
@@ -593,7 +598,7 @@ def telegram_page(lang: str, connected: bool) -> str:
         )
     body += '<p id="e" class="dim"></p>'
     consts = {
-        "NO_TG": x["no_tg"], "PW_BAD": x["pw_bad"],
+        "NO_TG": x["no_tg"], "PW_BAD": x["pw_bad"], "STEPS_ONB": ONB_STEPS,
         "TG_E": {k: x[f"tgw_e_{k}"] for k in _TG_ERRORS},
     }  # fmt: skip
     return _doc(lang, x["tg"], body, "" if connected else _TG_JS, consts, here="/m/connections")

@@ -219,6 +219,15 @@ def test_onboarding_dead_ends_and_small_defects_of_critic_29(tmp_path: Path, lan
     assert s6.count('class="o-ls"') >= 7 and " · " not in s6.split("o-plan")[-1].split("</div>")[0]
 
 
+def test_telegram_login_during_onboarding_returns_to_it() -> None:
+    """Live 29.11: after the Telegram login the phone landed on /m, the onboarding was lost."""
+    from nod.phone_pages import telegram_page
+
+    html = telegram_page("ru", connected=False)
+    assert "STEPS_ONB = 6" in html
+    assert 'go("/m/onboarding", true)' in html
+
+
 def test_onb5_script_ids_exist_in_markup() -> None:
     """Live 29.11: the script wrote into a removed #h and died before the numbers were shown."""
     from nod.phone_pages import _onb5  # pyright: ignore[reportPrivateUsage]
