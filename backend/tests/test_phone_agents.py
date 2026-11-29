@@ -294,6 +294,6 @@ def test_new_agent_page_is_a_step_by_step_wizard(tmp_path: Path, lang: str) -> N
     assert 'id="stage"' in html and "wz-bar" in html and "wz-opt" in html  # one screen at a time
     assert '$("s0").hidden = true' in html  # the input form goes away after /start
     assert "const SKIP" in html and json.dumps(x["p2_q_n"]) in html  # progress «Question i of n»
-    assert "trialOk" in html and json.dumps(x["p2_trial_again"]) in html  # no Create without a trial
+    assert "trialOk" in html and json.dumps(x["p2_trial_again"]) in html  # no trial, no Create
     assert '"empty": ' + json.dumps(x["p2_trial_empty"]) in html  # an empty trial says what to do
     assert 'id="chat"' not in html  # the old ribbon of bubbles is gone
