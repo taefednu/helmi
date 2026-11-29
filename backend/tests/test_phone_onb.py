@@ -217,3 +217,14 @@ def test_onboarding_dead_ends_and_small_defects_of_critic_29(tmp_path: Path, lan
     assert '$("go").hidden = off' in s5
     assert "16px 16px 16px 4px" in s4 and "16px 16px 4px 16px" not in s4
     assert s6.count('class="o-ls"') >= 7 and " · " not in s6.split("o-plan")[-1].split("</div>")[0]
+
+
+def test_onb5_script_ids_exist_in_markup() -> None:
+    """Live 29.11: the script wrote into a removed #h and died before the numbers were shown."""
+    from nod.phone_pages import _onb5  # pyright: ignore[reportPrivateUsage]
+
+    body, js = _onb5(TEXT["ru"])
+    ids = set(re.findall(r'id="([^"]+)"', body))
+    used = set(re.findall(r'\$\("([^"]+)"\)', js))
+    missing = {i for i in used - ids if f'if ($("{i}"))' not in js}
+    assert not missing, missing

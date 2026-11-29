@@ -834,7 +834,7 @@ $("go").onclick = async () => {
   }
   const d = await r.json();
   if (!d.total) { $("none").hidden = false; return; }
-  $("h").textContent = HEAD.replace("{n}", d.total);
+  if ($("h")) $("h").textContent = HEAD.replace("{n}", d.total);
   $("n1").textContent = d.not_needed; $("n2").textContent = d.would_answer;
   $("n3").textContent = d.promises;
   $("body").hidden = false;
