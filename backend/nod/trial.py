@@ -7,6 +7,7 @@ are forgotten: the result lives in the return value, nothing is written to the d
 log (INV-5), and nothing is sent anywhere (INV-1).
 """
 
+import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -24,6 +25,7 @@ from nod.display import fit
 if TYPE_CHECKING:
     from nod.gateway import Hub
 
+log = logging.getLogger(__name__)
 CHATS_MAX = 40  # dialogs looked at
 FOLDER_CHATS_MAX = 200  # a folder zone: its chats are rarely all among the latest 40
 WINDOW = timedelta(days=7)  # only messages not older than this are counted (F30-4)
@@ -81,7 +83,9 @@ async def trial(
     messages are not counted (a message with no date is)."""
     seen: list[_Seen] = []
     limit = FOLDER_CHATS_MAX if spec.scope.kind == "folder" else CHATS_MAX
-    for d in await dialogs("", limit):
+    listed = await dialogs("", limit)
+    fit_n = read_n = got_n = 0  # counts only, never a text (INV-5)
+    for d in listed:
         if len(seen) >= JUDGE_MAX:
             break
         in_folders = frozenset[int]()
@@ -90,13 +94,20 @@ async def trial(
             in_folders = await folders_of(ChatInfo(kind=d.kind, id=abs(n), marked_id=n))
         if not _fits(spec, d, in_folders):
             continue
+        fit_n += 1
         got = await reader.recent_messages(d.chat_id, PER_CHAT)
+        read_n += bool(got)
+        got_n += len(got)
         seen += [
             _Seen(d.title, m.text)
             for m in got
             if not m.from_me and m.text.strip() and (since is None or m.at is None or m.at >= since)
         ][-PER_CHAT:]
     seen = seen[:JUDGE_MAX]
+    log.info(
+        "trial scope=%s dialogs=%d fit=%d readable=%d messages=%d counted=%d",
+        spec.scope.kind, len(listed), fit_n, read_n, got_n, len(seen),
+    )  # fmt: skip
     if not seen:
         return TrialResult(count=0, scanned=0, examples=[])
     hits = await judge(spec, [fit(s.text, TEXT_MAX) for s in seen])
