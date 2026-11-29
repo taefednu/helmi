@@ -53,6 +53,11 @@ TEXT = {
         "files_big": "Too big: the limit is {n} MB.",
         "files_off": "Connect Google first.",
         "files_err": "Could not upload. Try again.",
+        "files_drive": "Google Drive refused: turn on the Google Drive API or reconnect Google.",
+        "mem_create": "Create the Drive folder",
+        "mem_create_lead": "Google is connected, but the Helmi Memory folder is not on Drive yet.",
+        "mem_create_err": "Could not reach Google Drive. Try again.",
+        "mem_reconnect": "Reconnect Google",
         "ai_h": "Connect other AIs",
         "ai_lead": "Let Claude, ChatGPT or Cursor put files into this knowledge base. A key "
         "allows only two things: add a file and list the files. It cannot send anything to "
@@ -494,6 +499,11 @@ TEXT = {
         "files_big": "Слишком большой: лимит {n} МБ.",
         "files_off": "Сначала подключи Google.",
         "files_err": "Не удалось загрузить. Попробуй ещё раз.",
+        "files_drive": "Google Диск отказал — включи Google Drive API или переподключи Google.",
+        "mem_create": "Создать папку на Диске",
+        "mem_create_lead": "Google подключён, но папки Helmi Memory на твоём Диске ещё нет.",
+        "mem_create_err": "Не удалось связаться с Google Диском. Попробуй ещё раз.",
+        "mem_reconnect": "Переподключить Google",
         "ai_h": "Подключить другие ИИ",
         "ai_lead": "Пусть Claude, ChatGPT или Cursor кладут файлы в эту базу знаний. Ключ "
         "разрешает только два действия: добавить файл и показать список файлов. Отправить "

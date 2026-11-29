@@ -342,3 +342,39 @@ def test_plugin_hides_the_telegram_app_button_its_tg_redirect_cannot_open(
     assert html.index("window.helmi", hide - 80) < hide  # only in the plugin
     assert hide > link  # the script runs after the button exists
     assert "a.remove()" in html[hide:]
+
+
+# google connected, no folder yet (Drive was refused): a button, never «connect Google»
+def test_memory_page_offers_to_create_the_folder_when_google_is_connected(tmp_path: Path) -> None:
+    x = TEXT["en"]
+    google_on(tmp_path)
+    with phone(tmp_path) as c:
+        page = c.get("/m/memory").text
+        assert x["mem_create"] in page and 'id="mkdir"' in page and "/google/start" in page
+        assert x["files_off"] not in page and x["mem_connect"] not in page
+
+
+def test_create_folder_runs_ensure_and_the_page_then_shows_the_tree(tmp_path: Path) -> None:
+    x = TEXT["en"]
+    google_on(tmp_path)
+    with phone(tmp_path) as c:
+        drive = cast(FakeDrive, c.app.state.memory._drive)  # type: ignore[attr-defined]
+        assert c.post("/m/api/memory/ensure").status_code == 204
+        assert any(n == "create_folder" for n, _ in drive.calls)
+        assert x["mem_create"] not in c.get("/m/memory").text
+
+
+def test_create_folder_says_why_when_drive_refuses(tmp_path: Path) -> None:
+    from nod.adapters.ports import PortNotConnected
+
+    google_on(tmp_path)
+    with phone(tmp_path, "ru") as c:
+        drive = cast(FakeDrive, c.app.state.memory._drive)  # type: ignore[attr-defined]
+
+        async def refuse(name: str, parent: str | None = None) -> str:
+            raise PortNotConnected("403")
+
+        drive.create_folder = refuse  # type: ignore[method-assign]
+        r = c.post("/m/api/memory/ensure")
+        assert r.status_code == 409 and r.json()["detail"] == TEXT["ru"]["files_drive"]
+        assert c.get("/m/api/files").json()["detail"] == TEXT["ru"]["files_drive"]

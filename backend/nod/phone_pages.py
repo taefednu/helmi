@@ -282,6 +282,17 @@ document.querySelectorAll("[data-fact]").forEach((card) => {
 """
 
 
+_MAKE_JS = """
+$("mkdir").onclick = async () => {
+  $("mkdir").disabled = true; $("e").textContent = "";
+  const r = await fetch("/m/api/memory/ensure", {method: "POST"});
+  if (r.ok) { location.reload(); return; }
+  try { $("e").textContent = (await r.json()).detail || ERR; } catch { $("e").textContent = ERR; }
+  $("mkdir").disabled = false;
+};
+"""
+
+
 _FILES_JS = """
 const list = $("files"), zone = $("drop"), pick = $("pick");
 async function msg(r) { try { return (await r.json()).detail || ERR; } catch { return ERR; } }
@@ -398,7 +409,15 @@ def memory_page(
 ) -> str:
     """P6: the tree of Helmi Memory, what Helmi learned recently (✓/✗), the Drive link."""
     x = TEXT[lang]
-    if google:
+    if google and root is None:
+        # connected, but the folder is not there (Drive refused, API off): the way out is a button
+        tree = (
+            f'<div class="card"><p>{x["mem_create_lead"]}</p>'
+            f'<button id="mkdir">{x["mem_create"]}</button></div>'
+            f'<a href="/google/start"><button class="ghost">{x["mem_reconnect"]}</button></a>'
+        )
+        link = ""
+    elif google:
         # a list to read, not buttons: the sections have no pages of their own (only the Drive root)
         tree = (
             '<div class="ag-g">'
@@ -442,7 +461,10 @@ def memory_page(
     )
     return _doc(
         lang, x["kb"], body,
-        (_MEM_JS if facts else "") + (_FILES_JS if google else "") + (_KEYS_JS if ai else ""),
+        (_MEM_JS if facts else "")
+        + (_FILES_JS if google and root else "")
+        + (_MAKE_JS if google and root is None else "")
+        + (_KEYS_JS if ai else ""),
         {"ERR": x["mem_err"], "NONE": x["files_none"], "KEYS_NONE": x["ai_none"],
          "REVOKE": x["ai_revoke"], "LANG": lang, "USED": x["ai_used"], "UNUSED": x["ai_unused"]},
         here="/m/memory",
