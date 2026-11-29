@@ -2,12 +2,8 @@ import { z } from 'zod'
 import { createPhoneFetch, type PhoneFetch } from '../api/phone'
 import { PHONE_RETRY_MS } from '../config'
 import { phoneCopy } from '../copy'
-import { installShim, type PhoneHost, type ShimWindow } from './shim'
+import { handleShimMessage, SHIM_SCRIPT, type PhoneHost } from './shim'
 
-/** Крючок, который вызывает вставка в srcdoc; окно страницы свежее на каждую навигацию. */
-const HOOK = '__helmiShim'
-/** Крючок кнопки «Повторить» на экране ошибки. */
-const RETRY = '__helmiRetry'
 /** Первая страница телефона и вход в Telegram (для ожидающего пользователя). */
 const HOME = '/m'
 const TELEGRAM = '/m/telegram'
@@ -27,17 +23,19 @@ export function messageHtml(text: string, retry?: string): string {
   // тот же вид, что у кнопок страниц /m (backend/nod/pages.py)
   const bcss =
     'background:#3DDC6A;color:#06120A;border:0;border-radius:12px;padding:.7rem 1.2rem;font-size:16px;font-weight:600'
-  const btn = retry ? tag('button', `style="${bcss}" onclick="parent.${RETRY}()"`, esc(retry)) : ''
+  const btn = retry
+    ? tag('button', `style="${bcss}" onclick="parent.postMessage({helmi:'retry'},'*')"`, esc(retry))
+    : ''
   return tag('body', `style="${css};text-align:center"`, `<p>${esc(text)}</p>${btn}`)
 }
 
 /**
  * Страница `/m` для srcdoc: адрес API как base (картинки), шим до всех скриптов страницы.
- * Окно iframe — того же origin, что плагин, так что `parent` доступен.
+ * Окно iframe в песочнице (другой origin): шим говорит с плагином через postMessage.
  */
 export function withShim(html: string, apiUrl: string): string {
   const base = ['<base', `href="${encodeURI(apiUrl)}/">`].join(' ') // разметка, не текст для людей
-  const hook = `<script>parent.${HOOK}(window)</script>`
+  const hook = `<script>${SHIM_SCRIPT}</script>`
   return /<head[^>]*>/i.test(html)
     ? html.replace(/<head[^>]*>/i, (m) => m + base + hook)
     : base + hook + html
@@ -71,26 +69,30 @@ export interface Phone {
 export function createPhone(o: PhoneOptions): Phone {
   const frame = document.createElement('iframe')
   frame.style.cssText = 'border:0;width:100%;height:100%;display:block'
+  // Скрипты страницы можно, `allow-same-origin` нельзя: иначе мост очков заново цепляется к окну
+  // страницы и ввод очков перестаёт доходить до плагина (живой прогон 29.11), а токен был бы виден странице.
+  frame.setAttribute('sandbox', 'allow-scripts')
   o.mount.append(frame)
   const open = o.open ?? ((u) => void window.open(u, '_blank'))
-  const win = window as unknown as Record<string, unknown>
 
   let url = HOME
+  let host: PhoneHost | undefined
+  let retry: () => void = () => undefined
   let seq = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   /** Экран ошибки: кнопка и таймер повторяют то, что не загрузилось. */
   const fail = (mine: number, again: () => void, auto = true): void => {
     if (mine !== seq) return
     frame.srcdoc = messageHtml(phoneCopy().loadFailed, phoneCopy().retry)
-    win[RETRY] = again
+    retry = again
     clearTimeout(timer)
     if (auto) timer = setTimeout(() => mine === seq && again(), PHONE_RETRY_MS)
   }
-  const show = async (to: string, host: PhoneHost): Promise<void> => {
+  const show = async (to: string, h: PhoneHost): Promise<void> => {
     const mine = ++seq
     url = to
     try {
-      const res = await host.fetch(to)
+      const res = await h.fetch(to)
       if (res.status === 401) {
         if (mine === seq) o.onUnauthorized?.()
         return
@@ -100,26 +102,38 @@ export function createPhone(o: PhoneOptions): Phone {
       if (mine === seq) frame.srcdoc = html
     } catch {
       // Бэкенд отвечает, а страница не открылась (редирект на tg://…): повтор не поможет, только кнопка.
-      const online = await host.fetch(STATUS).then(
+      const online = await h.fetch(STATUS).then(
         (r) => r.status < 500,
         () => false,
       )
-      fail(mine, () => void show(to, host), !online)
+      fail(mine, () => void show(to, h), !online)
     }
   }
+
+  // Сообщения принимаются только от нашего iframe (в песочнице его origin — «null»).
+  window.addEventListener('message', (e) => {
+    const target = frame.contentWindow
+    if (!host || !target || e.source !== target) return
+    void handleShimMessage(
+      host,
+      e.data,
+      (m) => target.postMessage(m, '*'),
+      () => retry(),
+    )
+  })
 
   return {
     start(token) {
       const fetcher = createPhoneFetch(o.apiUrl, token, o.fetch)
-      const host: PhoneHost = {
+      const h: PhoneHost = {
         fetch: fetcher,
-        go: (u) => void show(u, host),
-        reload: () => void show(url, host),
+        go: (u) => void show(u, h),
+        reload: () => void show(url, h),
         open,
         google: () => void openGoogle(fetcher, open).catch(() => undefined),
         apiUrl: o.apiUrl,
       }
-      win[HOOK] = (w: ShimWindow) => installShim(w, host)
+      host = h
       // Ожидающий пользователь (Telegram не подключён) начинает со входа в Telegram;
       // статус недоступен (бэкенд лежит) — экран ошибки, повтор начинает заново со статуса.
       const boot = async (): Promise<void> => {
@@ -138,7 +152,7 @@ export function createPhone(o: PhoneOptions): Phone {
         }
         const st = Status.safeParse(await res.json().catch(() => null))
         const home = st.success && !st.data.telegram ? TELEGRAM : HOME
-        if (mine === seq) void show(home, host)
+        if (mine === seq) void show(home, h)
       }
       void boot()
     },
@@ -150,8 +164,8 @@ export function createPhone(o: PhoneOptions): Phone {
     reset() {
       seq++
       clearTimeout(timer)
-      win[HOOK] = undefined
-      win[RETRY] = undefined
+      host = undefined
+      retry = () => undefined
       frame.srcdoc = ''
     },
   }

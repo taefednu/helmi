@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { PHONE_RETRY_MS } from '../config'
 import { phoneCopy } from '../copy'
+import { SHIM_SCRIPT } from './shim'
 import { createPhone, messageHtml, openGoogle, withShim } from './index'
 
 describe('withShim', () => {
@@ -10,7 +11,7 @@ describe('withShim', () => {
       'https://a.test',
     )
     expect(out.indexOf('<base href="https://a.test/">')).toBeLessThan(out.indexOf('<meta'))
-    expect(out.indexOf('__helmiShim')).toBeLessThan(out.indexOf('x()'))
+    expect(out.indexOf(SHIM_SCRIPT)).toBeLessThan(out.indexOf('x()'))
   })
 
   it('a page without <head> still gets the hook first', () => {
@@ -19,11 +20,23 @@ describe('withShim', () => {
 })
 
 describe('phone screen', () => {
-  const frame = { style: { cssText: '' }, srcdoc: 'old page' }
+  const frame = {
+    style: { cssText: '' },
+    srcdoc: 'old page',
+    attrs: {} as Record<string, string>,
+    setAttribute(k: string, v: string) {
+      this.attrs[k] = v
+    },
+    contentWindow: { postMessage: vi.fn() },
+  }
+  let onMessage: (e: { source: unknown; data: unknown }) => void = () => undefined
   beforeEach(() => {
     frame.srcdoc = 'old page'
     vi.stubGlobal('document', { createElement: () => frame })
-    vi.stubGlobal('window', { open: vi.fn() })
+    vi.stubGlobal('window', {
+      open: vi.fn(),
+      addEventListener: (_t: string, cb: typeof onMessage) => (onMessage = cb),
+    })
   })
   afterEach(() => vi.unstubAllGlobals())
 
@@ -35,6 +48,28 @@ describe('phone screen', () => {
       open,
     })
   const settle = () => new Promise((r) => setTimeout(r, 0))
+
+  it('the page frame is sandboxed without same-origin and talks to the plugin by postMessage', async () => {
+    const urls: string[] = []
+    make((u) => {
+      urls.push(u)
+      return Promise.resolve(
+        u.endsWith('/m/api/status')
+          ? new Response(JSON.stringify({ telegram: true, google: false }))
+          : new Response('<p>page</p>'),
+      )
+    }).start('tok')
+    await settle()
+    expect(frame.attrs.sandbox).toBe('allow-scripts')
+    expect(frame.srcdoc).not.toContain('parent.__')
+    // a message from another window is ignored; from the frame — the page navigates
+    onMessage({ source: {}, data: { helmi: 'go', url: '/m/memory' } })
+    await settle()
+    expect(urls.at(-1)).toBe('https://a.test/m')
+    onMessage({ source: frame.contentWindow, data: { helmi: 'go', url: '/m/memory' } })
+    await settle()
+    expect(urls.at(-1)).toBe('https://a.test/m/memory')
+  })
 
   it('a failed page load shows the text and a retry button, not the old page', async () => {
     const phone = make(() => Promise.reject(new Error('net')))
@@ -106,19 +141,8 @@ describe('phone screen', () => {
         return Promise.reject(new TypeError('Failed to fetch')) // redirect to a non-http scheme
       }).start('tok')
       await vi.advanceTimersByTimeAsync(0)
-      // телефон открылся на /m; уходим на страницу, которая редиректит на tg://
-      const host = (window as unknown as Record<string, ((w: unknown) => void) | undefined>)
-        .__helmiShim
-      expect(host).toBeDefined()
-      let helmi: { go(u: string): void } | undefined
-      host?.({
-        fetch: () => Promise.resolve(new Response()),
-        document: { addEventListener: () => undefined },
-        set helmi(v: unknown) {
-          helmi = v as { go(u: string): void }
-        },
-      })
-      helmi?.go('/m/telegram/open')
+      // телефон открылся на /m; страница просит уйти на адрес, который редиректит на tg://
+      onMessage({ source: frame.contentWindow, data: { helmi: 'go', url: '/m/telegram/open' } })
       await vi.advanceTimersByTimeAsync(0)
       expect(frame.srcdoc).toContain(phoneCopy().loadFailed)
       await vi.advanceTimersByTimeAsync(PHONE_RETRY_MS * 3)
