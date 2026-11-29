@@ -252,6 +252,15 @@ describe('toast «Агент создан»', () => {
     for (const c of p.containers.filter((x) => x.name !== 'cname'))
       expect(c.x).toBeGreaterThanOrEqual(156)
   })
+  it('the label under the picture is the agent name, not the character role', () => {
+    const p = pageFor({
+      ...initialState('idle'),
+      screen: 'created',
+      hired: { name: 'Клиенты', hero: 'seller' },
+    })
+    expect(p.containers.find((c) => c.name === 'cname')?.content.trim()).toBe('Клиенты')
+    expect(text(p)).not.toContain(copy.characters.seller)
+  })
   it('has the title and the phone hint', () => {
     const p = pageFor({
       ...initialState('idle'),
