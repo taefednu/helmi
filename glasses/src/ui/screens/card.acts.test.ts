@@ -79,10 +79,11 @@ describe("S2': gestures", () => {
     expect(actOf(s)).toBe(1)
   })
 
-  it('double tap is «Later»: skips the card, nothing is sent', () => {
+  it('double tap is «Back»: to the home screen, the card stays pending, nothing is decided', () => {
     const r = run(open(), g('double_tap'))
-    expect(decides(r.fx)).toEqual([{ kind: 'decide', cardId: 'c1', decision: 'skip', version: 1 }])
-    expect(r.s.cardId).toBe('c2')
+    expect(r.fx).toEqual([])
+    expect(r.s.screen).toBe('idle')
+    expect(r.s.queue.map((c) => c.status)).toEqual(['pending', 'pending'])
   })
 
   it('in the menu: Send approves, «Say it differently» starts the voice edit, Later skips', () => {
