@@ -123,6 +123,7 @@ export function createApp(deps: AppDeps) {
         api.audioCancel()
         break
       case 'shutdown':
+        api.clientState(false) // the simulator sends no FOREGROUND_EXIT here: tell the backend itself
         deps.shutdown()
         break
       case 'persist': {

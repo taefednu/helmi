@@ -148,3 +148,12 @@ async def test_start_only_in_own_private_chat_and_exact_command(
     api.updates = [start(OWNER, OWNER, 5, text="/start@helmi_bot")]
     await bot.poll_once()
     assert await chat_of(users) == OWNER
+
+
+async def test_known_user_start_gets_a_reply(db: aiosqlite.Connection) -> None:
+    api = Api()
+    bot, _ = await make(db, api)
+    api.updates = [start(OWNER, OWNER, 2)]
+    await bot.poll_once()
+    sent = [c for c in api.calls if c[0] == "sendMessage"]
+    assert len(sent) == 1 and sent[0][1]["chat_id"] == OWNER

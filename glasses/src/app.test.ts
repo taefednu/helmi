@@ -88,6 +88,7 @@ describe('createApp effects', () => {
     await app.dispatch({ kind: 'tick', elapsedMs: EXIT_GUARD_MS })
     await app.dispatch(dbl)
     expect(d.shutdown).toHaveBeenCalledTimes(1)
+    expect(d.api.clientState).toHaveBeenCalledWith(false)
   })
 
   it('start restores, connects and renders', async () => {

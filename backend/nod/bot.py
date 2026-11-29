@@ -201,6 +201,8 @@ class Bot:
             log.info("bot: chat of user %s saved", known.id)
             if known.pending:  # still has to sign in with Telegram: a fresh link
                 await self._link(chat_id, known.id, lang)
+            else:
+                await self.send_to(chat_id, t(lang, "bot_known"))
             return
         cap = self.settings.new_users_per_day
         if cap > 0 and await self.users.new_today() >= cap:  # T14: no new account past the cap
