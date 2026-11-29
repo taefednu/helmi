@@ -140,8 +140,7 @@ background:#262B28}.wz-bar i.on{background:#3DDC6A}
 button.wz-opt{background:#151917;color:#EDEFEE;border:1.5px solid #262B28;text-align:left;
 font-weight:500;font-size:15px;padding:14px 16px;margin:0}
 button.wz-skip{background:none;color:#9AA39E;font-weight:500;font-size:14px;margin:10px 0 0}
-button.wz-main{font-size:16px;padding:16px;margin-top:20px;border-radius:14px;
-box-shadow:0 0 32px rgba(61,220,106,.35)}
+button.wz-main{font-size:16px;padding:16px;margin-top:20px;border-radius:14px}
 .wz-dock{position:sticky;bottom:calc(56px + env(safe-area-inset-bottom));background:#0B0D0C;
 padding:6px 0 8px;z-index:4}.wz-dock button.wz-main{margin-top:0}
 .wz-e{color:#E5484D;font-size:14px;margin:6px 0 0}
