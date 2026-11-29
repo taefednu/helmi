@@ -72,7 +72,7 @@ Want it fully hands-free? Drop `--demo` and the script walks every scene itself,
 
 | 1. Describe it | 2. Helmi asks | 3. Trial run | 4. Hire | 5. At work |
 |---|---|---|---|---|
-| <img src="docs/readme/create_prompt.png" width="180"> |  | <img src="docs/readme/trial_run.png" width="180"> | <img src="docs/readme/hire.png" width="180"> | <img src="docs/readme/agent_saved.png" width="180"> |
+| <img src="docs/readme/create_prompt.png" width="180"> | <img src="docs/readme/question.png" width="180"> | <img src="docs/readme/trial_run.png" width="180"> | <img src="docs/readme/hire.png" width="180"> | <img src="docs/readme/agent_saved.png" width="180"> |
 | "Answer clients about prices and deadlines" | on the glasses: swipe to pick, tap to answer — or tap "Enough, do it" | how many of your recent messages it would have acted on | "Got it" shows exactly what the agent understood | a new tile with its own pixel character |
 
 - **Adaptive questions.** Tired of answering? Tap "Enough, do it" right on the glasses. Helmi fills the gaps and marks what it assumed.
