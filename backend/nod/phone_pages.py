@@ -682,7 +682,7 @@ def privacy_page(lang: str, open_texts: int) -> str:
         f'<a class="card row" href="/m/seen"><b>{x["seen_h"]}</b><span class="ok">→</span></a>'
         f'<div class="card">{answers}</div>'
         f'<h2>{x["p_off_h"]}</h2><div class="ag-g">{off}</div>'
-        f'<h2>{x["p_danger"]}</h2>'
+        f"<h2>{x['p_danger']}</h2>"
         f'<div class="card row"><span id="open-n">{x["p_open"].format(n=open_texts)}</span>'
         f'<button class="out small" id="erase" style="white-space:nowrap">{x["p_erase"]}'
         '</button></div><p id="erase-msg" class="dim"></p>'
@@ -747,7 +747,8 @@ font-weight:400}
 .o-plan span{display:flex;justify-content:space-between;align-items:baseline}
 .o-plan b{font-size:17px}.o-plan i{font-style:normal;font-family:system-ui,sans-serif;
 font-weight:800;font-size:20px}
-.o-plan small{display:flex;flex-direction:column;gap:6px;margin-top:8px;line-height:1.4;font-size:13px}
+.o-plan small{display:flex;flex-direction:column;gap:6px;margin-top:8px;
+  line-height:1.4;font-size:13px}
 .o-ls{display:flex;gap:8px}.o-ls i{font-style:normal;color:#3DDC6A;font-size:13px}
 .o-beta{display:flex;gap:10px;align-items:center;background:#0F2A18;border-radius:12px;
 padding:11px 14px;font-size:13.5px;color:#BDEBC9;margin-top:14px}
@@ -1092,7 +1093,8 @@ def _onb5(x: dict[str, str]) -> tuple[str, str]:
     )
     body = (
         f'<p class="o-lead">{x["onb5_sub"]}</p>'
-        f'<div id="off" hidden><div class="o-item"><span class="o-grow">{x["onb5_off"]}</span></div>'
+        '<div id="off" hidden>'
+        f'<div class="o-item"><span class="o-grow">{x["onb5_off"]}</span></div>'
         f'<a class="o-btn" href="/m/telegram">{x["onb5_connect"]}</a>'
         f'<a class="o-ghost" href="/m/onboarding/6">{x["skip"]}</a></div>'
         f'<p class="o-lead" id="fail" hidden>{x["onb5_fail"]}</p>'

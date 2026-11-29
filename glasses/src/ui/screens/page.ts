@@ -245,7 +245,8 @@ export function menuRow(
   const first = Math.min(at, items.length - 1)
   const before = items.slice(0, first).join(gap)
   const after = items.slice(first + 1).join(gap)
-  const textW = (t: string): number => (t === '' ? 0 : Math.ceil(textPx(t)) + 2 * (MENU_PAD + 1) + 2)
+  const textW = (t: string): number =>
+    t === '' ? 0 : Math.ceil(textPx(t)) + 2 * (MENU_PAD + 1) + 2
   const selW = Math.min(
     right - x,
     Math.ceil(textPx(copy.card.pick(items[first] ?? ''))) + 2 * MENU_PAD + 8,
