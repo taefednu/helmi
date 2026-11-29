@@ -166,7 +166,9 @@ class GmailInbox:
             )
         ]
         # display.gist turns an address into «[link]»: the dots are spelled, so the user sees it
-        shown = mail.sender_email.replace(".", " dot ")
+        # the domain first: a cut gist must still say where the mail came from (no spoofed tail)
+        local, _, domain = mail.sender_email.rpartition("@")
+        shown = f"{domain} · {local}".replace(".", " dot ")
         subject = f"{t(hub.settings.ui_lang, 'mail_tag')} {shown}: {mail.subject}"
         card = Card.model_validate(
             {

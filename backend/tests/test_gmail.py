@@ -308,7 +308,9 @@ async def test_a_new_mail_becomes_a_card_with_a_gmail_send_action(env: Env) -> N
     env.gmail.inbox.append(tmail())
     assert await env.inbox.poll_once() == 1
     (card,) = await env.cards()
-    assert "alina@example dot com" in card.gist  # the real address is on the card
+    # the real address is on the card, the domain first so a cut gist still shows it
+    assert "example dot com · alina" in card.gist
+    assert card.gist.index("example dot com") < card.gist.index("Meeting")
     assert card.from_ == "Alina" and "Meeting" in card.gist and card.gist.startswith("Email")
     assert card.preview == REPLY and card.source == "incoming"
     assert card.actions == [
