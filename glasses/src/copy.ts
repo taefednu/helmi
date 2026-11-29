@@ -65,9 +65,15 @@ const en = {
     clock: (d: Date): string =>
       `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`,
     waiting: (n: number): string => `${n} waiting`,
-    /** Тихая строка, пока серия сообщений не закрылась: один собеседник — имя, иначе число. */
+    /** Тихая строка, пока серия сообщений не закрылась: один собеседник — имя; серия уже читается (имени нет) или их несколько — «Читаю сообщения». */
     incoming: (n: number, from?: string): string =>
-      n <= 0 ? '' : n === 1 && from ? `${fit(from, BUDGET.from)} is writing…` : `${n} incoming`,
+      n <= 0
+        ? ''
+        : n === 1 && from
+          ? `${fit(from, BUDGET.from)} is writing…`
+          : n === 1
+            ? 'Reading messages…'
+            : `Reading messages: ${n}`,
     tapToReview: '▶ Tap — review',
     holdToCommand: 'Hold — tell the agent',
     footer: (doneToday: number, tgOk: boolean, calOk: boolean): string =>
@@ -492,7 +498,13 @@ const ru: Copy = {
     clock: en.idle.clock,
     waiting: (n) => `Ждут тебя: ${n}`,
     incoming: (n, from) =>
-      n <= 0 ? '' : n === 1 && from ? `${fit(from, BUDGET.from)} пишет…` : `Входящих: ${n}`,
+      n <= 0
+        ? ''
+        : n === 1 && from
+          ? `${fit(from, BUDGET.from)} пишет…`
+          : n === 1
+            ? 'Читаю сообщения…'
+            : `Читаю сообщения: ${n}`,
     tapToReview: '▶ Тап — разобрать',
     holdToCommand: 'Держи — сказать агенту',
     footer: (doneToday, tgOk, calOk) =>
