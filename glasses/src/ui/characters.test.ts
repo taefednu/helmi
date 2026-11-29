@@ -15,7 +15,7 @@ const tile = (id: string, avatar?: AgentTile['avatar']): AgentTile => ({
   id,
   name: id,
   icon_key: 'clients',
-  line: 'Всё спокойно',
+  line: 'Тишина',
   needs_you: 1,
   ...(avatar && { avatar }),
 })

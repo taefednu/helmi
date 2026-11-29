@@ -1,4 +1,4 @@
-import { BUDGET, blankLike, fit, fitPx, fitWords, graphemes, textPx } from './lib/budget'
+import { BUDGET, blankLike, fit, fitPx, graphemes, textPx } from './lib/budget'
 import { config } from './config'
 
 /** Русская форма по числу: 1 минута, 2 минуты, 5 минут. */
@@ -86,9 +86,10 @@ const en = {
     /** Курсор выбранной колонки S1' (стоит левее имени). */
     cursor: '▶ ',
     moreTitle: 'More agents',
-    /** S1' (glasses-ux-v3): подпись колонки — курсор ▶, имя агента (≤ 9 знаков), строка статуса (≤ 22), «скрыл N» у Входящих. */
-    name: (name: string): string => fit(name, 9),
-    status: (line: string): string => fitWords(line, 22).replace(/\s*[—–-]…$/, '…'),
+    /** S1' (glasses-ux-v3): подпись колонки — курсор ▶, имя агента целиком (переносится на 2 строки по ширине, не по знакам), статус. */
+    name: (name: string): string => fit(name, 40),
+    /** Статус плитки: переносится по ширине колонки (layout.ts), режет по слову только то, что не влезло в 3 строки. */
+    status: (line: string): string => fit(line, 120),
     /** Статус выбранной колонки целиком: он бежит строкой, если не влезает. */
     statusFull: (line: string): string => fit(line, 120),
     hidden: (n: number): string => `${n} hidden`,
@@ -503,8 +504,10 @@ const ru: Copy = {
     cursor: en.idle.cursor,
     moreTitle: 'Ещё агенты',
     name: en.idle.name,
-    status: en.idle.status,
-    statusFull: en.idle.statusFull,
+    // «Всё спокойно» шире колонки (131 px при 126): на плитке короткая форма, а не «Всё…».
+    status: (line) => (/^Всё спокойно$/i.test(line.trim()) ? 'Спокойно' : en.idle.status(line)),
+    statusFull: (line) =>
+      /^Всё спокойно$/i.test(line.trim()) ? 'Спокойно' : en.idle.statusFull(line),
     hidden: (n) => `${n} скрыто`,
     newAgent: '+',
     newAgentLabel: 'Новый агент',
