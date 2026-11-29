@@ -28,6 +28,7 @@ from sim_smoke import READY_MARK, stop, wait_ready
 Scenario = Callable[["Flow", subprocess.Popen[bytes]], None]
 SCREENS = Path(__file__).resolve().parent.parent / "glasses" / "e2e" / "__screens__"
 LONG_REPLY_PAGES = 8  # the long-reply seed card: "Show whole" pages it (swipes no longer do)
+ACTS = 3  # actions of a short S2' card; keep in sync with actsOf (glasses/src/state/machine.ts)
 SEED_CARDS = 10  # seed().queue (9) + the incoming card at ~3 s; keep in sync with mocks/seed.ts
 UNDO_S = 5.0  # TIMERS.mockUndoMs (glasses/src/config.ts)
 HOLD_S = 1.0  # a release right after the press is ignored by the plugin (observed, 0.5 s)
@@ -170,9 +171,16 @@ def menu_pick(f: Flow, row: int, screen: str | None = None) -> None:
     f.send("click")
 
 
+def next_card(f: Flow) -> None:
+    """S2' (glasses-ux-v3 §0.3): swipe down moves the frame through the actions (Send, Say it differently,
+    Later), the swipe past the last one opens the next card. Swipe up from the first action goes back at once.
+    A long draft has a fourth action ("Show whole"): the count is for the short seed cards."""
+    for _ in range(ACTS):
+        f.send("down")
+
+
 def skip_card(f: Flow) -> None:
-    """S2' (27.11): double tap opens the actions menu, two swipes pick "Later", a tap runs it."""
-    f.send("double_click")
+    """S2' (glasses-ux-v3 §0.3): two swipes put the frame on "Later", a tap runs it."""
     f.send("down")
     f.send("down")
     f.send("click")
@@ -243,7 +251,7 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.send("double_click")  # close it without picking
     f.frame("card_first_after_menu", expect_change=True)
     for _ in range(SEED_CARDS - 1):
-        f.send("down")  # back to the incoming card (swipe = next card)
+        next_card(f)  # back to the incoming card
     f.frame("card_incoming_again", expect_change=True)
     f.send("click")  # approve -> SENDING (undo window)
     f.frame("sending")
@@ -257,7 +265,7 @@ def demo(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     time.sleep(1.5)
     f.frame("after_done", expect_change=False)
     for i in range(SEED_CARDS - 1):
-        skip_card(f)  # double tap -> menu, "Later"
+        skip_card(f)  # frame on "Later", tap
         f.frame(f"skip_{i + 1}")
     menu_pick(f, MENU_PAUSE)
     f.frame("paused")  # the S1 header says "paused"
@@ -289,7 +297,7 @@ def split(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     for _ in range(SEED_CARDS + 1):
         f.send("up")  # clamped at the oldest card
     for _ in range(SPLIT_AT):
-        f.send("down")
+        next_card(f)
     f.frame("card_of_3_messages")
     menu_pick(f, MENU_SPLIT, "menu_split")  # context menu with "Split", then click it
     f.frame("thinking_split", expect_change=False)
@@ -297,7 +305,7 @@ def split(f: Flow, proc: subprocess.Popen[bytes]) -> None:
     f.frame("after_split", expect_change=False)
     f.send("click")  # IDLE: open the first card of the queue
     for _ in range(SEED_CARDS + SPLIT_CARDS):
-        f.send("down")  # clamped at the newest card: a message of the former series
+        next_card(f)  # clamped at the newest card: a message of the former series
     f.frame("new_card_after_split")
     f.report("simulator alive", proc.poll() is None)
 
