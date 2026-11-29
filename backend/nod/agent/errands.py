@@ -13,6 +13,7 @@ from datetime import datetime
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
+from nod.adapters.ports import CalEvent
 from nod.agent.inbox import (
     ChatReader,
     InboxInput,
@@ -46,6 +47,7 @@ from nod.settings import Settings
 ITEM_TEXT_MAX = 200  # was / now / ask are shown on a small screen: one or two short sentences
 PATCH_STATES = ("needs_you", "working", "waiting", "done")
 Busy = Callable[[datetime, datetime], Awaitable[list[tuple[datetime, datetime]]]]
+Upcoming = Callable[[datetime, datetime], Awaitable[list[CalEvent]]]
 Event = Literal["start", "reply", "instruction", "silence"]
 
 
@@ -127,7 +129,9 @@ Work like this:
 - start: propose the first message for the errand (propose_message). Call update_item.
 - reply: read what the person wrote. If it fits the errand and the user's calendar, propose the \
 agreeing message. If the proposed time may collide with the user's day, call free_busy for that \
-day and find a free slot; if there is a conflict propose a different time in free time: call \
+day and find a free slot. free_busy also lists event titles: a busy slot whose event is a \
+meeting with the very person of this errand is not a conflict, it is the meeting you arrange: say \
+you both already meet then. If there is a conflict propose a different time in free time: call \
 propose_message with that offer AND propose_event for the same slot, both in one run: the user \
 confirms them with one tap. If the deal is done and needs nothing more from the user, call \
 update_item with state "done" and no proposal.
@@ -158,6 +162,7 @@ def build_errand_tools(
     now: Callable[[], datetime],
     tz: str,
     patch: dict[str, str],
+    upcoming: Upcoming | None = None,
 ) -> list[Tool]:
     """chat_id and chat_title come from `inp`: the model never names a chat."""
     zone = ZoneInfo(tz)
@@ -185,11 +190,17 @@ def build_errand_tools(
             return ToolOutput("calendar not available: do not assume the user is free or busy")
         if not slots:
             return ToolOutput("no events: the user is free in this range")
-        return ToolOutput(
-            "\n".join(
-                f"busy {x.astimezone(zone):%a %H:%M}-{y.astimezone(zone):%H:%M}" for x, y in slots
-            )
-        )
+        lines = [f"busy {x.astimezone(zone):%a %H:%M}-{y.astimezone(zone):%H:%M}" for x, y in slots]
+        try:  # titles tell "busy with something else" from "already meeting this very person"
+            for ev in await upcoming(a, b) if upcoming else []:
+                who = f" with {', '.join(ev.attendees)}" if ev.attendees else ""
+                lines.append(
+                    f'event {ev.start.astimezone(zone):%a %H:%M}-{ev.end.astimezone(zone):%H:%M} '
+                    f'"{_esc(ev.title)}"{who}'
+                )
+        except Exception:  # titles are a bonus: the busy list above still holds
+            pass
+        return ToolOutput("\n".join(lines))
 
     async def propose_message(args: dict[str, Any]) -> ToolOutput:
         nonlocal sent
@@ -302,7 +313,9 @@ class ErrandsAgent:
         nudge_hint: str,
         memory: Memory | None = None,
         standing: Callable[[], Awaitable[str]] | None = None,
+        upcoming: Upcoming | None = None,
     ) -> None:
+        self._upcoming = upcoming
         self._memory = memory
         self._standing = (
             standing  # the user's own rules for this agent (F12), appended to the prompt
@@ -323,7 +336,9 @@ class ErrandsAgent:
             + lang_rules(lang),
             user=render_errand(inp),
             tools=[
-                *build_errand_tools(inp, self._reader, self._busy, self._now, s.timezone, patch),
+                *build_errand_tools(
+                    inp, self._reader, self._busy, self._now, s.timezone, patch, self._upcoming
+                ),
                 *await memory_tools(
                     self._memory,
                     "errands",

@@ -87,3 +87,24 @@ async def test_free_busy_answers_with_busy_slots_in_local_time() -> None:
     await a.run(inp("reply"))
     out = c.messages.calls[1]["messages"][2]["content"][0]["content"]
     assert out == "busy Sat 14:00-16:00"
+
+
+async def test_free_busy_adds_event_titles_so_a_meeting_with_the_same_person_shows() -> None:
+    from nod.adapters.ports import CalEvent
+
+    async def fb(a: datetime, b: datetime) -> list[tuple[datetime, datetime]]:
+        return [(SAT, SAT.replace(hour=11))]
+
+    async def up(a: datetime, b: datetime) -> list[CalEvent]:
+        return [CalEvent("1", "Meeting with Alina", SAT, SAT.replace(hour=11), ["Alina"])]
+
+    c = FakeClient(
+        reply(use("free_busy", "a", start="2026-11-28T00:00:00+05:00",
+                  end="2026-11-29T00:00:00+05:00")),
+        reply(finish()),
+    )  # fmt: skip
+    s = Settings(NOD_AGENT_MAX_ITERATIONS=6)  # type: ignore[call-arg]
+    a = ErrandsAgent(ClaudeRuntime(c, "m"), FakeReader(), fb, s, lambda: NOW, "", upcoming=up)
+    await a.run(inp("reply"))
+    out = c.messages.calls[1]["messages"][2]["content"][0]["content"]
+    assert out == 'busy Sat 14:00-16:00\nevent Sat 14:00-16:00 "Meeting with Alina" with Alina'

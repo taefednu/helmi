@@ -239,6 +239,7 @@ class LiveIngest:
                 self.runtime, reader, self.hub.ports.calendar.busy, self.hub.settings,
                 self.hub.now, Errands.hint(self.hub.settings.ui_lang), self.hub.memory,
                 self._standing_orders,
+                self.hub.ports.calendar.upcoming,
             )  # fmt: skip
             if self.promise_fn is not None:
                 self._promises = Promises(
