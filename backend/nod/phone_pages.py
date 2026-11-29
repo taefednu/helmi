@@ -192,8 +192,12 @@ def main_page(
 ) -> str:
     """P1. ``tiles`` is GET /m/api/agents (AgentTile[]); each row has its own pause switch."""
     x = TEXT[lang]
-    status = (
-        f'<p><a href="/m/connections">{x["tg"]} {_dot(tg)} · {x["google"]} {_dot(google)}</a></p>'
+    pill = '<a class="hm-pill" href="/m/connections"><span class="{c}">{d}</span> {n}</a>'
+    top = (  # the wordmark and the two connection pills of Home.dc
+        '<div class="hm-top"><b>Helmi</b><span>'
+        + pill.format(c="ok" if tg else "grey", d=_dot(tg), n=x["tg"])
+        + pill.format(c="ok" if google else "grey", d=_dot(google), n=x["google"])
+        + "</span></div>"
     )
     if not tg:  # first run: three steps instead of the list
         steps = (
@@ -204,18 +208,19 @@ def main_page(
             f'<a class="card" href="/m/onboarding"><b>{x["onb_start"]}</b></a>'
         )
         return _doc(
-            lang, x["agents"], status + steps + _lang_row(lang), _LANG_JS, back=None, here="/m"
+            lang, x["agents"], steps + _lang_row(lang), _LANG_JS, head=top, back=None, here="/m"
         )
     rows = "".join(
         f'<div class="card row tile{" off" if t.get("paused") else ""}">'
-        f'<a class="grow row" style="justify-content:flex-start;gap:12px" '
+        f'<a class="grow row" style="justify-content:flex-start;gap:14px" '
         f'href="/m/agents/{quote(str(t["id"]), safe="")}">'
         + char_img(
             character_of(str(t["id"]), str(t["icon_key"]), None, t.get("character")),
             escape(str(t["name"])),
         )
         + f"<span><b>{escape(str(t['name']))}</b>"
-        f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
+        + ('<i class="hm-dot"></i>' if int(t.get("needs_you", 0)) and not t.get("paused") else "")
+        + f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
         + (f"<br>{x['no_pause']}" if t["id"] == "errands" else "")  # the hint sits in its tile
         + "</small></span></a>"
         + (  # its runs have no per-agent pause: no switch
@@ -233,17 +238,23 @@ def main_page(
         f'<small>{x["home_needs"]}</small><br><a href="/m/seen">{x["seen_h"]} →</a></div>'
     )
     body = (
-        status
-        + today
+        today
+        + f"<h2>{x['agents']}</h2>"
         + (rows or f'<p class="dim">{x["agents_none"]}</p>')
-        + f'<a class="card" href="/m/agents/new"><b>{x["new_agent"]}</b></a>'
+        + f'<a class="hm-new" href="/m/agents/new">{x["new_agent"]}</a>'
         + f'<a class="card row" href="/m/memory"><span>{x["mem_recent"]}</span>'
         + (f'<span class="ok">{facts}</span>' if facts else "")
         + "</a>"
         + _lang_row(lang)
     )
     return _doc(
-        lang, x["agents"], body, (_PAUSE_JS if rows else "") + _LANG_JS, back=None, here="/m"
+        lang,
+        x["agents"],
+        body,
+        (_PAUSE_JS if rows else "") + _LANG_JS,
+        head=top,
+        back=None,
+        here="/m",
     )
 
 

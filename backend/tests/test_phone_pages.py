@@ -119,7 +119,7 @@ def test_main_page_unready_parts_are_greyed_and_first_run_shows_steps(tmp_path: 
         set_tg(c, "connected")
         main = c.get("/m").text
     assert main.count('class="pause"') == 2 and "Inbox" in main  # one switch per agent
-    assert f'<a class="card" href="/m/agents/new"><b>{x["new_agent"]}</b>' in main
+    assert f'<a class="hm-new" href="/m/agents/new">{x["new_agent"]}</a>' in main
     assert "Templates" not in main and "Шаблон" not in main
 
 

@@ -134,7 +134,7 @@ def test_the_new_agent_page_has_the_factory_steps_in_both_languages() -> None:
     for lang in ("en", "ru"):
         html = new_agent_page(lang)
         x = TEXT[lang]
-        for k in ("p2_enough", "p2_recap", "p2_trial_h", "p2_other", "temper_grumpy", "skip"):
+        for k in ("p2_enough", "p2_got", "p2_trial_h", "p2_other", "temper_grumpy", "skip"):
             assert json.dumps(x[k]) in html, k  # each is a JS constant of the page
         for step in ("start", "finish", "trial", "persona", "create"):
             assert f'post("{step}"' in html, step

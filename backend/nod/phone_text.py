@@ -171,10 +171,14 @@ TEXT = {
         "rules_none": "No rules yet.",
         "p2_trial_run": "Looking at the recent messages…",
         "p2_trial_h": "Trial run",
-        "p2_trial_t": "On the recent messages it would have acted {count} {w}",
-        "p2_trial_none": "Nothing fit in the recent messages.",
-        "p2_trial_empty": "No messages in your allowed chats in the last 48 hours.",
-        "p2_trial_err": "The trial run did not work. Is Telegram connected?",
+        "p2_trial_t": "On your recent messages it would have acted {count} {w}:",
+        "p2_trial_none": "Nothing in your recent messages matched, so this agent would "
+        "have stayed quiet. That is fine: it acts when a matching message arrives.",
+        "p2_trial_empty": "There are no messages in your allowed chats from the last "
+        "48 hours, so there is nothing to test on. Write in an allowed chat or check "
+        "your exclusions, then run the trial again.",
+        "p2_trial_err": "The trial run did not work. Check that Telegram is connected "
+        "and run it again.",
         "p2_trial_note": "Only your allowed chats. Nothing is sent or saved.",
         "times_one": "time",
         "times_few": "times",
@@ -209,7 +213,10 @@ TEXT = {
         "err_net": "No connection. Check the internet and try again.",
         "err_trial_required": "Run the trial first, then create the agent.",
         "err_telegram_off": "Telegram is not connected, so there is nothing to look at.",
-        "p2_trial_again": "Run the trial",
+        "p2_trial_again": "Run the trial again",
+        "p2_trial_block": "Helmi creates the agent only after a trial run.",
+        "p2_got": "Got it like this",
+        "p2_retry": "Try again",
         "ag_on": "working",
         "ag_off": "off",
         "via_seed": "base agent",
@@ -589,10 +596,15 @@ TEXT = {
         "rules_none": "Правил пока нет.",
         "p2_trial_run": "Смотрю последние сообщения…",
         "p2_trial_h": "Пробный прогон",
-        "p2_trial_t": "На последних сообщениях он бы сделал {count} {w}",
-        "p2_trial_none": "В последних сообщениях ничего подходящего.",
-        "p2_trial_empty": "За 48 часов в разрешённых чатах нет сообщений.",
-        "p2_trial_err": "Пробный прогон не получился. Telegram подключён?",
+        "p2_trial_t": "На твоих последних сообщениях он бы сработал {count} {w}:",
+        "p2_trial_none": "В последних сообщениях ничего подходящего не нашлось, "
+        "поэтому агент молчал бы. Это нормально: он сработает, когда придёт "
+        "подходящее сообщение.",
+        "p2_trial_empty": "За последние 48 часов в разрешённых чатах нет сообщений, "
+        "проверять не на чем. Напиши что-нибудь в разрешённый чат или проверь "
+        "исключения, потом повтори пробный прогон.",
+        "p2_trial_err": "Пробный прогон не получился. Проверь, что Telegram "
+        "подключён, и запусти ещё раз.",
         "p2_trial_note": "Только разрешённые чаты. Ничего не отправляется и не сохраняется.",
         "times_one": "раз",
         "times_few": "раза",
@@ -627,7 +639,10 @@ TEXT = {
         "err_net": "Нет связи. Проверь интернет и повтори.",
         "err_trial_required": "Сначала пробный прогон, потом создание агента.",
         "err_telegram_off": "Telegram не подключён, смотреть не на что.",
-        "p2_trial_again": "Сделать пробный прогон",
+        "p2_trial_again": "Повторить пробный прогон",
+        "p2_trial_block": "Helmi создаёт агента только после пробного прогона.",
+        "p2_got": "Понял так",
+        "p2_retry": "Попробовать ещё раз",
         "ag_on": "работает",
         "ag_off": "выключен",
         "via_seed": "базовый агент",
