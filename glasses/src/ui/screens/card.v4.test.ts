@@ -18,7 +18,7 @@ const open = (queue = [mk(1), mk(2)]): AppState => ({
   queue,
   cardId: queue[0]?.id ?? null,
 })
-const g = (s: AppState, gesture: 'double_tap' | 'swipe_down'): AppState =>
+const g = (s: AppState, gesture: 'swipe_down'): AppState =>
   reduce(s, { kind: 'gesture', gesture }).state
 const hit = (
   a: { x: number; y: number; w: number; h: number },
@@ -37,8 +37,8 @@ describe("S2' on the v4 grid: incoming as a bold picture", () => {
     ['short', open()],
     ['long', open([mk(1, { incoming: LONG }), mk(2)])],
     ['calendar', open([mk(1, { actions: [] }), mk(2)])],
-    ['menu', g(open(), 'double_tap')],
-    ['menu next', g(g(open(), 'double_tap'), 'swipe_down')],
+    ['menu', open()],
+    ['menu next', g(open(), 'swipe_down')],
   ]
 
   it.each(['en', 'ru', 'xx'] as const)(
@@ -104,8 +104,8 @@ describe("S2' on the v4 grid: incoming as a bold picture", () => {
 
   it('swiping the menu changes only text: same images, same boxes', () => {
     setBigTextSupport(true)
-    const a = cardScreen(g(open(), 'double_tap'), NOW)
-    const b = cardScreen(g(g(open(), 'double_tap'), 'swipe_down'), NOW)
+    const a = cardScreen(open(), NOW)
+    const b = cardScreen(g(open(), 'swipe_down'), NOW)
     expect(b.images).toEqual(a.images)
     const boxes = (p: PageSpec): unknown[] => p.containers.map((c) => ({ ...c, content: '' }))
     expect(boxes(b)).toEqual(boxes(a))
@@ -114,7 +114,7 @@ describe("S2' on the v4 grid: incoming as a bold picture", () => {
 
   it('a long incoming message is cut with «…» and «Show whole» appears in the menu', () => {
     setBigTextSupport(true)
-    const s = g(open([mk(1, { incoming: LONG }), mk(2)]), 'double_tap')
+    const s = open([mk(1, { incoming: LONG }), mk(2)])
     const p = cardScreen(s, NOW)
     const tail = by(p, 'rest')?.content ?? ''
     expect(tail).toContain(copy.card.act.whole)

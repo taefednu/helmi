@@ -10,7 +10,6 @@ import {
   currentCard,
   fullOpen,
   hasActs,
-  menuOpen,
   replyPageOf,
   visibleCards,
   type Act,
@@ -76,8 +75,8 @@ const actLabel = (a: Act, send: boolean): string =>
 /**
  * S2' (glasses-ux-v3 §1): персонаж 128×128 в x=12, y=12 с именем под ним; справа шапка «ПЕРСОНАЖ · агент · время»,
  * входящее (ярко) и тусклая сноска о переводе, черновик (акцент) и тусклый «= перевод»; внизу меню действий
- * с рамкой на выбранном. Высоты блоков по числу строк: пустых промежутков нет. Тап = главное действие,
- * двойной тап открывает меню (state/machine.ts actCard).
+ * с рамкой на выбранном. Высоты блоков по числу строк: пустых промежутков нет. Свайп двигает рамку,
+ * тап выполняет (state/machine.ts actCard).
  */
 function actScreen(s: AppState, now: Date): PageSpec {
   const card = currentCard(s)
@@ -87,7 +86,7 @@ function actScreen(s: AppState, now: Date): PageSpec {
   const own = s.agentId !== null && s.agentId !== 'inbox'
   const acts = card ? actsOf(s, card) : []
   const labels = acts.map((a) => actLabel(a, card ? recipientOf(card) !== null : true))
-  const at = menuOpen(s) ? actOf(s) : 0
+  const at = actOf(s)
   const header = card
     ? heroHeaderFit(
         '',

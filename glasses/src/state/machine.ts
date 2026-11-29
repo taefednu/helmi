@@ -128,8 +128,6 @@ export interface AppState {
   replyPage: number
   /** S2': выбранный пункт меню действий (actsOf); как `replyPage`, живёт, пока совпадает `replyKey`. */
   actIndex: number
-  /** S2': меню действий открыто (двойной тап); свайп тогда двигает выбор, а не листает карточки. Живёт, пока совпадает `replyKey`. */
-  actMenu: boolean
   /** S2': «Показать целиком» — полный текст по страницам (replyPage), тап на последней отправляет. Живёт, пока совпадает `replyKey`. */
   full: boolean
   /** Последние шаги агента (до 3) и флаг «Still working». */
@@ -235,7 +233,6 @@ export function initialState(screen: 'idle' | 'pairing' = 'idle'): AppState {
     replyKey: '',
     replyPage: 0,
     actIndex: 0,
-    actMenu: false,
     full: false,
     steps: [],
     thinkingFor: null,
@@ -474,12 +471,6 @@ export function actOf(s: AppState): number {
   return c && s.replyKey === replyKeyOf(c) ? s.actIndex : 0
 }
 
-/** Меню действий открыто на текущей карточке (двойной тап). */
-export function menuOpen(s: AppState): boolean {
-  const c = currentCard(s)
-  return c !== undefined && s.replyKey === replyKeyOf(c) && s.actMenu
-}
-
 /** «Показать целиком» открыт на текущей карточке. */
 export function fullOpen(s: AppState): boolean {
   const c = currentCard(s)
@@ -504,7 +495,6 @@ const turn = (s: AppState, card: CardT, page: number): AppState => {
     replyKey: replyKeyOf(card),
     replyPage: page,
     actIndex: same ? s.actIndex : 0,
-    actMenu: same ? s.actMenu : false,
     full: same ? s.full : false,
   }
 }
@@ -841,18 +831,16 @@ function nextCard(s: AppState, step: -1 | 1): AppState {
 
 /** Пункт меню действий S2' выполняется. «Отправить» длинного черновика сперва показывает его целиком (spec-v2 §0.3). */
 function doAct(s: AppState, card: CardT, act: Act, fx: Effect[]): AppState {
-  if (act === 'edit')
-    return startListening({ ...turn(s, card, 0), actMenu: false }, 'edit', 'menu', fx)
+  if (act === 'edit') return startListening(turn(s, card, 0), 'edit', 'menu', fx)
   if (act === 'later') return skipCurrent(s, card, fx)
   if (act === 'back') return { ...go(s, 'people'), cardId: null, index: 0 }
-  if (act === 'whole' || cardView(card).long)
-    return { ...turn(s, card, 0), full: true, actMenu: false }
+  if (act === 'whole' || cardView(card).long) return { ...turn(s, card, 0), full: true }
   return approve(s, card, fx, 'card')
 }
 
 /**
- * S2' (glasses-ux-v3 §0.3, решение 27.11): свайп — следующая карточка, тап — главное действие, двойной тап —
- * меню действий (свайп выбирает, тап выполняет, двойной тап закрывает). Длинный черновик: тап открывает его
+ * S2' (glasses-ux-v3 §0.3): меню действий всегда активно, рамка на выбранном. Свайп двигает рамку, за краем меню —
+ * соседняя карточка; тап выполняет; двойной тап — «назад» (к людям) или «Позже». Длинный черновик: тап открывает его
  * целиком, листается свайпом, тап на последней странице отправляет, двойной тап — назад.
  * null — жест здесь не обрабатывается (удержание и прочее).
  */
@@ -875,23 +863,24 @@ function actCard(
     if (g !== 'tap' || s.guardMs < APPROVE_GUARD_MS) return g === 'tap' ? s : null
     return replyDone(s) ? approve(s, card, fx, 'card') : turn(s, card, at + 1)
   }
-  if (menuOpen(s)) {
-    const acts = actsOf(s, card)
-    const at = Math.min(actOf(s), acts.length - 1)
-    if (g === 'double_tap') return { ...turn(s, card, 0), actMenu: false, actIndex: 0 }
-    if (swipe) {
-      const to = Math.max(0, Math.min(acts.length - 1, at + (g === 'swipe_up' ? -1 : 1)))
-      return { ...turn(s, card, 0), actMenu: true, actIndex: to }
-    }
-    const act = acts[at] ?? 'send'
-    if (g !== 'tap' || (act === 'send' && s.guardMs < APPROVE_GUARD_MS))
-      return g === 'tap' ? s : null
-    return doAct(s, card, act, fx)
+  const acts = actsOf(s, card)
+  const at = Math.min(actOf(s), acts.length - 1)
+  // Двойной тап: «назад» к списку людей, иначе «Позже» (не отправляет).
+  if (g === 'double_tap')
+    return s.person !== null
+      ? { ...go(s, 'people'), cardId: null, index: 0 }
+      : skipCurrent(s, card, fx)
+  if (swipe) {
+    const to = at + (g === 'swipe_up' ? -1 : 1)
+    if (to >= 0 && to < acts.length) return { ...turn(s, card, 0), actIndex: to }
+    // За краем меню — соседняя карточка очереди, рамка на её первом действии; соседней нет — рамка стоит.
+    const n = nextCard(s, g === 'swipe_up' ? -1 : 1)
+    const c = currentCard(n)
+    return c && c !== card ? { ...turn(n, c, 0), actIndex: 0 } : s
   }
-  if (g === 'double_tap') return { ...turn(s, card, 0), actMenu: true, actIndex: 0 }
-  if (swipe) return nextCard(s, g === 'swipe_up' ? -1 : 1)
-  if (g === 'tap') return s.guardMs < APPROVE_GUARD_MS ? s : doAct(s, card, 'send', fx)
-  return null
+  const act = acts[at] ?? 'send'
+  if (g !== 'tap' || (act === 'send' && s.guardMs < APPROVE_GUARD_MS)) return g === 'tap' ? s : null
+  return doAct(s, card, act, fx)
 }
 
 function gesture(
@@ -1706,8 +1695,8 @@ export function reduce(state: AppState, event: AppEvent): { state: AppState; eff
   const byUser =
     event.kind === 'gesture' &&
     event.gesture !== 'double_tap' &&
-    // «Позже» из меню действий (двойной тап + тап) — тот же skip: следующая карточка под пальцем ждёт защиту.
-    !(event.gesture === 'tap' && menuOpen(state)) &&
+    // «Позже» из меню действий — тот же skip: следующая карточка под пальцем ждёт защиту.
+    !(event.gesture === 'tap' && state.screen === 'card' && hasActs(state)) &&
     state.screen !== 'sending' &&
     state.screen !== 'item' // карточку дела юзер ещё не читал
   if (shown(next) !== null && shown(next) !== shown(state))

@@ -79,10 +79,10 @@ const withQueue = (n: number, base = initialState()): AppState =>
     }),
   ).s
 const open = (n: number): AppState => run(withQueue(n), g('tap')).s
-/** S2' (решение 27.11): свайп вниз — следующая карточка. */
-const NEXT = [g('swipe_down')]
-/** Двойной тап открывает меню действий, два свайпа — «Позже», тап — выполнить: карточка уходит с решением skip. */
-const LATER = [g('double_tap'), g('swipe_down'), g('swipe_down'), g('tap')]
+/** S2' (glasses-ux-v3 §0.3): рамка на первом из 3 действий; три свайпа вниз проходят меню и выходят к следующей карточке. */
+const NEXT = [g('swipe_down'), g('swipe_down'), g('swipe_down')]
+/** Два свайпа — рамка на «Позже», тап — выполнить: карточка уходит с решением skip. */
+const LATER = [g('swipe_down'), g('swipe_down'), g('tap')]
 const ids = (s: AppState): string[] => visibleCards(s).map((c) => c.id)
 
 describe('idle home', () => {
@@ -1191,7 +1191,7 @@ describe('long reply pages (F2-7)', () => {
     const end = run(s, ...Array.from({ length: last }, () => g('swipe_down'))).s
     expect(page(end)).toBe(last)
     expect(run(end, ...NEXT).s.cardId).toBe('1')
-    expect(run(end, g('double_tap'), ...NEXT).s.cardId).toBe('2')
+    expect(run(end, g('double_tap'), ...NEXT, g('swipe_down')).s.cardId).toBe('2') // у длинного 4 действия
   })
   it('a new version of the card starts from page 0', () => {
     const s = run(full(withLong()), g('swipe_down')).s
@@ -1225,14 +1225,7 @@ describe('long incoming pages before the reply (F2-8)', () => {
   })
 
   it('«Show whole» reads the incoming page by page; hello without incoming resets to page 0', () => {
-    let s = run(
-      open(),
-      g('double_tap'),
-      g('swipe_down'),
-      g('swipe_down'),
-      g('swipe_down'),
-      g('tap'),
-    ).s
+    let s = run(open(), g('swipe_down'), g('swipe_down'), g('swipe_down'), g('tap')).s
     expect(fullOpen(s)).toBe(true)
     for (let i = 0; i < 3; i++) s = run(s, g('swipe_down')).s
     expect(replyPageOf(s)).toBe(3)
@@ -1277,10 +1270,12 @@ describe('Inbox by people (F2-9, S4)', () => {
     const a = run(people(), g('tap'))
     expect(a.s).toMatchObject({ screen: 'card', person: 'Sam' })
     expect(ids(a.s)).toEqual(['1', '3'])
-    // двойной тап теперь открывает меню действий; «Назад» — его последний пункт
-    const b = run(a.s, g('double_tap'), g('swipe_down'), g('swipe_down'), g('swipe_down'), g('tap'))
+    // двойной тап — назад к списку (не «Позже»); «Назад» есть и последним пунктом меню
+    const b = run(a.s, g('double_tap'))
     expect(b.s).toMatchObject({ screen: 'people', person: null })
     expect(b.fx.some((e) => e.kind === 'decide')).toBe(false) // back, not «skip»
+    const c = run(a.s, g('swipe_down'), g('swipe_down'), g('swipe_down'), g('tap'))
+    expect(c.s).toMatchObject({ screen: 'people', person: null })
     expect(run(people(), g('swipe_down'), g('tap')).s.person).toBe('Client X')
   })
 

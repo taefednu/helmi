@@ -4,7 +4,7 @@ import { APPROVE_GUARD_MS } from '../../config'
 import { config } from '../../config'
 import { copy, setLang } from '../../copy'
 import type { AppEvent } from '../../state/events'
-import { actOf, fullOpen, initialState, menuOpen, reduce, type AppState } from '../../state/machine'
+import { actOf, fullOpen, initialState, reduce, type AppState } from '../../state/machine'
 import { mk } from '../fixtures'
 import { createRenderer, type RenderBridge } from '../render'
 import { cardScreen } from './card'
@@ -12,8 +12,8 @@ import { SEL_BORDER, menuRow, textPx } from './page'
 import { pageFor } from './index'
 
 /**
- * S2' (glasses-ux-v3, решение 27.11): свайп — следующая карточка, тап — главное действие, двойной тап — меню
- * действий (свайп выбирает, тап выполняет, двойной тап закрывает); длинный черновик — тап открывает «Показать целиком».
+ * S2' (glasses-ux-v3 §0.3): меню действий всегда активно; свайп двигает рамку, за краем меню — соседняя карточка,
+ * тап выполняет, двойной тап — «Позже» (у карточки из списка людей — назад); длинный черновик — «Показать целиком».
  */
 const NOW = new Date('2026-11-26T15:05:00+05:00')
 const g = (gesture: 'tap' | 'swipe_up' | 'swipe_down' | 'long_press' | 'double_tap'): AppEvent => ({
@@ -47,12 +47,18 @@ const longCard = (i = 1) =>
   })
 
 describe("S2': gestures", () => {
-  it('swipe goes to the next card and back; at the edge it stays', () => {
+  it('swipe moves the frame without a double tap; past the menu edge it goes to the neighbour card', () => {
     let s = open()
+    expect([s.cardId, actOf(s)]).toEqual(['c1', 0])
     s = run(s, g('swipe_down')).s
-    expect([s.cardId, menuOpen(s)]).toEqual(['c2', false])
-    expect(run(s, g('swipe_down')).s.cardId).toBe('c2')
-    expect(run(s, g('swipe_up')).s.cardId).toBe('c1')
+    expect([s.cardId, actOf(s)]).toEqual(['c1', 1]) // рамка на «Сказать иначе»
+    s = run(s, g('swipe_down'), g('swipe_down')).s
+    expect([s.cardId, actOf(s)]).toEqual(['c2', 0]) // «Позже» была последней: следующая карточка, рамка на первом
+    // у последней карточки на последнем действии рамка стоит, прыжков нет
+    expect(run(s, ...Array(5).fill(g('swipe_down'))).s).toMatchObject({ cardId: 'c2', actIndex: 2 })
+    s = run(s, g('swipe_up')).s
+    expect([s.cardId, actOf(s)]).toEqual(['c1', 0]) // с первого действия — назад к c1, рамка на первом
+    expect(run(s, g('swipe_up')).s).toMatchObject({ cardId: 'c1' }) // края очереди: стоит
   })
 
   it('tap sends the main action: approve, 5 s window (screen sending)', () => {
@@ -63,23 +69,24 @@ describe("S2': gestures", () => {
     expect(r.s.screen).toBe('sending')
   })
 
-  it('double tap opens the menu: swipe moves the choice, not the cards; double tap closes it', () => {
-    let s = run(open(), g('double_tap')).s
-    expect([menuOpen(s), actOf(s), s.cardId]).toEqual([true, 0, 'c1'])
+  it('swipe moves the choice inside the menu, not the cards; it stops before the card changes', () => {
+    let s = open()
     s = run(s, g('swipe_down')).s
     expect([actOf(s), s.cardId]).toEqual([1, 'c1'])
-    s = run(s, g('swipe_down'), g('swipe_down')).s
+    s = run(s, g('swipe_down')).s
     expect(actOf(s)).toBe(2) // «Show whole» нет у короткого: край меню
     s = run(s, g('swipe_up')).s
     expect(actOf(s)).toBe(1)
-    s = run(s, g('double_tap')).s
-    expect([menuOpen(s), actOf(s), s.screen]).toEqual([false, 0, 'card'])
-    // меню закрыто — свайп снова листает карточки
-    expect(run(s, g('swipe_down')).s.cardId).toBe('c2')
+  })
+
+  it('double tap is «Later»: skips the card, nothing is sent', () => {
+    const r = run(open(), g('double_tap'))
+    expect(decides(r.fx)).toEqual([{ kind: 'decide', cardId: 'c1', decision: 'skip', version: 1 }])
+    expect(r.s.cardId).toBe('c2')
   })
 
   it('in the menu: Send approves, «Say it differently» starts the voice edit, Later skips', () => {
-    const m = run(open([mk(1), mk(2)]), g('double_tap')).s
+    const m = open([mk(1), mk(2)])
     expect(decides(run(m, g('tap')).fx)).toEqual([
       { kind: 'decide', cardId: 'c1', decision: 'approve', version: 1 },
     ])
@@ -94,23 +101,23 @@ describe("S2': gestures", () => {
     expect(later.s.cardId).toBe('c2')
   })
 
-  it('the menu closes by itself when the card changes (new version)', () => {
-    const m = run(open(), g('double_tap')).s
+  it('the choice resets when the card changes (new version)', () => {
+    const m = run(open(), g('swipe_down')).s
     const next = { ...m, queue: m.queue.map((c) => (c.id === 'c1' ? { ...c, version: 2 } : c)) }
-    expect(menuOpen(next)).toBe(false)
+    expect(actOf(next)).toBe(0)
   })
 
   it('hold still dictates', () => {
     expect(run(open(), g('long_press')).s.screen).toBe('listening')
   })
 
-  it('a card from the people list: «Back» is the last menu item (double tap no longer goes back)', () => {
-    const s = open([mk(1)], { person: 'Sam' })
-    let m = run(s, g('double_tap')).s
-    expect(m.screen).toBe('card')
-    expect(menuOpen(m)).toBe(true)
-    m = run(m, g('swipe_down'), g('swipe_down'), g('swipe_down')).s
-    expect(run(m, g('tap')).s).toMatchObject({ screen: 'people', person: null })
+  it('a card from the people list: «Back» is the last menu item (double tap goes back too)', () => {
+    const m = open([mk(1)], { person: 'Sam' })
+    expect(run(m, g('swipe_down'), g('swipe_down'), g('swipe_down'), g('tap')).s).toMatchObject({
+      screen: 'people',
+      person: null,
+    })
+    expect(run(m, g('double_tap')).s).toMatchObject({ screen: 'people', person: null })
   })
 
   it('no menu on an errand card, on «paused» catch-up and on a card that is not pending: old gestures', () => {
@@ -157,7 +164,7 @@ describe("S2': a long draft is never sent unseen (spec-v2 §0.3)", () => {
   })
 
   it('menu «Send» on a long draft also shows it whole first; «Show whole» is in the menu', () => {
-    const m = run(open([longCard()]), g('double_tap')).s
+    const m = open([longCard()])
     expect(by(m).rest?.content).toContain(copy.card.act.later)
     expect(fullOpen(run(m, g('tap')).s)).toBe(true)
     const w = run(m, g('swipe_down'), g('swipe_down'), g('swipe_down'), g('tap')).s
@@ -185,8 +192,8 @@ describe("S2': the menu row", () => {
   })
 
   it('moving the choice only swaps the texts (rotation); the frame stays where it is', () => {
-    const a = by(run(open(), g('double_tap')).s)
-    const b = by(run(open(), g('double_tap'), g('swipe_down')).s)
+    const a = by(open())
+    const b = by(run(open(), g('swipe_down')).s)
     expect(b.sel?.content).toBe(copy.card.pick(copy.card.act.edit))
     expect(b.rest?.content).toBe([copy.card.act.later, copy.card.act.send].join(copy.card.gapWide))
     for (const k of ['x', 'y', 'w', 'h', 'borderWidth'] as const)
@@ -278,7 +285,7 @@ describe("S2': character and layout (ux-v3 §1)", () => {
 })
 
 describe('F31-4: paging and moving the choice never resend the character', () => {
-  it('0 image sends and 0 rebuilds when the menu opens, the choice moves and closes', async () => {
+  it('0 image sends and 0 rebuilds when the choice moves', async () => {
     const calls: string[] = []
     const bridge: RenderBridge = {
       createStartUpPageContainer: () => (calls.push('create'), Promise.resolve(0 as never)),
@@ -295,12 +302,11 @@ describe('F31-4: paging and moving the choice never resend the character', () =>
     expect(calls).toEqual(['create', 'image']) // персонаж
     calls.length = 0
     for (const gest of [
-      'double_tap',
       'swipe_down',
       'swipe_down',
       'swipe_down',
       'swipe_up',
-      'double_tap',
+      'swipe_up',
     ] as const) {
       s = run(s, g(gest)).s
       await r.render(s)
@@ -367,20 +373,20 @@ describe("S2': the menu row (no scroll, every item visible)", () => {
     }
   })
 
-  it('every swipe in the open menu moves the choice: 1 → 2 → 3 → 4, then it stops at the edge', () => {
-    let s = run(open([longCard(1), mk(2)]), g('double_tap')).s
+  it('every swipe moves the choice: 1 → 2 → 3 → 4, then the next card; swipe up comes back', () => {
+    let s = open([longCard(1), mk(2)])
     const seen = [actOf(s)]
     for (let i = 0; i < 4; i++) {
       s = run(s, g('swipe_down')).s
       seen.push(actOf(s))
     }
-    expect(seen).toEqual([0, 1, 2, 3, 3])
-    for (let i = 0; i < 4; i++) {
+    expect(seen).toEqual([0, 1, 2, 3, 0]) // пятый свайп ушёл на c2 (рамка на первом)
+    expect(s.cardId).toBe('c2')
+    for (let i = 0; i < 2; i++) {
       s = run(s, g('swipe_up')).s
       seen.push(actOf(s))
     }
-    expect(seen.slice(5)).toEqual([2, 1, 0, 0])
-    expect(menuOpen(s)).toBe(true)
+    expect([seen.slice(5), s.cardId]).toEqual([[0, 0], 'c1'])
   })
 })
 
@@ -433,5 +439,4 @@ describe("S2': a foreign-language incoming (F33)", () => {
   })
 })
 
-const actsOfMenu = (s: AppState): string =>
-  by(run(s, g('double_tap')).s).sel?.content + ' ' + by(run(s, g('double_tap')).s).rest?.content
+const actsOfMenu = (s: AppState): string => by(s).sel?.content + ' ' + by(s).rest?.content
