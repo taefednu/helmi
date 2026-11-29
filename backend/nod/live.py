@@ -448,6 +448,8 @@ class LiveIngest:
         """The user's own text message: its language joins reader_langs (F33, the text is not
         kept) and, in a private chat, a promise is looked for in it (F9)."""
         try:
+            if not m.service:  # also paused / voice / no text: closing a stale card is no AI work
+                await self.hub.withdraw_answered(str(m.chat.marked_id))
             if self.hub.agent == "paused" or m.service or m.voice_seconds is not None:
                 return
             if not m.text.strip() or not await self.hub.rules.permits(m.chat, m.is_archived):
