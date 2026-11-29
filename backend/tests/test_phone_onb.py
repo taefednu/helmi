@@ -142,6 +142,22 @@ def test_open_texts_line_keeps_the_button_in_the_same_row(tmp_path: Path) -> Non
         c.__exit__(None, None, None)
     row = re.search(r'<div class="card row"><span id="open-n">.*?</button></div>', html, re.S)
     assert row is not None and 'id="erase"' in row[0] and "white-space:nowrap" in row[0]
+    assert 'class="out small" id="erase"' in row[0]  # an outline, not a fill among the text
+
+
+def test_privacy_page_order_link_first_then_answers_then_off_then_the_danger_zone(
+    tmp_path: Path,
+) -> None:
+    """Critic 29.11 #7."""
+    x = TEXT["en"]
+    c = phone(tmp_path)
+    try:
+        html = c.get("/m/privacy").text
+    finally:
+        c.__exit__(None, None, None)
+    order = [html.index(m) for m in ('href="/m/seen"', x["p_read_h"], x["p_off_h"], x["p_danger"])]
+    assert order == sorted(order) and html.index('id="erase"') > html.index(x["p_danger"])
+    assert all(f'href="{h}"' in html for h in ("/m/exclusions", "/m/telegram"))
 
 
 # tz: F29-2

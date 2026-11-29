@@ -142,8 +142,10 @@ TEXT = {
         "This cannot be undone.",
         "p_erase_err": "Could not erase. Try again.",
         "p_off_h": "How to turn it off",
-        "p_off": "Pause the agents on the main page, switch chats off in Exclusions, or "
-        "disconnect Telegram in its settings.",
+        "p_off_pause": "Pause the agents on the main page",
+        "p_off_excl": "Switch chats off in Exclusions",
+        "p_off_tg": "Telegram settings",
+        "p_danger": "Danger zone",
         # agents P1-P3 (CP4)
         "paused": "paused",
         "agents_none": "No agents to show.",
@@ -576,8 +578,10 @@ TEXT = {
         "Это нельзя отменить.",
         "p_erase_err": "Не удалось стереть. Попробуй ещё раз.",
         "p_off_h": "Как выключить",
-        "p_off": "Поставь агентов на паузу на главной, выключи чаты в «Исключениях» или "
-        "отключи Telegram в его настройках.",
+        "p_off_pause": "Поставить агентов на паузу на главной",
+        "p_off_excl": "Выключить чаты в «Исключениях»",
+        "p_off_tg": "Настройки Telegram",
+        "p_danger": "Опасная зона",
         # agents P1-P3 (CP4)
         "paused": "на паузе",
         "agents_none": "Агентов не видно.",

@@ -666,16 +666,26 @@ $("erase").onclick = async () => {
 
 
 def privacy_page(lang: str, open_texts: int) -> str:
+    """The main link first, three short answers, three ways to turn it off, and the one
+    destructive button alone in its own zone at the bottom."""
     x = TEXT[lang]
-    body = "".join(
-        f'<div class="card"><b>{x[k + "_h"]}</b><br>{x[k]}</div>'
-        for k in ("p_read", "p_goes", "p_not", "p_off")
+    answers = "".join(
+        f'<div class="pv"><b>{x[k + "_h"]}</b><p>{x[k]}</p></div>'
+        for k in ("p_read", "p_goes", "p_not")
     )
-    body += (
+    off = "".join(
+        f'<a class="ag-r" href="{href}"><span>{x[k]}</span><span class="dim">›</span></a>'
+        for k, href in (("p_off_pause", "/m"), ("p_off_excl", "/m/exclusions"),
+                        ("p_off_tg", "/m/telegram"))
+    )  # fmt: skip
+    body = (
+        f'<a class="card row" href="/m/seen"><b>{x["seen_h"]}</b><span class="ok">→</span></a>'
+        f'<div class="card">{answers}</div>'
+        f'<h2>{x["p_off_h"]}</h2><div class="ag-g">{off}</div>'
+        f'<h2>{x["p_danger"]}</h2>'
         f'<div class="card row"><span id="open-n">{x["p_open"].format(n=open_texts)}</span>'
-        f'<button class="danger small" id="erase" style="white-space:nowrap">{x["p_erase"]}'
+        f'<button class="out small" id="erase" style="white-space:nowrap">{x["p_erase"]}'
         '</button></div><p id="erase-msg" class="dim"></p>'
-        f'<a class="card" href="/m/seen"><b>{x["seen_h"]}</b></a>'
     )
     consts = {"ASK": x["p_erase_ask"], "ERR": x["p_erase_err"]}
     return _doc(lang, x["privacy"], body, _ERASE_JS, consts, here="/m/privacy")
