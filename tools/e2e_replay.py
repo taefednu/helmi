@@ -102,7 +102,7 @@ class Run:
         S2' (decision 27.11): a tap on a short draft approves at once. A draft over 3 lines
         (`card.long`) opens "Show whole" on the first tap, each next tap turns a page and the tap
         on the last page approves (spec-v2 §0.3: never sent unseen), so the loop keeps tapping.
-        Skipping is no longer a double tap: it opens the actions menu (sim_flow.skip_card)."""
+        Skipping is the "Later" action of the always-active menu (sim_flow.skip_card)."""
         left: list[int] = []
         for _ in range(10):
             self.f.send("click")
@@ -219,6 +219,10 @@ def walk_cp2(r: Run, lang: str, left: int = 0) -> None:
     )
     f.send("click")  # step 2: Inbox tile -> Sam card
     r.screen_after("inbox_card_sam")
+    f.send("down")  # L8: a swipe moves the frame to "Say it differently", no double tap needed
+    f.frame("inbox_card_sam_frame_moved")
+    f.send("up")  # back on "Send": the tap below approves
+    f.settle(quiet_s=0.5)
     r.approve("sam", lambda st, q: st["done_today"] == 1)
     r.screen_after("receipt_sam", settle=False)
     f.settle(quiet_s=1.0)  # after the receipt Inbox shows its empty list (S6)
