@@ -76,6 +76,7 @@ class ErrandInput:
     instruction: str = ""  # instruction: what the user said ("offer Sunday")
     known_now: str = ""  # the item's current "now" / "ask" (agent phrases), for context
     known_ask: str = ""
+    reply_to: int | None = None  # the message the answer is a reply to (F28-2: groups)
 
 
 @dataclass
@@ -225,7 +226,11 @@ def build_errand_tools(
         return ToolOutput(
             "message proposed",
             TgSendMessage(
-                kind="tg.send_message", chat_id=inp.chat_id, chat_title=inp.chat_title, text=text
+                kind="tg.send_message",
+                chat_id=inp.chat_id,
+                chat_title=inp.chat_title,
+                text=text,
+                reply_to=inp.reply_to,
             ),
         )
 

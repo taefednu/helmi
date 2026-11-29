@@ -258,7 +258,14 @@ class Errands:
         async with self._lock(chat_id):
             await self._propose(e, ErrandInput(chat_id, title, route.goal, "start"), "command")
 
-    async def take(self, chat_id: str, title: str, goal: str, items: list[SeriesItem]) -> bool:
+    async def take(
+        self,
+        chat_id: str,
+        title: str,
+        goal: str,
+        items: list[SeriesItem],
+        reply_to: int | None = None,
+    ) -> bool:
         """F23: Inbox hands over a task of several steps (under the chat lock, like ``on_reply``).
         The item is born here with the chain; the agent reads the person's message itself, so
         the user is not asked again. False: nothing taken (paused)."""
@@ -278,7 +285,9 @@ class Errands:
         await self.hub.item_put(item)
         e = Errand(item.id, chat_id, title, goal)
         await self.store.add(e)
-        await self._propose(e, ErrandInput(chat_id, title, goal, "reply", items), "incoming")
+        await self._propose(
+            e, ErrandInput(chat_id, title, goal, "reply", items, reply_to=reply_to), "incoming"
+        )
         return True
 
     async def _pass_on(self, item: Item, to: str, reason: str) -> Item:
@@ -309,13 +318,17 @@ class Errands:
     async def open_for(self, chat_id: str) -> Errand | None:
         return await self.store.open_for_chat(chat_id)
 
-    async def on_reply(self, e: Errand, items: list[SeriesItem]) -> None:
+    async def on_reply(
+        self, e: Errand, items: list[SeriesItem], reply_to: int | None = None
+    ) -> None:
         """The person answered (called under the chat lock)."""
         if self.hub.agent == "paused":
             return
         await self.hub.withdraw_answered(e.chat_id)  # a pending Inbox card of this chat is stale
         await self._propose(
-            e, ErrandInput(e.chat_id, e.chat_title, e.goal, "reply", items), "incoming"
+            e,
+            ErrandInput(e.chat_id, e.chat_title, e.goal, "reply", items, reply_to=reply_to),
+            "incoming",
         )
 
     async def reword(self, item_id: str, instruction: str) -> None:

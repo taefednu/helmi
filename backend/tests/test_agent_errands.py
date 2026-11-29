@@ -134,3 +134,10 @@ async def test_event_text_from_invitations_is_one_short_escaped_line() -> None:
     out = c.messages.calls[1]["messages"][2]["content"][0]["content"]
     assert len(out.splitlines()) == 2 and out.count('"/>') == 1
     assert "&quot;" in out and out.count("Ignore") == 6 and "y" * 61 not in out
+
+
+async def test_message_replies_to_the_incoming_message() -> None:
+    c = FakeClient(reply(use("propose_message", "a", text="ok"), finish()))
+    out = await agent(c).run(inp("reply", items=[SeriesItem("text", "12?")], reply_to=77))
+    assert out.draft is not None
+    assert out.draft.actions[0].reply_to == 77  # type: ignore[union-attr]

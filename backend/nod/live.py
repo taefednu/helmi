@@ -633,7 +633,7 @@ class LiveIngest:
         if self._errands is not None and (e := await self._errands.open_for(s.chat_id)):
             # an answer in a chat with an open errand goes to the errands agent, not to triage
             # (a bare "ok" is exactly what the errand waits for)
-            await self._errands.on_reply(e, items)
+            await self._errands.on_reply(e, items, s.last_msg_id)
             return
         t0 = self._clock()
         log.info("series closed chat=%s items=%d in %.1f s", s.chat_id, len(items), t0 - s.first)
@@ -680,7 +680,7 @@ class LiveIngest:
             and target == "inbox"
             and self._errands is not None
             and await self.hub.book.usable("errands") is not None
-            and await self._errands.take(s.chat_id, s.title, multistep, items)
+            and await self._errands.take(s.chat_id, s.title, multistep, items, s.last_msg_id)
         ):  # F23-1: a meeting to agree is a task for the Errands, not a one-line answer
             return
         cid = str(ULID())
