@@ -161,7 +161,7 @@ display:flex;align-items:center;justify-content:center;font-size:13px;color:#3DD
 .c-b{padding-bottom:16px}.c-b b{display:block;font-size:15px}
 .c-b span{display:block;font-size:13.5px;line-height:1.45;color:#A8B0AB;margin-top:2px;
 overflow-wrap:anywhere}
-.c-b small{display:block;font-size:12px;color:#6F7873;margin-top:4px}
+.c-b small{display:block;font-size:12px;color:#8B948F;margin-top:4px}
 .c-b em{display:inline-block;margin-top:6px;font-size:12.5px;font-style:normal;background:#151917;
 border-radius:8px;padding:4px 8px}
 """

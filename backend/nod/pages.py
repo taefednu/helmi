@@ -74,7 +74,7 @@ a{color:#3DDC6A;text-decoration:none}
 color:#EDEFEE}
 .row{display:flex;justify-content:space-between;align-items:center;gap:1rem}
 .nw{white-space:nowrap}.tree .row{padding:.3rem 0}
-.dim{color:#9AA39E}.grey{color:#6F7873}.ok{color:#3DDC6A}
+.dim{color:#9AA39E}.grey{color:#8B948F}.ok{color:#3DDC6A}
 button{background:#3DDC6A;color:#06120A;border:0;border-radius:12px;padding:.7rem 1.2rem;
 font:inherit;font-weight:700;width:100%;margin:.4rem 0}
 input:not([type=checkbox]):not([type=file]),textarea,select{background:#151917;color:#EDEFEE;
@@ -124,7 +124,7 @@ nav{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-w
 box-sizing:border-box;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#151917;
 border-top:1px solid #262B28;padding:0 4px env(safe-area-inset-bottom);z-index:5}
 nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
-min-height:56px;font-size:11.5px;color:#6F7873}
+min-height:56px;font-size:11.5px;color:#8B948F}
 nav a svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;
 stroke-linecap:round;stroke-linejoin:round}
 nav a.on{color:#3DDC6A}
@@ -160,7 +160,7 @@ color:#9AA39E;letter-spacing:.05em;text-transform:uppercase}
 .hm-pill{background:#151917;border-radius:10px;padding:5px 9px;font-size:12px;color:#9AA39E;
 margin-left:6px;display:inline-block}
 .hm-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3DDC6A;
-box-shadow:0 0 8px #3DDC6A;margin-left:8px}
+margin-left:8px}
 .hm-new{display:block;text-align:center;border:1.5px dashed #2E5A3C;border-radius:14px;
 padding:13px;font-weight:600;font-size:15px;margin:12px 0}
 .tile{padding:8px 14px 8px 8px}.tile .ch{border-radius:12px}
@@ -173,7 +173,7 @@ left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:lef
 input.pause:checked,input[data-sec]:checked,input#pz:checked{background:#3DDC6A}
 input.pause:checked::after,input[data-sec]:checked::after,input#pz:checked::after{left:21px}
 input[data-sec]:disabled{opacity:.4}
-.hero .hm-dot{margin:0 6px 1px 0}.hm-dot.off{background:#6F7873;box-shadow:none}
+.hero .hm-dot{margin:0 6px 1px 0}.hm-dot.off{background:#8B948F;box-shadow:none}
 .hero button#other{margin:8px 0 0}
 .tile .tg{justify-content:flex-start;gap:14px;min-width:0}.tile .tg>span{min-width:0}
 .tl{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
@@ -206,6 +206,16 @@ button.lnk.dim{color:#9AA39E;font-weight:500}
 .ag-note{font-size:12px;margin:0 0 .4rem}
 button.ag-del{background:none;color:#E5484D;border:1px solid #4A2326;margin-top:1.4rem}
 .wz-look{display:flex;gap:12px;align-items:center}.wz-look .ch{border-radius:10px}
+.back{padding:10px 16px 10px 0;margin:-10px 0 .25rem}
+.top a.share{display:inline-flex;align-items:center;min-height:44px;box-sizing:border-box}
+button.lnk{min-height:44px}.segs .seg{font-size:13px}
+#files:not(:has(*)),#keys:not(:has(*)),#list:not(:has(*)),#read:not(:has(*)),#off:not(:has(*)){
+color:#9AA39E;font-size:14px;padding:4px 0}
+:focus-visible{outline:2px solid #3DDC6A;outline-offset:2px}
+button,a.card,.tile{transition:transform .12s}
+button:active:not(:disabled),a.card:active,.tile:active{transform:scale(.98)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}
+button:active,a.card:active,.tile:active{transform:none!important}}
 """.strip()
 
 
