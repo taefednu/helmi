@@ -72,10 +72,10 @@ Want it fully hands-free? Drop `--demo` and the script walks every scene itself,
 
 | 1. Describe it | 2. Helmi asks | 3. Trial run | 4. Hire | 5. At work |
 |---|---|---|---|---|
-| <img src="docs/readme/create_prompt.png" width="180"> | <img src="docs/readme/question.png" width="180"> | <img src="docs/readme/trial_run.png" width="180"> | <img src="docs/readme/hire.png" width="180"> | <img src="docs/readme/agent_saved.png" width="180"> |
-| "Answer clients about prices and deadlines" | up to three short questions, one at a time | how many of your recent messages it would have acted on | "Got it" shows exactly what the agent understood | a new tile with its own pixel character |
+| <img src="docs/readme/create_prompt.png" width="180"> |  | <img src="docs/readme/trial_run.png" width="180"> | <img src="docs/readme/hire.png" width="180"> | <img src="docs/readme/agent_saved.png" width="180"> |
+| "Answer clients about prices and deadlines" | on the glasses: swipe to pick, tap to answer — or tap "Enough, do it" | how many of your recent messages it would have acted on | "Got it" shows exactly what the agent understood | a new tile with its own pixel character |
 
-- **Adaptive questions.** Tired of answering? Say "Enough, just do it". Helmi fills the gaps itself and marks what it assumed.
+- **Adaptive questions.** Tired of answering? Tap "Enough, do it" right on the glasses. Helmi fills the gaps and marks what it assumed.
 - **A trial run is mandatory.** Before the agent touches anyone, it runs on your last messages and shows what it would have done.
 - **Edit with one phrase.** "No apologies" rewrites the agent's rules and the open draft.
 - **Every edit is kept.** Full edit history, and any version rolls back with one tap.
