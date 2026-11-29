@@ -355,18 +355,23 @@ loadKeys();
 
 
 def _ai_block(x: dict[str, str], mcp_url: str | None) -> str:
-    """Keys for the user's other AIs (MCP): the key itself appears once, in the answer of
-    «Create a key»; the list holds only names."""
-    url = f"<code>{escape(mcp_url)}/mcp</code>" if mcp_url else x["ai_nourl"]
+    """Keys for the user's other AIs (MCP), folded away: the key itself appears once, in the answer
+    of «Create a key»; the list holds only names. Without a public address there is nothing to
+    connect to, so the block is not shown at all."""
+    if not mcp_url:
+        return ""
     return (
-        f'<h2>{x["ai_h"]}</h2><p class="dim">{x["ai_lead"]}</p>'
-        f'<p>{x["ai_url"]}: {url}</p><p class="dim">{x["ai_how"]}</p>'
+        f'<details class="ag-f card" id="ai"><summary><span>{x["ai_h"]}</span>'
+        '<span class="dim"><i class="ag-chev">›</i></span></summary><div class="ag-fb">'
+        f'<p class="dim">{x["ai_lead"]}</p>'
+        f'<p>{x["ai_url"]}: <code>{escape(mcp_url)}/mcp</code></p><p class="dim">{x["ai_how"]}</p>'
         f'<div class="row"><input id="lbl" type="text" maxlength="40" style="flex:1;min-width:0" '
         f'placeholder="{x["ai_label"]}">'
         f'<button id="mk" style="width:auto;white-space:nowrap">{x["ai_create"]}</button></div>'
         f'<p class="dim">{x["ai_once"]}</p><pre id="made" class="pre" hidden></pre>'
         f'<button id="cp" class="ghost" hidden>{x["ai_copy"]}</button> '
         f'<small id="cpd" class="ok" hidden>{x["ai_copied"]}</small><div id="keys"></div>'
+        "</div></details>"
     )
 
 
@@ -381,15 +386,14 @@ def memory_page(
     """P6: the tree of Helmi Memory, what Helmi learned recently (✓/✗), the Drive link."""
     x = TEXT[lang]
     if google:
-        # a tree to read, not buttons: the sections have no pages of their own (only the Drive root)
+        # a list to read, not buttons: the sections have no pages of their own (only the Drive root)
         tree = (
-            '<div class="card tree">'
+            '<div class="ag-g">'
             + "".join(
-                f'<div class="row dim"><span>{"└" if i == len(counts) - 1 else "├"} '
-                f"{x['sec_' + s]}</span>"
-                + (f"<span>{n}</span>" if n is not None else "")
+                f'<div class="ag-r"><span>{x["sec_" + sec]}</span>'
+                + (f'<span class="dim">{n or x["mem_empty"]}</span>' if n is not None else "")
                 + "</div>"
-                for i, (s, n) in enumerate(counts.items())
+                for sec, n in counts.items()
             )
             + "</div>"
         )
@@ -409,7 +413,7 @@ def memory_page(
         tree = google_note(lang)
         tree += f'<a class="card" href="/google/start"><b>{x["mem_connect"]}</b></a>'
         link = ""
-    link += _ai_block(x, mcp_url)
+    ai = _ai_block(x, mcp_url)
     cards = "".join(
         f'<div class="card" data-fact="{escape(fid)}"><b>{escape(text)}</b><br>'
         f'<small class="dim">{x["sec_" + sec]} · {x.get("src_" + src, "")}'
@@ -421,11 +425,11 @@ def memory_page(
     body = (
         f'<p class="dim">{x["mem_lead"]}</p>{tree}{link}<h2>{x["mem_recent"]}</h2>'
         + (cards or f'<p class="dim">{x["mem_none"]}</p>')
-        + '<p id="e" class="dim"></p>'
+        + f'<p id="e" class="dim"></p>{ai}'
     )
     return _doc(
         lang, x["kb"], body,
-        (_MEM_JS if facts else "") + (_FILES_JS if google else "") + _KEYS_JS,
+        (_MEM_JS if facts else "") + (_FILES_JS if google else "") + (_KEYS_JS if ai else ""),
         {"ERR": x["mem_err"], "NONE": x["files_none"], "KEYS_NONE": x["ai_none"],
          "REVOKE": x["ai_revoke"], "LANG": lang, "USED": x["ai_used"], "UNUSED": x["ai_unused"]},
         here="/m/memory",

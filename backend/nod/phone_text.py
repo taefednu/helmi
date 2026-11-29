@@ -40,6 +40,7 @@ TEXT = {
         "edit it and delete it yourself.",
         "mem_recent": "What Helmi learned recently",
         "mem_none": "Nothing new yet.",
+        "mem_empty": "Empty",
         "mem_open": "Open in Google Drive",
         "mem_connect": "Connect Google, and Helmi will create the base itself",
         "mem_err": "Could not save. Try again.",
@@ -52,7 +53,7 @@ TEXT = {
         "files_big": "Too big: the limit is {n} MB.",
         "files_off": "Connect Google first.",
         "files_err": "Could not upload. Try again.",
-        "ai_h": "Other AIs",
+        "ai_h": "Connect other AIs",
         "ai_lead": "Let Claude, ChatGPT or Cursor put files into this knowledge base. A key "
         "allows only two things: add a file and list the files. It cannot send anything to "
         "anyone.",
@@ -62,7 +63,6 @@ TEXT = {
         "ai_create": "Create a key",
         "ai_once": "Copy the key now: it is shown only once.",
         "ai_url": "Server address",
-        "ai_nourl": "No tunnel address yet. Start tools/tunnel.sh.",
         "ai_how": "Claude: Settings, Connectors, add a custom connector, paste the address, and "
         "send the key in the header Authorization: Bearer (key). Other clients: the same "
         "address and header.",
@@ -473,6 +473,7 @@ TEXT = {
         "удаляешь сам.",
         "mem_recent": "Что Helmi узнал недавно",
         "mem_none": "Пока ничего нового.",
+        "mem_empty": "Пусто",
         "mem_open": "Открыть в Google Диске",
         "mem_connect": "Подключи Google, и Helmi создаст базу сам",
         "mem_err": "Не удалось сохранить. Попробуй ещё раз.",
@@ -485,7 +486,7 @@ TEXT = {
         "files_big": "Слишком большой: лимит {n} МБ.",
         "files_off": "Сначала подключи Google.",
         "files_err": "Не удалось загрузить. Попробуй ещё раз.",
-        "ai_h": "Другие ИИ",
+        "ai_h": "Подключить другие ИИ",
         "ai_lead": "Пусть Claude, ChatGPT или Cursor кладут файлы в эту базу знаний. Ключ "
         "разрешает только два действия: добавить файл и показать список файлов. Отправить "
         "что-либо кому-то он не может.",
@@ -495,7 +496,6 @@ TEXT = {
         "ai_create": "Создать ключ",
         "ai_once": "Скопируй ключ сейчас: он показывается только один раз.",
         "ai_url": "Адрес сервера",
-        "ai_nourl": "Адреса туннеля пока нет. Запусти tools/tunnel.sh.",
         "ai_how": "Claude: Настройки, Коннекторы, добавить свой коннектор, вставь адрес и "
         "передай ключ в заголовке Authorization: Bearer (ключ). Другие клиенты: тот же адрес "
         "и заголовок.",

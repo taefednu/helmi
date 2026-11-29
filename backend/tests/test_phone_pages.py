@@ -225,6 +225,35 @@ def test_fact_api_needs_the_session(tmp_path: Path) -> None:
         assert c.post("/m/api/facts/x/reject").status_code == 401
 
 
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_memory_page_has_no_developer_text_no_ascii_tree_and_folds_the_ai_block(
+    tmp_path: Path, lang: str
+) -> None:
+    """Critic 29.11 #3: no tunnel, no `tools/tunnel.sh`; the keys sit in a closed <details>."""
+    google_on(tmp_path)
+    c = phone(tmp_path, ui_lang=lang)
+    try:
+        page = c.get("/m/memory").text
+    finally:
+        c.__exit__(None, None, None)
+    assert "tunnel" not in page and "├" not in page and "└" not in page
+    assert "Bearer" in page and re.search(r'<details class="ag-f card" id="ai">', page)
+    assert "<details class=\"ag-f card\" id=\"ai\" open" not in page
+    assert page.index('id="ai"') > page.index(TEXT[lang]["mem_recent"])  # the folded block is last
+    tmp2 = tmp_path / "no-tunnel"
+    tmp2.mkdir()
+    google_on(tmp2)
+    c = make(tmp2, ui_lang=lang, public_url="")
+    c.__enter__()
+    try:
+        stub_agents(c)
+        c.get(f"/m?k={issue(c)}")
+        bare = c.get("/m/memory").text
+    finally:
+        c.__exit__(None, None, None)
+    assert 'id="ai"' not in bare and 'id="mk"' not in bare and "tunnel" not in bare
+
+
 # tz: F21-1
 @pytest.mark.parametrize("lang", ["en", "ru"])
 def test_key_form_and_shown_key_are_styled_and_copyable(tmp_path: Path, lang: str) -> None:
