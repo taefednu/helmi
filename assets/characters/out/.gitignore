@@ -1,5 +1,1 @@
-*
-!.gitignore
-!contact-sheet.png
-!parts-sheet.png
-!parts-catalog.png
+# Character PNGs are built by tools/sprites/render.py and committed so a fresh clone has them.
