@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from nod.adapters.fake import FakeDrive
 from nod.adapters.telegram import TelegramLink
 from nod.google_auth import SCOPES
+from nod.phone_pages import _tile_line  # pyright: ignore[reportPrivateUsage]
 from nod.phone_text import TEXT
 from tests.fake_tg import FakeTg
 from tests.test_live import msg
@@ -130,6 +131,22 @@ def test_main_page_unready_parts_are_greyed_and_first_run_shows_steps(tmp_path: 
     assert "Templates" not in main and "Шаблон" not in main
 
 
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_home_tiles_are_one_line_and_the_bottom_is_compact(tmp_path: Path, lang: str) -> None:
+    """Critic 29.11 #4: a tile has one caption, the language sits in one folded line, and the
+    «learned recently» card is not an empty button."""
+    x = TEXT[lang]
+    with phone(tmp_path, ui_lang=lang) as c:
+        set_tg(c, "connected")
+        main = c.get("/m").text
+    assert "2 waiting" in main and "<br><small" not in main  # the stub tiles wait for the user
+    assert _tile_line(x, {"line": "All quiet", "needs_you": 0}) == x["tile_idle"]
+    assert _tile_line(x, {"line": "x", "needs_you": 0, "paused": True}) == x["paused"]
+    assert '<details class="ag-f"><summary><span>' + x["lang_label"] in main
+    assert 'href="/m/memory"><span>' + x["mem_recent"] not in main  # no facts: no card
+    assert "text-overflow:ellipsis" in main
+
+
 # tz: F16-2
 def test_exclusions_page_calls_the_chat_and_rule_api(tmp_path: Path) -> None:
     with phone(tmp_path, ui_lang="en") as c:
@@ -237,8 +254,8 @@ def test_memory_page_has_no_developer_text_no_ascii_tree_and_folds_the_ai_block(
     finally:
         c.__exit__(None, None, None)
     assert "tunnel" not in page and "├" not in page and "└" not in page
-    assert "Bearer" in page and re.search(r'<details class="ag-f card" id="ai">', page)
-    assert "<details class=\"ag-f card\" id=\"ai\" open" not in page
+    assert "Bearer" in page and re.search(r'<details class="ag-f" id="ai">', page)
+    assert 'id="ai" open' not in page
     assert page.index('id="ai"') > page.index(TEXT[lang]["mem_recent"])  # the folded block is last
     tmp2 = tmp_path / "no-tunnel"
     tmp2.mkdir()

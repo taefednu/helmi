@@ -176,15 +176,27 @@ if (rl) fetch("/m/api/reader_langs").then((r) => r.json()).then((d) => {
 
 
 def _lang_row(lang: str) -> str:
-    """F21-1: the language switch at the bottom of P1; each name is in its own tongue."""
+    """F21-1: the language switch at the bottom of P1, one folded line; each name is in its own
+    tongue. Inside: the two languages and the languages the user reads without translation."""
+    names = (("ru", "Русский"), ("en", "English"))
     pick = " · ".join(
-        f"<b>{n}</b>" if code == lang else f'<a href="#" data-lang="{code}">{n}</a>'
-        for code, n in (("ru", "Русский"), ("en", "English"))
+        f"<b>{n}</b>" if code == lang else f'<a class="tap" href="#" data-lang="{code}">{n}</a>'
+        for code, n in names
     )
     return (
-        f'<p class="dim">{TEXT[lang]["lang_label"]}: {pick}</p>'
-        f'<p class="dim" id="rl" data-label="{TEXT[lang]["reader_langs_label"]}"></p>'
+        f'<div class="ag-g"><details class="ag-f"><summary><span>{TEXT[lang]["lang_label"]}</span>'
+        f'<span class="dim">{dict(names)[lang]}<i class="ag-chev">›</i></span></summary>'
+        f'<div class="ag-fb"><p>{pick}</p>'
+        f'<p class="dim" id="rl" data-label="{TEXT[lang]["reader_langs_label"]}"></p></div>'
+        "</details></div>"
     )
+
+
+def _tile_line(x: dict[str, str], t: dict[str, Any]) -> str:
+    """The grey line of a tile: «paused», what waits for the user, else what the agent does."""
+    if t.get("paused"):
+        return x["paused"]
+    return escape(str(t["line"])) if int(t.get("needs_you", 0)) else x["tile_idle"]
 
 
 def main_page(
@@ -212,7 +224,7 @@ def main_page(
         )
     rows = "".join(
         f'<div class="card row tile{" off" if t.get("paused") else ""}">'
-        f'<a class="grow row" style="justify-content:flex-start;gap:14px" '
+        f'<a class="grow row tg" '
         f'href="/m/agents/{quote(str(t["id"]), safe="")}">'
         + char_img(
             character_of(str(t["id"]), str(t["icon_key"]), None, t.get("character")),
@@ -220,11 +232,9 @@ def main_page(
         )
         + f"<span><b>{escape(str(t['name']))}</b>"
         + ('<i class="hm-dot"></i>' if int(t.get("needs_you", 0)) and not t.get("paused") else "")
-        + f'<br><small class="dim">{x["paused"] if t.get("paused") else escape(str(t["line"]))}'
-        + (f"<br>{x['no_pause']}" if t["id"] == "errands" else "")  # the hint sits in its tile
-        + "</small></span></a>"
-        + (  # its runs have no per-agent pause: no switch
-            ""
+        + f'<small class="dim tl">{_tile_line(x, t)}</small></span></a>'
+        + (  # its runs have no per-agent pause: no switch, a chip says so
+            f'<span class="chip">{x["always_on"]}</span>'
             if t["id"] == "errands"
             else f'<input type="checkbox" class="pause" data-id="{escape(str(t["id"]))}" '
             f'aria-label="{x["pause_one"]}"{"" if t.get("paused") else " checked"}>'
@@ -242,9 +252,12 @@ def main_page(
         + f"<h2>{x['agents']}</h2>"
         + (rows or f'<p class="dim">{x["agents_none"]}</p>')
         + f'<a class="hm-new" href="/m/agents/new">{x["new_agent"]}</a>'
-        + f'<a class="card row" href="/m/memory"><span>{x["mem_recent"]}</span>'
-        + (f'<span class="ok">{facts}</span>' if facts else "")
-        + "</a>"
+        + (  # only when there is something to look at
+            f'<a class="card row" href="/m/memory"><span>{x["mem_recent"]}</span>'
+            f'<span class="ok">{facts}</span></a>'
+            if facts
+            else ""
+        )
         + _lang_row(lang)
     )
     return _doc(
@@ -361,7 +374,7 @@ def _ai_block(x: dict[str, str], mcp_url: str | None) -> str:
     if not mcp_url:
         return ""
     return (
-        f'<details class="ag-f card" id="ai"><summary><span>{x["ai_h"]}</span>'
+        f'<div class="ag-g"><details class="ag-f" id="ai"><summary><span>{x["ai_h"]}</span>'
         '<span class="dim"><i class="ag-chev">›</i></span></summary><div class="ag-fb">'
         f'<p class="dim">{x["ai_lead"]}</p>'
         f'<p>{x["ai_url"]}: <code>{escape(mcp_url)}/mcp</code></p><p class="dim">{x["ai_how"]}</p>'
@@ -371,7 +384,7 @@ def _ai_block(x: dict[str, str], mcp_url: str | None) -> str:
         f'<p class="dim">{x["ai_once"]}</p><pre id="made" class="pre" hidden></pre>'
         f'<button id="cp" class="ghost" hidden>{x["ai_copy"]}</button> '
         f'<small id="cpd" class="ok" hidden>{x["ai_copied"]}</small><div id="keys"></div>'
-        "</div></details>"
+        "</div></details></div>"
     )
 
 
