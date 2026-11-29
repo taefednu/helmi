@@ -72,9 +72,21 @@ class Me:
     names: tuple[str, ...] = ()  # first name, nickname, translit: every way people call the user
 
 
+_LAT: dict[str, str] = dict(zip(
+    "абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
+    "a b v g d e e zh z i i k l m n o p r s t u f kh ts ch sh sch - i - e yu ya".split(),
+    strict=True,
+))  # fmt: skip
+
+
 def _words(text: str) -> list[str]:
-    """Lower-case words, yo folded into ye; punctuation and emoji are not word characters."""
-    return [w.casefold().replace("\u0451", "\u0435") for w in _WORD.findall(text)]
+    """Words as one Latin form, so «илиан» meets «Ilian»: casefold, Cyrillic transliterated
+    (ъ/ь dropped), y -> i. Punctuation and emoji are not word characters."""
+    out: list[str] = []
+    for w in _WORD.findall(text):
+        lat = "".join(_LAT.get(c) or c for c in w.casefold()).replace("-", "")
+        out.append(lat.replace("y", "i"))
+    return out
 
 
 def _has_name(text: str, names: Iterable[str]) -> bool:
@@ -117,7 +129,7 @@ def classify(msg: GroupMessage, me: Me, agent_watch: Iterable[str] = ()) -> Kind
         return "card"
     if msg.reply_to_sender_id == me.user_id:
         return "card"
-    if _has_name(text, me.names) and _is_question(text):
+    if _has_name(text, (*me.names, *filter(None, [me.username]))) and _is_question(text):
         return "card"
     if _watch_hit(text, agent_watch):
         return "card"

@@ -125,3 +125,18 @@ def test_profile_name_with_emoji_and_suffix_matches_the_short_name() -> None:
     assert classify(msg(" илиан, ты завтра сможешь?"), me) == "card"
     assert classify(msg("Или ты завтра сможешь?"), me) == "digest"  # 'или' is 3 letters
     assert classify(msg("Ватрушка, сможешь?"), me) == "digest"  # not a prefix either way
+
+
+# tz: F28 (the profile is in Latin, people write in Cyrillic)
+def test_latin_profile_name_meets_cyrillic_text() -> None:
+    me = Me("1", None, ("Ilian",))
+
+    def kind(t: str) -> str:
+        return classify(GroupMessage("-1", 1, "2", "K", t, datetime(2026, 11, 29, tzinfo=UTC)), me)
+
+    assert kind("илиан, ты завтра сможешь?") == "card"
+    assert kind("Илианчик, ты завтра сможешь?") == "card"
+    assert kind("Или, ты завтра сможешь?") == "digest"
+    assert kind("всем привет") == "digest"
+    me = Me("1", "taefednu", ())
+    assert kind("Taefednu, сможешь?") == "card"
