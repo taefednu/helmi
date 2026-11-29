@@ -32,6 +32,13 @@ def _name(code: str) -> str:
     return f"{_NAMES[code]} ({code})" if code in _NAMES else code
 
 
+def input_lang(text: str, fallback: str) -> str:
+    """The interface language a text asks for: Cyrillic -> ru, English words -> en, anything
+    unclear (digits, Uzbek, other scripts) keeps ``fallback``."""
+    found = detect_lang(text)
+    return found if found in ("ru", "en") else fallback
+
+
 def lang_rules(ctx: LangCtx) -> str:
     """The language block of a system prompt (i18n.md section 2, rules 1-3 and 7)."""
     thread = (

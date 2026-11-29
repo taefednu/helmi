@@ -14,6 +14,7 @@ from anthropic import transform_schema
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from nod.agent.claude import ModelClient, call_model
+from nod.agent.lang import input_lang
 from nod.agent.runtime import AgentError
 from nod.display import fit
 from nod.phrases import t
@@ -431,13 +432,15 @@ class Builder:
     def set_lang(self, lang: str) -> None:
         self._lang = lang
 
-    def _system(self, base: str) -> str:
-        who = "Russian" if self._lang == "ru" else "English"
+    def _system(self, base: str, lang: str) -> str:
+        who = "Russian" if lang == "ru" else "English"
         return f"{base}\nInterface language: {who}. Write every text for the user in it."
 
     async def draft(self, text: str) -> AgentDraft:
+        lang = input_lang(text, self._lang)  # the user's words decide, not the interface
         out = await _ask(
-            self._client, self._model, self._timeout, "agent_draft", self._system(DRAFT_SYSTEM),
+            self._client, self._model, self._timeout, "agent_draft",
+            self._system(DRAFT_SYSTEM, lang),
             f"<phrase>{text}</phrase>", _DraftOut, _fit_draft,
         )  # fmt: skip
         if not out.spec.instruction.strip():
@@ -445,7 +448,7 @@ class Builder:
         icon = out.spec.icon_key if out.spec.icon_key in CUSTOM_ICONS else "generic"
         # access: the user's own
         spec = message_only(out.spec.model_copy(update={"access": [], "icon_key": icon}))
-        understood = understood_of(self._lang, spec, out.understood.does)
+        understood = understood_of(lang, spec, out.understood.does)
         return AgentDraft(
             spec=spec, understood=understood, assumed=out.assumed,
             questions=out.questions[:QUESTIONS_MAX],
@@ -456,7 +459,7 @@ class Builder:
         keys = "\n".join(f"{k}: {', '.join(v)}" for k, v in part_keys.items())
         out = await _ask(
             self._client, self._model, self._timeout, "agent_factory",
-            self._system(f"{FACTORY_SYSTEM}\nParts keys:\n{keys}"),
+            self._system(f"{FACTORY_SYSTEM}\nParts keys:\n{keys}", input_lang(text, self._lang)),
             f"<phrase>{text}</phrase>", FactoryRaw, _fit_factory,
         )  # fmt: skip
         if not out.spec.instruction.strip():
@@ -489,7 +492,7 @@ class Builder:
             self._model,
             self._timeout,
             "agent_edit",
-            self._system(EDIT_SYSTEM),
+            self._system(EDIT_SYSTEM, input_lang(utterance, self._lang)),
             body,
             EditOut,
         )

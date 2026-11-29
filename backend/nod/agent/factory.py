@@ -17,6 +17,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from nod.agent.lang import input_lang
 from nod.agent.spec import (
     LAYERS,
     NAME_MAX,
@@ -79,6 +80,7 @@ class FactoryDraft(_M):
     questions: list[FactoryQuestion] = Field(max_length=COMPLEX_MAX)  # already planned
     persona: Persona
     soon: bool = False  # the phrase asked for a schedule or a command: not built yet
+    lang: str | None = None  # the language of the user's phrase: texts of the draft are in it
 
 
 class Finished(_M):
@@ -123,7 +125,7 @@ def finish(
     done = AgentSpec.model_validate(spec)
     return Finished(
         spec=done,
-        understood=understood_of(lang, done, does or draft.understood.does),
+        understood=understood_of(draft.lang or lang, done, does or draft.understood.does),
         assumed=[a for a in draft.assumed if a in assumed],
     )
 
@@ -245,6 +247,7 @@ async def start(
     """The phrase -> the draft with its planned questions and the persona. AgentError from the
     model (timeout, refusal, bad output) goes up as it is."""
     keys = load_parts()
+    lang = input_lang(text, lang)
     raw = await builder.factory(text, keys)
     spec = message_only(raw.spec)
     return FactoryDraft(
@@ -255,4 +258,5 @@ async def start(
         complexity=raw.complexity,
         questions=plan(raw),
         persona=make_persona(raw.persona, raw.spec.name, taken_heroes, taken_parts, keys),
+        lang=lang,
     )

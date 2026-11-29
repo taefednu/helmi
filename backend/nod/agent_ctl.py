@@ -12,6 +12,7 @@ from ulid import ULID
 
 from nod.adapters.tg_client import Dialog
 from nod.agent.factory import FactoryDraft, finish, start
+from nod.agent.lang import input_lang
 from nod.agent.runtime import AgentError
 from nod.agent.spec import (
     UNDERSTOOD_MAX,
@@ -98,7 +99,7 @@ class AgentCtl:
         spec, unresolved = await self.resolve(d.spec)
         if spec.scope.kind != "chats":
             return d.model_copy(update={"spec": spec})
-        where = scope_line(self.hub.settings.ui_lang, spec.scope, unresolved)
+        where = scope_line(input_lang(text, self.hub.settings.ui_lang), spec.scope, unresolved)
         return d.model_copy(
             update={
                 "spec": spec,
@@ -121,7 +122,7 @@ class AgentCtl:
         if self.builder is None:
             raise AgentError("ai_off")
         heroes, faces = await self.hub.book.taken()
-        lang = self.hub.settings.ui_lang
+        lang = input_lang(text, self.hub.settings.ui_lang)
         d = await start(self.builder, text, heroes, faces, lang)
         spec, unresolved = await self.resolve(d.spec)
         if spec.scope.kind == "chats":
