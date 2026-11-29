@@ -264,6 +264,7 @@ class Errands:
         the user is not asked again. False: nothing taken (paused)."""
         if self.hub.agent == "paused":  # INV-7
             return False
+        await self.hub.withdraw_answered(chat_id)  # Inbox's own pending answer is now stale
         name = _cut(title, WITH_MAX)
         seed = Item.model_validate(
             {
@@ -312,6 +313,7 @@ class Errands:
         """The person answered (called under the chat lock)."""
         if self.hub.agent == "paused":
             return
+        await self.hub.withdraw_answered(e.chat_id)  # a pending Inbox card of this chat is stale
         await self._propose(
             e, ErrandInput(e.chat_id, e.chat_title, e.goal, "reply", items), "incoming"
         )

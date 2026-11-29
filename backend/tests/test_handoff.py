@@ -17,7 +17,7 @@ from nod.chat_policy import ChatInfo
 from nod.handoff import MAX_DEPTH, HandoffBlocked
 from nod.live import LiveIngest
 from nod.promises import PromiseFound
-from nod.schemas import Item
+from nod.schemas import Item, TgSendMessage
 from tests.test_agent_support import reply, use
 from tests.test_agents_cp4 import _create, _use, builder, draft_json  # pyright: ignore
 from tests.test_errands import Env
@@ -237,3 +237,26 @@ def test_custom_agent_by_scope_is_a_handoff_announced_before_its_card(
     assert (got["from"], got["to"]) == ("inbox", aid)
     assert s.client.get(f"/m/api/chains/{got['chain_id']}").json()["steps"][1]["agent"] == aid
     assert s.tg.sent == []  # INV-1: still only a card
+
+
+# tz: F23-1 (a stale Inbox answer must not stay next to the Errands' proposal)
+async def test_errands_taking_a_chat_withdraws_its_pending_inbox_cards(make: Any) -> None:
+    env: Chain = await make(*_agree())
+
+    async def inbox_card(chat_id: str) -> None:
+        send = TgSendMessage(kind="tg.send_message", chat_id=chat_id, chat_title="X", text="Tue?")
+        await env.ingest._card("incoming", "X", "g", "p", "Tue?", [send])  # pyright: ignore
+
+    await inbox_card("7")
+    await inbox_card("8")
+    before = {c.id: getattr(c.actions[0], "chat_id", "") for c in await env.hub.queue.active()}
+    await env.hear(ASK)
+
+    (it,) = await env.hub.items.by_agent("errands")
+    left = {c.id: c for c in await env.hub.queue.active()}
+    stale = next(i for i, ch in before.items() if ch == "7")
+    other = next(i for i, ch in before.items() if ch == "8")
+    assert stale not in left  # skipped, not pending
+    assert left[other].status == "pending"
+    assert it.card_id in left and left[it.card_id].agent_id == "errands"
+    assert [c for c in env.port.calls if c[0] == "send_message"] == []
