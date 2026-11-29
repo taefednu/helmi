@@ -130,7 +130,7 @@ display:flex;align-items:center;justify-content:center;font-size:26px;color:#3DD
 .a-ava img{width:44px;height:44px;image-rendering:pixelated}
 .a-head{display:flex;gap:14px;align-items:center;margin-top:12px}
 .onb .a-head h1{margin:0;font-size:26px}
-.a-card{background:#151917;border:1px solid #23302A;border-radius:18px;padding:16px;margin-top:18px}
+.a-card{background:#151917;border:0;border-radius:18px;padding:16px;margin-top:18px}
 .a-card .t{font-weight:700;font-size:17px}.a-card .s{font-size:12.5px;color:#9AA39E}
 .a-txt{background:#151917;border-radius:14px;padding:13px 14px;font-size:14px;line-height:1.5;
 white-space:pre-wrap;overflow-wrap:anywhere}

@@ -769,7 +769,7 @@ transition:transform .16s var(--ease)}
 .o-btn:active{transform:scale(.97)}
 .o-glass{background:#050706;box-shadow:inset 0 0 0 1px rgba(61,220,106,.25);border:0;
 border-radius:14px}
-.o-item,.o-row{animation:rise .32s var(--ease) both}
+.o-item,.o-row{animation:rise .32s var(--ease) backwards}
 .o-list>:nth-child(2){animation-delay:40ms}.o-list>:nth-child(3){animation-delay:80ms}
 .o-list>:nth-child(n+4){animation-delay:120ms}
 """

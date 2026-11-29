@@ -233,8 +233,8 @@ color:#7FB792}
 font-weight:600;font-size:15px}
 .segs{background:var(--s1);box-shadow:0 0 0 1px var(--ln);border-radius:14px;padding:4px;gap:4px}
 .segs .seg{background:none;color:var(--tx2);border-radius:10px;box-shadow:none;min-height:40px;
-font-weight:600;transition:background-color .2s var(--ease),color .2s var(--ease)}
-.segs .seg.on{background:#3DDC6A;color:#06120A}
+font-weight:500;padding:0 4px;transition:background-color .2s var(--ease),color .2s var(--ease)}
+.segs .seg.on{background:#3DDC6A;color:#06120A;font-weight:650}
 .hero .ch{border-radius:22px;box-shadow:0 0 0 1px var(--ln)}
 .hero h1{font-size:32px;letter-spacing:-.035em}
 .top a.share{background:var(--s1);box-shadow:0 0 0 1px var(--ln);border-radius:999px;
@@ -248,8 +248,7 @@ padding:5px 10px}
 .tile .ch{box-shadow:0 0 0 1px var(--ln)}
 .hm-new{border:0;background:var(--acc-bg);box-shadow:0 0 0 1px var(--acc-ln);border-radius:18px;
 padding:15px;letter-spacing:-.01em}
-nav{background:rgba(14,17,15,.88);-webkit-backdrop-filter:saturate(1.4) blur(18px);
-backdrop-filter:saturate(1.4) blur(18px);border-top:1px solid var(--ln)}
+nav{background:#0F1210;border-top:1px solid var(--ln)}
 nav a{font-size:11px;gap:4px;letter-spacing:0}
 nav a svg{padding:4px 18px;border-radius:999px;transition:background-color .2s var(--ease)}
 nav a.on{font-weight:650}nav a.on svg{background:var(--acc-bg)}
@@ -277,8 +276,14 @@ box-shadow:0 1px 2px rgba(0,0,0,.3)}
 input.pause:checked::after,input[data-sec]:checked::after,input#pz:checked::after{left:3px;
 transform:translateX(18px)}
 .back{font-weight:500}
+.card .ok.nw{display:inline-flex;align-items:center;gap:6px;background:var(--acc-bg);
+box-shadow:0 0 0 1px var(--acc-ln);border-radius:999px;padding:4px 10px 4px 8px;font-size:13px;
+font-weight:600}
+.card.grey summary>span:last-child,.card.grey>span:last-child{font-size:12px;font-weight:600;
+letter-spacing:.04em;background:var(--s2);border-radius:999px;padding:4px 10px;color:var(--tx2)}
+.card.grey{background:transparent;box-shadow:0 0 0 1px var(--ln)}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-.tile,.card,.ag-g,.wz-card,.today,.hm-new{animation:rise .32s var(--ease) both}
+.tile,.card,.ag-g,.wz-card,.today,.hm-new{animation:rise .32s var(--ease) backwards}
 .tile:nth-child(2){animation-delay:40ms}.tile:nth-child(3){animation-delay:80ms}
 .tile:nth-child(n+4){animation-delay:120ms}
 :focus-visible{outline:2px solid #3DDC6A;outline-offset:2px}
