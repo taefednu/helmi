@@ -220,9 +220,19 @@ describe('screens', () => {
 
   it('composite card: one reply line per action, position in the header', () => {
     const p = cardScreen(stateOf('card', [composite], false), NOW)
-    expect(by(p, 'reply')).toBe('reply: Yes, Thursday works\nevent: Pitch review')
+    expect(by(p, 'reply')).toBe('Message: Yes, Thursday works\nMeeting: Pitch review')
     expect(by(p, 'hdr')).toBe('Inbox · just now')
     expect(p.containers.some((c) => c.name === 'prop')).toBe(false)
+  })
+
+  it('composite card lines carry a human label in both languages, never «reply:» or «event:»', () => {
+    for (const lang of ['en', 'ru'] as const) {
+      setLang(lang)
+      const line = by(cardScreen(stateOf('card', [composite], false), NOW), 'reply')
+      expect(line, lang).not.toMatch(/\b(reply|event):/)
+      expect(line, lang).toMatch(/^\p{Lu}/u)
+    }
+    setLang('en')
   })
 
   it('card age in the header and held hint', () => {

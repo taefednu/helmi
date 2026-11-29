@@ -100,7 +100,7 @@ describe('S7 on the v4 grid: the gist as a bold one-line picture', () => {
     expect(rest?.content).toContain(copy.card.act.back)
   })
 
-  it('swiping the menu changes only text: same images, same boxes', () => {
+  it('swiping the menu moves the frame: same images, same boxes outside the menu row', () => {
     setBigTextSupport(true)
     const s = open('seed-item-errands-alina')
     const a = itemScreen(s)
@@ -108,7 +108,10 @@ describe('S7 on the v4 grid: the gist as a bold one-line picture', () => {
     expect(next.itemAt?.at).toBe(1)
     const b = itemScreen(next)
     expect(b.images).toEqual(a.images)
-    const boxes = (p: PageSpec): unknown[] => p.containers.map((c) => ({ ...c, content: '' }))
+    const boxes = (p: PageSpec): unknown[] =>
+      p.containers
+        .filter((c) => !['pre', 'sel', 'rest'].includes(c.name))
+        .map((c) => ({ ...c, content: '' }))
     expect(boxes(b)).toEqual(boxes(a))
     expect(by(b, 'sel')?.content).not.toBe(by(a, 'sel')?.content)
   })

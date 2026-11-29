@@ -204,14 +204,15 @@ const en = {
     },
     /** Составная карточка (2+ действий одному человеку): `proposal` и строки `preview`. */
     kind: {
-      'tg.send_message': 'reply',
+      'tg.send_message': 'message',
       'tg.send_link': 'link',
-      'cal.create_event': 'event',
+      'cal.create_event': 'meeting',
       'gmail.send': 'email',
       'reminder.create': 'reminder',
     },
     composite: (kinds: string[]): string => `${kinds.length} actions: ${kinds.join(', ')}`,
-    actionLine: (kind: string, body: string): string => `${kind}: ${body}`,
+    actionLine: (kind: string, body: string): string =>
+      `${kind.charAt(0).toUpperCase()}${kind.slice(1)}: ${body}`,
   },
   listening: {
     title: '● Listening…',
@@ -393,10 +394,10 @@ const en = {
   newAgent: {
     /** Шапка: имя режется так, чтобы вся строка влезла в BUDGET.header, закрывающая кавычка на месте. */
     header: (name: string): string => `New agent · “${fit(name, BUDGET.header - 16)}”`,
-    /** Пометка «~» в конце строки, которую бэкенд додумал сам (отдельной сноски нет: знак говорит сам). */
+    /** Пометка у додуманной строки: пусто — голый «~» в конце читался как мусор (баг 29.11). */
     /** Эксперимент S11 из картинок: заголовок «Понял так». */
     gotIt: 'Got it',
-    assumed: ' ~',
+    assumed: '',
     /** S11'-img (кадр картинкой): знак пункта и подпись справа от цифры пробного прогона (`scanned` — сколько сообщений просмотрено). */
     bullet: '•',
     trialOf: (scanned?: number): string =>
@@ -582,7 +583,7 @@ const ru: Copy = {
       day: (n) => `${n} ${plural(n, 'день', 'дня', 'дней')} назад`,
     },
     kind: {
-      'tg.send_message': 'ответ',
+      'tg.send_message': 'сообщение',
       'tg.send_link': 'ссылка',
       'cal.create_event': 'встреча',
       'gmail.send': 'письмо',
@@ -725,7 +726,7 @@ const ru: Copy = {
   newAgent: {
     header: (name) => `Новый агент · «${fit(name, BUDGET.header - 16)}»`,
     gotIt: 'Понял так',
-    assumed: ' ~',
+    assumed: '',
     bullet: '•',
     trialOf: (scanned) =>
       `из ${scanned === undefined ? 'последних сообщений' : `${scanned} последних`} — сработал бы`,

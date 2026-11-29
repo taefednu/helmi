@@ -200,7 +200,7 @@ export function createdScreen(s: AppState): PageSpec {
       nowMs: s.nowMs,
       hero: {
         image: heroImage(name, name === 'rookie' ? 'idle' : 'happy', 'bright', built),
-        label: built ? (s.hired?.name ?? '') : copy.characters[name],
+        label: fit(s.hired?.name ?? '', 16),
       },
     },
     {

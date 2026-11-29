@@ -1,11 +1,10 @@
 import { TIMERS } from '../config'
-import { graphemes, textPx } from './budget'
+import { fitPx, textPx } from './budget'
 
 /**
- * Окно бегущей строки: влезает в maxPx — строка как есть; иначе пауза на начале, сдвиг на символ за шаг до конца,
- * пауза на конце; так `marqueeLoops` раз, потом строка стоит в начале (меньше пересылок по BLE, экран затихает).
- * Каждый кадр ≤ maxPx (контейнер не прокручивается). Кадр левый, без центровки: ширина
- * окна гуляет, и центр дёргал бы текст.
+ * Окно бегущей строки: влезает в maxPx — строка как есть; иначе показываются целые слова, окно сдвигается на слово
+ * (никаких половинок букв на краях), каждое окно держится `marqueePauseMs`; так `marqueeLoops` раз, потом строка
+ * стоит в начале (меньше пересылок по BLE, экран затихает). Каждый кадр ≤ maxPx (контейнер не прокручивается).
  */
 export function marqueeWindow(
   text: string,
@@ -13,24 +12,27 @@ export function marqueeWindow(
   elapsedMs: number,
   {
     marqueePauseMs: pause,
-    marqueeStepMs: step,
     marqueeLoops: loops,
-  }: { marqueePauseMs: number; marqueeStepMs: number; marqueeLoops: number } = TIMERS,
+  }: { marqueePauseMs: number; marqueeLoops: number } = TIMERS,
 ): string {
   if (textPx(text) <= maxPx) return text
-  const g = graphemes(text)
-  const at = (i: number): string => {
+  const words = text.split(' ').filter((w) => w !== '')
+  // Окно с i-го слова: сколько целых слов влезает; первое слово шире окна — режем по символам.
+  const from = (i: number): string => {
     let out = ''
-    for (const ch of g.slice(i)) {
-      if (textPx(out + ch) > maxPx) break
-      out += ch
+    for (const w of words.slice(i)) {
+      const next = out === '' ? w : `${out} ${w}`
+      if (textPx(next) > maxPx) break
+      out = next
     }
-    return out
+    return out !== '' ? out : fitPx(words[i] ?? '', maxPx)
   }
-  let last = 0
-  while (last < g.length - 1 && textPx(g.slice(last).join('')) > maxPx) last++
-  const cycle = 2 * pause + last * step
-  if (elapsedMs >= loops * cycle) return at(0)
-  const t = Math.max(0, elapsedMs) % cycle
-  return at(t < pause ? 0 : Math.min(last, Math.floor((t - pause) / step)))
+  const starts: number[] = []
+  for (let i = 0; i < words.length; i++) {
+    starts.push(i)
+    if (textPx(words.slice(i).join(' ')) <= maxPx) break // это окно уже показывает конец строки
+  }
+  const cycle = starts.length * pause
+  if (elapsedMs >= loops * cycle) return from(0)
+  return from(starts[Math.floor(Math.max(0, elapsedMs % cycle) / pause)] ?? 0)
 }
