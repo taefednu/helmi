@@ -191,13 +191,16 @@ describe("S2': the menu row", () => {
     expect(p.containers.filter((c) => c.capture)).toHaveLength(1)
   })
 
-  it('moving the choice only swaps the texts (rotation); the frame stays where it is', () => {
+  it('moving the choice moves the frame; the items keep their order (no rotation)', () => {
     const a = by(open())
     const b = by(run(open(), g('swipe_down')).s)
+    expect(a.pre).toBeUndefined()
+    expect(a.sel?.content).toBe(copy.card.pick(copy.card.act.send))
+    expect(b.pre?.content).toBe(copy.card.act.send)
     expect(b.sel?.content).toBe(copy.card.pick(copy.card.act.edit))
-    expect(b.rest?.content).toBe([copy.card.act.later, copy.card.act.send].join(copy.card.gapWide))
-    for (const k of ['x', 'y', 'w', 'h', 'borderWidth'] as const)
-      expect(b.sel?.[k]).toBe(a.sel?.[k])
+    expect(b.rest?.content).toBe(copy.card.act.later)
+    expect(b.sel?.x).toBeGreaterThan(a.sel?.x ?? 0)
+    expect(b.sel?.borderWidth).toBe(a.sel?.borderWidth)
   })
 
   it('a card without a send (calendar) says «Do it», not «Send»', () => {
@@ -284,8 +287,8 @@ describe("S2': character and layout (ux-v3 §1)", () => {
   })
 })
 
-describe('F31-4: paging and moving the choice never resend the character', () => {
-  it('0 image sends and 0 rebuilds when the choice moves', async () => {
+describe('F31-4: the frame cannot move by textContainerUpgrade', () => {
+  it('moving the choice rebuilds the page (and resends the character), never recreates it', async () => {
     const calls: string[] = []
     const bridge: RenderBridge = {
       createStartUpPageContainer: () => (calls.push('create'), Promise.resolve(0 as never)),
@@ -301,40 +304,9 @@ describe('F31-4: paging and moving the choice never resend the character', () =>
     await r.render(s)
     expect(calls).toEqual(['create', 'image']) // персонаж
     calls.length = 0
-    for (const gest of [
-      'swipe_down',
-      'swipe_down',
-      'swipe_down',
-      'swipe_up',
-      'swipe_up',
-    ] as const) {
-      s = run(s, g(gest)).s
-      await r.render(s)
-    }
-    expect(calls.length).toBeGreaterThan(0)
-    expect(calls.filter((c) => c !== 'upgrade')).toEqual([])
-  })
-
-  it('swiping between cards of one shape does not resend either', async () => {
-    const calls: string[] = []
-    const bridge: RenderBridge = {
-      createStartUpPageContainer: () => (calls.push('create'), Promise.resolve(0 as never)),
-      rebuildPageContainer: () => (calls.push('rebuild'), Promise.resolve(true)),
-      textContainerUpgrade: () => (calls.push('upgrade'), Promise.resolve(true)),
-      updateImageRawData: () => (
-        calls.push('image'),
-        Promise.resolve(ImageRawDataUpdateResult.success)
-      ),
-    }
-    let s = open([mk(1), mk(2), mk(3)])
-    const r = createRenderer(bridge)
+    s = run(s, g('swipe_down')).s
     await r.render(s)
-    calls.length = 0
-    for (const gest of ['swipe_down', 'swipe_down', 'swipe_up'] as const) {
-      s = run(s, g(gest)).s
-      await r.render(s)
-    }
-    expect(calls.filter((c) => c !== 'upgrade')).toEqual([])
+    expect(calls).toEqual(['rebuild', 'image'])
   })
 })
 
@@ -350,19 +322,23 @@ describe("S2': the menu row (no scroll, every item visible)", () => {
     for (const keys of Object.values(ACTS)) {
       const labels = keys.map((k) => copy.card.act[k as keyof typeof copy.card.act])
       for (let at = 0; at < labels.length; at++) {
-        const [sel, rest] = menuRow(labels, at, 244, 12, 564)
-        if (!sel || !rest) throw new Error('no menu')
-        expect(sel.x).toBeGreaterThanOrEqual(12)
-        expect(rest.x + rest.w).toBeLessThanOrEqual(564)
-        expect(sel.x + sel.w).toBeLessThanOrEqual(rest.x)
-        // все пункты на экране: выбранный в рамке, остальные в `rest`
-        const shown = [
-          sel.content.replace(copy.card.pick(''), ''),
-          ...rest.content.split(copy.card.gap),
-        ]
-        expect(shown.sort()).toEqual([...labels].sort())
+        const row = menuRow(labels, at, 244, 12, 564)
+        // слева направо: pre, sel, rest; без наложений, в границах 12…564
+        for (const [i, c] of row.entries()) {
+          expect(c.x).toBeGreaterThanOrEqual(12)
+          expect(c.x + c.w).toBeLessThanOrEqual(564)
+          const next = row[i + 1]
+          if (next) expect(c.x + c.w).toBeLessThanOrEqual(next.x)
+        }
+        // все пункты на экране в исходном порядке
+        const shown = row.flatMap((c) =>
+          c.name === 'sel'
+            ? [c.content.replace(copy.card.pick(''), '')]
+            : c.content.split(copy.card.gap),
+        )
+        expect(shown).toEqual(labels)
         // одна строка по ширине и высоте: иначе полоса прокрутки (и первый свайп уходит в неё)
-        for (const c of [sel, rest]) {
+        for (const c of row) {
           expect(
             textPx(c.content) + 2 * c.padding,
             `${lang} ${labels[at]} ${c.name}`,

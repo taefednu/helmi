@@ -243,41 +243,61 @@ export function menuRow(
   gap: string = copy.card.gap,
 ): ContainerSpec[] {
   const first = Math.min(at, items.length - 1)
-  const rotated = (k: number): string[] => items.slice(k + 1).concat(items.slice(0, k))
-  const selW = (k: number): number =>
-    Math.min(right - x, Math.ceil(textPx(copy.card.pick(items[k] ?? ''))) + 2 * MENU_PAD + 8)
-  const restFits = (k: number, w: number, g: number = MENU_GAP.wide): boolean =>
-    textPx(rotated(k).join(gap)) + 2 * MENU_PAD <= right - x - w - g
-  const widest = Math.max(...items.map((_, k) => selW(k)))
-  const w = items.every((_, k) => restFits(k, widest)) ? widest : selW(first)
-  const g = restFits(first, w) ? MENU_GAP.wide : MENU_GAP.narrow
+  const before = items.slice(0, first).join(gap)
+  const after = items.slice(first + 1).join(gap)
+  const textW = (t: string): number => (t === '' ? 0 : Math.ceil(textPx(t)) + 2 * (MENU_PAD + 1) + 2)
+  const selW = Math.min(
+    right - x,
+    Math.ceil(textPx(copy.card.pick(items[first] ?? ''))) + 2 * MENU_PAD + 8,
+  )
+  const fits = (g: number): boolean =>
+    textW(before) + selW + textW(after) + (before === '' ? 0 : g) + (after === '' ? 0 : g) <=
+    right - x
+  const g = fits(MENU_GAP.wide) ? MENU_GAP.wide : MENU_GAP.narrow
   const box = { y, h: 40, padding: MENU_PAD } as const
-  return [
-    {
+  // Порядок пунктов не меняется: слева от рамки те, что раньше в списке, справа — те, что позже.
+  const preW = textW(before)
+  const selX = x + (before === '' ? 0 : preW + g)
+  const restX = selX + selW + g
+  const out: ContainerSpec[] = []
+  if (before !== '')
+    out.push({
       ...box,
-      id: 20,
-      name: 'sel',
+      id: 22,
+      name: 'pre',
       x,
-      w,
-      content: copy.card.pick(items[first] ?? ''),
-      capture: true,
-      brightness: TONE.sel,
-      borderWidth: SEL_BORDER,
-      padding: MENU_PAD + 1 - SEL_BORDER,
-      borderRadius: 6,
-    },
-    {
+      w: preW,
+      content: before,
+      capture: false,
+      brightness: TONE.rest,
+      padding: MENU_PAD + 1,
+    })
+  out.push({
+    ...box,
+    id: 20,
+    name: 'sel',
+    x: selX,
+    w: selW,
+    content: copy.card.pick(items[first] ?? ''),
+    capture: true,
+    brightness: TONE.sel,
+    borderWidth: SEL_BORDER,
+    padding: MENU_PAD + 1 - SEL_BORDER,
+    borderRadius: 6,
+  })
+  if (after !== '')
+    out.push({
       ...box,
       id: 21,
       name: 'rest',
-      x: x + w + g,
-      w: right - x - w - g,
-      content: rotated(first).join(gap),
+      x: restX,
+      w: right - restX,
+      content: after,
       capture: false,
       brightness: TONE.rest,
       padding: MENU_PAD + 1, // у выбранного рамка 2 + поле 2: текст на тех же 4 px
-    },
-  ]
+    })
+  return out
 }
 
 /**
