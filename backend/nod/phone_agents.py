@@ -265,7 +265,7 @@ document.querySelectorAll("[data-sec]").forEach((b) => {
 document.querySelectorAll("[data-back]").forEach((b) => { b.onclick = async () => {
   if (await call("POST", A + "/rollback/" + encodeURIComponent(b.dataset.back))) reload();
 }; });
-if ($("pz")) $("pz").onchange = () => patch({paused: $("pz").checked});
+if ($("pz")) $("pz").onchange = () => patch({paused: !$("pz").checked});
 const del = $("del");
 if (del) {
   del.onclick = () => { show("delq", true); del.hidden = true; };
@@ -374,8 +374,8 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
     pause = (
         f'<p class="dim">{x["no_pause"]}</p>'
         if d["id"] == "errands"
-        else f'<label class="ag-r"><span>{x["pause"]}</span><input type="checkbox" id="pz"'
-        f"{' checked' if d['paused'] else ''}></label>"
+        else f'<label class="ag-r"><span>{x["ag_active"]}</span><input type="checkbox" id="pz"'
+        f"{'' if d['paused'] else ' checked'}></label>"
     )
     body = (
         (f'<div id="toast" class="toast">{x["toast_new"]}</div>' if new else "")

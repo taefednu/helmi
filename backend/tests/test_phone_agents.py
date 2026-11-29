@@ -178,7 +178,7 @@ def test_base_agent_has_no_delete_and_inbox_never_reads_about(tmp_path: Path) ->
     x = TEXT["en"]
     assert 'id="del"' not in html and x["delete"] not in html and 'id="delyes"' not in html
     assert re.search(r'data-sec="about" disabled>', html)  # privacy: always closed
-    assert x["hist_none"] in html and x["pause"] in html and "base agent" in html
+    assert x["hist_none"] in html and x["ag_active"] in html and "base agent" in html
 
 
 def test_unknown_agent_is_404(tmp_path: Path) -> None:
@@ -315,3 +315,17 @@ def test_new_agent_page_is_a_step_by_step_wizard(tmp_path: Path, lang: str) -> N
     assert "trialOk" in html and json.dumps(x["p2_trial_again"]) in html  # no trial, no Create
     assert '"empty": ' + json.dumps(x["p2_trial_empty"]) in html  # an empty trial says what to do
     assert 'id="chat"' not in html  # the old ribbon of bubbles is gone
+
+
+def test_the_switch_means_the_same_on_the_home_and_on_the_agent_page(tmp_path: Path) -> None:
+    """Critic 29.11 #5: on = the agent works, on both pages; only the PATCH body is inverted."""
+    x = TEXT["en"]
+    working, paused = detail("clients", name="Clients"), detail("sam", name="Sam", paused=True)
+    with phone(tmp_path, agents=[working, paused]) as c:
+        home = c.get("/m").text
+        pages = {a: c.get(f"/m/agents/{a}").text for a in ("clients", "sam")}
+    for a, on in (("clients", True), ("sam", False)):
+        assert bool(re.search(rf'data-id="{a}"[^>]*checked', home)) is on
+        assert bool(re.search(r'id="pz" checked', pages[a])) is on
+        assert x["ag_active"] in pages[a]
+    assert 'paused: !$("pz").checked' in pages["clients"]  # the API still takes «paused»
