@@ -345,3 +345,19 @@ def test_the_switch_means_the_same_on_the_home_and_on_the_agent_page(tmp_path: P
         assert bool(re.search(r'id="pz" checked', pages[a])) is on
         assert x["ag_active"] in pages[a]
     assert 'paused: !$("pz").checked' in pages["clients"]  # the API still takes «paused»
+
+
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_zone_question_offers_the_folders_and_the_primary_button_is_docked(
+    tmp_path: Path, lang: str
+) -> None:
+    """Live run 29.11: the «where» question lists the user's folders like the «Where» picker
+    (same scope payload, label «Folder “x”»); Create / skip sit in a dock above the tab bar."""
+    x = TEXT[lang]
+    with phone(tmp_path, lang) as c:
+        html = c.get("/m/agents/new").text
+    assert 'if (q.slot === "where") for (const f of FOLDERS)' in html
+    assert "fmt(SC.folder_is, {title: f.title})" in html
+    assert json.dumps(x["scope_folder_is"]) in html
+    assert 'kind: "folder", chat_ids: [], chat_names: [], topic: "", folder_id: folder.id' in html
+    assert "dock.append(main, errLine)" in html and ".wz-dock{position:sticky;bottom:calc(" in html

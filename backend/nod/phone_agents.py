@@ -18,7 +18,7 @@ _NEW_JS = """
 const J = {"Content-Type": "application/json"}, stage = $("stage");
 const F = "/m/api/agents/factory/";
 let spec = null, persona = null, draft = null, answers = [], trialOk = false, busy = false, run = 0;
-let FOLDERS = [];
+let FOLDERS = [], folder = null;
 fetch("/m/api/folders").then((r) => r.json()).then((d) => { FOLDERS = d; }).catch(() => {});
 let main = null, trialBox = null, errLine = null;
 const ROWS = [["where", ["scope", "triggers"]], ["does", ["instruction", "allowed_actions"]],
@@ -111,11 +111,16 @@ function ask(i) {
   q.options.slice(0, 3).forEach((o, k) => {
     const b = el("button", "wz-opt", o.label); b.onclick = () => pick(k); opts.append(b);
   });
-  const skip = el("button", "wz-skip", SKIP); skip.onclick = () => pick(null);
-  const nodes = [bar, el("p", "wz-step", fmt(QN, {i: i + 1, total: n})), el("h1", "", q.text), opts, skip];
-  if (i < n - 1) {  // the rest keeps its defaults
-    const enough = el("button", "wz-skip", ENOUGH); enough.onclick = finish; nodes.push(enough);
+  if (q.slot === "where") for (const f of FOLDERS) {  // the zone question offers the user's folders
+    const b = el("button", "wz-opt", fmt(SC.folder_is, {title: f.title}));
+    b.onclick = () => { folder = f; pick(null); }; opts.append(b);
   }
+  const skip = el("button", "wz-skip", SKIP); skip.onclick = () => pick(null);
+  const dock = el("div", "wz-dock"); dock.append(skip);
+  if (i < n - 1) {  // the rest keeps its defaults
+    const enough = el("button", "wz-skip", ENOUGH); enough.onclick = finish; dock.append(enough);
+  }
+  const nodes = [bar, el("p", "wz-step", fmt(QN, {i: i + 1, total: n})), el("h1", "", q.text), opts, dock];
   if (i === 0) nodes.push(...soon());
   screen(...nodes);
 }
@@ -128,9 +133,15 @@ async function finish() {
   if (!r.ok) { problem(await why(r), RETRY, finish); return; }
   const fin = await r.json();
   spec = fin.spec;
+  if (folder) {  // same scope as the «Where» picker; the zone is no longer a guess
+    spec.scope = {kind: "folder", chat_ids: [], chat_names: [], topic: "", folder_id: folder.id, folder_title: folder.title};
+    fin.assumed = fin.assumed.filter((a) => a !== "scope" && a !== "triggers");
+    fin.understood.where = scopeText(spec.scope);
+  }
   main = el("button", "wz-main"); errLine = el("p", "wz-e"); trialBox = el("div", "wz-card trial");
   main.onclick = create;
-  screen(el("h1", "", GOT), ...soon(), anketa(fin), trialBox, look(), main, errLine);
+  const dock = el("div", "wz-dock"); dock.append(main, errLine);
+  screen(el("h1", "", GOT), ...soon(), anketa(fin), trialBox, look(), dock);
   trial();
 }
 function sync() {
