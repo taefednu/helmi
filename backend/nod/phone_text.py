@@ -181,7 +181,7 @@ TEXT = {
         "p2_trial_none": "Nothing in your recent messages matched, so this agent would "
         "have stayed quiet. That is fine: it acts when a matching message arrives.",
         "p2_trial_empty": "There are no messages in your allowed chats from the last "
-        "48 hours, so there is nothing to test on. Write in an allowed chat or check "
+        "7 days, so there is nothing to test on. Write in an allowed chat or check "
         "your exclusions, then run the trial again.",
         "p2_trial_err": "The trial run did not work. Check that Telegram is connected "
         "and run it again.",
@@ -619,7 +619,7 @@ TEXT = {
         "p2_trial_none": "В последних сообщениях ничего подходящего не нашлось, "
         "поэтому агент молчал бы. Это нормально: он сработает, когда придёт "
         "подходящее сообщение.",
-        "p2_trial_empty": "За последние 48 часов в разрешённых чатах нет сообщений, "
+        "p2_trial_empty": "За последние 7 дней в разрешённых чатах нет сообщений, "
         "проверять не на чем. Напиши что-нибудь в разрешённый чат или проверь "
         "исключения, потом повтори пробный прогон.",
         "p2_trial_err": "Пробный прогон не получился. Проверь, что Telegram "

@@ -23,10 +23,10 @@ from nod.display import fit
 if TYPE_CHECKING:
     from nod.gateway import Hub
 
-CHATS_MAX = 20  # dialogs looked at
-WINDOW = timedelta(hours=48)  # only messages not older than this are counted (F30-4)
+CHATS_MAX = 40  # dialogs looked at
+WINDOW = timedelta(days=7)  # only messages not older than this are counted (F30-4)
 PER_CHAT = 20  # latest incoming messages of one chat
-JUDGE_MAX = 60  # texts to the model in one call
+JUDGE_MAX = 120  # texts to the model in one call
 TEXT_MAX = 200  # one text to the model
 EXAMPLES_MAX = 3
 EXAMPLE_MAX = 80
@@ -103,7 +103,7 @@ async def trial(
 async def trial_for(hub: "Hub | Any", spec: AgentSpec) -> TrialResult:
     """The trial on the user's own Telegram, with the live reader (it enforces the F27 rules).
     AgentError ``ai_off`` / ``telegram_off`` when it cannot run, ``empty`` when there is not one
-    incoming message of the last 48 hours to look at (no run, not «0 times»); the model's errors go
+    incoming message of the last 7 days to look at (no run, not «0 times»); the model's errors go
     up as is."""
     from nod.live import TelegramChatReader  # lazy: live imports the whole hub
 

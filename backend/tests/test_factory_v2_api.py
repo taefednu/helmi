@@ -168,19 +168,19 @@ async def test_a_builder_without_a_client_is_ai_off_on_start_and_trial() -> None
     assert (r.status_code, r.json()["detail"]) == (503, "ai_off")
 
 
-async def test_the_trial_counts_only_the_last_48_hours_and_no_message_is_no_run() -> None:
+async def test_the_trial_counts_only_the_last_7_days_and_no_message_is_no_run() -> None:
     """F30-4: an old message is not looked at; nothing fresh at all is ``empty``, not «0 times»,
     and a spec with no run cannot be created."""
     c, hub = await world()
     hub.ctl.builder = builder(*[json.dumps({"hits": [0, 1]})] * 2)
     hub.tg.history["1"] = [
-        RecentMessage("A", "old", False, 1, NOW - timedelta(hours=49)),
-        RecentMessage("A", "fresh", False, 2, NOW - timedelta(hours=47)),
+        RecentMessage("A", "old", False, 1, NOW - timedelta(days=7, hours=1)),
+        RecentMessage("A", "fresh", False, 2, NOW - timedelta(days=6, hours=23)),
     ]
     spec = json.loads(raw_json())["spec"]
     res = (await c.post(U + "trial", json={"spec": spec})).json()
     assert res["scanned"] == 1 and res["examples"] == [{"chat": "Alina", "text": "fresh"}]
-    hub.tg.history["1"] = [RecentMessage("A", "old", False, 1, NOW - timedelta(hours=49))]
+    hub.tg.history["1"] = [RecentMessage("A", "old", False, 1, NOW - timedelta(days=7, hours=1))]
     other = spec | {"name": "Other"}
     r = await c.post(U + "trial", json={"spec": other})
     assert (r.status_code, r.json()["detail"]) == (409, "empty")

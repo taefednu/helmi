@@ -420,7 +420,7 @@ const en = {
     noTrial: {
       telegram_off: 'Not checked — connect Telegram',
       model: 'Not checked — try again',
-      empty: 'Not checked — no messages in 48 hours',
+      empty: 'Not checked — no messages in 7 days',
     },
     /** Тост после найма: персонаж и строка. */
     hired: (name: string): string => `“${fit(name, BUDGET.from)}” joined the team`,
@@ -743,7 +743,7 @@ const ru: Copy = {
     noTrial: {
       telegram_off: 'Не проверил — подключи Telegram',
       model: 'Не проверил — попробуй ещё раз',
-      empty: 'Не проверил — за 48 часов сообщений нет',
+      empty: 'Не проверил — за 7 дней сообщений нет',
     },
     hired: (name) => `«${fit(name, BUDGET.from)}» в команде`,
   },

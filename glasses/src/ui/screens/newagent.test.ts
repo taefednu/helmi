@@ -69,8 +69,8 @@ describe.each(['ru', 'en'] as const)('S11 / S12 copy (%s)', (lang) => {
   it('the trial hint is gone from the copy; the empty-chat reason is short', () => {
     expect(t.newAgent.noTrial.empty).toBe(
       lang === 'ru'
-        ? 'Не проверил — за 48 часов сообщений нет'
-        : 'Not checked — no messages in 48 hours',
+        ? 'Не проверил — за 7 дней сообщений нет'
+        : 'Not checked — no messages in 7 days',
     )
   })
 })

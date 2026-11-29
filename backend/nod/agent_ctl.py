@@ -116,7 +116,7 @@ class AgentCtl:
     ) -> tuple[FactoryDraft, dict[str, Any] | None, str | None]:
         """F30 on the glasses: the planned questions (up to 5), the persona, and the trial run on
         the recent messages. No trial (Telegram off or the model failed): ``None`` and the reason
-        ``telegram_off`` / ``empty`` (no message in 48 h) / ``model``; the draft is still shown
+        ``telegram_off`` / ``empty`` (no message in 7 days) / ``model``; the draft is still shown
         but cannot be hired.
         AgentError: no model, or a bad answer."""
         if self.builder is None:

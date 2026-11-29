@@ -1200,7 +1200,7 @@ def test_the_glasses_cannot_hire_a_draft_without_a_trial_run(
     if telegram:
         s.tg.infos["1"] = ChatInfo("private", 1, 1, ())
         s.tg.all_dialogs.append(Dialog("1", "Alina", "private"))
-        at = hub.now() - timedelta(hours=49 if reason == "empty" else 1)  # 48 h window
+        at = hub.now() - timedelta(hours=7 * 24 + 1 if reason == "empty" else 1)  # 7-day window
         s.tg.history["1"] = [RecentMessage("A", "Сколько стоит?", False, 1, at)] * 2
         hub.link.client, hub.link.state = s.tg, "connected"  # pyright: ignore[reportAttributeAccessIssue]
         hub.ctl.dialogs = s.tg.list_dialogs
