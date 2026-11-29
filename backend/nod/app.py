@@ -11,9 +11,10 @@ from zoneinfo import ZoneInfo
 import httpx
 from fastapi import FastAPI
 
-from nod.adapters.fake import FakeCalendar, FakeDrive, FakeTelegram
+from nod.adapters.fake import FakeCalendar, FakeDrive, FakeGmail, FakeTelegram
 from nod.adapters.gcal import GoogleCalendar
 from nod.adapters.gdrive import GoogleDrive
+from nod.adapters.gmail import GoogleMail
 from nod.adapters.ports import PortNotConnected
 from nod.adapters.telegram import LiveTelegramPort, TelegramLink
 from nod.adapters.tg_client import Dialog, TelethonClient, TgClient
@@ -26,6 +27,7 @@ from nod.bot import Bot
 from nod.db import OWNER_ID, UserDb, open_db
 from nod.executor import Ports
 from nod.gateway import Clock, Cors204, Hub, install_log_redaction, register
+from nod.gmail_ingest import gmail_loop
 from nod.google_auth import GoogleTokens, build_google_router
 from nod.ingest import Ingest
 from nod.live import Digest, LiveIngest, Route, Triage
@@ -95,11 +97,14 @@ def build_ports(
     call, so linking Google needs no restart and, before it, the card fails "Google не подключён".
     """
     if settings.mode != "live":
-        return Ports(telegram=FakeTelegram(), calendar=FakeCalendar())
+        return Ports(telegram=FakeTelegram(), calendar=FakeCalendar(), gmail=FakeGmail())
     lang = settings.ui_lang
     telegram = LiveTelegramPort(link, settings) if link is not None else _NoTelegram(lang)
+    tokens = google or GoogleTokens(settings)
     return Ports(
-        telegram=telegram, calendar=GoogleCalendar(settings, google or GoogleTokens(settings))
+        telegram=telegram,
+        calendar=GoogleCalendar(settings, tokens),
+        gmail=GoogleMail(settings, tokens),
     )
 
 
@@ -301,6 +306,8 @@ def create_app(
                 hub.notify, hub.notify_item = notifier.card_new, notifier.item_needs_you
             await link.start()  # an already signed-in session starts receiving right here
             loops.append(asyncio.create_task(hub.expiry_loop()))
+            if live:  # Gmail: new mail from people -> cards (idle until Google has the scopes)
+                loops.append(asyncio.create_task(gmail_loop(hub)))
             return hub
 
         users = Users(conn, settings, clock, make_hub)

@@ -61,6 +61,7 @@ from nod.schemas import (
     ITEM_WITH_MAX,
     Action,
     Card,
+    GmailSend,
     Item,
     TgSendMessage,
 )
@@ -1071,7 +1072,7 @@ class LiveIngest:
         if card_id is None or (card := await self.hub.queue.get(card_id)) is None:
             return
         actions = [
-            a.model_copy(update={"text": text}) if isinstance(a, TgSendMessage) else a
+            a.model_copy(update={"text": text}) if isinstance(a, TgSendMessage | GmailSend) else a
             for a in card.actions
         ]
         card = await self.hub.queue.set_pending(

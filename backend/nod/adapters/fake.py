@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Any
 
-from nod.adapters.ports import CalEvent
+from nod.adapters.ports import CalEvent, Mail
 
 
 class _Fake:
@@ -138,3 +138,34 @@ class FakeDrive(_Fake):
     async def write_doc(self, doc_id: str, text: str) -> None:
         self._rec("write_doc", doc_id)  # no text in the record
         self.files[doc_id]["text"] = text
+
+
+class FakeGmail(_Fake):
+    """Inbox in a list: ``inbox`` is what ``new_mail`` answers (already people only, as the real
+    port filters mailings), ``sent`` is (message id, text) of every reply."""
+
+    def __init__(self, fail_on: set[str] | None = None) -> None:
+        super().__init__(fail_on)
+        self.inbox: list[Mail] = []
+        self.sent: list[tuple[str, str]] = []
+
+    async def new_mail(self, since: datetime, limit: int) -> list[Mail]:
+        self._rec("new_mail", since)
+        return [m for m in self.inbox if m.at is None or m.at > since][:limit]
+
+    async def read(self, message_id: str) -> Mail:
+        self._rec("read", message_id)
+        return next(m for m in self.inbox if m.id == message_id)
+
+    async def thread(self, thread_id: str, limit: int) -> list[Mail]:
+        self._rec("thread", thread_id)
+        return [m for m in self.inbox if m.thread_id == thread_id][-limit:]
+
+    async def own_mail(self, limit: int) -> list[Mail]:
+        self._rec("own_mail")
+        return [m for m in self.inbox if m.from_me][-limit:]
+
+    async def send_reply(self, message_id: str, text: str) -> str:
+        self._rec("send_reply", message_id)  # no text in the record
+        self.sent.append((message_id, text))
+        return f"sent-{len(self.sent)}"

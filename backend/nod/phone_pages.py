@@ -434,7 +434,12 @@ $("pf").onsubmit = async (e) => {
 
 
 def connections_page(
-    lang: str, tg: bool, google: bool, excluded: int, web: bool | None = None
+    lang: str,
+    tg: bool,
+    google: bool,
+    excluded: int,
+    web: bool | None = None,
+    gmail: bool | None = None,
 ) -> str:
     x = TEXT[lang]
     if web is None:  # F15: the same switch the agent engine uses (NOD_WEB_SEARCH)
@@ -450,6 +455,16 @@ def connections_page(
         if google
         else f'<a href="/google/start"><b>{x["connect"]}</b></a>'
     )
+    mail = google if gmail is None else gmail  # Gmail needs its own scopes in the saved token
+    if mail:
+        mail_state = f'<span class="ok nw">{_dot(True)} {x["on"]}</span>'
+    else:  # not linked, or linked before Gmail was asked for: the same sign-in fixes both
+        key = "gmail_reconnect" if google else "connect"
+        mail_state = f'<a href="/google/start"><b>{x[key]}</b></a>'
+    mail_row = (
+        f'<div class="card row"><span>{x["gmail"]}<br><small class="dim">{x["gmail_sub"]}'
+        f"</small></span>{mail_state}</div>"
+    )
     body = (
         f"<h2>{x['main_h']}</h2>"
         f'<a class="card row" href="/m/telegram"><span>{x["tg"]}<br><small class="dim">'
@@ -460,7 +475,8 @@ def connections_page(
         f"</small></span>{g_state}</div>"
         f"<h2>{x['more_h']}</h2>"
         + web_row
-        + "".join(_soon(lang, x[k]) for k in ("gmail", "notion", "mcp"))
+        + mail_row
+        + "".join(_soon(lang, x[k]) for k in ("notion", "mcp"))
         + f'<h2>{x["pair_title"]}</h2><form id="pf"><p>{x["pair_lead"]}</p>'
         f'<input id="pc" class="code" inputmode="numeric" maxlength="6" autocomplete="off" '
         f'placeholder="{x["pair_code"]}" required><button>{x["pair_btn"]}</button></form>'

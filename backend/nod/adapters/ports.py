@@ -57,6 +57,46 @@ class CalendarPort(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class Mail:
+    """One email as the agent sees it. ``text`` is plain text, cut; empty in the list answer."""
+
+    id: str
+    thread_id: str
+    sender: str  # display name, or the address when there is none
+    sender_email: str
+    subject: str
+    text: str = ""
+    at: datetime | None = None
+    from_me: bool = False
+
+
+class GmailPort(Protocol):
+    """Gmail (scopes gmail.readonly + gmail.send). Reading is for the agent; ``send_reply`` is
+    called only by the executor for an approved card (INV-1)."""
+
+    async def new_mail(self, since: datetime, limit: int) -> list[Mail]:
+        """Unread Inbox mail from people (no newsletters: List-Unsubscribe, bulk headers,
+        Promotions / Social / Updates / Forums) that came after ``since``; oldest first."""
+        ...
+
+    async def read(self, message_id: str) -> Mail: ...
+
+    async def thread(self, thread_id: str, limit: int) -> list[Mail]:
+        """The last ``limit`` mails of a thread with their text, oldest first."""
+        ...
+
+    async def own_mail(self, limit: int) -> list[Mail]:
+        """The user's own latest outgoing mails with their text (writing style samples)."""
+        ...
+
+    async def send_reply(self, message_id: str, text: str) -> str:
+        """Replies to the sender of ``message_id`` inside its thread (To, Subject, In-Reply-To,
+        References come from that mail, never from the caller). Returns the sent mail id. Not
+        idempotent: a caller must not repeat it after a doubtful failure."""
+        ...
+
+
 class DrivePort(Protocol):
     """Docs the app itself created on Google Drive (scope drive.file sees nothing else)."""
 
