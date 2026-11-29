@@ -16,6 +16,7 @@ export const SEND_LINES = 6
 const bodyOf = (a: Action): string => {
   switch (a.kind) {
     case 'tg.send_message':
+    case 'gmail.send':
     case 'reminder.create':
       return a.text
     case 'tg.send_link':

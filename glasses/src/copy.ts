@@ -193,6 +193,7 @@ const en = {
       'tg.send_message': 'reply',
       'tg.send_link': 'link',
       'cal.create_event': 'event',
+      'gmail.send': 'email',
       'reminder.create': 'reminder',
     },
     composite: (kinds: string[]): string => `${kinds.length} actions: ${kinds.join(', ')}`,
@@ -570,6 +571,7 @@ const ru: Copy = {
       'tg.send_message': 'ответ',
       'tg.send_link': 'ссылка',
       'cal.create_event': 'встреча',
+      'gmail.send': 'письмо',
       'reminder.create': 'напоминание',
     },
     composite: (kinds) =>

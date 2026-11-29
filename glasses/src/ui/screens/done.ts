@@ -26,6 +26,8 @@ export function doneLines(
       case 'tg.send_message':
       case 'tg.send_link':
         return t.done.sentTo(a.chat_title)
+      case 'gmail.send':
+        return t.done.sentTo(a.to_name)
       case 'cal.create_event': {
         const d = new Date(a.start)
         if (Number.isNaN(d.getTime())) return summary[i] ?? fit(a.title, BUDGET.step)
