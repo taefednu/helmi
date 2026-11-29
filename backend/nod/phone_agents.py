@@ -12,6 +12,7 @@ from nod.phone_text import TEXT
 
 SECTIONS = ("about", "style", "people", "projects", "agents")
 MODES = ("compact", "cards", "prompter")
+_CLAMP_AT = 140  # longer instructions fold to four lines on the page
 
 _NEW_JS = """
 const J = {"Content-Type": "application/json"}, stage = $("stage");
@@ -251,6 +252,9 @@ document.querySelectorAll("time[datetime]").forEach((t) => { t.textContent = new
   .toLocaleString(document.documentElement.lang, {day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); });
 $("iedit").onclick = () => { show("iform", true); show("ibox", false); };
 $("icancel").onclick = () => { show("iform", false); show("ibox", true); };
+if ($("imore")) $("imore").onclick = () => {
+  const open = $("itext").classList.toggle("ag-clamp"); $("imore").textContent = open ? MORE : LESS;
+};
 $("isave").onclick = () => patch({instruction: $("ita").value.trim()});
 document.querySelectorAll("[data-del]").forEach((b) => { b.onclick = () => patch({rules: rules().filter((_, i) => i !== +b.dataset.del)}); });
 $("radd").onclick = () => { const v = $("rin").value.trim(); if (v) patch({rules: [...rules(), v]}); };
@@ -296,24 +300,54 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
     sub = " · ".join((state, x.get("via_" + str(d["created_via"]), "")))
     rules = (
         "".join(
-            f'<li class="card row" data-rule="{escape(r)}"><span>{escape(r)}</span>'
+            f'<li class="ag-it" data-rule="{escape(r)}"><span>{escape(r)}</span>'
             f'<button class="ghost small" data-del="{i}">{x["rule_del"]}</button></li>'
             for i, r in enumerate(spec["rules"])
         )
-        or f'<li class="dim">{x["rules_none"]}</li>'
+        or f'<li class="ag-it dim">{x["rules_none"]}</li>'
     )
     hist = "".join(
-        f'<div class="card"><b>«{escape(h["summary"])}»</b><br>'
+        f'<div class="ag-it"><span><b>«{escape(h["summary"])}»</b><br>'
         f'<small class="dim"><time datetime="{escape(str(h["at"]))}"></time> · '
-        f"{x['src_' + str(h['source'])]}</small>"
-        f'<button class="ghost" data-back="{escape(h["id"])}">{x["rollback"]}</button></div>'
+        f"{x['src_' + str(h['source'])]}</small></span>"
+        f'<button class="ghost small" data-back="{escape(h["id"])}">{x["rollback"]}</button></div>'
         for h in d["history"]
     )
     errands = "".join(
-        f'<div class="card"><b>{escape(i["title"])}</b><br><small class="dim">'
+        f'<div class="ag-it"><span><b>{escape(i["title"])}</b><br><small class="dim">'
         f'{x["st_" + str(i["state"])]} · <time datetime="{escape(str(i["updated_at"]))}"></time>'
-        "</small></div>"
+        "</small></span></div>"
         for i in d.get("recent_items", [])
+    )
+
+    def fold(fid: str, label: str, n: int, inner: str) -> str:
+        return (
+            f'<details class="ag-f" id="{fid}"><summary><span>{label}</span>'
+            f'<span class="dim">{n}<i class="ag-chev">›</i></span></summary>'
+            f'<div class="ag-fb">{inner}</div></details>'
+        )
+
+    folds = (
+        fold(
+            "g1",
+            x["h_rules"],
+            len(spec["rules"]),
+            f'<ul class="plain">{rules}</ul><div class="ag-add">'
+            f'<input id="rin" type="text" maxlength="120" placeholder="{x["rule_ph"]}">'
+            f'<button class="ghost" id="radd">{x["rule_add"]}</button></div>',
+        )
+        + fold(
+            "g2",
+            x["h_hist"],
+            len(d["history"]),
+            hist or f'<p class="dim ag-it">{x["hist_none"]}</p>',
+        )
+        + fold(
+            "g3",
+            x["h_items"],
+            len(d.get("recent_items", [])),
+            errands or f'<p class="dim ag-it">{x["items_none"]}</p>',
+        )
     )
     seg = "".join(
         f'<button class="seg{" on" if m == mode else ""}" data-mode="{m}" '
@@ -322,7 +356,7 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
     )
     locked = d["id"] == "inbox"  # «about» stays closed to the inbox agent (privacy)
     access = "".join(
-        f'<label class="card row"><span>{x["sec_" + s]}</span><input type="checkbox" '
+        f'<label class="ag-r"><span>{x["sec_" + s]}</span><input type="checkbox" '
         f'data-sec="{s}"'
         + (" disabled" if locked and s == "about" else " checked" if s in spec["access"] else "")
         + "></label>"
@@ -335,33 +369,34 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
         for t in spec["triggers"]
     )
     instr = escape(spec["instruction"])
+    long = len(spec["instruction"]) > _CLAMP_AT
+    clamp = " ag-clamp" if long else ""
+    pause = (
+        f'<p class="dim">{x["no_pause"]}</p>'
+        if d["id"] == "errands"
+        else f'<label class="ag-r"><span>{x["pause"]}</span><input type="checkbox" id="pz"'
+        f"{' checked' if d['paused'] else ''}></label>"
+    )
     body = (
         (f'<div id="toast" class="toast">{x["toast_new"]}</div>' if new else "")
-        + f'<h2>{x["h_behave"]}</h2><div id="ibox" class="card"><p class="pre">'
-        f'{instr or x["instr_empty"]}</p><button class="ghost" id="iedit">{x["change"]}</button>'
-        f'</div><div id="iform" hidden><textarea id="ita" rows="8">{instr}</textarea>'
+        + f'<h2>{x["h_behave"]}</h2><div id="ibox" class="card"><p class="pre{clamp}"'
+        f' id="itext">{instr or x["instr_empty"]}</p><div class="ag-acts">'
+        f'<button class="lnk" id="iedit">{x["change"]}</button>'
+        + (f'<button class="lnk dim" id="imore">{x["more"]}</button>' if long else "")
+        + f'</div></div><div id="iform" hidden><textarea id="ita" rows="8">{instr}</textarea>'
         f'<button id="isave">{x["save"]}</button>'
         f'<button class="ghost" id="icancel">{x["cancel"]}</button></div>'
-        f'<h2>{x["h_rules"]}</h2><ul class="plain">{rules}</ul>'
-        f'<input id="rin" type="text" maxlength="120" placeholder="{x["rule_ph"]}">'
-        f'<button class="ghost" id="radd">{x["rule_add"]}</button>'
-        f"<h2>{x['h_hist']}</h2>"
-        + (hist or f'<p class="dim">{x["hist_none"]}</p>')
-        + f"<h2>{x['h_items']}</h2>"
-        + (errands or f'<p class="dim">{x["items_none"]}</p>')
-        + f'<h2>{x["h_look"]}</h2><div class="segs">{seg}</div>'
+        f'<div class="ag-g">{folds}</div>'
+        f'<h2>{x["h_look"]}</h2><div class="segs">{seg}</div>'
         f'<div class="preview pre">{escape(x["pv_" + mode])}</div>'
-        f"<h2>{x['h_access']}</h2>{access}"
-        f"<h2>{x['h_where']}</h2><p>{escape(_scope_text(x, spec['scope']))}</p>"
-        f"<h2>{x['h_when']}</h2><p>{escape(when)}</p>"
+        f'<p class="dim ag-note">{x["pv_note"]}</p>'
+        f'<h2>{x["h_access"]}</h2><div class="ag-g" id="acc">{access}</div>'
+        f'<div class="ag-g"><div class="ag-r"><span><small class="dim">{x["h_where"]}</small><br>'
+        f"{escape(_scope_text(x, spec['scope']))}</span></div>"
+        f'<div class="ag-r"><span><small class="dim">{x["h_when"]}</small><br>{escape(when)}</span>'
+        f'</div></div><div class="ag-g">{pause}</div>'
         + (
-            f'<p class="dim">{x["no_pause"]}</p>'
-            if d["id"] == "errands"
-            else f'<label class="card row"><span>{x["pause"]}</span><input type="checkbox" id="pz"'
-            f"{' checked' if d['paused'] else ''}></label>"
-        )
-        + (
-            f'<button class="danger" id="del">{x["delete"]}</button><div id="delq" hidden>'
+            f'<button class="ag-del" id="del">{x["delete"]}</button><div id="delq" hidden>'
             f'<p>{x["del_ask"]}</p><button class="danger" id="delyes">{x["del_yes"]}</button>'
             f'<button class="ghost" id="delno">{x["cancel"]}</button></div>'
             if custom
@@ -371,13 +406,20 @@ def agent_page(lang: str, d: dict[str, Any], new: bool = False) -> str:
     )
     persona: dict[str, Any] | None = d.get("persona")
     name = escape(d["name"])
-    other = f'<button class="ghost" id="other">{x["p2_other"]}</button>' if persona else ""
+    other = f'<button class="ghost small" id="other">{x["p2_other"]}</button>' if persona else ""
     face = character_of(str(d["id"]), str(d["icon_key"]), persona)
     head = (
         f'<div class="top"><a href="/m">‹ {x["ag_back"]}</a>'
         f'<a class="share" href="/m/share/{quote(str(d["id"]), safe="")}">{x["ag_share"]}</a></div>'
         f'<div class="hero">{char_img(face, name, 128)}'
-        f"<div><h1>{name}</h1><small>{escape(sub)}</small>{other}</div></div>"
+        f'<div><h1>{name}</h1><small><i class="hm-dot{" off" if d["paused"] else ""}"></i>'
+        f"{escape(sub)}</small>{other}</div></div>"
     )
-    consts = {"ID": d["id"], "ERR": x["err_gen"], "PERSONA": persona}
+    consts = {
+        "ID": d["id"],
+        "ERR": x["err_gen"],
+        "PERSONA": persona,
+        "MORE": x["more"],
+        "LESS": x["less"],
+    }
     return _doc(lang, name, body, _AGENT_JS + _OTHER_JS, consts, head, back=None, here="/m")

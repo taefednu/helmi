@@ -268,6 +268,24 @@ def test_agent_page_marks_schedule_and_command_soon_but_not_the_errands_command(
     assert x["trg_command"] in base and f"{x['trg_command']} ({x['soon']})" not in base
 
 
+# the redesign: folded sections with counts, a labelled example, a fold for a long instruction
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_agent_page_folds_sections_with_counts_and_labels_the_example(
+    tmp_path: Path, lang: str
+) -> None:
+    x = TEXT[lang]
+    long = detail(recent_items=[])
+    long["spec"]["instruction"] = "Be brief. " * 30
+    with phone(tmp_path, lang, agents=[long]) as c:
+        html = c.get("/m/agents/clients").text
+    for fid, label, n in (("g1", x["h_rules"], 2), ("g2", x["h_hist"], 2), ("g3", x["h_items"], 0)):
+        head = f'<details class="ag-f" id="{fid}"><summary><span>{label}</span>'
+        assert head + f'<span class="dim">{n}<i' in html
+    assert '<details class="ag-f" id="g1" open' not in html  # folded by default
+    assert x["pv_note"] in html and 'id="imore"' in html and "ag-clamp" in html
+    assert '<i class="hm-dot"></i>' in html and 'width="128"' in html
+
+
 def test_new_agent_page_carries_the_soon_note(tmp_path: Path) -> None:
     with phone(tmp_path) as c:
         html = c.get("/m/agents/new").text
