@@ -92,6 +92,17 @@ def _mail(msg: dict[str, Any], cap: int, text: bool) -> Mail:
     )
 
 
+def _why(r: httpx.Response) -> str:
+    """Google's own reason for a refusal (SERVICE_DISABLED, insufficientPermissions...): an error
+    envelope about the request, never mail text."""
+    try:
+        e = r.json()["error"]
+        reasons = ",".join(str(x.get("reason", "")) for x in e.get("errors", []))
+        return f"{e.get('status', '')} {reasons} {str(e.get('message', ''))[:200]}".strip()
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return "unparsed"
+
+
 class GoogleMail:
     def __init__(self, settings: Settings, tokens: GoogleTokens) -> None:
         self._s, self._tokens = settings, tokens
@@ -121,7 +132,7 @@ class GoogleMail:
             if r.status_code >= 500 and attempt == 1 and idempotent:
                 continue
             if r.status_code in (401, 403):  # no scope, API off or access revoked
-                log.error("gmail refused: %s", r.status_code)
+                log.error("gmail refused: %s %s", r.status_code, _why(r))
                 raise self._off()
             r.raise_for_status()
             return r.json()

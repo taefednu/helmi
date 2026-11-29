@@ -208,6 +208,20 @@ async def test_a_send_is_not_repeated_after_a_5xx_but_after_a_401_it_is(tmp_path
     assert posts == [401, 401]
 
 
+async def test_a_403_logs_googles_reason_and_no_mail_text(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    s = settings(tmp_path)
+    err = {"error": {"status": "PERMISSION_DENIED", "message": "Gmail API has not been used",
+                     "errors": [{"reason": "accessNotConfigured"}]}}  # fmt: skip
+    port = GoogleMail(
+        s, GoogleTokens(s, httpx.MockTransport(lambda req: httpx.Response(403, json=err)))
+    )
+    with caplog.at_level(logging.ERROR), pytest.raises(PortNotConnected):
+        await port.new_mail(T0, 5)
+    assert "PERMISSION_DENIED accessNotConfigured Gmail API has not been used" in caplog.text
+
+
 # ── the executor: only an approved card sends, exactly once ──────────────
 ACTION: dict[str, Any] = {
     "kind": "gmail.send", "message_id": "m1", "to_name": "Alina",
