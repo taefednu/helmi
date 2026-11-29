@@ -10,6 +10,19 @@ The internal package is still called `nod` (paths, `package_id`). The product na
 
 *Коротко по-русски: Helmi — система ИИ-агентов в твоём Telegram с управлением с очков Even G2. Агент готовит действие, ты подтверждаешь тапом, без тапа ничего не уходит. Запуск и детали ниже, на английском.*
 
+![Helmi on the glasses and on the phone](docs/submission/screens/hero.png)
+
+## Highlights
+
+- **Agents from plain words.** Describe the job in one sentence. Helmi asks up to three short questions, one at a time, runs the agent on your real recent chats, shows how often it would have acted, and creates it with its own pixel character.
+- **One tap, nothing else.** Every agent ends in a card: who wrote, the gist, the exact reply. Tap to send, tap again within 5 seconds to cancel. No agent has a tool that writes; only the executor does, and only for an approved card.
+- **Telegram and Gmail.** Messages from people in Telegram and new mail in Gmail both become cards. Replies go out in the same chat or the same mail thread.
+- **Calendar, Drive and the web.** An errand checks your free time and proposes a slot plus a calendar event in one card. Agents read your Helmi Memory folder on Drive and can search the web for public facts.
+- **Speaks your language.** The interface follows the language of your Telegram and your browser; an agent described in Russian answers in Russian. English and Russian today.
+- **The phone lives in the plugin.** The plugin's phone screen carries the whole app: agents, privacy, memory, connections, and Telegram sign-in without a pairing code.
+- **Privacy you can check.** You pick the chats. A chat that is not allowed is dropped on the first line of the handler, before any model call, database row or log line. Texts of closed cards are erased after 48 hours.
+- **Try it without accounts.** One command starts a recorded demo with the simulator, no keys needed.
+
 ## Video
 
 Video: soon. The link will be added here and in the DoraHacks submission.
@@ -112,15 +125,18 @@ uv run --directory backend ruff check . && uv run --directory backend pyright &&
 ```mermaid
 flowchart LR
   G2["Even G2 / simulator<br/>plugin: Vite + TypeScript"] <-->|"WebSocket + REST"| B
-  P["Phone page /m<br/>agents, settings, knowledge base"] <-->|HTTPS via tunnel| B
+  P["Phone side /m<br/>in the Even plugin or a browser"] <-->|HTTPS| B
   subgraph B["Backend: Python, FastAPI, SQLite"]
     I["ingest"] --> T["triage"] --> A["agent runtime"] --> Q["queue: cards"]
     Q --> E["executor"]
   end
   TG["Telegram (Telethon, your account)"] --> I
   A --> AN["Anthropic API"]
+  GM["Gmail"] --> I
   A --> GO["Google Calendar + Drive"]
+  A --> WS["web search"]
   E -->|"only after a tap"| TG
+  E -->|"only after a tap"| GM
   E -->|"only after a tap"| GO
 ```
 
@@ -183,7 +199,7 @@ This table is updated after each live run. In the video every scene will be labe
 
 ## Business
 
-Hypotheses. We have not tested them with paying users, and we have no pricing yet.
+Our bet, and the next step after the hackathon is to test it with paying users.
 
 - **Who:** people whose Telegram is their work: founders, freelancers, community managers, anyone with dozens of work chats and clients. Everyone has a different Telegram, so a single generic auto-reply fits nobody. Agents made from your own words do.
 - **Why they would pay:** the pain is "I read it on my glasses, cannot answer, reach for the phone". Helmi turns many notifications into a few cards where your tap is needed. Approve-before-send is what makes it safe enough to hand an agent your Telegram.
@@ -219,6 +235,12 @@ All product code (plugin screens, backend, agents, phone page, replay) was writt
 4. A written list of what the plugin WebView allows: `iframe` and `srcdoc`, `window.open`, cookies, `localStorage`. We moved the whole phone UI into the plugin on 29.11 and had to guess. The simulator also forgets the plugin's storage on every restart, so a saved sign-in cannot be tested there.
 5. Input for the phone WebView in the simulator automation API (tap, type). Today it takes a screenshot of the phone screen but cannot press a button on it, so our phone flows are checked in a separate browser.
 
-## Status and limits
+## Roadmap
 
-What works, what is "soon" and what is still unchecked on live accounts: `docs/STATUS.md`.
+- Hosting for other people, so anyone can install Helmi from Even Hub and sign in with Telegram in the plugin.
+- A first run on real G2 glasses.
+- More connectors through MCP: Notion, Slack, the user's own MCP servers.
+- Agents on a schedule and on command, an evening summary, and a catalog of agents to import with one tap.
+- Pricing and pilots with freelancers and small teams who live in Telegram.
+
+The day-by-day log, what was run live and how it was checked: `docs/STATUS.md`.
