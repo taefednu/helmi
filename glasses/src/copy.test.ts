@@ -87,3 +87,14 @@ describe('copy', () => {
     expect(copy.idle.waiting(0)).toBe('0 waiting')
   })
 })
+
+describe('card who line (live run 29.11, L8)', () => {
+  it('a private chat named a bit differently from the sender gets no "To:"', () => {
+    const who = dictionaries.ru.card.who
+    expect(who('кристинка копанева', 'Кристинка Копанева 🌸', false, false)).not.toContain('Кому')
+    expect(who('Alina', 'alina', false, false)).not.toContain('Кому')
+  })
+  it('a group still shows where the reply goes', () => {
+    expect(dictionaries.ru.card.who('Alina', 'Работа: дизайн', false, false)).toContain('Кому')
+  })
+})

@@ -20,8 +20,22 @@ const STAR = '★ '
 const rowIndent = (): string => blankLike(MARK + STAR)
 
 /** Получатель уже назван в `from` («Dev chat (group)» → чат «Dev chat»): «To:» не повторяем. */
-const sameChat = (from: string, to: string | null): boolean =>
-  to === null || to === from || to === from.replace(/ \([^)]*\)$/, '')
+/** Имя для сравнения: без «(…)», эмодзи и знаков, без регистра. */
+const nameKey = (s: string): string =>
+  s
+    .replace(/ \([^)]*\)$/, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} ]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+
+/** Получатель — тот же человек, что прислал (личный чат): имя в Telegram и имя контакта могут отличаться хвостом. */
+const sameChat = (from: string, to: string | null): boolean => {
+  if (to === null || to === from) return true
+  const a = nameKey(from)
+  const b = nameKey(to)
+  return a !== '' && b !== '' && (a.startsWith(b) || b.startsWith(a))
+}
 
 /** Строка `meta` карточки: имя сжимается так, чтобы вся строка влезла в BUDGET.line. */
 const metaLine = (pos: number, total: number, prefix: string, who: string, age: string): string => {
