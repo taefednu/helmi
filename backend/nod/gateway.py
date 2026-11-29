@@ -377,6 +377,15 @@ class Hub:
         if was == "paused" and state == "live" and self.resumed is not None:
             await self.resumed()
 
+    async def withdraw_answered(self, chat_id: str) -> None:
+        """The user wrote to the chat himself: its pending reply cards are skipped (nothing sent).
+        Pending only: an approved card is in the executor's undo window and stays."""
+        for c in await self.queue.active():
+            if c.status == "pending" and any(
+                getattr(a, "chat_id", None) == chat_id for a in c.actions
+            ):
+                await self._skip_pending(c.id)
+
     # ── F27: privacy ─────────────────────────────────────────────────────
     async def set_privacy(self, mode: Mode, rules: list[PrivacyRule]) -> None:
         """The phone's choice of what to read; applies to the next message, told to the glasses."""
