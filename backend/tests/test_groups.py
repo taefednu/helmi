@@ -124,7 +124,7 @@ def test_profile_name_with_emoji_and_suffix_matches_the_short_name() -> None:
     assert classify(msg("Илиан, ты завтра сможешь созвониться?"), me) == "card"
     assert classify(msg(" илиан, ты завтра сможешь?"), me) == "card"
     assert classify(msg("Или ты завтра сможешь?"), me) == "digest"  # 'или' is 3 letters
-    assert classify(msg("Ватрушка, сможешь?"), me) == "digest"  # not a prefix either way
+    assert classify(msg("Петя, сможешь?"), me) == "digest"  # not a prefix either way
 
 
 # tz: F28 (the profile is in Latin, people write in Cyrillic)
