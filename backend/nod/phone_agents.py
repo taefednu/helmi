@@ -18,6 +18,8 @@ _NEW_JS = """
 const J = {"Content-Type": "application/json"}, stage = $("stage");
 const F = "/m/api/agents/factory/";
 let spec = null, persona = null, draft = null, answers = [], trialOk = false, busy = false, run = 0;
+let FOLDERS = [];
+fetch("/m/api/folders").then((r) => r.json()).then((d) => { FOLDERS = d; }).catch(() => {});
 let main = null, trialBox = null, errLine = null;
 const ROWS = [["where", ["scope", "triggers"]], ["does", ["instruction", "allowed_actions"]],
   ["calls", ["when_to_call"]], ["rules", ["rules"]]];
@@ -40,6 +42,7 @@ function problem(text, label, again) {
 }
 function scopeText(s) {
   if (s.kind === "all_private") return SC.all;
+  if (s.kind === "folder") return fmt(SC.folder_is, {title: s.folder_title});
   if (s.kind === "chats") return (s.chat_labels || []).concat(s.chat_names).join(", ") || SC.chats;
   return s.topic;
 }
@@ -52,14 +55,19 @@ function field(k) {
     const sel = document.createElement("select"), inp = document.createElement("input");
     for (const [v, t] of [["all_private", SC.all], ["chats", SC.chats], ["topic", SC.topic]])
       sel.append(new Option(t, v));
-    sel.value = spec.scope.kind;
+    for (const f of FOLDERS) sel.append(new Option(SC.folder + ": " + f.title, "f" + f.id));
+    sel.value = spec.scope.kind === "folder" ? "f" + spec.scope.folder_id : spec.scope.kind;
     inp.value = spec.scope.kind === "chats"
       ? (spec.scope.chat_labels || []).concat(spec.scope.chat_names).join(", ") : spec.scope.topic;
-    const sync = () => { inp.hidden = sel.value === "all_private";
+    const sync = () => { inp.hidden = sel.value === "all_private" || sel.value[0] === "f";
       inp.placeholder = sel.value === "chats" ? SC.chats_ph : SC.topic_ph; };
     sel.onchange = sync; sync();
     return [[sel, inp], () => {
-      const v = inp.value.trim();
+      const v = inp.value.trim(), fo = FOLDERS.find((f) => "f" + f.id === sel.value);
+      if (fo) {
+        spec.scope = {kind: "folder", chat_ids: [], chat_names: [], topic: "", folder_id: fo.id, folder_title: fo.title};
+        return setV("where", scopeText(spec.scope));
+      }
       spec.scope = {kind: sel.value, chat_ids: [], topic: sel.value === "topic" ? v.slice(0, 60) : "",
         chat_names: sel.value === "chats" ? v.split(",").map((n) => n.trim()).filter(Boolean) : []};
       setV("where", scopeText(spec.scope));
@@ -224,6 +232,7 @@ def new_agent_page(lang: str) -> str:
     )
     consts = {
         "SC": {"all": x["scope_all"], "chats": x["scope_chats"], "topic": x["scope_topic"],
+               "folder": x["scope_folder"], "folder_is": x["scope_folder_is"],
                "chats_ph": x["scope_chats_ph"], "topic_ph": x["scope_topic_ph"]},
         "E": {"ai_off": x["err_ai_off"], "ai_error": x["err_ai"], "net": x["err_net"],
               "telegram_off": x["err_telegram_off"], "trial_required": x["err_trial_required"],
@@ -295,6 +304,8 @@ def _scope_text(x: dict[str, str], scope: dict[str, Any]) -> str:
     if scope["kind"] == "chats":
         names = [str(n) for n in [*scope.get("chat_labels", []), *scope.get("chat_names", [])]]
         return ", ".join(names) if names else x["scope_chats"]
+    if scope["kind"] == "folder":
+        return x["scope_folder_is"].format(title=scope.get("folder_title", ""))
     return str(scope.get("topic", "")) if scope["kind"] == "topic" else x["scope_all"]
 
 

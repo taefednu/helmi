@@ -18,6 +18,7 @@ from nod.adapters.tg_client import Dialog
 from nod.agent.inbox import ChatReader
 from nod.agent.runtime import AgentError
 from nod.agent.spec import AgentSpec
+from nod.chat_policy import ChatInfo
 from nod.display import fit
 
 if TYPE_CHECKING:
@@ -52,11 +53,13 @@ class _Seen:
     text: str
 
 
-def _fits(spec: AgentSpec, d: Dialog) -> bool:
+def _fits(spec: AgentSpec, d: Dialog, folders: frozenset[int] = frozenset()) -> bool:
     """The scope of the agent, as for routing: a private chat is matched by id only."""
     sc = spec.scope
     if sc.kind == "all_private":
         return d.kind == "private"
+    if sc.kind == "folder":
+        return sc.folder_id in folders
     if sc.kind == "chats":
         return d.chat_id in sc.chat_ids or (
             d.kind != "private" and d.title.casefold() in {n.casefold() for n in sc.chat_names}
@@ -70,6 +73,7 @@ async def trial(
     reader: ChatReader,
     judge: Judge,
     since: datetime | None = None,
+    folders_of: Callable[[ChatInfo], Awaitable[frozenset[int]]] | None = None,
 ) -> TrialResult:
     """The number of messages the agent would have taken up and up to three examples.
     ``reader`` enforces the privacy rules; its empty answer is an excluded chat. ``since``: older
@@ -78,7 +82,11 @@ async def trial(
     for d in await dialogs("", CHATS_MAX):
         if len(seen) >= JUDGE_MAX:
             break
-        if not _fits(spec, d):
+        in_folders = frozenset[int]()
+        if spec.scope.kind == "folder" and folders_of is not None:
+            n = int(d.chat_id)
+            in_folders = await folders_of(ChatInfo(kind=d.kind, id=abs(n), marked_id=n))
+        if not _fits(spec, d, in_folders):
             continue
         got = await reader.recent_messages(d.chat_id, PER_CHAT)
         seen += [
@@ -114,7 +122,7 @@ async def trial_for(hub: "Hub | Any", spec: AgentSpec) -> TrialResult:
         raise AgentError("telegram_off")
     res = await trial(
         spec, hub.ctl.dialogs, TelegramChatReader(link.client, hub.settings, hub.rules),
-        hub.ctl.builder.judge, hub.now() - WINDOW,
+        hub.ctl.builder.judge, hub.now() - WINDOW, hub.rules.folders_of,
     )  # fmt: skip
     if res.scanned == 0:
         raise AgentError("empty")

@@ -229,7 +229,9 @@ class AgentBook:
                 out += [w for w in re.findall(r"\w+", spec.scope.topic) if len(w) >= 4]
         return out
 
-    async def routable(self, chat_id: str, title: str, private: bool) -> list[AgentBrief]:
+    async def routable(
+        self, chat_id: str, title: str, private: bool, folders: frozenset[int] = frozenset()
+    ) -> list[AgentBrief]:
         """Custom agents that may take a message of this chat: enabled, not paused, triggered by
         a message and whose scope fits. A ``topic`` scope fits any chat; the triage decides from
         ``about``: what the agent does, then its when_to_call as an extra hint."""
@@ -248,6 +250,8 @@ class AgentBook:
             fits = (
                 private
                 if sc.kind == "all_private"
+                else sc.folder_id in folders
+                if sc.kind == "folder"
                 else chat_id in sc.chat_ids
                 or (not private and title.casefold() in {n.casefold() for n in sc.chat_names})
                 if sc.kind == "chats"

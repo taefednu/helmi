@@ -175,7 +175,7 @@ class ChatRules:
         self._s.group_allowlist = [c for c, r in chats.items() if r == "allow"]
 
     # ── the gate ─────────────────────────────────────────────────────────
-    async def _folder_list(self) -> list[Folder] | None:
+    async def folder_list(self) -> list[Folder] | None:
         """The user's folders, cached; None when Telegram cannot say (then no folder rule can be
         told to hold, and the caller refuses)."""
         now = self._clock()
@@ -191,6 +191,10 @@ class ChatRules:
         self._folder_cache = (now, got)
         return got
 
+    async def folders_of(self, chat: ChatInfo) -> frozenset[int]:
+        """Ids of the user's folders that hold this chat (empty when Telegram cannot say)."""
+        return frozenset(f.id for f in await self.folder_list() or [] if f.has(chat))
+
     async def permits(self, chat: ChatInfo, is_archived: IsArchived) -> bool:
         """May Helmi read this chat? Channels, bots, service and Saved Messages: never. A deny
         (chat or folder) beats all. Then the mode: ``all`` / ``all_except`` read private chats,
@@ -204,7 +208,7 @@ class ChatRules:
         allow = _listed(chat, self._s.group_allowlist)
         folder_rules = [r for r in self._rules if r.kind == "folder"]
         if folder_rules or self._mode == "helmi_folder":
-            folders = await self._folder_list()
+            folders = await self.folder_list()
             if folders is None:
                 return False
             by_id = {str(f.id): f for f in folders}
