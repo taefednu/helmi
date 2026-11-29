@@ -422,6 +422,19 @@ describe('REST and 401', () => {
     t.stop()
   })
 
+  it('tokenInvalid() (phone pages answered 401) erases the token and starts pairing', async () => {
+    const t = setup({
+      fetch: () => Promise.resolve(Response.json({ pair_id: 'p1', code: '123456' })),
+    })
+    await flush()
+    last().push(hello)
+    t.api.tokenInvalid?.()
+    await flush()
+    expect(t.stored()).toBeNull()
+    expect(t.pairs.at(-1)).toEqual({ code: '123456', url: 'http://api.test/pair' })
+    t.stop()
+  })
+
   it('ws closed before hello + 401 on /api/status → pairing', async () => {
     const t = setup({ fetch: () => Promise.resolve(new Response('', { status: 401 })) })
     await flush()

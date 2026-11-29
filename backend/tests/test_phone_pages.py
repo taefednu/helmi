@@ -102,10 +102,11 @@ def test_connections_statuses_are_real_and_unready_items_are_not_clickable(
         set_tg(c, "connected")
         on = c.get("/m/connections").text
         assert on.count(x["on"]) == 2 and x["off"] not in on and "/google/start" not in on
-        # web search, Gmail, Notion, own MCP: greyed «soon», no link, no connect button
+        # Gmail, Notion, own MCP: greyed «soon», no link, no connect button
         soon = re.findall(r'<details class="card grey">(.*?)</details>', on, re.S)
-        assert len(soon) == 4 and all(x["soon"] in s and "href" not in s for s in soon)
-        assert all(x[k] in "".join(soon) for k in ("web", "gmail", "notion", "mcp"))
+        assert len(soon) == 3 and all(x["soon"] in s and "href" not in s for s in soon)
+        assert all(x[k] in "".join(soon) for k in ("gmail", "notion", "mcp"))
+        assert x["web"] not in "".join(soon) and f"● {x['web_on']}" in on  # F15: web search on
         assert on.count("<button") == 1  # only the pairing form; no «soon» item is a button
 
 
@@ -275,3 +276,16 @@ def test_phone_characters_are_green_not_grey(tmp_path: Path) -> None:
         im = Image.open(io.BytesIO(c.get("/m/characters/owl.png").content)).convert("RGB")
     r, g, _ = im.split()
     assert ImageChops.subtract(g, r).getbbox() is not None  # green outshines red: tinted, not grey
+
+
+@pytest.mark.parametrize("page", ["/m/telegram", "/m/onboarding/1"])
+def test_plugin_hides_the_telegram_app_button_its_tg_redirect_cannot_open(
+    tmp_path: Path, page: str
+) -> None:
+    with phone(tmp_path) as c:
+        html = c.get(page).text
+    link = html.index('href="/m/telegram/open"')
+    hide = html.index('a[href$="/telegram/open"]')
+    assert html.index("window.helmi", hide - 80) < hide  # only in the plugin
+    assert hide > link  # the script runs after the button exists
+    assert "a.remove()" in html[hide:]

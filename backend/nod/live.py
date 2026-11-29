@@ -1053,7 +1053,9 @@ class LiveIngest:
     async def _transcribe(self, pcm: bytes) -> str:
         if self.stt is None:
             raise SttError("STT not configured")
-        if pcm_rms(pcm) < self.hub.settings.voice_min_rms:
+        rms = pcm_rms(pcm)
+        log.info("voice: %d bytes rms=%.0f", len(pcm), rms)  # sizes only, never the audio
+        if rms < self.hub.settings.voice_min_rms:
             raise NoSpeech("silence")  # no STT call: it would invent a phrase
         langs = await self.hub.langs.stt_langs(self.hub.now())
         text = (await self.stt.transcribe(pcm_to_wav(pcm), "voice.wav", langs)).strip()

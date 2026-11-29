@@ -57,7 +57,10 @@
   w.document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest && e.target.closest('a[href]')
     var h = a && a.getAttribute('href')
-    if (!h || e.defaultPrevented || !/^(https?:)?\/\/|^\//.test(h)) return
+    if (!h || e.defaultPrevented) return
+    // с <base> ссылка «#…» увела бы iframe на корень бэкенда; обработчики страницы сработают сами
+    if (h.charAt(0) === '#') return e.preventDefault()
+    if (!/^(https?:)?\/\/|^\//.test(h)) return
     e.preventDefault()
     post({ helmi: 'link', href: h })
   })

@@ -129,6 +129,60 @@ describe('phone screen', () => {
     }
   })
 
+  it('a page the backend answers but the browser cannot open (tg:// redirect) is an error without auto-retry', async () => {
+    vi.useFakeTimers()
+    try {
+      let pages = 0
+      make((u) => {
+        if (u.endsWith('/m/api/status'))
+          return Promise.resolve(new Response(JSON.stringify({ telegram: true, google: false })))
+        if (u.endsWith('/m')) return Promise.resolve(new Response('<p>home</p>'))
+        pages++
+        return Promise.reject(new TypeError('Failed to fetch')) // redirect to a non-http scheme
+      }).start('tok')
+      await vi.advanceTimersByTimeAsync(0)
+      // телефон открылся на /m; страница просит уйти на адрес, который редиректит на tg://
+      onMessage({ source: frame.contentWindow, data: { helmi: 'go', url: '/m/telegram/open' } })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(frame.srcdoc).toContain(phoneCopy().loadFailed)
+      await vi.advanceTimersByTimeAsync(PHONE_RETRY_MS * 3)
+      expect(pages).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('401 on the status or on a page means the token is dead: report once, no retries, no page', async () => {
+    vi.useFakeTimers()
+    try {
+      for (const only of ['status', 'page']) {
+        const onUnauthorized = vi.fn()
+        let calls = 0
+        frame.srcdoc = 'old page'
+        createPhone({
+          apiUrl: 'https://a.test',
+          mount: { append: () => undefined } as unknown as HTMLElement,
+          onUnauthorized,
+          fetch: ((u: string) => {
+            calls++
+            const isStatus = u.endsWith('/m/api/status')
+            return Promise.resolve(
+              isStatus && only === 'page'
+                ? new Response(JSON.stringify({ telegram: true, google: false }))
+                : new Response('{}', { status: 401 }),
+            )
+          }) as typeof globalThis.fetch,
+        }).start('tok')
+        await vi.advanceTimersByTimeAsync(PHONE_RETRY_MS * 3)
+        expect(onUnauthorized).toHaveBeenCalledTimes(1)
+        expect(calls).toBe(only === 'status' ? 1 : 2)
+        expect(frame.srcdoc).toBe('old page')
+      }
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('say() puts one phrase on the screen; reset() empties it and a late page cannot come back', async () => {
     let release: (r: Response) => void = () => undefined
     const phone = make((u) =>

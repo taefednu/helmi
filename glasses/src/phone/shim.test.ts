@@ -163,7 +163,9 @@ describe('phone shim: script inside the iframe', () => {
   it('a click on a link goes to the plugin; page-local links are left alone; window.helmi posts go/reload/open', () => {
     const { win, click, sent } = page()
     expect(click('/m/memory').prevented).toBe(true)
-    expect(click('#top').prevented).toBe(false)
+    expect(click('#top').prevented).toBe(true) // «#»: никуда, иначе <base> увёл бы на корень бэкенда
+    expect(click('#').prevented).toBe(true)
+    expect(click('page.html').prevented).toBe(false)
     expect(click('https://drive.google.com/x').prevented).toBe(true)
     const h = win.helmi as { go(u: string): void; reload(): void; open(u: string): void }
     h.go('/m')
