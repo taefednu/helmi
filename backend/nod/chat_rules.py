@@ -144,6 +144,15 @@ class ChatRules:
         await self._db.commit()
         await self._refresh()
 
+    async def allow_folder(self, folder_id: int, title: str) -> None:
+        """An agent's zone was set to this folder: the choice is also the consent to read it
+        (decision 29.11), shown in «Privacy» like any rule. A deny the user set stays."""
+        if any(r.kind == "folder" and r.ref == str(folder_id) for r in self._rules):
+            return
+        await self._put(PrivacyRule("folder", str(folder_id), "allow", title))
+        await self._db.commit()
+        await self._refresh()
+
     async def _put(self, r: PrivacyRule) -> None:
         await self._db.execute(
             "INSERT INTO privacy_rules (user_id, kind, ref, tg_id, effect, title) "

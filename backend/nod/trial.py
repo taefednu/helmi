@@ -122,6 +122,9 @@ async def trial_for(hub: "Hub | Any", spec: AgentSpec) -> TrialResult:
     link = hub.link
     if link.client is None or not link.connected or hub.ctl.dialogs is None:
         raise AgentError("telegram_off")
+    sc = spec.scope
+    if sc.kind == "folder" and sc.folder_id is not None:  # picking a folder = consent to read it
+        await hub.rules.allow_folder(sc.folder_id, sc.folder_title)
     res = await trial(
         spec, hub.ctl.dialogs, TelegramChatReader(link.client, hub.settings, hub.rules),
         hub.ctl.builder.judge, hub.now() - WINDOW, hub.rules.folders_of,

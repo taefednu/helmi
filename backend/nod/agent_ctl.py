@@ -203,9 +203,16 @@ class AgentCtl:
         else:
             await self.edit(context, text, "glasses")
 
+    async def _consent(self, spec: AgentSpec) -> None:
+        """A folder zone: hiring the agent is also the consent to read the folder (29.11)."""
+        sc = spec.scope
+        if sc.kind == "folder" and sc.folder_id is not None:
+            await self.hub.rules.allow_folder(sc.folder_id, sc.folder_title)
+
     async def create(self, spec: AgentSpec, via: Literal["voice", "phone"]) -> AgentDetail:
         """ValueError: the name is taken or the instruction is empty."""
         spec, _ = await self.resolve(spec)
+        await self._consent(spec)
         agent = await self.hub.book.create(spec, via, self.hub.now())
         await self.hub.push_agents()
         return agent
@@ -231,6 +238,7 @@ class AgentCtl:
             if res is None:
                 raise AgentError("trial_required")
         # ValueError (name taken): the draft stays for a retry
+        await self._consent(spec)
         agent = await self.hub.book.create(spec, "voice", self.hub.now(), draft.persona)
         del self._drafts[draft_id]
         self.trialed.discard(draft_id)

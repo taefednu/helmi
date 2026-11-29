@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from nod.adapters.tg_client import Dialog, Folder
 from nod.agent.spec import AgentSpec, Scope, scope_line
 from nod.chat_policy import ChatInfo
-from nod.chat_rules import ChatRules
+from nod.chat_rules import ChatRules, PrivacyRule
 from nod.trial import trial
 from tests.test_agents_cp4 import _login, builder, draft_json, spec_json  # pyright: ignore[reportPrivateUsage]
 from tests.test_factory_v2 import spec_of, trial_world
@@ -104,3 +104,19 @@ def test_the_phone_lists_folders(make_series: Callable[..., Series]) -> None:
         {"id": 1, "title": "Клиенты"},
         {"id": 2, "title": "Другое"},
     ]
+
+
+async def test_picking_a_folder_lets_helmi_read_its_groups_but_a_deny_stays() -> None:
+    """Decision 29.11: choosing a folder as an agent's zone is the consent to read it."""
+    rules = await _rules()
+
+    async def not_archived() -> bool:
+        return False
+
+    group = ChatInfo("group", 9, -9)  # in «Клиенты» by the group kind flag
+    assert not await rules.permits(group, not_archived)
+    await rules.allow_folder(1, "Клиенты")
+    assert await rules.permits(group, not_archived)
+    await rules.set_privacy("all_except", [PrivacyRule("folder", "2", "deny", "Другое")])
+    await rules.allow_folder(2, "Другое")  # the user's deny is not overwritten
+    assert not await rules.permits(ChatInfo("private", 3, 3), not_archived)
