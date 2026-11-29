@@ -119,9 +119,10 @@ def test_laptop_only_pages_are_closed_via_the_public_host(tmp_path: Path, path: 
         assert c.get(path, headers={**LOCAL, "Cf-Connecting-Ip": "1.2.3.4"}).status_code == 403
 
 
-def test_link_page_needs_a_tunnel_address(tmp_path: Path) -> None:
-    with make(tmp_path, public_url="") as c:
-        assert c.get("/m/link", headers=LOCAL).status_code == 503
+def test_link_page_uses_the_tunnel_else_the_laptop_address(tmp_path: Path) -> None:
+    with make(tmp_path, public_url="") as c:  # no tunnel (the replay demo): the laptop itself
+        r = c.get("/m/link", headers=LOCAL)
+        assert r.status_code == 200 and "://localhost:8787/m?k=" in r.text  # the Host it came on
     (tmp_path / "public_url").write_text(PUBLIC + "\n")  # the file tunnel.sh writes
     with make(tmp_path, public_url="") as c:
         assert PUBLIC + "/m?k=" in c.get("/m/link", headers=LOCAL).text

@@ -516,7 +516,7 @@ def run(args: argparse.Namespace) -> int:
         "NOD_REPLAY_TIME_SCALE": str(args.time_scale),
         "NOD_LANG": lang,
     }
-    if scen.stem.startswith("cp-5"):  # a dummy address: /m/link only answers with one set
+    if scen.stem.startswith("cp-5") and not args.demo:  # e2e: a fixed address for the link
         backend_env["NOD_PUBLIC_URL"] = "https://helmi-e2e.example.com"
     meta = json.loads(scen.read_text().splitlines()[0])
     vite_env = base | {

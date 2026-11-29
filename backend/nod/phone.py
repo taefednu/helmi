@@ -206,9 +206,8 @@ def build_phone_router() -> APIRouter:
 
     @r.get("/m/link", dependencies=[Depends(require_local)])
     async def link_page(request: Request) -> HTMLResponse:  # pyright: ignore[reportUnusedFunction]
-        base = public_base(request.app.state.settings)
-        if base is None:
-            return note(request, "link_off", 503)
+        # no tunnel: the laptop's own address (this page is local-only, the phone is the laptop)
+        base = public_base(request.app.state.settings) or str(request.base_url).rstrip("/")
         s = request.app.state.settings
         # the laptop page is the owner's; another user gets their link from the bot
         url = f"{base}/m?k={await request.app.state.users.issue_link(OWNER_ID)}"
