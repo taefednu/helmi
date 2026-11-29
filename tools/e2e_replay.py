@@ -560,6 +560,8 @@ def run(args: argparse.Namespace) -> int:
             if f is None:
                 return 1
             f.out = OUT
+            if args.demo:  # judges: the stand stays up, a person drives the glasses
+                return demo(proc, scen)
             try:
                 if args.restart:
                     walk_restart(Run(f, args.time_scale), lang)
@@ -589,6 +591,22 @@ def run(args: argparse.Namespace) -> int:
     return int(failed)
 
 
+def demo(sim: subprocess.Popen[bytes], scen: Path) -> int:
+    """Leave backend, Vite and the simulator running; feed the scenario's incoming messages."""
+    feeder = subprocess.Popen(
+        [sys.executable, str(ROOT / "tools" / "replay" / "play.py"), "--auto", "--url", API,
+         str(scen)],
+    )  # fmt: skip
+    print(f"DEMO up: glasses in the simulator window, phone pages at {API}/m/link. Ctrl+C stops.", flush=True)
+    try:
+        sim.wait()  # closing the simulator window ends the demo
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop(feeder)
+    return 0
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
@@ -597,6 +615,7 @@ def main() -> None:
     p.add_argument("--lang", choices=("en", "ru"), default="en", help="cp-2..4 content + NOD_LANG")
     p.add_argument("--time-scale", type=float, default=1.0, help="NOD_REPLAY_TIME_SCALE")
     p.add_argument("--restart", action="store_true", help="F2-10: kill the plugin, cards remain")
+    p.add_argument("--demo", action="store_true", help="start everything and leave it to you")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # run the finally blocks
     sys.exit(run(p.parse_args()))
 

@@ -37,6 +37,15 @@ Requirements: Node 22 and pnpm 10, Python 3.12 and [uv](https://docs.astral.sh/u
 
 Replay plays a recorded scenario from `tools/replay/`. Telegram and Calendar are fake adapters; a "sent" message goes to a log, never to Telegram.
 
+The quickest way to try it, one command after `pnpm install` (backend, Vite and the simulator start together, and the scenario's messages arrive by themselves):
+
+```bash
+pnpm install
+uv run --directory tools python e2e_replay.py --scenario cp-5 --lang en --demo
+```
+
+Drive the glasses with the buttons under the simulator's glasses window (Up, Down, Click, Double Click). The phone pages open from the link that `http://127.0.0.1:8799/m/link` gives. Closing the simulator or Ctrl+C stops everything. The same by hand, in separate terminals:
+
 ```bash
 pnpm install
 cp .env.example backend/.env           # keep the backend block, set NOD_MODE=replay
