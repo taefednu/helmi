@@ -14,19 +14,28 @@ SECTIONS = ("about", "style", "people", "projects", "agents")
 MODES = ("compact", "cards", "prompter")
 
 _NEW_JS = """
-const J = {"Content-Type": "application/json"}, out = $("out"), chat = $("chat");
+const J = {"Content-Type": "application/json"}, stage = $("stage");
 const F = "/m/api/agents/factory/";
-let spec = null, persona = null, draft = null, answers = [];
+let spec = null, persona = null, draft = null, answers = [], trialOk = false, busy = false, run = 0;
+let main = null, trialBox = null, errLine = null;
 const ROWS = [["where", ["scope", "triggers"]], ["does", ["instruction", "allowed_actions"]],
   ["calls", ["when_to_call"]], ["rules", ["rules"]]];
 const NET = new Response(JSON.stringify({detail: "net"}), {status: 599});  // fetch failed: no connection
 const post = (url, body) => fetch(F + url, {method: "POST", headers: J, body: JSON.stringify(body)})
   .catch(() => NET.clone());
 // The words come from the "detail" code of the answer, never from the status: a 409 is not always "taken".
-const why = async (r) => { let d = ""; try { d = (await r.clone().json()).detail; } catch (e) {} return E[d] || E.gen; };
-function bubble(cls, text) {
-  const d = document.createElement("div"); d.className = "bubble " + cls; d.textContent = text;
-  chat.append(d); return d;
+const codeOf = async (r) => { try { return (await r.clone().json()).detail; } catch (e) { return ""; } };
+const why = async (r) => E[await codeOf(r)] || E.gen;
+const el = (tag, cls, text) => {
+  const e = document.createElement(tag); if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text; return e;
+};
+const fmt = (s, o) => Object.entries(o).reduce((t, [k, v]) => t.split("{" + k + "}").join(v), s);
+const screen = (...nodes) => { stage.replaceChildren(...nodes); scrollTo(0, 0); };
+const soon = () => draft.soon ? [el("p", "dim", SOON)] : [];
+function problem(text, label, again) {
+  const b = el("button", "wz-main", label); b.onclick = again;
+  screen(el("h1", "", text), b);
 }
 function scopeText(s) {
   if (s.kind === "all_private") return SC.all;
@@ -34,7 +43,7 @@ function scopeText(s) {
   return s.topic;
 }
 function setV(k, text) {
-  const row = out.querySelector('[data-k="' + k + '"]');
+  const row = stage.querySelector('[data-k="' + k + '"]');
   row.querySelector(".v").textContent = text; row.querySelector(".tag").hidden = true;
 }
 function field(k) {
@@ -55,10 +64,10 @@ function field(k) {
       setV("where", scopeText(spec.scope));
     }];
   }
-  const long = k === "does", el = document.createElement(long ? "textarea" : "input");
+  const long = k === "does", e = document.createElement(long ? "textarea" : "input");
   const key = long ? "instruction" : "when_to_call";
-  el.value = spec[key];
-  return [[el], () => { spec[key] = el.value.trim(); setV(k, spec[key]); }];
+  e.value = spec[key];
+  return [[e], () => { spec[key] = e.value.trim(); setV(k, spec[key]); }];
 }
 function anketa(fin) {
   const node = $("an").content.cloneNode(true);
@@ -72,148 +81,158 @@ function anketa(fin) {
     ed.onclick = (e) => {
       e.preventDefault();
       const [els, save] = field(k), ok = document.createElement("button");
-      ok.textContent = SAVE; ok.onclick = () => { save(); form.replaceChildren(); };
+      ok.textContent = SAVE; ok.onclick = () => { save(); form.replaceChildren(); trial(); };
       form.replaceChildren(...els, ok);
     };
   });
   return node;
 }
 function ask(i) {
-  const q = draft.questions[i];
+  const n = draft.questions.length, q = draft.questions[i];
   if (!q) return finish();
-  const box = bubble("bot", QN.split("{i}").join(i + 1).split("{total}").join(draft.questions.length) + " · " + q.text);
-  const lock = () => box.querySelectorAll("button").forEach((b) => { b.disabled = true; });
-  const next = (v) => { lock(); answers.push(v); ask(i + 1); };
-  q.options.slice(0, 3).forEach((o, n) => {
-    const b = document.createElement("button"); b.className = "ghost"; b.textContent = o.label;
-    b.onclick = () => next(n); box.append(b);
+  const bar = el("div", "wz-bar"), opts = el("div", "wz-opts");
+  for (let k = 0; k < n; k++) bar.append(el("i", k <= i ? "on" : ""));
+  const pick = (v) => { answers.push(v); ask(i + 1); };
+  q.options.slice(0, 3).forEach((o, k) => {
+    const b = el("button", "wz-opt", o.label); b.onclick = () => pick(k); opts.append(b);
   });
-  const skip = document.createElement("button"); skip.className = "ghost"; skip.textContent = SKIP;
-  skip.onclick = () => next(null); box.append(skip);
-  const enough = document.createElement("button"); enough.className = "ghost"; enough.textContent = ENOUGH;
-  enough.onclick = () => { lock(); finish(); }; box.append(enough);
+  const skip = el("button", "wz-skip", SKIP); skip.onclick = () => pick(null);
+  const nodes = [bar, el("p", "wz-step", fmt(QN, {i: i + 1, total: n})), el("h1", "", q.text), opts, skip];
+  if (i < n - 1) {  // the rest keeps its defaults
+    const enough = el("button", "wz-skip", ENOUGH); enough.onclick = finish; nodes.push(enough);
+  }
+  if (i === 0) nodes.push(...soon());
+  screen(...nodes);
 }
 function times(n) {
   return TIMES[new Intl.PluralRules(document.documentElement.lang).select(n)] || TIMES.other;
 }
 async function finish() {
+  screen(el("h1", "", THINK));
   const r = await post("finish", {draft, answers});
-  if (!r.ok) { bubble("bot", await why(r)); return; }
+  if (!r.ok) { problem(await why(r), RETRY, finish); return; }
   const fin = await r.json();
-  spec = fin.spec; out.replaceChildren(); bubble("bot", RECAP); out.append(anketa(fin));
-  await trial();
+  spec = fin.spec;
+  main = el("button", "wz-main"); errLine = el("p", "wz-e"); trialBox = el("div", "wz-card trial");
+  main.onclick = create;
+  screen(el("h1", "", GOT), ...soon(), anketa(fin), trialBox, look(), main, errLine);
+  trial();
 }
-async function trial(again) {
-  const box = document.createElement("div"); box.className = "card";
-  const h = document.createElement("b"); h.textContent = TR.h; const v = document.createElement("p");
-  v.textContent = TR.run; const note = document.createElement("small"); note.className = "dim";
-  note.textContent = TR.note; box.append(h, v); out.append(box);
-  try {
-    const r = await post("trial", {spec});
-    if (!r.ok) {
-      const d = (await r.clone().json().catch(() => ({}))).detail;
-      v.textContent = d === "empty" ? TR.empty : E[d] || TR.err; box.append(note); if (!again) look(); return;
-    }
-    const res = await r.json();
-    v.textContent = res.count ? TR.t.split("{count}").join(res.count).split("{w}").join(times(res.count)) : TR.none;
+function sync() {
+  main.textContent = trialOk || busy ? CREATE.split("{name}").join(spec.name) : TR.again;
+  main.disabled = busy;
+}
+async function trial() {
+  const my = ++run; busy = true; trialOk = false; errLine.textContent = ""; sync();
+  trialBox.replaceChildren(el("b", "", TR.h), el("p", "", TR.run));
+  const r = await post("trial", {spec}), body = [];
+  if (my !== run) return;  // a newer run (after an edit) owns the box
+  if (r.ok) {
+    const res = await r.json(); trialOk = true;
+    body.push(el("p", "", res.count ? fmt(TR.t, {count: res.count, w: times(res.count)}) : TR.none));
     for (const e of res.examples) {
-      const p = document.createElement("p"), c = document.createElement("b");
-      c.textContent = e.chat; p.append(c, " " + e.text); box.append(p);
+      const p = el("p"), c = el("b", "", e.chat); p.append(c, " " + e.text); body.push(p);
     }
-  } catch (e) { v.textContent = TR.err; }
-  box.append(note);
-  if (!again) look(); // the trial is shown (a result or its error) before the agent can be created
+  } else {
+    body.push(el("p", "", E[await codeOf(r)] || TR.err), el("p", "dim", TR.block));
+  }
+  body.push(el("small", "dim", TR.note));
+  trialBox.replaceChildren(el("b", "", TR.h), ...body);
+  busy = false; sync();
+}
+async function create() {
+  if (!trialOk) { trial(); return; }
+  busy = true; sync(); errLine.textContent = "";
+  const r = await post("create", {spec, persona});
+  if (r.status === 201) { go("/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"); return; }
+  const detail = await codeOf(r);
+  busy = false; trialOk = detail !== "trial_required" && detail !== "empty"; sync();
+  errLine.textContent = await why(r);
+  if (detail === "trial_required") trial();
 }
 function look() {
-  const box = document.createElement("div"); box.className = "card";
-  const h = document.createElement("b"); h.textContent = CH.h;
-  const who = document.createElement("p"), other = document.createElement("button");
+  const box = el("div", "wz-card"), who = el("p"), pic = el("span");
+  const other = el("button", "ghost small", CH.other), segs = el("div", "segs"), marks = [];
+  segs.style.marginTop = "10px";
   const show = () => {
-    const a = persona.avatar;
-    who.textContent = (LANG === "ru" ? persona.name_ru : persona.name_en) + " · "
-      + (HERO[a.kind === "hero" ? a.key : "rookie"] || HERO.rookie);
+    const a = persona.avatar, key = a.kind === "hero" && HERO[a.key] ? a.key : "rookie";
+    const img = el("img", "ch"); img.src = "/m/characters/" + key + ".png?size=96";
+    img.width = img.height = 96; img.alt = ""; pic.replaceChildren(img);
+    who.textContent = (LANG === "ru" ? persona.name_ru : persona.name_en) + " · " + HERO[key];
   };
-  other.className = "ghost"; other.textContent = CH.other;
   other.onclick = async () => {
     const r = await post("persona", {persona});
-    if (r.ok) { persona = await r.json(); show(); } else bubble("bot", await why(r));
+    if (r.ok) { persona = await r.json(); show(); } else errLine.textContent = await why(r);
   };
-  const th = document.createElement("b"); th.textContent = CH.temper;
-  const segs = document.createElement("div"), marks = []; segs.className = "segs";
   for (const [k, label] of Object.entries(CH.tempers)) {
-    const b = document.createElement("button"); b.className = "seg"; b.textContent = label;
+    const b = el("button", "seg", label);
     const mark = () => { b.classList.toggle("on", persona.temper === k); b.setAttribute("aria-pressed", String(persona.temper === k)); };
     b.onclick = () => { persona.temper = k; marks.forEach((f) => f()); };
     marks.push(mark); mark(); segs.append(b);
   }
-  const tn = document.createElement("small"); tn.className = "dim"; tn.textContent = CH.note;
-  show(); box.append(h, who, other, th, segs, tn); out.append(box);
-  const mk = document.createElement("button"); mk.textContent = CREATE.split("{name}").join(spec.name);
-  mk.onclick = async () => {
-    mk.disabled = true;
-    const r = await post("create", {spec, persona});
-    if (r.status === 201) { go("/m/agents/" + encodeURIComponent((await r.json()).id) + "?new=1"); return; }
-    mk.disabled = false; bubble("bot", await why(r));
-    if ((await r.clone().json().catch(() => ({}))).detail === "trial_required") {
-      const b = document.createElement("button"); b.textContent = TR.again;
-      b.onclick = () => { b.remove(); trial(true); }; out.append(b);
-    }
-  };
-  out.append(mk);
+  const side = el("div"); side.style.flex = "1";
+  const h = el("div", "wz-k"); h.append(el("span", "", CH.h));
+  who.className = "wz-v"; side.append(h, who, other);
+  const row = el("div", "wz-look"); row.append(pic, side); show();
+  box.append(row, el("div", "wz-k", CH.temper), segs, el("small", "dim", CH.note));
+  return box;
 }
 $("f").onsubmit = async (e) => {
   e.preventDefault();
-  const text = $("t").value.trim(); if (!text) return;
-  $("t").value = ""; bubble("me", text); const wait = bubble("bot", THINK);
+  const text = $("t").value.trim(), btn = $("f").querySelector("button"), fe = $("fe");
+  if (!text) return;
+  fe.hidden = true; btn.disabled = true; btn.textContent = THINK;
   const r = await post("start", {text});
-  wait.remove();
-  if (!r.ok) { bubble("bot", await why(r)); return; }
+  btn.disabled = false; btn.textContent = SEND;
+  if (!r.ok) { fe.textContent = await why(r); fe.hidden = false; return; }  // the text stays
   draft = await r.json(); persona = draft.persona; answers = []; spec = draft.spec;
-  if (draft.soon) bubble("bot", SOON);
-  ask(0);
+  $("s0").hidden = true; ask(0);
 };
 """  # noqa: E501
 
 
 def new_agent_page(lang: str) -> str:
-    """P2. The anketa rows are a <template> (labels live in HTML); the draft fills them in."""
+    """P2: one screen at a time (describe, questions one by one, then «Got it» with the trial
+    run and one «Create»). The anketa rows are a <template>; the draft fills them in."""
     x = TEXT[lang]
     row = (
-        '<div class="card an" data-k="{k}"><b>{label}</b> <small class="tag ok" hidden>'
-        f'{x["assumed"]}</small><br><span class="v"></span> '
-        f'<a href="#" class="ed">{x["edit"]}</a><div class="form"></div></div>'
+        '<div class="wz-card an" data-k="{k}"><div class="wz-k">'
+        f'<span>{{label}} <small class="tag ok" hidden>{x["assumed"]}</small></span>'
+        f'<a href="#" class="ed">{x["edit"]}</a></div>'
+        '<div class="wz-v v"></div><div class="form"></div></div>'
     )
     tpl = (
         "".join(row.format(k=k, label=x["an_" + k]) for k in ("where", "does", "calls", "rules"))
-        + f'<div class="card an"><b>{x["an_never"]}</b><br>'
-        f'<span class="v dim">{x["an_never_v"]}</span></div>'
+        + f'<p class="dim"><small><b>{x["an_never"]}.</b> {x["an_never_v"]}</small></p>'
     )
     body = (
-        f'<div id="chat"><div class="bubble bot">{x["p2_ask"]}</div></div>'
-        f'<template id="an">{tpl}</template><div id="out"></div>'
-        f'<form id="f"><textarea id="t" rows="3" placeholder="{x["p2_ph"]}"></textarea>'
-        f"<button>{x['p2_send']}</button></form>"
+        '<div class="wz"><div id="s0">'
+        f'<h1>{x["p2_ask"]}</h1><p class="wz-cap">{x["onb4_ex_h"]}</p>'
+        f'<div class="bubble me">{x["onb4_ex"]}</div>'
+        f'<form id="f"><textarea id="t" rows="4" placeholder="{x["p2_ph"]}"></textarea>'
+        f'<p id="fe" class="wz-e" hidden></p><button class="wz-main">{x["p2_send"]}</button></form>'
+        f'</div><div id="stage"></div></div><template id="an">{tpl}</template>'
     )
     consts = {
         "SC": {"all": x["scope_all"], "chats": x["scope_chats"], "topic": x["scope_topic"],
                "chats_ph": x["scope_chats_ph"], "topic_ph": x["scope_topic_ph"]},
         "E": {"ai_off": x["err_ai_off"], "ai_error": x["err_ai"], "net": x["err_net"],
               "telegram_off": x["err_telegram_off"], "trial_required": x["err_trial_required"],
-              "name is taken": x["err_taken"], "gen": x["err_gen"]},
+              "name is taken": x["err_taken"], "gen": x["err_gen"], "empty": x["p2_trial_empty"]},
         "SAVE": x["save"], "SKIP": x["skip"], "CREATE": x["create"], "THINK": x["p2_think"],
-        "ENOUGH": x["p2_enough"],
-        "SOON": x["p2_soon"], "QN": x["p2_q_n"], "RECAP": x["p2_recap"], "LANG": lang,
+        "ENOUGH": x["p2_enough"], "SEND": x["p2_send"], "RETRY": x["p2_retry"], "GOT": x["p2_got"],
+        "SOON": x["p2_soon"], "QN": x["p2_q_n"], "LANG": lang,
         "RULES_NONE": x["an_rules_none"],
         "TIMES": {k: x["times_" + k] for k in ("one", "few", "many", "other")},
         "TR": {"h": x["p2_trial_h"], "run": x["p2_trial_run"], "t": x["p2_trial_t"],
-               "none": x["p2_trial_none"], "empty": x["p2_trial_empty"],
-               "err": x["p2_trial_err"], "again": x["p2_trial_again"], "note": x["p2_trial_note"]},
+               "none": x["p2_trial_none"], "err": x["p2_trial_err"], "again": x["p2_trial_again"],
+               "note": x["p2_trial_note"], "block": x["p2_trial_block"]},
         "HERO": {k: x["hero_" + k] for k in _HEROES},
         "CH": {"h": x["p2_char_h"], "other": x["p2_other"], "temper": x["p2_temper_h"],
                "note": x["p2_temper_note"],
                "tempers": {k: x["temper_" + k] for k in ("business", "friendly", "grumpy")}},
     }  # fmt: skip
-    return _doc(lang, x["new_agent"].lstrip("+ "), body, _NEW_JS, consts, here="/m")
+    return _doc(lang, x["new_agent"].lstrip("+ "), body, _NEW_JS, consts, head="", here="/m")
 
 
 _AGENT_JS = """

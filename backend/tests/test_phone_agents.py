@@ -282,3 +282,18 @@ def test_character_card_shows_the_hero_name_in_the_page_language_not_the_key(
         html = c.get("/m/agents/new").text
     assert f'"seller": {json.dumps(TEXT[lang]["hero_seller"])}' in html  # the name map is sent
     assert "Object.values(a.parts" not in html  # the raw role key is no longer printed
+
+
+# the factory is a wizard: one question on a screen, no input under a ready draft, Create only
+# after a trial that ran
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_new_agent_page_is_a_step_by_step_wizard(tmp_path: Path, lang: str) -> None:
+    x = TEXT[lang]
+    with phone(tmp_path, lang) as c:
+        html = c.get("/m/agents/new").text
+    assert 'id="stage"' in html and "wz-bar" in html and "wz-opt" in html  # one screen at a time
+    assert '$("s0").hidden = true' in html  # the input form goes away after /start
+    assert "const SKIP" in html and json.dumps(x["p2_q_n"]) in html  # progress «Question i of n»
+    assert "trialOk" in html and json.dumps(x["p2_trial_again"]) in html  # no Create without a trial
+    assert '"empty": ' + json.dumps(x["p2_trial_empty"]) in html  # an empty trial says what to do
+    assert 'id="chat"' not in html  # the old ribbon of bubbles is gone
