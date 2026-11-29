@@ -705,7 +705,7 @@ body{background:#0B0D0C;color:#EDEFEE;font-family:system-ui,sans-serif;max-width
 .onb{box-sizing:border-box;min-height:100vh;padding:28px 24px;display:flex;flex-direction:column}
 .onb h1{font-family:system-ui,sans-serif;font-weight:800;font-size:30px;line-height:1.15;
 margin:8px 0 0}
-.onb a{color:#3DDC6A}.onb nav a{color:#6F7873}.onb nav a.on{color:#3DDC6A}
+.onb a{color:#3DDC6A}.onb nav a{color:#8B948F}.onb nav a.on{color:#3DDC6A}
 .o-bar{display:flex;gap:6px}.o-bar i{flex:1;height:4px;border-radius:2px;background:#262B28}
 .o-bar i.on{background:#3DDC6A}
 .o-top{display:flex;justify-content:space-between;align-items:center;margin:18px 0 0}
@@ -721,7 +721,7 @@ button.o-item.sel{background:#0F2A18;border-color:#3DDC6A}
 .o-grow{flex:1}
 .o-btn{display:block;text-align:center;text-decoration:none;background:#3DDC6A;
 color:#06120A!important;font-weight:700;font-size:16px;border-radius:14px;padding:16px;
-margin-top:24px;box-shadow:0 0 32px rgba(61,220,106,.35)}
+margin-top:24px}
 .o-ghost{display:block;text-align:center;margin-top:12px;font-size:14px;color:#9AA39E!important;
 padding:4px}
 .o-cap{margin:22px 0 8px;font-size:13px;color:#9AA39E}
@@ -1167,6 +1167,9 @@ def onboarding_page(lang: str, step: int, tg: bool = False, resume: bool = False
     return _onb_doc(lang, step, x[f"onb{step}_h"], body, script, consts, resume and step == 1)
 
 
+_SEEN_CSS = ".onb.seen{min-height:0;padding:20px 20px 24px}.onb.seen h1{font-size:24px}"
+
+
 def seen_page(lang: str) -> str:
     """F27 «What Helmi read today» (Seen): counts per chat from GET /m/api/privacy/seen, the
     mode, the pause switch. A missing route (404) shows «soon», never an empty fake."""
@@ -1193,7 +1196,8 @@ def seen_page(lang: str) -> str:
     js = "".join(f"const {k} = {_js(v)};\n" for k, v in consts.items())
     return (
         phone_head(f"Helmi: {x['seen_h']}", lang)
-        + f'<style>{_ONB_CSS}</style><div class="onb">{body}{nav_html(lang, "/m/privacy")}</div>'
+        + f"<style>{_ONB_CSS}{_SEEN_CSS}</style>"
+        + f'<div class="onb seen">{body}{nav_html(lang, "/m/privacy")}</div>'
         + f"<script>\n{BASE_JS}{js}{_SEEN_JS}</script>"
         + "</body></html>\n"
     )
