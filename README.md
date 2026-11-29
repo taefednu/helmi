@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-<b><a href="<<VIDEO_URL>>">▶ Demo video</a> · <a href="#try-it">Try in 2 min</a> · <a href="#live-setup">Live setup</a> · <a href="#how-it-works">How it works</a> · <a href="#built-for-heads-up">Judging</a></b>
+<b><a href="https://youtu.be/Wmf8QOUKtFo">▶ Demo video</a> · <a href="#try-it">Try in 2 min</a> · <a href="#live-setup">Live setup</a> · <a href="#how-it-works">How it works</a> · <a href="#built-for-heads-up">Judging</a></b>
 </p>
 
 ## Everyone built an inbox. We built a team.
@@ -399,7 +399,7 @@ uv run --directory backend ruff check . && uv run --directory backend pyright &&
 
 | Criterion | Weight | How Helmi answers it | Where to look |
 |---|---|---|---|
-| Usefulness on G2 | 30% | everyday moments (client chats, meeting negotiation, group noise) solved in a glance | [A team, not a bot](#a-team-not-a-bot), [video](<<VIDEO_URL>>) |
+| Usefulness on G2 | 30% | everyday moments (client chats, meeting negotiation, group noise) solved in a glance | [A team, not a bot](#a-team-not-a-bot), [video](https://youtu.be/Wmf8QOUKtFo) |
 | Read & write | 25% | one sentence creates an agent; one tap sends a reply **and** books the meeting; drafts in your voice | [Hire an agent](#hire-an-agent-with-one-sentence) |
 | Technical | 20% | own multi-agent runtime, executor-only writes, 1086 + 1233 tests, e2e EN/RU, CI | [How it works](#how-it-works), [Quality](#quality) |
 | UX | 15% | one card = one decision, pixel characters, hold to speak | [Built for a glance](#built-for-a-glance) |
