@@ -63,6 +63,24 @@ async def test_the_trial_counts_only_the_chats_of_the_folder() -> None:
     assert tg.read == ["2"] and {e.chat for e in res.examples} == {"Omar"}  # chat 2 only
 
 
+async def test_the_folder_trial_looks_past_the_latest_40_chats() -> None:
+    """Live 29.11: a folder's chats were not among the latest 40 dialogs, the trial saw none."""
+    tg, reader, _, _ = await trial_world()
+    rules = await _rules()
+    asked: list[int] = []
+
+    async def judge(spec: AgentSpec, texts: list[str]) -> list[int]:
+        return []
+
+    async def dialogs(query: str, limit: int) -> list[Dialog]:
+        asked.append(limit)
+        return await tg.list_dialogs(query, limit)
+
+    spec = spec_of("A", scope={"kind": "folder", "folder_id": 1, "folder_title": "Клиенты"})
+    await trial(spec, dialogs, reader, judge, None, rules.folders_of)
+    assert asked == [200]
+
+
 async def test_a_chat_name_that_is_a_folder_title_becomes_the_folder_scope(
     make_series: Callable[..., Series],
 ) -> None:

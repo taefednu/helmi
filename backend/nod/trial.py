@@ -25,6 +25,7 @@ if TYPE_CHECKING:
     from nod.gateway import Hub
 
 CHATS_MAX = 40  # dialogs looked at
+FOLDER_CHATS_MAX = 200  # a folder zone: its chats are rarely all among the latest 40
 WINDOW = timedelta(days=7)  # only messages not older than this are counted (F30-4)
 PER_CHAT = 20  # latest incoming messages of one chat
 JUDGE_MAX = 120  # texts to the model in one call
@@ -79,7 +80,8 @@ async def trial(
     ``reader`` enforces the privacy rules; its empty answer is an excluded chat. ``since``: older
     messages are not counted (a message with no date is)."""
     seen: list[_Seen] = []
-    for d in await dialogs("", CHATS_MAX):
+    limit = FOLDER_CHATS_MAX if spec.scope.kind == "folder" else CHATS_MAX
+    for d in await dialogs("", limit):
         if len(seen) >= JUDGE_MAX:
             break
         in_folders = frozenset[int]()
