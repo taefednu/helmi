@@ -385,7 +385,9 @@ TEXT = {
         "onb5_who": "Who would help you",
         "onb5_note": "Counted from the latest messages of each chat; nothing is kept, "
         "only numbers.",
-        "onb5_off": "Connect Telegram first: Helmi counts the first minute on your real chats.",
+        "onb5_off": "We will show it as soon as you connect Telegram: Helmi counts the first "
+        "minute on your real chats.",
+        "onb5_connect": "Connect Telegram",
         "onb5_fail": "Could not count the first minute now. Try again a bit later.",
         "onb5_none": "There are no recent messages in the allowed chats yet, "
         "so there is nothing to count.",
@@ -821,8 +823,9 @@ TEXT = {
         "onb5_who": "Кто бы тебе помог",
         "onb5_note": "Считаем по последним сообщениям каждого чата; ничего не храним, "
         "только числа.",
-        "onb5_off": "Сначала подключи Telegram: первую минуту Helmi считает по твоим "
-        "настоящим чатам.",
+        "onb5_off": "Покажем, как только подключишь Telegram: первую минуту Helmi считает по "
+        "твоим настоящим чатам.",
+        "onb5_connect": "Подключить Telegram",
         "onb5_fail": "Не получилось посчитать первую минуту. Попробуй чуть позже.",
         "onb5_none": "В разрешённых чатах пока нет свежих сообщений, считать нечего.",
         "onb5_cta_on": "Включить агентов: {n}",

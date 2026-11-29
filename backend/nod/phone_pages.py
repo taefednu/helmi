@@ -728,8 +728,9 @@ border-radius:50%;background:#fff}
 .o-glass{background:#000;border:1px solid #1F5A33;border-radius:12px;padding:12px 14px;
 font-family:monospace;color:#3DDC6A;font-size:13px;line-height:1.5}
 .o-glass .dim{color:#9AA39E}
-.o-bubble{background:#16492A;border-radius:16px 16px 4px 16px;padding:10px 14px;font-size:14px;
-line-height:1.4;margin-top:8px}
+.o-bubble{background:#16492A;border-radius:16px 16px 16px 4px;padding:10px 14px;font-size:14px;
+line-height:1.4;margin-top:8px;align-self:flex-start;max-width:100%;box-sizing:border-box}
+.o-item svg{flex-shrink:0}
 .o-fill{height:6px;border-radius:3px;background:#3DDC6A;margin-top:6px}
 .o-row{display:flex;justify-content:space-between;align-items:center;gap:12px;background:#151917;
 border-radius:14px;padding:12px 16px;margin:8px 0;font-size:15px}
@@ -746,7 +747,8 @@ font-weight:400}
 .o-plan span{display:flex;justify-content:space-between;align-items:baseline}
 .o-plan b{font-size:17px}.o-plan i{font-style:normal;font-family:system-ui,sans-serif;
 font-weight:800;font-size:20px}
-.o-plan small{white-space:pre-line;margin-top:6px;line-height:1.5;font-size:13.5px}
+.o-plan small{display:flex;flex-direction:column;gap:6px;margin-top:8px;line-height:1.4;font-size:13px}
+.o-ls{display:flex;gap:8px}.o-ls i{font-style:normal;color:#3DDC6A;font-size:13px}
 .o-beta{display:flex;gap:10px;align-items:center;background:#0F2A18;border-radius:12px;
 padding:11px 14px;font-size:13.5px;color:#BDEBC9;margin-top:14px}
 """
@@ -826,7 +828,8 @@ $("go").onclick = async () => {
   try { r = await fetch("/m/api/onboarding/first-minute"); } catch { r = null; }
   if (!r || !r.ok) {
     const j = r ? await r.json().catch(() => ({})) : {};
-    $(j.detail === "telegram_off" ? "off" : "fail").hidden = false; return;
+    const off = j.detail === "telegram_off";
+    $(off ? "off" : "fail").hidden = false; $("go").hidden = off; return;
   }
   const d = await r.json();
   if (!d.total) { $("none").hidden = false; return; }
@@ -1089,7 +1092,9 @@ def _onb5(x: dict[str, str]) -> tuple[str, str]:
     )
     body = (
         f'<p class="o-lead">{x["onb5_sub"]}</p>'
-        f'<p class="o-lead" id="off" hidden>{x["onb5_off"]}</p>'
+        f'<div id="off" hidden><div class="o-item"><span class="o-grow">{x["onb5_off"]}</span></div>'
+        f'<a class="o-btn" href="/m/telegram">{x["onb5_connect"]}</a>'
+        f'<a class="o-ghost" href="/m/onboarding/6">{x["skip"]}</a></div>'
         f'<p class="o-lead" id="fail" hidden>{x["onb5_fail"]}</p>'
         f'<p class="o-lead" id="none" hidden>{x["onb5_none"]}</p>'
         f'<div id="body" hidden><div class="o-stats">{stats}</div>'
@@ -1101,13 +1106,19 @@ def _onb5(x: dict[str, str]) -> tuple[str, str]:
     return body, _ONB5_JS
 
 
+def _ticks(text: str) -> str:
+    """One line per feature with a tick: the list texts hold newlines and « · » separators."""
+    items = [i for line in text.split("\n") for i in line.split(" · ")]
+    return "".join(f'<span class="o-ls"><i>✓</i><span>{i}</span></span>' for i in items)
+
+
 def _onb6(x: dict[str, str]) -> tuple[str, str]:
     """Onb6: Free / Pro, design only. No payment (F29-3) and nothing to choose in the beta
     (everyone has Pro), so the cards are not buttons and one button leads home."""
     plans = "".join(
         f'<div class="o-plan o-item{" sel" if p == "pro" else ""}">'
         f"<span><b>{x[f'onb6_{p}']}</b><i>{x[f'onb6_{p}_price']}</i></span>"
-        f"<small>{x[f'onb6_{p}_list']}</small></div>"
+        f"<small>{_ticks(x[f'onb6_{p}_list'])}</small></div>"
         for p in ("free", "pro")
     )
     body = (
