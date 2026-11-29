@@ -106,6 +106,11 @@ class FolderRow(BaseModel):
     chats: int
 
 
+class FolderPick(BaseModel):
+    id: int
+    title: str
+
+
 class SeenChat(BaseModel):
     chat_id: str
     title: str
@@ -268,6 +273,14 @@ def build_phone_api_router() -> APIRouter:
             return []
         return [FolderRow(id=f.id, title=f.title, chats=len(f.chat_ids))
                 for f in await link.client.folders()]  # fmt: skip
+
+    @r.get("/folders")
+    async def folders(request: Request) -> list[FolderPick]:
+        """The folders an agent's zone can be (id, title); Telegram not connected: none."""
+        return [
+            FolderPick(id=f.id, title=f.title)
+            for f in await hub_of(request).rules.folder_list() or []
+        ]
 
     @r.get("/privacy/suggested")
     async def privacy_suggested(request: Request) -> list[SuggestedChat]:

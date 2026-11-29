@@ -46,12 +46,15 @@ class _M(BaseModel):
 
 
 class Scope(_M):
-    kind: Literal["all_private", "chats", "topic"] = "all_private"
+    kind: Literal["all_private", "chats", "topic", "folder"] = "all_private"
     chat_ids: list[str] = Field(default_factory=lambda: list[str](), max_length=50)
     chat_names: list[str] = Field(default_factory=lambda: list[str](), max_length=20)
     topic: str = Field(default="", max_length=60)
     # display only, never matched: «Title (@user)» of the chats already bound by chat_ids
     chat_labels: list[str] = Field(default_factory=lambda: list[str](), max_length=50)
+    # kind "folder": a Telegram folder of the user; the title is display only, the id is matched
+    folder_id: int | None = None
+    folder_title: str = Field(default="", max_length=60)
 
 
 class AgentSpec(_M):
@@ -116,6 +119,8 @@ def scope_line(lang: str, scope: Scope, unresolved: list[str] | None = None) -> 
             return t(lang, "scope_unresolved", names=", ".join(unresolved))
         names = ", ".join([*scope.chat_labels, *scope.chat_names])
         return t(lang, "scope_chats", names=names) if names else t(lang, "scope_chats_none")
+    if scope.kind == "folder":
+        return t(lang, "scope_folder", title=scope.folder_title)
     return scope.topic if scope.kind == "topic" else t(lang, "scope_all")
 
 

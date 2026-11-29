@@ -401,7 +401,9 @@ def test_import_sends_a_draft_with_the_trial_to_the_glasses_and_the_tap_creates_
         assert "trial_error" not in d
         assert d["questions"] == [] and d["spec"]["name"] == "Клиенты"
         assert d["persona"]["avatar"] == {"kind": "hero", "key": "seller", "seed": 0}
-        assert d["spec"]["scope"] == Scope().model_dump() and CANARY not in json.dumps(d)
+        assert d["spec"]["scope"] == Scope().model_dump(
+            exclude_none=True
+        ) and CANARY not in json.dumps(d)
         assert "Клиенты" not in names_of(w, "u2")  # not hired yet
         ws.send_json(
             {"type": "agent.create", "payload": {"draft_id": d["draft_id"], "answers": []}}

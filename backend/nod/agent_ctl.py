@@ -19,6 +19,7 @@ from nod.agent.spec import (
     AgentDraft,
     AgentSpec,
     Builder,
+    Scope,
     scope_line,
 )
 from nod.agent.triage import VoiceRoute
@@ -55,6 +56,12 @@ class AgentCtl:
         sc = spec.scope
         if sc.kind != "chats" or not sc.chat_names:
             return spec, []
+        if len(sc.chat_names) == 1:  # «в папке Клиенты»: a name that is a folder title of the user
+            want_f = sc.chat_names[0].strip().casefold()
+            for f in await self.hub.rules.folder_list() or []:
+                if f.title.casefold() == want_f:
+                    scope = Scope(kind="folder", folder_id=f.id, folder_title=f.title)
+                    return spec.model_copy(update={"scope": scope}), []
         ids, labels = list(sc.chat_ids), list(sc.chat_labels)
         names, unresolved = list[str](), list[str]()
         for name in sc.chat_names:
@@ -97,7 +104,7 @@ class AgentCtl:
             raise AgentError("ai_off")
         d = await self.builder.draft(text)
         spec, unresolved = await self.resolve(d.spec)
-        if spec.scope.kind != "chats":
+        if spec.scope.kind not in ("chats", "folder"):
             return d.model_copy(update={"spec": spec})
         where = scope_line(input_lang(text, self.hub.settings.ui_lang), spec.scope, unresolved)
         return d.model_copy(
@@ -125,7 +132,7 @@ class AgentCtl:
         lang = input_lang(text, self.hub.settings.ui_lang)
         d = await start(self.builder, text, heroes, faces, lang)
         spec, unresolved = await self.resolve(d.spec)
-        if spec.scope.kind == "chats":
+        if spec.scope.kind in ("chats", "folder"):
             where = scope_line(lang, spec.scope, unresolved)
             d = d.model_copy(
                 update={

@@ -634,7 +634,12 @@ class LiveIngest:
             return
         t0 = self._clock()
         log.info("series closed chat=%s items=%d in %.1f s", s.chat_id, len(items), t0 - s.first)
-        briefs: list[AgentBrief] = await self.hub.book.routable(s.chat_id, s.title, s.private)
+        briefs: list[AgentBrief] = await self.hub.book.routable(
+            s.chat_id,
+            s.title,
+            s.private,
+            await self.hub.rules.folders_of(s.chat) if s.chat is not None else frozenset(),
+        )
         inbox = await self.hub.book.get("inbox")
         inbox_paused = inbox is not None and inbox.paused
         if inbox_paused and not briefs:  # the inbox is paused on the phone: nothing is called
