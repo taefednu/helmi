@@ -13,7 +13,7 @@ const tile = (id: string, needs_you = 0): AgentTile => ({
   id,
   name: id,
   icon_key: 'generic',
-  line: 'Всё спокойно',
+  line: 'Тишина',
   needs_you,
 })
 const home = (agents: AgentTile[], over: Partial<AppState> = {}): AppState => ({
@@ -264,7 +264,7 @@ describe('S1 redraw', () => {
   it('marquee: tick moves the selected status only, text upgrades only; swipe resets it', async () => {
     const f = fake()
     const r = createRenderer(f.bridge)
-    const long = 'Alina ответила — нужно твоё ок'
+    const long = 'Alina ответила — нужно твоё решение сегодня до вечера, иначе срок уйдёт'
     const three = tiles.slice(0, 3).map((t) => ({ ...t, line: long }))
     let s = home(three)
     await r.render(s)
@@ -274,7 +274,9 @@ describe('S1 redraw', () => {
     await r.render(s)
     const after = pageFor(s).containers.map((c) => c.content)
     expect(after).not.toEqual(before)
-    expect(by(s).t1?.content.split('\n')[1]).not.toBe(by(home(three)).t1?.content.split('\n')[1])
+    expect(by(s).t1?.content.split('\n').at(-1)).not.toBe(
+      by(home(three)).t1?.content.split('\n').at(-1),
+    )
     expect(by(s).t2?.content).toBe(by(home(three)).t2?.content)
     expect(f.calls).toEqual(['upgrade'])
     s = reduce(s, { kind: 'gesture', gesture: 'swipe_down' }).state

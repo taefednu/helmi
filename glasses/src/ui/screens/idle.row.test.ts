@@ -69,6 +69,29 @@ describe("S1' row frame (canvas present)", () => {
       if (at === 2) expect(t.t3).toContain('▶')
     }
   })
+  it.each([0, 1, 2, 3])(
+    'ru: a 15-char name and «Всё спокойно» are never cut mid-word (cursor at %i)',
+    (at) => {
+      setBigTextSupport(true)
+      setLang('ru')
+      const agents = [
+        { ...tile('a0'), name: 'Разбор клиентов' },
+        { ...tile('a1'), name: 'Входящие', line: 'Всё спокойно' },
+        { ...tile('a2'), name: 'Договоры и ещё' },
+      ]
+      const p = pageFor(home(3, { agents, tileIndex: at }))
+      const t = Object.fromEntries(p.containers.map((c) => [c.name, c.content]))
+      for (const k of ['t1', 't2', 't3']) expect(t[k], k).not.toContain('…')
+      expect(t.t1).toContain('Разбор')
+      expect(t.t1).toContain('клиентов')
+      expect(t.t2).toContain('Спокойно')
+      for (const c of p.containers) expect(overflows(c), c.name).toBe(false)
+      const hint = p.containers.find((c) => c.name === 'hint')
+      for (const c of p.containers.filter((c) => /^t\d$/.test(c.name)))
+        expect(c.y + c.h, c.name).toBeLessThanOrEqual(hint?.y ?? 244)
+    },
+  )
+
   it('«Новый агент» and «Ещё N» are captions under the row (N from data), the plus and the stack are drawn', () => {
     setBigTextSupport(true)
     const p = pageFor(home(5))

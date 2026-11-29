@@ -94,6 +94,34 @@ export function fitPx(text: string, maxPx: number): string {
   return (sp > 0 && n < g.length ? cut.slice(0, sp) : cut).join('').trimEnd() + '…'
 }
 
+/** Перенос по словам в maxPx: до maxLines строк, каждая ≤ maxPx; слова не режутся, «…» только у последней, если не влезло. */
+export function wrapPx(text: string, maxPx: number, maxLines: number): string[] {
+  const words = display(text)
+    .split(' ')
+    .filter((w) => w !== '')
+  const out: string[] = []
+  let i = 0
+  while (i < words.length && out.length < maxLines) {
+    let line = ''
+    while (i < words.length) {
+      const next = line === '' ? (words[i] ?? '') : `${line} ${words[i]}`
+      if (textPx(next) > maxPx && line !== '') break
+      line = next
+      i++
+      if (textPx(line) > maxPx) break // одно слово шире строки: его режет fitPx
+    }
+    out.push(line)
+  }
+  if (out.length > 0)
+    out[out.length - 1] = fitPx(
+      words.length > i
+        ? `${out[out.length - 1]} ${words.slice(i).join(' ')}`
+        : (out[out.length - 1] ?? ''),
+      maxPx,
+    )
+  return out.map((l) => fitPx(l, maxPx))
+}
+
 /** До maxLines непустых строк по \n, каждая ≤ perLine графем. */
 export function lines(text: string, maxLines: number, perLine: number): string {
   return clean(text, true)

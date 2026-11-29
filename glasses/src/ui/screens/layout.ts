@@ -1,6 +1,6 @@
 import { copy } from '../../copy'
 import { bigTextSupported } from '../../lib/bigtext'
-import { fitPx, textPx } from '../../lib/budget'
+import { fitPx, textPx, wrapPx } from '../../lib/budget'
 import { marqueeWindow } from '../../lib/marquee'
 import { ROW, type RowCol, type RowModel } from '../../lib/rowframe'
 import { wrapLines } from '../reply'
@@ -487,17 +487,45 @@ export function tilesPage(f: TilesFrame): PageSpec {
       c.selected &&
       c.lines.length === 1 &&
       textPx(c.lines[0] ?? '') + textPx(copy.idle.cursor.trimEnd()) > inner
-    const lines = c.lines.map((l, i) =>
-      i === 1 && c.selected && c.runMs !== undefined && textPx(l) > inner
-        ? centered(marqueeWindow(l, inner, c.runMs), inner)
-        : centered(l, inner, i === 0 && c.selected && !cursorBelow ? copy.idle.cursor : ''),
+    // Колонка агента: имя целиком (до 2 строк по словам), статус в остаток из 3 строк (151–233, выше подсказки);
+    // нижняя строка всегда на месте строки 6, обычная плитка (имя и статус по строке) не сдвигается. Число строк
+    // и y не зависят от курсора: свайп меняет только текст (без пересборки страницы).
+    const agentCol = c.character !== undefined && c.lines.length === 2
+    const status = c.lines[1] ?? ''
+    const nameLines = agentCol
+      ? wrapPx(c.lines[0] ?? '', inner - textPx(copy.idle.cursor.trimEnd()), 2)
+      : []
+    const fits = textPx(status) <= inner
+    const statusLines = agentCol ? wrapPx(status, inner, fits ? 1 : 3 - nameLines.length) : []
+    // Статус не влез и в остаток строк: у выбранной колонки он бежит на нижней строке, выше — пустые, чтобы высота не менялась.
+    if (
+      agentCol &&
+      c.selected &&
+      c.runMs !== undefined &&
+      statusLines.some((l) => !status.includes(l))
     )
+      statusLines.splice(
+        0,
+        statusLines.length,
+        ...statusLines.slice(1).map(() => ''),
+        marqueeWindow(status, inner, c.runMs),
+      )
+    const lines = agentCol
+      ? [
+          ...nameLines.map((l, i) =>
+            centered(l, inner, i === 0 && c.selected ? copy.idle.cursor : ''),
+          ),
+          ...statusLines.map((l) => centered(l, inner)),
+        ]
+      : c.lines.map((l, i) =>
+          centered(l, inner, i === 0 && c.selected && !cursorBelow ? copy.idle.cursor : ''),
+        )
     if (cursorBelow) lines.push(centered(copy.idle.cursor.trimEnd(), inner))
     return text(
       7 + k,
       't' + (k + 1),
       x,
-      rowY(TILE.row),
+      rowY(agentCol ? Math.min(TILE.row, 7 - lines.length) : TILE.row),
       w,
       lines.length,
       lines.join('\n'),

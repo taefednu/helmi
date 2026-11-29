@@ -38,12 +38,11 @@ const hintOf = (queue: Card[], index: number) =>
 afterEach(() => setLang('en'))
 
 describe('gate B UX', () => {
-  it('S1 status: cut at a word boundary, ellipsis after a whole word', () => {
+  it('S1 status: the tile keeps the whole phrase (the layout wraps it by width), the calm line has a short form', () => {
     setLang('ru')
-    const s = copy.idle.status('Alina ответила — нужно твоё решение сегодня')
-    expect(s.endsWith('…')).toBe(true)
-    expect(s).toBe('Alina ответила…')
-    expect(s.length).toBeLessThanOrEqual(22)
+    const long = 'Alina ответила — нужно твоё решение сегодня'
+    expect(copy.idle.status(long)).toBe(long)
+    expect(copy.idle.status('Всё спокойно')).toBe('Спокойно')
   })
 
   it('S1 «+ New agent»: one line on the name line, the plus and the label, no wrap', () => {
