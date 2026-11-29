@@ -225,6 +225,10 @@ def create_app(
             async def on_connected(client: TgClient) -> None:  # sign-in or startup: start receiving
                 if not await _own_account(users, hub, client):
                     return
+                try:
+                    await hub.adopt_lang(await client.my_lang())  # F33: the Telegram language
+                except Exception as e:  # a language that is not known stays what it was
+                    log.warning("user %s: telegram language not read: %s", uid, type(e).__name__)
                 if isinstance(hub.ingest, LiveIngest):
                     await hub.ingest.attach(client)
                 await hub.push_status()
