@@ -200,7 +200,14 @@ export function createRenderer(
       const code = await bridge.createStartUpPageContainer(
         new CreateStartUpPageContainer({ ...build, menuObject }),
       )
-      if (code !== StartUpPageCreateResult.success) return logFail('create', code)
+      if (code === StartUpPageCreateResult.invalid) {
+        // Страница плагина перезагрузилась (HMR, обновление): стартовый контейнер у очков уже есть,
+        // create отвечает 1 и очки остаются пустыми. Пересобираем поверх него.
+        const ok = await bridge.rebuildPageContainer(
+          new RebuildPageContainer({ ...build, menuObject }),
+        )
+        if (!ok) return logFail('create', code)
+      } else if (code !== StartUpPageCreateResult.success) return logFail('create', code)
       created = true
       await sendImages(page)
     } else if (shown?.key === key) {

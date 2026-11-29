@@ -123,6 +123,16 @@ describe('renderer', () => {
     expect(logged).not.toContain(SECRET)
   })
 
+  it('create answers 1 after a plugin reload: the page is rebuilt over the existing container', async () => {
+    const f = fake()
+    const r = createRenderer(f.bridge)
+    f.result.create = 1
+    await r.render(idle())
+    expect(f.calls).toEqual(['create', 'rebuild'])
+    await r.render(idle())
+    expect(f.calls).toEqual(['create', 'rebuild']) // created: no second create
+  })
+
   it('a thrown bridge error does not break later renders', async () => {
     const f = fake()
     vi.spyOn(console, 'error').mockImplementation(() => {})
