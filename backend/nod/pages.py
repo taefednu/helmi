@@ -267,7 +267,7 @@ button.wz-opt:active{background:var(--acc-bg);box-shadow:0 0 0 1px var(--acc-ln)
 .wz-step{font-size:11px;letter-spacing:.14em;text-transform:uppercase}
 .wz h1{font-size:28px;letter-spacing:-.028em}
 .wz-k{font-size:11px;letter-spacing:.12em;font-weight:600}
-.wz-dock{background:linear-gradient(180deg,rgba(11,13,12,0),#0B0D0C 28%);padding-top:18px}
+.wz-dock{background:#0B0D0C;box-shadow:0 -1px 0 var(--ln);padding-top:10px}
 input:not([type=checkbox]):not([type=file]),textarea,select{background:var(--s1);border:0;
 box-shadow:0 0 0 1px var(--ln2);border-radius:14px;transition:box-shadow .2s,background-color .2s}
 input:not([type=checkbox]):not([type=file]):focus,textarea:focus,select:focus{outline:0;
