@@ -154,7 +154,7 @@ What is live, replay or soon, as of 29.11 (live means run on a real Telegram acc
 | Telegram sign-in from inside the plugin (phone number, code, cloud password or QR) | tests and the simulator; a live sign-in has not been run yet |
 | Voice on the glasses: hold, speak, the backend transcribes it (Windows simulator with a real microphone) | live on 26.11. On 29.11 the same laptop's simulator sent only background noise, so the run fell back to the phone |
 | Undo window: tap, cancel, tap again, the reply arrives in Telegram | live (29.11) |
-| An agent made on the phone: one question at a time, a trial run on your recent chats, then «Create» | live (29.11) |
+| An agent made on the phone: one question at a time, a trial run on your recent chats, then "Create" | live (29.11) |
 | Bot notifications, the errand with a calendar event, promises, the meeting card, knowledge base on Drive, agents made by voice, pause and exclusions | replay and tests; live run not recorded yet |
 | Real G2 glasses | not tested: the simulator only |
 | Hosting for other people | soon: the backend runs on the author's laptop behind a tunnel |
