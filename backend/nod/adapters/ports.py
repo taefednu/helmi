@@ -90,9 +90,10 @@ class GmailPort(Protocol):
         """The user's own latest outgoing mails with their text (writing style samples)."""
         ...
 
-    async def send_reply(self, message_id: str, text: str) -> str:
-        """Replies to the sender of ``message_id`` inside its thread (To, Subject, In-Reply-To,
-        References come from that mail, never from the caller). Returns the sent mail id. Not
+    async def send_reply(self, message_id: str, to_email: str, text: str) -> str:
+        """Replies inside the thread of ``message_id`` to ``to_email``, which must be the From of
+        that mail (Reply-To is ignored; a mismatch raises). Subject, In-Reply-To and References
+        come from that mail. Returns the sent mail id. Not
         idempotent: a caller must not repeat it after a doubtful failure."""
         ...
 

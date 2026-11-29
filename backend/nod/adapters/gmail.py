@@ -163,7 +163,7 @@ class GoogleMail:
         )
         return [await self.read(ref["id"]) for ref in got.get("messages", [])]
 
-    async def send_reply(self, message_id: str, text: str) -> str:
+    async def send_reply(self, message_id: str, to_email: str, text: str) -> str:
         orig = await self._call(
             "GET",
             f"/messages/{message_id}",
@@ -174,9 +174,10 @@ class GoogleMail:
             },
         )
         h = _headers(orig)
-        to = parseaddr(h.get("reply-to") or h.get("from", ""))[1]
-        if not to:
-            raise ValueError("the mail has no sender address")
+        # Reply-To is ignored: a sender could point it at someone else than the card shows
+        to = parseaddr(h.get("from", ""))[1]
+        if not to or to.lower() != to_email.lower():
+            raise ValueError("the recipient is not the sender of the mail")
         subject = _line(h.get("subject", ""))
         mid = _line(h.get("message-id", ""))
         mail = EmailMessage()

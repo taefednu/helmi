@@ -148,6 +148,7 @@ class FakeGmail(_Fake):
         super().__init__(fail_on)
         self.inbox: list[Mail] = []
         self.sent: list[tuple[str, str]] = []
+        self.to: list[str] = []  # the address of every reply
 
     async def new_mail(self, since: datetime, limit: int) -> list[Mail]:
         self._rec("new_mail", since)
@@ -165,7 +166,8 @@ class FakeGmail(_Fake):
         self._rec("own_mail")
         return [m for m in self.inbox if m.from_me][-limit:]
 
-    async def send_reply(self, message_id: str, text: str) -> str:
-        self._rec("send_reply", message_id)  # no text in the record
+    async def send_reply(self, message_id: str, to_email: str, text: str) -> str:
+        self._rec("send_reply", message_id, to_email)  # no text in the record
         self.sent.append((message_id, text))
+        self.to.append(to_email)
         return f"sent-{len(self.sent)}"

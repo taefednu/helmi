@@ -157,9 +157,17 @@ class GmailInbox:
             return 0
         to = display.fit(who, ITEM_WITH_MAX)
         actions: list[Action] = [
-            GmailSend(kind="gmail.send", message_id=mail.id, to_name=to, text=draft.preview)
+            GmailSend(
+                kind="gmail.send",
+                message_id=mail.id,
+                to_name=to,
+                to_email=mail.sender_email,
+                text=draft.preview,
+            )
         ]
-        subject = f"{t(hub.settings.ui_lang, 'mail_tag')}: {mail.subject}"
+        # display.gist turns an address into «[link]»: the dots are spelled, so the user sees it
+        shown = mail.sender_email.replace(".", " dot ")
+        subject = f"{t(hub.settings.ui_lang, 'mail_tag')} {shown}: {mail.subject}"
         card = Card.model_validate(
             {
                 "id": (cid := str(ULID())), "version": 1, "status": "pending",

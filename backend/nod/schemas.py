@@ -46,6 +46,7 @@ class GmailSend(_Model):
     kind: Literal["gmail.send"]
     message_id: str
     to_name: str  # who it goes to, as the card shows it
+    to_email: str  # the only address the reply is sent to: the sender of that mail
     text: str
 
 

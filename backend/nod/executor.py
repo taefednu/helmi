@@ -120,9 +120,9 @@ async def _run(action: Action, ports: Ports, key: str, cfg: Settings) -> tuple[s
     if isinstance(action, GmailSend):
         if ports.gmail is None:
             raise PortNotConnected(_p(cfg, "gmail_off"))
-        ref = await ports.gmail.send_reply(action.message_id, action.text)
-        return _p(cfg, "sent_to", name=action.to_name), _Draft(
-            "mail.message", action.to_name, action.text, ref
+        ref = await ports.gmail.send_reply(action.message_id, action.to_email, action.text)
+        return _p(cfg, "sent_to", name=action.to_email), _Draft(
+            "mail.message", action.to_email, action.text, ref
         )
     if action.kind == "tg.send_message":
         ref = str(await ports.telegram.send_message(action.chat_id, action.text, action.reply_to))

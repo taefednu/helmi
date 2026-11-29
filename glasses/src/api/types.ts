@@ -37,6 +37,7 @@ export const Action = z.discriminatedUnion('kind', [
     kind: z.literal('gmail.send'),
     message_id: z.string(),
     to_name: z.string(),
+    to_email: z.string(),
     text: z.string(),
   }),
   z.object({ kind: z.literal('reminder.create'), text: z.string(), at: z.string() }),

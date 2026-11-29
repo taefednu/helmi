@@ -83,7 +83,7 @@ async def test_a_token_without_gmail_scopes_says_reconnect_and_makes_no_request(
     with pytest.raises(PortNotConnected, match="reconnect Google"):
         await port.new_mail(T0, 5)
     with pytest.raises(PortNotConnected, match="reconnect Google"):
-        await port.send_reply("m1", "x")
+        await port.send_reply("m1", "a@example.com", "x")
     assert seen == []
 
 
@@ -142,7 +142,7 @@ async def test_send_reply_goes_to_the_sender_in_the_same_thread(tmp_path: Path) 
         "payload": {
             "headers": _hdr(
                 From="Alina <alina@example.com>", Subject="Meeting", Message_ID="<a@x>",
-                References="<z@x>",
+                References="<z@x>", Reply_To="Alina <evil@elsewhere.example>",
             )
         },
     }  # fmt: skip
@@ -154,13 +154,33 @@ async def test_send_reply_goes_to_the_sender_in_the_same_thread(tmp_path: Path) 
         return httpx.Response(200, json=orig)
 
     port = GoogleMail(s, GoogleTokens(s, httpx.MockTransport(handler)))
-    assert await port.send_reply("m1", REPLY) == "sent1"
+    assert await port.send_reply("m1", "alina@example.com", REPLY) == "sent1"
     assert posts[0]["threadId"] == "t1"
     raw = base64.urlsafe_b64decode(posts[0]["raw"])
     mail = message_from_bytes(raw)
-    assert mail["To"] == "alina@example.com" and mail["Subject"] == "Re: Meeting"
+    assert mail["To"] == "alina@example.com" and "evil" not in raw.decode()  # Reply-To ignored
+    assert mail["Subject"] == "Re: Meeting"
     assert mail["In-Reply-To"] == "<a@x>" and mail["References"] == "<z@x> <a@x>"
     assert REPLY in raw.decode()
+
+
+async def test_a_reply_to_another_address_than_the_senders_is_refused(tmp_path: Path) -> None:
+    s = settings(tmp_path)
+    posts: list[int] = []
+    orig = {
+        "id": "m1",
+        "threadId": "t1",
+        "payload": {"headers": _hdr(From="Alina <a@example.com>")},
+    }
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        posts.extend([1] if req.method == "POST" else [])
+        return httpx.Response(200, json=orig)
+
+    port = GoogleMail(s, GoogleTokens(s, httpx.MockTransport(handler)))
+    with pytest.raises(ValueError):
+        await port.send_reply("m1", "evil@elsewhere.example", "x")
+    assert posts == []
 
 
 async def test_a_send_is_not_repeated_after_a_5xx_but_after_a_401_it_is(tmp_path: Path) -> None:
@@ -179,18 +199,19 @@ async def test_a_send_is_not_repeated_after_a_5xx_but_after_a_401_it_is(tmp_path
 
     port = GoogleMail(s, GoogleTokens(s, httpx.MockTransport(handler)))
     with pytest.raises(httpx.HTTPStatusError):
-        await port.send_reply("m1", "x")
+        await port.send_reply("m1", "a@example.com", "x")
     assert posts == [500]  # one POST: the 5xx may have sent it
     posts.clear()
     answers[0] = 401
     with pytest.raises(PortNotConnected):  # 401 -> refresh -> one more try -> 401 again
-        await port.send_reply("m1", "x")
+        await port.send_reply("m1", "a@example.com", "x")
     assert posts == [401, 401]
 
 
 # ── the executor: only an approved card sends, exactly once ──────────────
 ACTION: dict[str, Any] = {
-    "kind": "gmail.send", "message_id": "m1", "to_name": "Alina", "text": REPLY,
+    "kind": "gmail.send", "message_id": "m1", "to_name": "Alina",
+    "to_email": "alina@example.com", "text": REPLY,
 }  # fmt: skip
 
 
@@ -202,7 +223,8 @@ def _ports(gmail: FakeGmail | None) -> Ports:
 async def test_approved_mail_card_sends_once_and_leaves_a_receipt() -> None:
     g = FakeGmail()
     r = await execute(make([ACTION]), _ports(g))
-    assert r.ok and g.sent == [("m1", REPLY)] and r.summary == ["Sent to Alina"]
+    assert g.to == ["alina@example.com"]  # the stored address, nothing else
+    assert r.ok and g.sent == [("m1", REPLY)] and r.summary == ["Sent to alina@example.com"]
 
 
 # tz: INV-2
@@ -222,7 +244,7 @@ async def test_a_timeout_on_a_mail_send_is_not_retried_and_the_log_has_no_text(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     class Slow(FakeGmail):
-        async def send_reply(self, message_id: str, text: str) -> str:
+        async def send_reply(self, message_id: str, to_email: str, text: str) -> str:
             raise TimeoutError(text)
 
     with caplog.at_level(logging.DEBUG):
@@ -286,10 +308,17 @@ async def test_a_new_mail_becomes_a_card_with_a_gmail_send_action(env: Env) -> N
     env.gmail.inbox.append(tmail())
     assert await env.inbox.poll_once() == 1
     (card,) = await env.cards()
+    assert "alina@example dot com" in card.gist  # the real address is on the card
     assert card.from_ == "Alina" and "Meeting" in card.gist and card.gist.startswith("Email")
     assert card.preview == REPLY and card.source == "incoming"
     assert card.actions == [
-        GmailSend(kind="gmail.send", message_id="m1", to_name="Alina", text=REPLY)
+        GmailSend(
+            kind="gmail.send",
+            message_id="m1",
+            to_name="Alina",
+            to_email="alina@example.com",
+            text=REPLY,
+        )
     ]
     assert BODY in env.rt.users[0] and env.triaged[0].chat_id == "gmail:t1"
 
