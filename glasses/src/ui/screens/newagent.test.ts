@@ -52,8 +52,8 @@ describe.each(['ru', 'en'] as const)('S11 / S12 copy (%s)', (lang) => {
     if (lang === 'ru')
       expect(t.newAgent.rest).toEqual(['Остальное додумаю', 'Хочешь — уточни на телефоне'])
   })
-  it('~ marks a guess; there is no separate footnote (the mark is enough)', () => {
-    expect(t.newAgent.assumed).toBe(' ~')
+  it('no bare «~» ends the understood lines, and there is no separate footnote', () => {
+    expect(t.newAgent.assumed).toBe('')
     expect('assumedNote' in t.newAgent).toBe(false)
   })
   it('trial line: digit, then «of last N — would act»; N is trial.scanned', () => {
@@ -152,21 +152,17 @@ describe('S11 «Понял так»', () => {
     expect(name(draft)).toBe('seller')
     expect(name({ ...draft, spec: { ...draft.spec, icon_key: 'generic' } })).toBe('rookie')
   })
-  it('marks only the row whose fields were assumed (scope → «where»)', () => {
+  it('an assumed field leaves no «~» on its row', () => {
     const body = get(page, 'body')?.content ?? ''
-    expect(body.replace(/\n/g, ' ').split(copy.newAgent.assumed)).toHaveLength(2)
-    expect(
-      body.replace(/\n/g, ' ').startsWith(draft.understood.where + copy.newAgent.assumed),
-    ).toBe(true)
+    expect(body).not.toContain('~')
+    expect(body.replace(/\n/g, ' ').startsWith(draft.understood.where)).toBe(true)
   })
-  it('every assumed field marks its own row', () => {
+  it('even with every field assumed no row carries «~»', () => {
     const all = pageFor(
       s11({ ...draft, assumed: ['scope', 'instruction', 'when_to_call'] as typeof draft.assumed }),
     )
-    const body = get(all, 'body')?.content ?? ''
-    expect(body.replace(/\n/g, ' ').split(copy.newAgent.assumed)).toHaveLength(4)
-    const none = pageFor(s11({ ...draft, assumed: [] }))
-    expect(text(none)).not.toContain(copy.newAgent.assumed)
+    expect(text(all)).not.toContain('~')
+    expect(text(all)).not.toMatch(/~\s*$/m)
   })
   it('trial: an accent line from draft.trial.count; without trial there is no line', () => {
     const t = pageFor(s11({ ...draft, trial: { count: 4 } }))
