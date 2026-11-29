@@ -352,9 +352,10 @@ class LiveIngest:
         asked, replied to or the topic of one of their agents), or a line of the next digest.
         Over the member limit (or unknown) only a chat picked by hand is read (F28-4)."""
         cfg = self.hub.settings
-        if m.voice_seconds is not None or not m.text.strip():
-            return  # groups: text only
         chat_id = str(m.chat.marked_id)
+        if m.voice_seconds is not None or not m.text.strip():
+            log.info("group chat=%s message %s skipped: not text", chat_id, m.msg_id)
+            return  # groups: text only
         if not self.hub.rules.explicit(m.chat):  # picked by hand: no need to count the members
             if chat_id not in self._members and m.member_count is not None:
                 self._members[chat_id] = await m.member_count()  # one request per chat
@@ -375,6 +376,7 @@ class LiveIngest:
         if kind == "digest" and m.reply_sender_id is not None:  # only now: a request per reply
             if (author := await m.reply_sender_id()) is not None:
                 kind = classify(replace(gm, reply_to_sender_id=author), me, watch)
+        log.info("group chat=%s message %s -> %s", chat_id, m.msg_id, kind)  # no text
         self._digest.add(gm, kind, m.chat_title)
         if kind == "digest":
             self._group_chats[chat_id] = m.chat

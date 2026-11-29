@@ -2,11 +2,14 @@
 source message; a group the privacy rules do not allow costs nothing. No sleeps but short polls."""
 
 import json
+import logging
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+
+import pytest
 
 from nod.adapters.tg_client import Folder
 from nod.agent.spec import AgentSpec
@@ -156,6 +159,18 @@ def test_group_the_rules_do_not_allow_costs_nothing(make_series: Callable[..., S
     g.call(g.env.ingest.group_tick)
     assert g.env.queue() == [] and g.env.rt.users == [] and g.prompts == []
     assert g.asked == 0  # not even a question to Telegram about the group
+
+
+# tz: F28 (a silent drop in a group must leave a line: id and kind only, never the text)
+def test_group_message_leaves_a_kind_line_without_text(
+    make_series: Callable[..., Series], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    g = _setup(make_series)
+    g.feed()
+    g.wait_cards(8)
+    assert "group chat=-1001 message 1 -> " in caplog.text
+    assert DATA["messages"][0]["text"] not in caplog.text
 
 
 # tz: F28-4

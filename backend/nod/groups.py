@@ -72,16 +72,24 @@ class Me:
     names: tuple[str, ...] = ()  # first name, nickname, translit: every way people call the user
 
 
+def _words(text: str) -> list[str]:
+    """Lower-case words, yo folded into ye; punctuation and emoji are not word characters."""
+    return [w.casefold().replace("\u0451", "\u0435") for w in _WORD.findall(text)]
+
+
 def _has_name(text: str, names: Iterable[str]) -> bool:
-    """A name or its prefix as a word start: 'Илиан' also finds 'Илиана', 'Илиану'.
-    Names shorter than 3 letters need the exact word."""
-    words = [w.casefold() for w in _WORD.findall(text)]
+    """A name word and a text word match when equal, or when each is 4+ letters and one starts
+    with the other: 'Илиан' finds 'Илиана' and 'Илианчик'. A profile name may hold several words
+    ('Илианчик Петров 🥐'); each is tried. A name word of 3 letters matches a longer text word
+    as a prefix; shorter ones need the exact word."""
+    words = _words(text)
     for name in names:
-        n = name.casefold().strip()
-        if not n:
-            continue
-        if any(w == n or (len(n) >= 3 and w.startswith(n)) for w in words):
-            return True
+        for n in _words(name):
+            for w in words:
+                if w == n or (len(n) >= 3 and w.startswith(n)):
+                    return True
+                if len(w) >= 4 and len(n) >= 4 and n.startswith(w):
+                    return True
     return False
 
 
