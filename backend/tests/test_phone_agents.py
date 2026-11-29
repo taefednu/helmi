@@ -317,6 +317,22 @@ def test_new_agent_page_is_a_step_by_step_wizard(tmp_path: Path, lang: str) -> N
     assert 'id="chat"' not in html  # the old ribbon of bubbles is gone
 
 
+@pytest.mark.parametrize("lang", ["en", "ru"])
+def test_wizard_result_shows_full_texts_in_one_card_with_a_neutral_default_mark(
+    tmp_path: Path, lang: str
+) -> None:
+    """Critic 29.11 #10: «Does» is the whole instruction (the 46-character line is the glasses'),
+    the default mark is grey, «Calls you when» takes the bare condition, one card holds the rows."""
+    x = TEXT[lang]
+    with phone(tmp_path, lang) as c:
+        html = c.get("/m/agents/new").text
+    assert 'if (k === "does") return spec.instruction || understood;' in html
+    assert 'if (k === "calls") return spec.when_to_call || understood;' in html
+    assert '<small class="tag" hidden>' + x["assumed"] in html and "tag ok" not in html
+    assert html.count('class="wz-row') == 5 and 'class="wz-card wz-rows"' in html
+    assert x["an_calls"].endswith(("when", "когда")) and "Зову" not in x["an_calls"]
+
+
 def test_the_switch_means_the_same_on_the_home_and_on_the_agent_page(tmp_path: Path) -> None:
     """Critic 29.11 #5: on = the agent works, on both pages; only the PATCH body is inverted."""
     x = TEXT["en"]
