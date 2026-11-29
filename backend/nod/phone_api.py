@@ -484,12 +484,27 @@ def build_phone_api_router() -> APIRouter:
         s = hub_of(request).settings
         return HTTPException(status, TEXT[s.ui_lang][key].format(n=s.upload_max_mb))
 
+    def drive_off(request: Request) -> HTTPException:
+        """Drive said no: «connect Google» is wrong when Google is connected (Drive API off)."""
+        key = "files_drive" if hub_of(request).google_connected() else "files_off"
+        return files_error(request, 409, key)
+
+    @r.post("/memory/ensure", status_code=204)
+    async def ensure_memory(request: Request) -> None:
+        """P6 «Create the Drive folder»: the same ensure() as right after the Google sign-in."""
+        try:
+            await request.state.hub.memory.ensure()
+        except PortNotConnected:
+            raise drive_off(request) from None
+        except httpx.HTTPError:
+            raise files_error(request, 502, "mem_create_err") from None
+
     @r.get("/files")
     async def list_files(request: Request) -> list[FileRow]:
         try:
             rows = await request.state.hub.memory.list_files()
         except PortNotConnected:
-            raise files_error(request, 409, "files_off") from None
+            raise drive_off(request) from None
         except httpx.HTTPError:
             raise files_error(request, 502, "files_err") from None
         return [FileRow(id=i, name=n, link=u) for i, n, u in rows]
@@ -526,7 +541,7 @@ def build_phone_api_router() -> APIRouter:
                 )
                 done.append(FileRow(id=fid, name=name, link=link))
         except PortNotConnected:
-            raise files_error(request, 409, "files_off") from None
+            raise drive_off(request) from None
         except httpx.HTTPError:
             raise files_error(request, 502, "files_err") from None
         return done
